@@ -250,9 +250,9 @@ export function DashboardBar({
           </div>
         )}
 
-        <nav aria-label="Restaurant" className="min-h-0 flex-1 overflow-y-auto px-3 py-3.5">
+        <nav aria-label="Restaurant" className="min-h-0 flex-1 overflow-y-auto px-3 py-2">
           {groups.map((group) => (
-            <div key={group.name} className="mb-4 last:mb-0">
+            <div key={group.name} className="mb-2.5 last:mb-0">
               <div className="flex items-center gap-2 px-3 pt-2 pb-2">
                 <span className="text-[10px] font-semibold tracking-[0.2em] text-rail-ink-40 uppercase">
                   {group.name}
@@ -283,7 +283,7 @@ export function DashboardBar({
                     onClick={() => setOpen(false)}
                     data-rail-row="true"
                     className={[
-                      'group relative mb-[3px] flex items-center gap-3 rounded-[var(--p-r-control)] px-3 py-2.5 text-[13px]',
+                      'group relative mb-[2px] flex items-center gap-3 rounded-[var(--p-r-control)] px-3 py-2 text-[13px]',
                       'transition-[background-color,color,box-shadow,transform] duration-150 ease-[var(--o-ease)] hover:translate-x-[1px] motion-reduce:hover:translate-x-0',
                       current
                         ? 'bg-[var(--p-rail-active)] font-semibold text-[var(--p-rail-active-ink)] shadow-[0_1px_2px_rgba(43,32,21,0.16)]'
