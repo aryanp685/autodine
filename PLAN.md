@@ -51,8 +51,8 @@ phone shows the cream/forest/saffron room, the splash lifts its cloche, and repl
 ## Phase 2: Onboarding welcome and "All Set!" screens
 Goal: the three-step wizard opens with a welcome card and closes on the reference's
 "All Set! Your restaurant is ready." moment.
-- [ ] Welcome card with the cloche illustration and one "Get started" action.
-- [ ] Completion screen with a single "Go to dashboard" action.
+- [x] Welcome card with the cloche illustration and one "Get started" action.
+- [x] Completion screen with a single "Go to dashboard" action.
 
 Acceptance: a newly confirmed owner sees the welcome, completes setup, sees All Set.
 

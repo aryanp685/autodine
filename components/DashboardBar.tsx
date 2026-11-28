@@ -177,7 +177,7 @@ export function DashboardBar({
           drawer closes it without intercepting taps on the drawer itself. */}
       <button
         type="button"
-        aria-label="Close navigation"
+        aria-label="Close menu"
         tabIndex={open ? 0 : -1}
         onClick={() => setOpen(false)}
         className={[
@@ -204,6 +204,10 @@ export function DashboardBar({
           'shadow-[var(--p-shadow-3)] lg:shadow-none',
           'inset-x-0 bottom-0 max-h-[80dvh] rounded-t-[20px] border-t border-rail-line pb-[env(safe-area-inset-bottom)]',
           'transition-transform duration-[280ms] ease-[var(--o-ease)] will-change-transform',
+          /* Closed on a phone means out of the document's sight as well as off
+             the screen: a sheet parked below the fold still counts as content
+             over the page (assistive checks, focus). Laptop keeps it in layout. */
+          open ? '' : 'max-lg:invisible',
           open ? 'translate-y-0' : 'translate-y-full',
           'lg:inset-y-0 lg:left-0 lg:w-[244px] lg:max-h-none lg:translate-y-0 lg:rounded-none lg:border-t-0 lg:border-r lg:pb-0',
         ].join(' ')}
@@ -246,7 +250,7 @@ export function DashboardBar({
           </div>
         )}
 
-        <nav aria-label="Restaurant" className="flex-1 overflow-y-auto px-3 py-3.5">
+        <nav aria-label="Restaurant" className="min-h-0 flex-1 overflow-y-auto px-3 py-3.5">
           {groups.map((group) => (
             <div key={group.name} className="mb-4 last:mb-0">
               <div className="flex items-center gap-2 px-3 pt-2 pb-2">
@@ -313,7 +317,7 @@ export function DashboardBar({
             loose text. It is the one object on this sand column that is about a
             person rather than a destination, so it gets its own surface -- a
             white card on the sand, with a hairline. */}
-        <div className="border-t border-rail-line p-2.5">
+        <div className="shrink-0 border-t border-rail-line p-2.5">
           <div className="rounded-[var(--p-r-block)] border border-rail-line bg-[var(--p-rail-raised)] p-2">
             <div className="flex items-center gap-2.5 rounded-[10px] p-1">
               <span

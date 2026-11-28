@@ -438,9 +438,9 @@ body {
      settled/ready/paid, a brick for money to chase. Both carry a matching
      wash so a tag can be one token instead of a colour-mix at every call
      site. */
-  --p-live: #176c3d;
+  --p-live: #11603a;
   --p-live-soft: #e8f4ec;
-  --p-due: #97271c;
+  --p-due: #7f1d1a;
   --p-due-soft: #fbeae7;
 
   /* ---- the rail --------------------------------------------------------
