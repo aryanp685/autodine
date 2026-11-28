@@ -6,7 +6,7 @@
  * The wizard is the first thing a new owner sees after signing up, and the
  * number and order of its steps are a product decision that changes more often
  * than the screens inside them. So the sequence lives here as data — one array,
- * read in order — and the page at `app/(staff)/onboarding` renders whatever it
+ * read in order — and the page at `app/onboarding` renders whatever it
  * finds. Adding or reordering a step is a one-line edit here, not a new route.
  *
  * WHAT THIS MODULE IS NOT
