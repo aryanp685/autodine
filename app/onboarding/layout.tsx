@@ -19,7 +19,10 @@ import { BrandLockup } from '@/components/BrandMark';
  */
 export default function OnboardingLayout({ children }: { children: ReactNode }) {
   return (
-    <div className="min-h-dvh bg-[var(--p-paper)]">
+    <div
+      data-surface="owner"
+      className="min-h-dvh bg-[var(--p-paper)] text-[color:var(--p-ink)]"
+    >
       <div className="mx-auto flex w-full max-w-3xl items-center px-4 pt-5 sm:px-6 sm:pt-7">
         <Link
           href="/"
