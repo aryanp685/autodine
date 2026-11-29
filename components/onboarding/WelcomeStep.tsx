@@ -9,12 +9,15 @@
  * inbox is the same artwork they just left.
  *
  * One action only — "Get started" — because a welcome screen that offers three
- * doors is a menu, not a welcome.
+ * doors is a menu, not a welcome. The action is an anchor so it still works
+ * before the page hydrates, and it takes over as a local step change once it
+ * does, so nothing navigates and the card cannot be left behind by a reload.
  */
 
 import { btn } from '@/components/owner/kit';
+import type { OnboardingStepProps } from '@/components/onboarding/types';
 
-export function WelcomeStep() {
+export function WelcomeStep({ onContinue }: Pick<OnboardingStepProps, 'onContinue'>) {
   return (
     <section className="overflow-hidden rounded-[22px] border border-hair bg-card shadow-[var(--p-shadow-1)]">
       <div className="relative overflow-hidden bg-[linear-gradient(180deg,#fffdf9,var(--p-paper-deep))] px-6 pt-8 pb-2 sm:px-8">
@@ -56,7 +59,14 @@ export function WelcomeStep() {
         </p>
 
         <div className="mt-6 flex flex-wrap items-center gap-4">
-          <a href="/onboarding?step=outlet" className={btn('accent', 'md')}>
+          <a
+            href="/onboarding?step=outlet"
+            className={btn('accent', 'md')}
+            onClick={(event) => {
+              event.preventDefault();
+              onContinue();
+            }}
+          >
             Get started
           </a>
           <span className="text-[11.5px] text-gink-46">About 3 minutes</span>
