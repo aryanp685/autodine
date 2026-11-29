@@ -4,6 +4,9 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
   test: {
     environment: 'node',
+    // A local run must not inherit a hosted Supabase project from the developer's
+    // shell; see the stub for why this does not weaken the deployment guard.
+    setupFiles: ['./test-vitest-stubs/isolate-env.ts'],
     // lib/ is the original set: pure logic, no rendering. components/ was
     // added for screens rendered through react-dom/server, which is the only
     // way here to check the markup a signed-in owner sees -- that branch
