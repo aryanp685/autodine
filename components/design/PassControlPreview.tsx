@@ -52,8 +52,6 @@ export function PassControlPreview({ state }: { state: PreviewState }) {
       </a>
 
       <div className="mx-auto flex w-full max-w-[1400px]">
-        <SideRail view={view} />
-
         <div className="min-w-0 flex-1">
           <header className="sticky top-0 z-20 border-b border-hair bg-paper">
             <BellMenu>
@@ -85,7 +83,7 @@ export function PassControlPreview({ state }: { state: PreviewState }) {
 
           <main id="pass-main" className="px-4 pb-16 pt-5 sm:px-6 sm:pt-6">
             <p className="mb-5 flex flex-wrap items-center gap-2 rounded-g border border-[color:var(--p-accent)]/25 bg-[color:var(--p-accent-wash)] px-3 py-2 text-xs text-gink-64">
-              <span className="font-semibold text-[color:var(--p-accent-ink)]">Design preview</span>
+              <span className="font-semibold text-[color:var(--p-accent-ink)]">Pass Control preview</span>
               Sample service data, no connection to a live restaurant. Nothing on this page reads or writes your
               database.
             </p>
@@ -99,6 +97,8 @@ export function PassControlPreview({ state }: { state: PreviewState }) {
             <StateGallery />
           </main>
         </div>
+
+        <SideRail view={view} />
       </div>
     </div>
   );
@@ -106,7 +106,7 @@ export function PassControlPreview({ state }: { state: PreviewState }) {
 
 function SideRail({ view }: { view: View }) {
   return (
-    <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col border-r border-hair bg-rail lg:flex">
+    <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col border-r border-hair bg-rail lg:order-first lg:flex">
       <div className="px-5 py-5">
         <div className="flex items-center gap-2.5">
           <span className="grid size-8 place-items-center rounded-g bg-accent text-sm font-bold text-[color:var(--p-on-accent)]">
