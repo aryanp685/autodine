@@ -1,4 +1,9 @@
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+
+import { WelcomeStep } from '@/components/onboarding/WelcomeStep';
+
 import { getOnboardingSteps, isOnboardingComplete, stepById } from './onboarding';
 
 const writableAccess = {
@@ -57,5 +62,15 @@ describe('onboarding', () => {
 
   it('treats a writable restaurant as complete', () => {
     expect(isOnboardingComplete(writableAccess)).toBe(true);
+  });
+
+  it('offers "Get started" as a form submit button, not a bare anchor', () => {
+    const markup = renderToStaticMarkup(createElement(WelcomeStep, { onContinue: () => {} }));
+
+    expect(markup).toContain('action="/onboarding"');
+    expect(markup).toContain('method="get"');
+    expect(markup).toContain('name="step" value="outlet"');
+    expect(markup).toMatch(/<button[^>]*type="submit"[^>]*>Get started<\/button>/);
+    expect(markup).not.toMatch(/<a[^>]*>Get started<\/a>/);
   });
 });

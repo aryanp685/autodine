@@ -58,9 +58,10 @@ export function WelcomeStep({ onContinue }: Pick<OnboardingStepProps, 'onContinu
           and your staff. Everything can be changed later from settings.
         </p>
 
-        <div className="mt-6 flex flex-wrap items-center gap-4">
-          <a
-            href="/onboarding?step=outlet"
+        <form action="/onboarding" method="get" className="mt-6 flex flex-wrap items-center gap-4">
+          <input type="hidden" name="step" value="outlet" />
+          <button
+            type="submit"
             className={btn('accent', 'md')}
             onClick={(event) => {
               event.preventDefault();
@@ -68,9 +69,9 @@ export function WelcomeStep({ onContinue }: Pick<OnboardingStepProps, 'onContinu
             }}
           >
             Get started
-          </a>
+          </button>
           <span className="text-[11.5px] text-gink-46">About 3 minutes</span>
-        </div>
+        </form>
 
         <ol className="mt-7 grid grid-cols-2 gap-x-4 gap-y-2.5 border-t border-hair pt-5 sm:grid-cols-4">
           {['Outlet', 'Menu', 'Tables', 'Staff'].map((label, index) => (
