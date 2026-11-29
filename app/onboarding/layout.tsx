@@ -21,7 +21,7 @@ export default function OnboardingLayout({ children }: { children: ReactNode }) 
   return (
     <div
       data-surface="owner"
-      className="min-h-dvh bg-[var(--p-paper)] text-[color:var(--p-ink)]"
+      className="flex min-h-dvh flex-col bg-[var(--p-paper)] text-[color:var(--p-ink)]"
     >
       <div className="mx-auto flex w-full max-w-3xl items-center px-4 pt-5 sm:px-6 sm:pt-7">
         <Link
@@ -33,7 +33,9 @@ export default function OnboardingLayout({ children }: { children: ReactNode }) 
         </Link>
       </div>
 
-      <main className="mx-auto w-full max-w-3xl px-4 pb-16 pt-6 sm:px-6 sm:pt-8">{children}</main>
+      <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col justify-center px-4 pt-6 pb-[max(4rem,env(safe-area-inset-bottom))] sm:px-6 sm:pt-8">
+        {children}
+      </main>
     </div>
   );
 }

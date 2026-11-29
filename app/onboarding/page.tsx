@@ -2,8 +2,13 @@ import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 
 import { OnboardingWizard } from '@/components/onboarding/OnboardingWizard';
-import { getStaffContext } from '@/lib/db/staff';
-import { getOnboardingSteps, isOnboardingComplete, resolveStepIndex } from '@/lib/onboarding';
+import { getStaffContext, type StaffContext } from '@/lib/db/staff';
+import {
+  getOnboardingSteps,
+  isOnboardingComplete,
+  resolveStepIndex,
+  type OnboardingProgress,
+} from '@/lib/onboarding';
 
 export const metadata: Metadata = {
   title: 'Set up your restaurant · AutoDine',
@@ -32,6 +37,32 @@ export const metadata: Metadata = {
  * clamped to the sequence, so a stale or crafted URL can never render a blank
  * wizard or reach past the last step.
  */
+/**
+ * What the caller's restaurant already has, read through the session's own
+ * Supabase client so Row Level Security decides visibility.
+ *
+ * A count over zero rows is `null`, and a failed read is treated the same way:
+ * "not there yet". That is the only safe default — claiming a step is done
+ * when the row could not be seen would be worse than showing the guide.
+ */
+async function readSetupProgress(context: StaffContext): Promise<OnboardingProgress> {
+  const { supabase, restaurantId } = context;
+
+  const [menu, tables, staff] = await Promise.all([
+    supabase.from('items').select('id', { count: 'exact', head: true }).eq('restaurant_id', restaurantId),
+    supabase.from('dining_tables').select('id', { count: 'exact', head: true }).eq('restaurant_id', restaurantId),
+    supabase.from('memberships').select('id', { count: 'exact', head: true }).eq('restaurant_id', restaurantId),
+  ]);
+
+  return {
+    // A resolved restaurant row is the outlet itself.
+    hasOutlet: true,
+    hasMenu: (menu.count ?? 0) > 0,
+    hasTables: (tables.count ?? 0) > 0,
+    hasStaff: (staff.count ?? 0) > 1,
+  };
+}
+
 export default async function OnboardingPage({
   searchParams,
 }: {
@@ -46,5 +77,9 @@ export default async function OnboardingPage({
     redirect('/dashboard');
   }
 
-  return <OnboardingWizard steps={steps} currentIndex={currentIndex} />;
+  // No context means demo mode or a signed-out visitor: the wizard still
+  // renders as a guide, with no step claimed done.
+  const progress = context ? await readSetupProgress(context) : undefined;
+
+  return <OnboardingWizard steps={steps} currentIndex={currentIndex} progress={progress} />;
 }

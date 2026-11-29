@@ -11,7 +11,7 @@
 
 import Link from 'next/link';
 
-import { btn } from '@/components/owner/chrome';
+import { btn } from '@/components/owner/kit';
 import type { OnboardingStepProps } from './types';
 
 export function FinishStep(_props: OnboardingStepProps) {

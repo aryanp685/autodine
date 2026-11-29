@@ -39,7 +39,7 @@ export type OnboardingStep = {
   id: string;
   /** Human-facing name shown in the stepper and the step header. */
   title: string;
-  /** Key resolved to a lazy-loaded placeholder by the wizard. */
+  /** Key resolved to a lazy-loaded step screen by the wizard. */
   component: string;
   /** Whether the step must be completed before finishing. */
   required: boolean;
@@ -75,17 +75,18 @@ export function stepById(id: string): OnboardingStep | undefined {
 }
 
 /**
- * Optional data-presence facts a step could later supply to sharpen the check.
+ * Data-presence facts the onboarding page reads once per visit.
  *
- * A real wizard would read these from the database (does the outlet have a menu
- * yet, are there any tables). The skeleton has no such reads, so every field is
- * optional and, when absent, is not treated as a failure — the conservative
- * writability gate below is the whole decision.
+ * These only sharpen what the wizard shows — a tick on a step whose data
+ * already exists. Every field is optional: when the database is unconfigured,
+ * the caller has no membership, or a read fails, the wizard renders as a guide
+ * and no step is claimed done. Nothing here grants or denies anything.
  */
 export type OnboardingProgress = {
   hasOutlet?: boolean;
   hasMenu?: boolean;
   hasTables?: boolean;
+  hasStaff?: boolean;
 };
 
 /**

@@ -12,7 +12,7 @@
  * doors is a menu, not a welcome.
  */
 
-import { btn } from '@/components/owner/chrome';
+import { btn } from '@/components/owner/kit';
 import type { OnboardingStepProps } from './types';
 
 export function WelcomeStep({ onContinue }: OnboardingStepProps) {
@@ -62,6 +62,20 @@ export function WelcomeStep({ onContinue }: OnboardingStepProps) {
           </button>
           <span className="text-[11.5px] text-gink-46">About 3 minutes</span>
         </div>
+
+        <ol className="mt-7 grid grid-cols-2 gap-x-4 gap-y-2.5 border-t border-hair pt-5 sm:grid-cols-4">
+          {['Outlet', 'Menu', 'Tables', 'Staff'].map((label, index) => (
+            <li key={label} className="flex min-w-0 items-center gap-2 text-[12px] text-gink-64">
+              <span
+                aria-hidden="true"
+                className="grid size-5 shrink-0 place-items-center rounded-full border border-hair bg-[var(--p-paper)] text-[10px] font-semibold tabular-nums text-gink-46"
+              >
+                {index + 1}
+              </span>
+              <span className="truncate">{label}</span>
+            </li>
+          ))}
+        </ol>
       </div>
     </section>
   );

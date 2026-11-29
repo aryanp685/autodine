@@ -11,14 +11,18 @@
  *
  * The six step screens are lazy-loaded: each is a separate chunk pulled in only
  * when it is the active step, so a new owner downloads the wizard, not six
- * screens at once. They are placeholders — none of them writes anything.
+ * screens at once.
+ *
+ * Welcome and All Set are moments, not tasks, so they carry no progress rail.
+ * The rail counts only the four setup steps between them — "Step 1 of 4" is the
+ * outlet, not the welcome card a first-time owner cannot fail.
  */
 
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import { useCallback } from 'react';
 
-import type { OnboardingStep } from '@/lib/onboarding';
+import type { OnboardingProgress, OnboardingStep } from '@/lib/onboarding';
 import type { OnboardingStepProps } from './types';
 
 /* Each step is its own lazily-fetched chunk, keyed by the config's component
@@ -40,32 +44,44 @@ const STEP_COMPONENTS: Record<string, React.ComponentType<OnboardingStepProps>> 
   FinishStep,
 };
 
+/** The two moments that sit outside the task sequence. */
+const MOMENT_STEPS = new Set(['WelcomeStep', 'FinishStep']);
+
+/** Which progress fact backs each setup step, as read by the page. */
+const PROGRESS_KEYS: Record<string, keyof OnboardingProgress> = {
+  outlet: 'hasOutlet',
+  menu: 'hasMenu',
+  tables: 'hasTables',
+  staff: 'hasStaff',
+};
+
 export type OnboardingWizardProps = {
   steps: OnboardingStep[];
   /** Zero-based index of the step to show, already validated by the server. */
   currentIndex: number;
+  /** What the restaurant already has; absent in demo mode or on a failed read. */
+  progress?: OnboardingProgress;
 };
 
-export function OnboardingWizard({ steps, currentIndex }: OnboardingWizardProps) {
+export function OnboardingWizard({ steps, currentIndex, progress }: OnboardingWizardProps) {
   const router = useRouter();
   const last = steps.length - 1;
 
   const goTo = useCallback(
     (index: number) => {
-      const clamped = Math.max(0, Math.min(index, last));
-      const next = steps[clamped];
-      // Continue / Skip move within the wizard; finishing leaves it for the
-      // dashboard. Using ?step= keeps the URL the single source of truth.
-      if (clamped > last) {
-        router.push('/dashboard');
-        return;
-      }
+      // Continue / Skip move within the wizard; the URL stays the source of
+      // truth so a reload lands on the same step. `onContinue` handles leaving
+      // the wizard on the last step.
+      const next = steps[Math.max(0, Math.min(index, last))];
       router.push(`/onboarding?step=${encodeURIComponent(next.id)}`);
     },
     [last, router, steps],
   );
 
   const current = steps[currentIndex];
+  const setupSteps = steps.filter((step) => !MOMENT_STEPS.has(step.component));
+  const setupIndex = setupSteps.findIndex((step) => step.id === current.id);
+  const isSetupStep = setupIndex >= 0;
 
   const stepProps: OnboardingStepProps = {
     title: current.title,
@@ -79,59 +95,66 @@ export function OnboardingWizard({ steps, currentIndex }: OnboardingWizardProps)
     canSkip: current.canSkip,
     onSkip: current.canSkip ? () => goTo(currentIndex + 1) : undefined,
     isLast: currentIndex === last,
+    stepNumber: isSetupStep ? setupIndex + 1 : undefined,
+    stepTotal: isSetupStep ? setupSteps.length : undefined,
   };
 
   const ActiveStep = STEP_COMPONENTS[current.component];
 
   return (
     <div className="mx-auto w-full max-w-2xl">
-      <header className="mb-6">
-        <h1 className="text-[22px] font-semibold text-gink-90">Set up your restaurant</h1>
-        <p className="mt-1 text-[13px] text-gink-64">
-          A few quick steps and you are ready to serve.
-        </p>
-      </header>
+      {isSetupStep ? (
+        <header className="mb-5 sm:mb-7">
+          <div className="flex items-end justify-between gap-4">
+            <div className="min-w-0">
+              <p className="text-[10.5px] font-semibold uppercase tracking-[0.18em] text-[var(--p-accent-strong)]">
+                First run
+              </p>
+              <h1 className="mt-1.5 font-display text-[clamp(1.5rem,4.6vw,1.9rem)] leading-[1.1] font-semibold tracking-[-0.03em] text-gink">
+                Set up your restaurant
+              </h1>
+            </div>
+          </div>
 
-      <ol className="mb-6 flex flex-wrap items-center gap-x-3 gap-y-2 text-[12.5px]">
-        {steps.map((step, index) => {
-          const state =
-            index < currentIndex ? 'complete' : index === currentIndex ? 'current' : 'upcoming';
-          return (
-            <li key={step.id} className="flex items-center gap-2">
-              <span
-                aria-hidden="true"
-                className={
-                  state === 'complete'
-                    ? 'grid size-5 place-items-center rounded-full bg-gink-90 text-white'
-                    : state === 'current'
-                      ? 'grid size-5 place-items-center rounded-full bg-[var(--p-accent)] text-white'
-                      : 'grid size-5 place-items-center rounded-full border border-black/10 text-gink-46'
-                }
-              >
-                {state === 'complete' ? '\u2713' : index + 1}
-              </span>
-              <span
-                className={
-                  state === 'upcoming'
-                    ? 'text-gink-46'
-                    : state === 'current'
-                      ? 'font-medium text-gink-90'
-                      : 'text-gink-64'
-                }
-                aria-current={state === 'current' ? 'step' : undefined}
-              >
-                {step.title}
-              </span>
-              {index < last ? <span className="text-gink-46">&rarr;</span> : null}
-            </li>
-          );
-        })}
-      </ol>
+          <ol className="mt-4 flex gap-1.5" aria-label="Setup progress">
+            {setupSteps.map((step, index) => {
+              const done = progress?.[PROGRESS_KEYS[step.id]] === true;
+              const state = done || index < setupIndex ? 'complete' : index === setupIndex ? 'current' : 'upcoming';
+              return (
+                <li key={step.id} className="min-w-0 flex-1" aria-current={state === 'current' ? 'step' : undefined}>
+                  <span
+                    className={
+                      state === 'complete'
+                        ? 'block h-1.5 rounded-full bg-[var(--p-accent)]'
+                        : state === 'current'
+                          ? 'block h-1.5 rounded-full bg-[color-mix(in_oklab,var(--p-accent)_55%,transparent)]'
+                          : 'block h-1.5 rounded-full bg-[var(--p-ink-07)]'
+                    }
+                  />
+                  <span
+                    className={
+                      'mt-2 hidden truncate text-[11.5px] sm:block ' +
+                      (state === 'current' ? 'font-semibold text-gink' : 'text-gink-46')
+                    }
+                  >
+                    {step.title}
+                    {done ? (
+                      <span className="ml-1.5 text-[var(--p-accent-strong)]" aria-label="already set up">
+                        ✓
+                      </span>
+                    ) : null}
+                  </span>
+                </li>
+              );
+            })}
+          </ol>
+        </header>
+      ) : null}
 
       {ActiveStep ? (
         <ActiveStep {...stepProps} />
       ) : (
-        <section className="rounded-2xl border border-black/5 bg-white p-6 text-[13px] text-gink-64">
+        <section className="rounded-[22px] border border-hair bg-card p-6 text-[13px] text-gink-64 shadow-[var(--p-shadow-1)]">
           This step has no screen yet.
         </section>
       )}
