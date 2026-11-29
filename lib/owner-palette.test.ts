@@ -134,3 +134,46 @@ describe('no colour survives from a palette that has been replaced', () => {
     expect(block).toContain('var(--p-accent)');
   });
 });
+
+/**
+ * Phase 3: the chrome is MAPPED onto the room, not painted beside it.
+ *
+ * The owner asked for the sand rail with the orange pill, so the rail itself
+ * stays. What this pins is that the chrome has no colour of its own: the rail
+ * column, the filled current row and the top bar all read from the same tokens
+ * the cards do, and the owner field and the auth field stay the same cream.
+ * Move the accent and the row moves with it; drift the field and this fails.
+ */
+describe('owner chrome is mapped onto the same room as auth', () => {
+  function authTokens(): Record<string, string> {
+    const start = css.indexOf("[data-surface='owner'][data-auth-shell] {");
+    expect(start, 'the auth shell token block has moved or been renamed').toBeGreaterThan(-1);
+    const block = css.slice(start, css.indexOf('\n}', start));
+    const out: Record<string, string> = {};
+    for (const m of block.matchAll(/^\s*--([\w-]+)\s*:\s*([^;]+);/gm)) out[m[1]] = m[2].trim();
+    return out;
+  }
+
+  it('paints the current row in the one action colour, with a readable label', () => {
+    expect(tokens['p-rail-active']).toBe(tokens['p-accent']);
+    expect(
+      contrast(rgb(tokens['p-rail-active-ink']), rgb(tokens['p-rail-active'])),
+      'the label on the filled current row',
+    ).toBeGreaterThanOrEqual(4.5);
+    for (const name of ['p-rail-raised', 'p-rail-line', 'p-rail-hover', 'p-rail-active-ink']) {
+      expect(tokens[name], `--${name} is missing`).toBeTruthy();
+    }
+  });
+
+  it('keeps the owner field and the auth field on one cream', () => {
+    const auth = authTokens();
+    const owner = rgb(tokens['p-paper']);
+    const authPaper = rgb(auth['p-paper'] as string);
+    for (let i = 0; i < 3; i += 1) {
+      expect(
+        Math.abs(owner[i] - authPaper[i]),
+        'the owner room and the auth room have drifted onto different fields',
+      ).toBeLessThanOrEqual(8);
+    }
+  });
+});

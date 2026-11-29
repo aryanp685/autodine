@@ -58,6 +58,13 @@ Acceptance: a newly confirmed owner sees the welcome, completes setup, sees All 
 
 ## Phase 3: Owner surface reskin
 Goal: menu, tables, orders and reports inherit the same room.
-- [ ] Token mapping for owner chrome, ratcheted through the design guard.
+- [x] Token mapping for owner chrome, ratcheted through the design guard.
+
+The mapping (kept honest by `lib/owner-palette.test.ts`): the rail column, the
+filled current row and the top bar read from `--p-rail*` and `--p-accent`, never
+from a hex of their own; `--p-rail-active` must equal `--p-accent`, so the row
+moves when the action colour moves; the owner field and the auth field stay one
+cream (per-channel drift ≤ 8). The sand rail and orange pill the owner chose on
+2026-11-27 stay as they are -- the reskin is the mapping, not a repaint.
 
 Acceptance: owner pages match the auth room and the guard still passes.
