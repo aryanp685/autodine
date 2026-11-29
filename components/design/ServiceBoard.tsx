@@ -82,27 +82,27 @@ export function ServiceBoard() {
               const stage = stageChip[order.stage];
               return (
                 <li key={order.table}>
-                  <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 sm:px-5">
-                    <div className="flex w-16 shrink-0 flex-col">
+                  <div className="grid grid-cols-[3.5rem_minmax(0,1fr)] items-center gap-x-3 gap-y-2 px-4 py-3 sm:grid-cols-[4rem_minmax(0,1fr)_auto] sm:px-5">
+                    <div className="flex flex-col">
                       <span className="text-base font-semibold tabular-nums text-[color:var(--p-heading)]">
                         T{order.table}
                       </span>
                       <span className="text-xs text-gink-46">{order.guests} guests</span>
                     </div>
-                    <div className="min-w-0 flex-1">
+                    <div className="min-w-0">
                       <p className="truncate text-sm text-gink">{order.items}</p>
                       <p className="mt-0.5 text-xs text-gink-46">{order.wait}</p>
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="col-start-2 flex flex-wrap items-center justify-end gap-2 sm:col-start-auto">
                       <Chip tone={stage.tone}>{stage.label}</Chip>
                       {order.bill ? <Chip tone="due">Bill asked</Chip> : null}
+                      <p className="whitespace-nowrap text-sm font-semibold tabular-nums text-[color:var(--p-heading)] sm:w-20 sm:text-right">
+                        {rupees(order.amount)}
+                      </p>
+                      <ButtonLink href={`/design?view=tables`} size="sm">
+                        Open
+                      </ButtonLink>
                     </div>
-                    <p className="w-20 text-right text-sm font-semibold tabular-nums text-[color:var(--p-heading)]">
-                      {rupees(order.amount)}
-                    </p>
-                    <ButtonLink href={`/design?view=tables`} size="sm">
-                      Open
-                    </ButtonLink>
                   </div>
                 </li>
               );
