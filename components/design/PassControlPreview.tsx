@@ -167,7 +167,6 @@ function MobileNav({ view }: { view: View }) {
             key={item.id}
             href={`/design?view=${item.id}`}
             aria-label={item.label}
-            role="button"
             prefetch={false}
             aria-current={active ? 'page' : undefined}
             className={`shrink-0 rounded-g px-3 py-1.5 text-xs font-semibold transition-colors ${FOCUS} ${
