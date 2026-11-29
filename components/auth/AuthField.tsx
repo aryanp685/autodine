@@ -2,7 +2,7 @@
 
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { useState, type InputHTMLAttributes } from 'react';
-import { inputClass } from '@/components/owner/chrome';
+import { inputClass } from '@/components/owner/kit';
 
 type FieldType = 'text' | 'email' | 'tel' | 'password';
 
