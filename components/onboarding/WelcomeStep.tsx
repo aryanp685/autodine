@@ -9,9 +9,10 @@
  * inbox is the same artwork they just left.
  *
  * One action only — "Get started" — because a welcome screen that offers three
- * doors is a menu, not a welcome. The action is an anchor so it still works
- * before the page hydrates, and it takes over as a local step change once it
- * does, so nothing navigates and the card cannot be left behind by a reload.
+ * doors is a menu, not a welcome. The action is a GET form to `?step=outlet`
+ * with a submit button, so it is an action rather than a link and still works
+ * before the page hydrates; once hydrated it takes over as a local step change,
+ * so nothing navigates and the card cannot be left behind by a reload.
  */
 
 import { btn } from '@/components/owner/kit';

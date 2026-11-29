@@ -1990,3 +1990,144 @@ html.splash-seen [data-splash] {
     }
   }
 }
+
+/* =========================================================================
+   PASS CONTROL — approved direction, 2026-11-29.
+
+   A cool, quiet operations room: near-white page, white panels, one burnt
+   orange for action, and status colour only where a table needs a human.
+   Everything here is scoped to [data-surface='pass'], which the design
+   preview route carries, so no existing screen changes colour or geometry.
+   The token names are the product's own -- `bg-paper`, `text-gink`,
+   `border-hair`, `bg-accent`, `shadow-g1` -- so a component moved onto this
+   surface inherits the room instead of being restyled by hand.
+   ========================================================================= */
+[data-surface='pass'] {
+  --p-paper: #f6f7f9;
+  --p-paper-deep: #eceff3;
+  --p-paper-veil: rgba(16, 24, 36, 0.02);
+  --p-surface: #ffffff;
+  --p-card: #ffffff;
+
+  --p-heading: #0e141b;
+  --p-ink: #1c2530;
+  --p-ink-80: rgba(28, 37, 48, 0.86);
+  /* 0.74 on white is 5.4:1 — meta type stays readable at 12px. */
+  --p-ink-64: rgba(28, 37, 48, 0.74);
+  --p-ink-46: rgba(28, 37, 48, 0.64);
+  --p-ink-28: rgba(28, 37, 48, 0.38);
+  --p-ink-12: rgba(28, 37, 48, 0.14);
+  --p-ink-07: rgba(28, 37, 48, 0.06);
+  --p-ink-04: rgba(28, 37, 48, 0.035);
+  --p-on-ink: #ffffff;
+  --p-on-ink-64: rgba(255, 255, 255, 0.74);
+
+  /* ONE ORANGE. The direction's accent is 3.6:1 on white, so
+     it is a fill, never body type. `--p-accent-ink` is the type-safe step
+     (5.4:1) and `--p-on-accent` is what sits on the fill (5.0:1). */
+  --p-accent: #e4572e;
+  --p-accent-strong: #c8431f;
+  --p-accent-deep: #b23e17;
+  --p-accent-soft: #fdeee8;
+  --p-accent-ink: #b23e17;
+  --p-accent-wash: rgba(228, 87, 46, 0.07);
+  --p-brass: #e4572e;
+  --p-on-accent: #12191f;
+
+  /* Status is meaning, never decoration: settled, waiting, late. */
+  --p-live: #12653f;
+  --p-live-soft: #e6f4ec;
+  --p-warn: #8a5300;
+  --p-warn-soft: #fdf1dc;
+  --p-due: #a3271c;
+  --p-due-soft: #fdecea;
+
+  /* The rail is a white sheet on the grey room, not a coloured column. */
+  --p-rail: #ffffff;
+  --p-rail-raised: #f2f4f7;
+  --p-rail-ink: #1c2530;
+  --p-rail-ink-64: rgba(28, 37, 48, 0.74);
+  --p-rail-ink-40: rgba(28, 37, 48, 0.6);
+  --p-rail-line: rgba(16, 24, 36, 0.09);
+  --p-rail-active: #e4572e;
+  --p-rail-active-ink: #12191f;
+  --p-rail-hover: rgba(228, 87, 46, 0.09);
+
+  --p-line: rgba(16, 24, 36, 0.1);
+  --p-line-soft: rgba(16, 24, 36, 0.06);
+  --p-line-strong: rgba(16, 24, 36, 0.2);
+
+  /* 10px is the direction's radius: compact enough to read as a tool. */
+  --p-r: 10px;
+  --p-r-lg: 14px;
+  --p-r-card: 14px;
+  --p-r-block: 12px;
+  --p-r-control: 10px;
+  --p-r-chip: 8px;
+
+  --p-shadow-1: 0 1px 2px rgba(16, 24, 36, 0.06), 0 1px 1px rgba(16, 24, 36, 0.04);
+  --p-shadow-2: 0 4px 10px -4px rgba(16, 24, 36, 0.12), 0 22px 44px -28px rgba(16, 24, 36, 0.45);
+
+  background: var(--p-paper);
+  color: var(--p-ink);
+}
+
+@layer components {
+  /* Status chip: one token per meaning, so a tag is never re-coloured at a
+     call site. */
+  [data-surface='pass'] .pc-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    padding: 0.1875rem 0.5rem;
+    border-radius: 999px;
+    font-size: 0.6875rem;
+    font-weight: 600;
+    line-height: 1.45;
+    letter-spacing: 0.01em;
+    white-space: nowrap;
+  }
+  [data-surface='pass'] .pc-chip[data-tone='new'] { background: var(--p-accent-soft); color: var(--p-accent-ink); }
+  [data-surface='pass'] .pc-chip[data-tone='prep'] { background: var(--p-warn-soft); color: var(--p-warn); }
+  [data-surface='pass'] .pc-chip[data-tone='ready'] { background: var(--p-live-soft); color: var(--p-live); }
+  [data-surface='pass'] .pc-chip[data-tone='due'] { background: var(--p-due-soft); color: var(--p-due); }
+  [data-surface='pass'] .pc-chip[data-tone='quiet'] { background: var(--p-ink-07); color: var(--p-ink-64); }
+
+  [data-surface='pass'] .pc-chip .pc-dot {
+    width: 0.375rem;
+    height: 0.375rem;
+    border-radius: 999px;
+    background: currentColor;
+  }
+
+  /* Skeleton: one opacity pulse on a flat fill. No shimmer sweep — it costs
+     paint on a mid-range phone and says nothing the pulse does not. */
+  [data-surface='pass'] .pc-skel {
+    background: var(--p-ink-07);
+    border-radius: 6px;
+    animation: skelpulse 1.6s ease-in-out infinite;
+  }
+
+  [data-surface='pass'] .pc-enter {
+    animation: pc-enter 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  /* The notes panel opens by being a link target, so the first tap works
+     before React has attached anything. */
+  [data-surface='pass'] .pc-notes {
+    display: none;
+  }
+  [data-surface='pass'] .pc-notes:target {
+    display: block;
+  }
+}
+
+@keyframes pc-enter {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-surface='pass'] .pc-skel,
+  [data-surface='pass'] .pc-enter { animation: none; }
+}
