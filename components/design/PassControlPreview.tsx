@@ -126,7 +126,6 @@ function SideRail({ view }: { view: View }) {
               key={item.id}
               href={`/design?view=${item.id}`}
               aria-label={item.label}
-              role="button"
               prefetch={false}
               aria-current={active ? 'page' : undefined}
               className={`flex w-full items-center justify-between gap-2 rounded-g px-3 py-2 text-sm font-medium transition-colors ${FOCUS} ${
