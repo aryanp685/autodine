@@ -3,39 +3,36 @@
 /**
  * The onboarding wizard shell.
  *
- * It owns exactly one piece of state — which step is showing — and that lives
- * in the `?step=` URL rather than in React, so a reload, a back-button press and
- * a shared link all land on the same step. The server page validates the
- * requested step against the sequence before this renders; here we only move
- * between steps and draw the progress rail.
- *
- * The six step screens are lazy-loaded: each is a separate chunk pulled in only
- * when it is the active step, so a new owner downloads the wizard, not six
- * screens at once.
+ * The page reads `?step=` and hands this component the step to start on, so a
+ * reload or a link a support agent sends lands on the right card. Moving between
+ * steps then happens in React state: rewriting the URL with the History API
+ * makes Next's router treat it as a navigation and re-render the route from its
+ * cache, which emptied the page between cards. The URL therefore names the step
+ * you arrived on; the rail and the cards move instantly after that.
  *
  * Welcome and All Set are moments, not tasks, so they carry no progress rail.
  * The rail counts only the four setup steps between them — "Step 1 of 4" is the
  * outlet, not the welcome card a first-time owner cannot fail.
  */
 
-import dynamic from 'next/dynamic';
-import { useRouter } from 'next/navigation';
-import { useCallback } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import type { ComponentType } from 'react';
 
 import type { OnboardingProgress, OnboardingStep } from '@/lib/onboarding';
 import type { OnboardingStepProps } from './types';
+import { FinishStep } from './FinishStep';
+import { MenuStep } from './MenuStep';
+import { OutletStep } from './OutletStep';
+import { StaffStep } from './StaffStep';
+import { TablesStep } from './TablesStep';
+import { WelcomeStep } from './WelcomeStep';
 
-/* Each step is its own lazily-fetched chunk, keyed by the config's component
-   name. A step the config does not name is rendered as a plain message rather
-   than crashing the wizard. */
-const WelcomeStep = dynamic(() => import('./WelcomeStep').then((m) => m.WelcomeStep));
-const OutletStep = dynamic(() => import('./OutletStep').then((m) => m.OutletStep));
-const MenuStep = dynamic(() => import('./MenuStep').then((m) => m.MenuStep));
-const TablesStep = dynamic(() => import('./TablesStep').then((m) => m.TablesStep));
-const StaffStep = dynamic(() => import('./StaffStep').then((m) => m.StaffStep));
-const FinishStep = dynamic(() => import('./FinishStep').then((m) => m.FinishStep));
-
-const STEP_COMPONENTS: Record<string, React.ComponentType<OnboardingStepProps>> = {
+/* Each step screen is bundled with the wizard. They used to be lazy chunks,
+   one download per step -- but a move between steps then waited on a chunk
+   that had not been fetched yet, and a slow or failed fetch left the page
+   blank with no fallback. The six cards together are small, so they ship
+   with the wizard and every move is instant. */
+const STEP_COMPONENTS: Record<string, ComponentType<OnboardingStepProps>> = {
   WelcomeStep,
   OutletStep,
   MenuStep,
@@ -64,21 +61,43 @@ export type OnboardingWizardProps = {
 };
 
 export function OnboardingWizard({ steps, currentIndex, progress }: OnboardingWizardProps) {
-  const router = useRouter();
   const last = steps.length - 1;
+  const [active, setActive] = useState(currentIndex);
+
+  // The URL is still the record: the server renders the first step, and each
+  // move rewrites `?step=` with history.pushState so a reload or a shared link
+  // lands on the same card. Switching locally avoids a server round-trip for a
+  // change the client can draw immediately.
+  useEffect(() => {
+    setActive(currentIndex);
+  }, [currentIndex]);
+
+  const indexFromLocation = useCallback(() => {
+    const requested = new URLSearchParams(window.location.search).get('step');
+    if (!requested) return 0;
+    const byId = steps.findIndex((step) => step.id === requested);
+    if (byId >= 0) return byId;
+    const byNumber = Number(requested);
+    return Number.isInteger(byNumber) && byNumber >= 1 && byNumber <= steps.length
+      ? byNumber - 1
+      : 0;
+  }, [steps]);
+
+  useEffect(() => {
+    const onPop = () => setActive(indexFromLocation());
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, [indexFromLocation]);
 
   const goTo = useCallback(
     (index: number) => {
-      // Continue / Skip move within the wizard; the URL stays the source of
-      // truth so a reload lands on the same step. `onContinue` handles leaving
-      // the wizard on the last step.
-      const next = steps[Math.max(0, Math.min(index, last))];
-      router.push(`/onboarding?step=${encodeURIComponent(next.id)}`);
+      setActive(Math.max(0, Math.min(index, last)));
     },
-    [last, router, steps],
+    [last],
   );
 
-  const current = steps[currentIndex];
+  const stepIndex = Math.max(0, Math.min(active, last));
+  const current = steps[stepIndex];
   const setupSteps = steps.filter((step) => !MOMENT_STEPS.has(step.component));
   const setupIndex = setupSteps.findIndex((step) => step.id === current.id);
   const isSetupStep = setupIndex >= 0;
@@ -86,15 +105,15 @@ export function OnboardingWizard({ steps, currentIndex, progress }: OnboardingWi
   const stepProps: OnboardingStepProps = {
     title: current.title,
     onContinue: () => {
-      if (currentIndex === last) {
-        router.push('/dashboard');
+      if (stepIndex === last) {
+        window.location.assign('/dashboard');
         return;
       }
-      goTo(currentIndex + 1);
+      goTo(stepIndex + 1);
     },
     canSkip: current.canSkip,
-    onSkip: current.canSkip ? () => goTo(currentIndex + 1) : undefined,
-    isLast: currentIndex === last,
+    onSkip: current.canSkip ? () => goTo(stepIndex + 1) : undefined,
+    isLast: stepIndex === last,
     stepNumber: isSetupStep ? setupIndex + 1 : undefined,
     stepTotal: isSetupStep ? setupSteps.length : undefined,
   };

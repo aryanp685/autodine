@@ -13,9 +13,8 @@
  */
 
 import { btn } from '@/components/owner/kit';
-import type { OnboardingStepProps } from './types';
 
-export function WelcomeStep({ onContinue }: OnboardingStepProps) {
+export function WelcomeStep() {
   return (
     <section className="overflow-hidden rounded-[22px] border border-hair bg-card shadow-[var(--p-shadow-1)]">
       <div className="relative overflow-hidden bg-[linear-gradient(180deg,#fffdf9,var(--p-paper-deep))] px-6 pt-8 pb-2 sm:px-8">
@@ -57,9 +56,9 @@ export function WelcomeStep({ onContinue }: OnboardingStepProps) {
         </p>
 
         <div className="mt-6 flex flex-wrap items-center gap-4">
-          <button type="button" className={btn('accent', 'md')} onClick={onContinue}>
+          <a href="/onboarding?step=outlet" className={btn('accent', 'md')}>
             Get started
-          </button>
+          </a>
           <span className="text-[11.5px] text-gink-46">About 3 minutes</span>
         </div>
 
