@@ -177,7 +177,7 @@ export function DashboardBar({
           drawer closes it without intercepting taps on the drawer itself. */}
       <button
         type="button"
-        aria-label="Close menu"
+        aria-label="Close navigation"
         tabIndex={open ? 0 : -1}
         onClick={() => setOpen(false)}
         className={[

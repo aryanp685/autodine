@@ -606,7 +606,7 @@ export function Dashboard({
                   className="mb-3 block h-[3px] w-7 rounded-full"
                   style={{ backgroundColor: rule }}
                 />
-                <p className="text-[11px] font-semibold tracking-[0.06em] text-gink-64 uppercase">{card.label}</p>
+                <p className="text-[11.5px] font-semibold tracking-[0.06em] text-gink-64 uppercase">{card.label}</p>
                 <span className="mt-1.5 text-[clamp(1.55rem,2.3vw,1.9rem)] leading-none font-semibold tracking-[-0.03em] text-gink tabular-nums">
                   {card.value}
                 </span>
