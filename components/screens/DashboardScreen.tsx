@@ -236,6 +236,7 @@ export function Dashboard({
   return (
     <OwnerPage active="overview" outlet={outlet} signOut={!blocked}>
       <OpsSurface tone="welcome">
+      <div className="overview-premium">
         {/* The overview is a read of the database, so it is only as true as the
             last render. This re-renders it on a slow timer while the tab is
             visible and nobody is typing -- see components/owner/AutoRefresh. */}
@@ -246,60 +247,21 @@ export function Dashboard({
         Fraunces on a white card, like the reference dashboard's welcome panel.
         Everything under it keeps the kit's own type.
       */}
-      <header className="mb-6 sm:mb-7">
-        <div className="relative overflow-hidden rounded-[var(--p-r-card)] border border-[var(--p-line-soft)] bg-[linear-gradient(180deg,var(--p-card),color-mix(in_oklab,var(--p-paper-deep)_55%,var(--p-card)))] px-5 py-6 shadow-[var(--p-shadow-1),inset_0_1px_0_rgba(255,255,255,0.6)] sm:px-7 sm:py-7">
-          {/* The card opens with a short warm rule: the one piece of the
-              landing page's paper-and-ember language that survives a dense
-              screen without adding a second accent. */}
-          <span
-            aria-hidden="true"
-            className="absolute inset-x-0 top-0 h-[2px] bg-[linear-gradient(90deg,var(--p-accent),color-mix(in_oklab,var(--p-accent)_35%,transparent)_38%,transparent)]"
-          />
-          <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
-            <div className="min-w-0">
-              <p className="flex items-center gap-2 text-[10.5px] font-semibold tracking-[0.2em] text-[var(--p-ink-46)] uppercase">
-                <span aria-hidden="true" className="size-1.5 rounded-full bg-[var(--p-accent)]" />
-                {live ? 'Your restaurant, at a glance' : 'Sample dashboard · fictional data'}
-              </p>
-              <h1 className="ov-display mt-3 text-[clamp(1.9rem,2.7vw,2.55rem)] leading-[1.08] font-semibold tracking-[-0.02em] text-balance break-words text-gink">
-                {greeting}
-                {venueName ? `, ${venueName}.` : '.'}
-              </h1>
-              <p className="mt-2.5 max-w-[60ch] text-[13.5px] leading-[1.6] text-gink-64">
-                {live ? 'Here’s what’s happening in your restaurant today.' : venueMeta}
-              </p>
-            </div>
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:gap-7 lg:flex-col lg:items-end lg:gap-2.5 lg:pb-1.5">
-              {/* The clock the house runs on, and whether this screen is
-                  telling the truth right now. Both were links to the counter
-                  and the kitchen board before; those two live in the rail, and
-                  a masthead should answer a question, not offer a detour. */}
-              <div className="flex items-baseline gap-2">
-                {/* suppressHydrationWarning: the clock is read on the server and
-                    again in the browser, and a minute boundary between the two
-                    is a real difference, not a bug. */}
-                <span
-                  className="ov-display text-[1.6rem] leading-none font-semibold tracking-[-0.02em] text-gink tabular-nums"
-                  suppressHydrationWarning
-                >
-                  {venueClock}
-                </span>
-                <span
-                  className="text-[11.5px] font-medium text-[var(--p-ink-46)]"
-                  suppressHydrationWarning
-                >
-                  {venueDate} · restaurant time
-                </span>
-              </div>
-              <p className="inline-flex items-center gap-2 self-start rounded-full border border-[var(--p-line-soft)] bg-[var(--p-paper)] px-2.5 py-1 text-[10.5px] font-semibold tracking-[0.08em] text-[var(--p-ink-64)] uppercase sm:self-auto lg:self-end">
-                <span
-                  aria-hidden="true"
-                  className={live && !blocked ? 'ov-live-dot' : 'ov-live-dot ov-live-dot--still'}
-                />
-                {live && !blocked ? 'Live · refreshes itself' : live ? 'Sign in to see today' : 'Sample data'}
-              </p>
-            </div>
-          </div>
+      <header className="overview-welcome">
+        <div className="overview-welcome-copy">
+          <p className="overview-eyebrow"><span /> {live ? 'YOUR RESTAURANT OVERVIEW' : 'SAMPLE DASHBOARD · FICTIONAL DATA'}</p>
+          <h1>{greeting}{venueName ? `, ${venueName}.` : '.'}</h1>
+          <p className="overview-intro">{live ? 'A little clarity for a great day of service. Here’s what’s happening at your restaurant.' : venueMeta}</p>
+          {!blocked && <div className="overview-actions">
+            <Link href="/dashboard/orders" className="overview-action-primary">View orders <span aria-hidden="true">↗</span></Link>
+            <Link href="/dashboard/tables" className="overview-action-secondary">Tables &amp; QR <span aria-hidden="true">→</span></Link>
+          </div>}
+        </div>
+        <div className="overview-clock">
+          <span className="overview-clock-label">RESTAURANT TIME</span>
+          <strong suppressHydrationWarning>{venueClock}</strong>
+          <span suppressHydrationWarning>{venueDate}</span>
+          <span className="overview-live"><i className={live && !blocked ? 'ov-live-dot' : 'ov-live-dot ov-live-dot--still'} />{live && !blocked ? 'Live · refreshes itself' : live ? 'Sign in to see today' : 'Sample data'}</span>
         </div>
       </header>
 
@@ -351,6 +313,7 @@ export function Dashboard({
               >
                 Plans
               </Link>
+              <span aria-hidden="true" className="mx-2 text-gink-46">·</span>
               {/* The plan line is where an owner notices their trial is ending.
                   It also points at the subscription page rather than only at
                   the marketing pricing page, because what they need next is
@@ -432,6 +395,10 @@ export function Dashboard({
         same buckets, the figures are the same `Stat`, and the plan line above
         still comes from the database on every load.
       */}
+      <div className="overview-section-heading">
+        <div><p>THE DAILY PICTURE</p><h2>Today at a glance</h2></div>
+        <span>Today · restaurant time</span>
+      </div>
       <section aria-label="Today at a glance" className="grid gap-4 lg:grid-cols-[1.62fr_1fr] lg:items-stretch">
         {/* ------------------------------------------------------------ hero */}
         <div
@@ -1001,6 +968,7 @@ export function Dashboard({
         "today, restaurant time" under the title. Both facts are still stated;
         neither is stated twice.
       */}
+      </div>
       </OpsSurface>
     </OwnerPage>
   );

@@ -195,7 +195,7 @@ export function DashboardBar({
           /* Phone: a sheet from the bottom edge, because the thumb is there.
              Tablet: the same sheet. Laptop: a fixed rail that is part of the
              layout and never moves. One tree, three positions. */
-          'fixed z-50 flex flex-col bg-rail text-rail-ink',
+          'dashboard-rail fixed z-50 flex flex-col bg-rail text-rail-ink',
           /* Two shadows, both doing a job: an outer one to lift the sheet off
              the page, and an inner lit edge on the rail's right side so the
              sand column has a boundary against the paper instead of ending in
@@ -374,7 +374,7 @@ export function DashboardBar({
           /* The sheet colour, not the field: the bar is chrome, and on a pale
              field a white bar with a hairline reads as a bar, while a grey one
              reads as a band of the page that forgot to scroll. */
-          'sticky top-0 z-30 border-b border-hair bg-card lg:pl-[244px]',
+          'dashboard-topbar sticky top-0 z-30 border-b border-hair bg-card lg:pl-[244px]',
           'transition-shadow duration-200 ease-[var(--o-ease)]',
           /* One elevation token, not a hand-tuned shadow: the bar lifts to the
              same contact shadow as a card, so the shell and the content agree
