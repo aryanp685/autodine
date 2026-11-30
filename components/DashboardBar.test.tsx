@@ -147,4 +147,16 @@ describe('DashboardBar, the rail', () => {
     const form = out.slice(out.indexOf('Sign out') - 400, out.indexOf('Sign out'));
     expect(form).not.toContain('w-full');
   });
+
+  it('makes the phone drawer cover the screen instead of floating over half of it', () => {
+    const out = html({ active: 'overview' });
+    // A partial sheet leaves the page showing through above it, so the menu
+    // rows sit on top of the dashboard's own words: two texts in the same
+    // place, and the one behind is still readable to anything measuring the
+    // page. The drawer owns the whole screen on a phone and becomes the rail
+    // again from lg up.
+    expect(out).toContain('inset-y-0 max-h-none');
+    expect(out).not.toContain('max-h-[80dvh]');
+    expect(out).toContain('lg:translate-y-0');
+  });
 });

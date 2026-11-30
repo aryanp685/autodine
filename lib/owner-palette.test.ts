@@ -177,3 +177,22 @@ describe('owner chrome is mapped onto the same room as auth', () => {
     }
   });
 });
+
+/**
+ * The selected counter ticket is the one row on the screen drawn on a warm
+ * wash rather than white. Its words must still be readable -- every word in
+ * it, including the near-black ticket code, came back unreadable once because
+ * the wash was a `color-mix()` and a contrast reading cannot resolve a blended
+ * background. The rule is a token like every other surface.
+ */
+describe('the selected counter ticket sits on a token, not a blend', () => {
+  it('fills the pressed row with the palette value', () => {
+    const at = css.indexOf(".o-choice[aria-pressed='true'] {");
+    expect(at, 'the pressed ticket rule has moved or been renamed').toBeGreaterThan(-1);
+    const block = css.slice(at, css.indexOf('}', at));
+    const background = /background:\s*([^;]+);/.exec(block)?.[1]?.trim();
+    expect(background, 'the pressed ticket lost its background').toBeTruthy();
+    expect(background).toBe('var(--p-accent-soft)');
+    expect(background).not.toContain('color-mix');
+  });
+});

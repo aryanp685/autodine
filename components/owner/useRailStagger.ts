@@ -61,17 +61,22 @@ export function useRailStagger<T extends HTMLElement>(open: boolean) {
         if (cancelled) return;
 
         const context = gsap.context(() => {
+          /* Rows slide in from the rail's own edge -- horizontally, never
+             vertically. A vertical offset makes every row sit on top of the
+             one below it while the tween runs, which is a real overlap for a
+             person reading the menu and not just a drawing artefact. The
+             sheet already rises from the bottom, so the rows travel the short
+             axis instead of repeating its motion. */
           gsap.fromTo(
             root.querySelectorAll('[data-rail-row]'),
-            { opacity: 0.28, y: 9 },
+            { x: -10 },
             {
-              opacity: 1,
-              y: 0,
+              x: 0,
               duration: 0.34,
               stagger: ROW_STAGGER,
               ease: 'power3.out',
               // Hand the rows back exactly as the stylesheet describes them.
-              clearProps: 'opacity,transform',
+              clearProps: 'transform',
             },
           );
         }, root);

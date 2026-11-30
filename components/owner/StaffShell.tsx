@@ -92,6 +92,7 @@ export function StaffShell({
           </DashboardBar>
           <div className="lg:pl-[244px]">
             <main
+              id="app-main"
               className={[
                 'mx-auto w-full px-5 pt-7 pb-24 sm:px-8 lg:pt-10',
                 wide ? 'max-w-[1380px]' : 'max-w-[1240px]',

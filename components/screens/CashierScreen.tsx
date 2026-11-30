@@ -1032,9 +1032,9 @@ export function Cashier({
                                 <strong className="text-[13.5px] font-semibold tracking-[-0.01em] text-gink">
                                   {item.code}
                                 </strong>
-                                <span className="text-[12.5px] text-gink-46">{item.table}</span>
+                                <span className="text-[12.5px] text-gink-64">{item.table}</span>
                               </span>
-                              <span className="text-[11.5px] text-gink-46 tabular-nums">{item.at}</span>
+                              <span className="text-[11.5px] text-gink-64 tabular-nums">{item.at}</span>
                             </span>
 
                             <span className="mt-1.5 block truncate text-[12.5px] leading-[1.45] text-gink-64">

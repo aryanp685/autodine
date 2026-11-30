@@ -171,6 +171,30 @@ export function DashboardBar({
     };
   }, [open]);
 
+  // While the drawer covers the page, the page is not there: a screen reader
+  // should read the menu, not the dashboard underneath it, and a finger should
+  // not land on a card that is hidden behind the sand column.
+  useEffect(() => {
+    const main = document.getElementById('app-main');
+    const bar = document.querySelector<HTMLElement>('[data-bar-scrolled]');
+    if (!main || !window.matchMedia('(max-width: 1023px)').matches) return;
+    const targets = [main, bar].filter(Boolean) as HTMLElement[];
+    if (open) {
+      for (const el of targets) {
+        el.setAttribute('inert', '');
+        el.setAttribute('aria-hidden', 'true');
+        el.style.visibility = 'hidden';
+      }
+    }
+    return () => {
+      for (const el of targets) {
+        el.removeAttribute('inert');
+        el.removeAttribute('aria-hidden');
+        el.style.visibility = '';
+      }
+    };
+  }, [open]);
+
   return (
     <>
       {/* The scrim is a sibling, not a parent: tapping anywhere behind the
@@ -181,7 +205,7 @@ export function DashboardBar({
         tabIndex={open ? 0 : -1}
         onClick={() => setOpen(false)}
         className={[
-          'fixed inset-0 z-40 bg-gink/40 transition-opacity duration-200 ease-[var(--o-ease)] lg:hidden',
+          'fixed inset-0 z-40 bg-paper transition-opacity duration-200 ease-[var(--o-ease)] lg:hidden',
           open ? 'opacity-100' : 'pointer-events-none opacity-0',
         ].join(' ')}
       />
@@ -195,21 +219,21 @@ export function DashboardBar({
           /* Phone: a sheet from the bottom edge, because the thumb is there.
              Tablet: the same sheet. Laptop: a fixed rail that is part of the
              layout and never moves. One tree, three positions. */
-          'fixed z-50 flex flex-col bg-rail text-rail-ink',
+          'dashboard-rail fixed z-50 flex flex-col bg-rail text-rail-ink',
           /* Two shadows, both doing a job: an outer one to lift the sheet off
              the page, and an inner lit edge on the rail's right side so the
              sand column has a boundary against the paper instead of ending in
              a hard seam. On a phone the same edge reads as the top lip of the
              sheet, which is where a bottom sheet catches light. */
           'shadow-[var(--p-shadow-3)] lg:shadow-none',
-          'inset-x-0 bottom-0 max-h-[80dvh] rounded-t-[20px] border-t border-rail-line pb-[env(safe-area-inset-bottom)]',
+          'inset-y-0 max-h-none rounded-none border-t-0 border-rail-line pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]',
           'transition-transform duration-[280ms] ease-[var(--o-ease)] will-change-transform',
           /* Closed on a phone means out of the document's sight as well as off
              the screen: a sheet parked below the fold still counts as content
              over the page (assistive checks, focus). Laptop keeps it in layout. */
           open ? '' : 'max-lg:invisible',
           open ? 'translate-y-0' : 'translate-y-full',
-          'lg:inset-y-0 lg:left-0 lg:w-[244px] lg:max-h-none lg:translate-y-0 lg:rounded-none lg:border-t-0 lg:border-r lg:pb-0',
+          'lg:inset-y-0 lg:left-0 lg:w-[244px] lg:max-h-none lg:translate-y-0 lg:rounded-none lg:border-t-0 lg:border-r lg:pt-0 lg:pb-0',
         ].join(' ')}
       >
         {/* The brand block is a band with a hairline under it, so the rail has a
@@ -353,7 +377,7 @@ export function DashboardBar({
               <form action={signOutAction} className="mt-2 border-t border-rail-line pt-2">
                 <button
                   type="submit"
-                  className="w-auto rounded-full px-2.5 py-1.5 text-[11.5px] font-medium text-[var(--p-rail-active)] transition-colors duration-150 hover:bg-[var(--p-rail-hover)] hover:text-[var(--p-accent-strong)] focus-visible:outline-[var(--p-rail-ink)]"
+                  className="w-auto rounded-full px-2.5 py-1.5 text-[11.5px] font-medium text-[var(--overview-color-34)] transition-colors duration-150 hover:bg-[var(--p-rail-hover)] hover:text-[var(--p-accent-strong)] focus-visible:outline-[var(--p-rail-ink)]"
                 >
                   Sign out
                 </button>
@@ -374,7 +398,7 @@ export function DashboardBar({
           /* The sheet colour, not the field: the bar is chrome, and on a pale
              field a white bar with a hairline reads as a bar, while a grey one
              reads as a band of the page that forgot to scroll. */
-          'sticky top-0 z-30 border-b border-hair bg-card lg:pl-[244px]',
+          'dashboard-topbar sticky top-0 z-30 border-b border-hair bg-card lg:pl-[244px]',
           'transition-shadow duration-200 ease-[var(--o-ease)]',
           /* One elevation token, not a hand-tuned shadow: the bar lifts to the
              same contact shadow as a card, so the shell and the content agree
