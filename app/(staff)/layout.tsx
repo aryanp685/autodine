@@ -1,5 +1,4 @@
 import type { ReactNode } from 'react';
-import { cookies } from 'next/headers';
 import { StaffShell } from '@/components/owner/StaffShell';
 import { getOutletBar } from '@/lib/db/outlet-bar';
 import { isSupabaseConfigured } from '@/lib/supabase/env';
@@ -60,14 +59,7 @@ export default async function StaffLayout({ children }: { children: ReactNode })
   const restaurantId = outlet?.activeId ?? null;
 
   return (
-    <StaffShell
-      outlet={outlet}
-      restaurantId={restaurantId}
-      signOut={signOut}
-      mode={
-        (await cookies()).get('ad-owner-mode')?.value === 'dark' ? 'dark' : 'light'
-      }
-    >
+    <StaffShell outlet={outlet} restaurantId={restaurantId} signOut={signOut}>
       {children}
     </StaffShell>
   );

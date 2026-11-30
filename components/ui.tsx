@@ -349,7 +349,7 @@ export function PaymentPill({ state }: { state: 'paid' | 'pending' | 'failed' })
 
 export function PrepPill({ state }: { state: 'new' | 'preparing' | 'ready' | 'served' }) {
   const map: Record<string, { tone: PillTone; label: string }> = {
-    new: { tone: 'sand', label: 'New' },
+    new: { tone: 'ink', label: 'New' },
     preparing: { tone: 'blue', label: 'Preparing' },
     ready: { tone: 'sage', label: 'Ready' },
     served: { tone: 'outline', label: 'Served' },
