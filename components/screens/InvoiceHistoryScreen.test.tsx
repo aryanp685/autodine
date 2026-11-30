@@ -43,4 +43,38 @@ describe('InvoiceHistoryScreen', () => {
     const html = renderToStaticMarkup(<InvoiceHistoryScreen rows={[]} outlet={null} />);
     expect(html).toContain('No closed table sessions yet');
   });
+
+  it('summarises the window from the receipts alone, not from closed sessions', () => {
+    const voided = {
+      ...row,
+      sessionId: 'b3f2ee50-284a-4e56-b751-8abf2e1ac2ce',
+      invoice: { ...row.invoice, id: 'void-1', number: 'AD/26-27/00043', status: 'voided' as const, totalPaise: 9900 },
+    };
+    const missing = { ...row, sessionId: 'c3f2ee50-284a-4e56-b751-8abf2e1ac2cd', invoice: null };
+    const unpaid = {
+      ...row,
+      sessionId: 'd3f2ee50-284a-4e56-b751-8abf2e1ac2cc',
+      invoice: { ...row.invoice, id: 'due-1', number: 'AD/26-27/00044', paymentStatus: 'unpaid' as const },
+    };
+    const html = renderToStaticMarkup(<InvoiceHistoryScreen rows={[row, unpaid, voided, missing]} outlet={null} />);
+    // Two issued receipts (₹125 + ₹125) out of four closed sessions; the voided
+    // ₹99 and the session with no receipt are excluded from the issued value.
+    expect(html).toContain('₹250');
+    expect(html).toContain('of 4 closed sessions');
+    expect(html).toContain('1 still unpaid');
+    expect(html).toContain('1 voided · 1 not issued');
+    expect(html).toContain('Needs a look');
+  });
+
+  it('names the document type on every issued receipt and links the empty state forward', () => {
+    const taxInvoice = {
+      ...row,
+      invoice: { ...row.invoice, id: 'tax-1', number: 'AD/26-27/00045', documentType: 'gst_tax_invoice' as const, irpStatus: 'pending' as const },
+    };
+    const html = renderToStaticMarkup(<InvoiceHistoryScreen rows={[taxInvoice]} outlet={null} />);
+    expect(html).toContain('Tax invoice');
+    expect(html).toContain('IRN pending');
+    const empty = renderToStaticMarkup(<InvoiceHistoryScreen rows={[]} outlet={null} />);
+    expect(empty).toContain('href="/cashier"');
+  });
 });

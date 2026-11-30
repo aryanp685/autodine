@@ -403,9 +403,10 @@ body {
   --p-ink: #211a15;
   --p-ink-80: rgba(33, 26, 21, 0.86);
   --p-ink-64: rgba(33, 26, 21, 0.72);
-  /* Meta lines, table cells, notes: 4.8:1 on a sheet. Quieter than the ink,
-     still readable -- at 0.44 this was 3.1:1 and read as switched off. */
-  --p-ink-46: rgba(33, 26, 21, 0.62);
+  /* Meta lines, table cells, notes: 5.9:1 on a sheet, and still above 4.5:1
+     on the tinted panel heads, where 0.62 measured 4.1:1. Quieter than the
+     ink, still readable -- at 0.44 this was 3.1:1 and read as switched off. */
+  --p-ink-46: rgba(33, 26, 21, 0.68);
   /* Placeholders and resting rules. 2.4:1: present, plainly not content. */
   --p-ink-28: rgba(33, 26, 21, 0.38);
   --p-ink-12: rgba(33, 26, 21, 0.14);
@@ -1674,6 +1675,7 @@ body {
   --p-ink: #3a2e23;
   --p-accent: #17483d;
   --p-accent-strong: #11342b;
+  --p-on-accent: var(--p-paper);
   --p-accent-soft: #e3f1e7;
   --p-accent-wash: rgba(23,72,61,.05);
   --p-line: #eee7da;
@@ -2267,4 +2269,127 @@ html.splash-seen [data-splash] {
 .dashboard-rail nav [data-nav]:focus-visible, .overview-premium a:focus-visible { outline: 2px solid var(--overview-color-38); outline-offset: 3px; }
 @media (prefers-reduced-motion: reduce) {
   .overview-premium [aria-label='Right now'] a, .overview-insights [data-top-items] li { transition: none; }
+}
+
+/* The ledgers: the Overview's paper-and-orange room, tuned for a table you
+   read down. Orders and Invoice history share it, so the two halves of billing
+   are one surface. Same tokens, no new colours. */
+.orders-hero, .invoices-hero {
+  align-items: center;
+  margin-bottom: 18px;
+}
+.orders-hero .overview-eyebrow + h1, .invoices-hero .overview-eyebrow + h1 { margin-top: 6px; }
+.orders-hero .overview-intro, .invoices-hero .overview-intro { max-width: 56ch; }
+.orders-hero .overview-clock strong, .invoices-hero .overview-clock strong { font-size: 26px; }
+.orders-hero .overview-clock span, .invoices-hero .overview-clock span { font-variant-numeric: tabular-nums; }
+
+.ledger-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.ledger-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 15px 18px;
+  border: 1px solid var(--overview-color-35);
+  border-radius: 16px;
+  background: var(--overview-color-9);
+  box-shadow: var(--p-shadow-1);
+  color: inherit;
+  text-decoration: none;
+}
+a.ledger-stat { transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease; }
+a.ledger-stat:hover { transform: translateY(-2px); border-color: var(--overview-color-31); box-shadow: var(--p-shadow-2); }
+a.ledger-stat:focus-visible { outline: 2px solid var(--overview-color-38); outline-offset: 3px; }
+.ledger-stat-label {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  color: var(--overview-color-17);
+}
+.ledger-stat-value {
+  font-family: var(--font-display, 'Fraunces'), Georgia, serif;
+  font-size: 25px;
+  font-weight: 600;
+  line-height: 1.15;
+  color: var(--overview-color-15);
+  font-variant-numeric: tabular-nums;
+}
+.ledger-stat-note { font-size: 11.5px; line-height: 1.4; color: var(--overview-color-18); }
+.ledger-stat--money { background: linear-gradient(150deg, var(--overview-color-13), var(--overview-color-30)); }
+.ledger-stat--money .ledger-stat-value { color: var(--overview-color-34); }
+
+/* Invoice history: the same strip and the same table finish as the order
+   ledger, so the two halves of billing read as one room. */
+.invoices-ledger { border-radius: 18px; border-color: var(--overview-color-35); box-shadow: var(--p-shadow-1); }
+.invoices-ledger tbody tr { transition: background-color .15s ease; }
+.invoices-ledger tbody tr:hover { background: var(--overview-color-37); }
+
+/* The empty state is an invitation, not an apology: one mark, one sentence,
+   one way forward. */
+.ledger-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 52px 24px 56px;
+  border: 1px solid var(--overview-color-35);
+  border-radius: 18px;
+  background: var(--overview-color-9);
+  box-shadow: var(--p-shadow-1);
+  text-align: center;
+}
+.ledger-empty-mark {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border-radius: 14px;
+  background: var(--overview-color-33);
+  border: 1px solid var(--overview-color-32);
+  color: var(--overview-color-34);
+  font-size: 18px;
+}
+.ledger-empty h2 { font-size: 17px; font-weight: 600; letter-spacing: -.012em; color: var(--overview-color-15); }
+.ledger-empty p { max-width: 44ch; font-size: 13px; line-height: 1.55; color: var(--overview-color-18); }
+.ledger-empty a { margin-top: 4px; }
+
+.orders-toolbar {
+  padding: 12px 14px;
+  border: 1px solid var(--overview-color-35);
+  border-radius: 14px;
+  background: var(--overview-color-9);
+}
+.orders-ledger { border-radius: 18px; border-color: var(--overview-color-35); box-shadow: var(--p-shadow-1); }
+.orders-ledger tbody tr { transition: background-color .15s ease; }
+.orders-ledger tbody tr:hover { background: var(--overview-color-37); }
+
+.orders-collect {
+  color: var(--overview-color-19);
+  background: var(--overview-color-6);
+  border-color: transparent;
+}
+.orders-collect:hover { background: var(--overview-color-20); }
+.orders-collect:focus-visible { outline: 2px solid var(--overview-color-38); outline-offset: 2px; }
+
+.orders-cards li { transition: background-color .15s ease; }
+.orders-cards li:hover { background: var(--overview-color-37); }
+
+@media (max-width: 900px) {
+  .ledger-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 639px) {
+  .orders-hero, .invoices-hero { padding: 24px 22px; }
+  .ledger-stats { gap: 10px; margin-bottom: 12px; }
+  .ledger-stat { padding: 13px 14px; border-radius: 14px; }
+  .ledger-stat-value { font-size: 22px; }
+  .ledger-empty { padding: 40px 20px 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  a.ledger-stat, .orders-ledger tbody tr, .invoices-ledger tbody tr, .orders-cards li { transition: none; }
+  a.ledger-stat:hover { transform: none; }
 }

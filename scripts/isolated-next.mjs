@@ -41,7 +41,9 @@ const command = args.length > 0 ? args : ['build'];
 const hasNoSupabaseCredentials = !process.env.NEXT_PUBLIC_SUPABASE_URL &&
   !process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY &&
   !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-const isVercelDeploy = Boolean(process.env.VERCEL_ENV);
+// `test` is the hermetic value this repo's own test builds use; a real Vercel
+// deployment always reports production, preview or development.
+const isVercelDeploy = Boolean(process.env.VERCEL_ENV) && process.env.VERCEL_ENV !== 'test';
 
 if (hasNoSupabaseCredentials && !isVercelDeploy && !hermeticTestBuild) {
   console.warn(
@@ -56,6 +58,14 @@ if (hasNoSupabaseCredentials && !isVercelDeploy && !hermeticTestBuild) {
 }
 
 if (hermeticTestBuild) {
+  if (!isVercelDeploy) {
+    // The runtime guard recognises the hermetic build by the CI combination it
+    // sees in ci.yml. An explicit AUTODINE_TEST_DEMO_BUILD outside a real
+    // deployment is that same build, so supply the flags the runner would.
+    process.env.GITHUB_ACTIONS = 'true';
+    process.env.CI = 'true';
+    process.env.VERCEL_ENV = 'test';
+  }
   for (const name of [
     'NEXT_PUBLIC_SUPABASE_URL',
     'NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY',

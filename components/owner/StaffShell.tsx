@@ -74,6 +74,9 @@ export function StaffShell({
 }) {
   const pathname = usePathname();
   const wide = isWideSection(pathname);
+  // Paper views (the translated menu) are meant to be copied, not navigated:
+  // the rail and its collapsed section labels would only print alongside them.
+  const paperView = pathname === '/dashboard/menus/translate/print';
 
   // Derive restaurantId from outlet when not explicitly passed (backward compat)
   const activeRestaurantId = restaurantId ?? (outlet as unknown as { id?: string } | null)?.id ?? null;
@@ -87,10 +90,10 @@ export function StaffShell({
            * Passing it here as well would be a second source of truth for the one
            * thing this refactor exists to make single.
            */}
-          <DashboardBar outlet={outlet} signOut={signOut}>
+          <DashboardBar outlet={outlet} signOut={signOut} chrome={paperView ? 'bare' : 'full'}>
             <AnnouncementInbox />
           </DashboardBar>
-          <div className="lg:pl-[244px]">
+          <div className={paperView ? '' : 'lg:pl-[244px]'}>
             <main
               id="app-main"
               className={[

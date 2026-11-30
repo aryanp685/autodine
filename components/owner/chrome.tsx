@@ -101,27 +101,22 @@ export function PageHead({
     <header className="mb-7 flex flex-col gap-5 sm:mb-8 sm:flex-row sm:items-end sm:justify-between">
       <div className="min-w-0">
         {kicker ? (
-          /* A rule, then the kicker. The 18px copper dash is what turns a
-             tracked-out label into a masthead: without it the eye reads the
-             kicker as the first line of the sentence below it. */
-          /* Graphite label, blue rule. The blue in this product means "this
-             is the action", so a blue kicker would spend it on a label that
-             is not a control. The rule keeps the mark. */
-          <p className="flex items-center gap-2 text-[10.5px] font-semibold tracking-[0.18em] text-gink-46 uppercase">
-            <span aria-hidden="true" className="h-px w-[18px] bg-grass" />
+          /* The same masthead as the Overview and the ledgers: an orange dot
+             and a tracked-out label. Every staff screen opens this way, so a
+             kicker never reads as the first line of the sentence below it. */
+          <p className="flex items-center gap-2 text-[10.5px] font-bold tracking-[0.18em] text-[var(--p-ink-64)] uppercase">
+            <span aria-hidden="true" className="h-[7px] w-[7px] rounded-full bg-[var(--p-accent)]" />
             {kicker}
           </p>
         ) : null}
-        {/* The one display size on a staff screen. The tracking is -0.028em,
-            not -0.045: the tighter figure was tuned for a face with a small
-            x-height and it made Inter look cramped at 44px. This is the
-            setting SF Pro Display uses at the same size, so the two agree on
-            Apple hardware and off it. */}
-        <h1 className="mt-3 text-[clamp(2rem,3vw,2.75rem)] leading-[1.05] font-semibold tracking-[-0.028em] text-balance text-gink">
+        {/* The one display size on a staff screen, in the display face the
+             Overview and the welcome card use. Tracking stays at -0.03em, the
+             serif's optical fit at this size. */}
+        <h1 className="mt-3.5 font-display text-[clamp(2rem,3.2vw,2.9rem)] leading-[1.05] font-semibold tracking-[-0.03em] text-balance text-gink">
           {title}
         </h1>
         {meta ? (
-          <p className="mt-3 max-w-[64ch] text-[13.5px] leading-[1.6] text-gink-64">{meta}</p>
+          <p className="mt-3 max-w-[64ch] text-[13.5px] leading-[1.65] text-gink-64">{meta}</p>
         ) : null}
       </div>
       {actions ? (

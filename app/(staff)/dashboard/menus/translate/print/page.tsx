@@ -49,7 +49,7 @@ export default async function PrintTranslatePage({
         <Link href="/dashboard/menus/translate" className="text-[12.5px] text-gink-46 underline-offset-2 hover:underline">
           ← Back to the translator
         </Link>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {(['en', 'hi', 'mr', 'gu', 'ta', 'te'] as GuestLanguage[]).map((code) => (
             <Link
               key={code}

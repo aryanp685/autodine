@@ -72,6 +72,7 @@ export function DashboardBar({
   active,
   outlet,
   signOut = true,
+  chrome = 'full',
   children,
 }: {
   /**
@@ -85,6 +86,8 @@ export function DashboardBar({
   outlet?: OutletBar | null;
   /** Off on the demo screens, where there is nobody signed in to sign out. */
   signOut?: boolean;
+  /** `bare` renders the child slot only -- paper views print without navigation. */
+  chrome?: 'full' | 'bare';
   children?: ReactNode;
 }) {
   const pathname = usePathname();
@@ -194,6 +197,8 @@ export function DashboardBar({
       }
     };
   }, [open]);
+
+  if (chrome === 'bare') return <>{children}</>;
 
   return (
     <>

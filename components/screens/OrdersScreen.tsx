@@ -11,7 +11,6 @@ import { toggleOrderKotHandoffAction } from '@/app/orders/actions';
 import { kotHandoffLabel, normalizeKotHandoffStatus } from '@/lib/operating-mode';
 import { assessOrderReliability } from '@/lib/order-health';
 import {
-  BtnLink,
   Empty,
   Notice,
   OwnerPage,
@@ -197,6 +196,16 @@ export function OrdersScreen({
   const settledCount = canViewFinance
     ? orders.filter((o) => o.prepStatus !== 'cancelled' && o.paymentStatus === 'paid').length
     : 0;
+  // The one number an owner checks before closing: money the room still owes.
+  const outstandingPaise = canViewFinance
+    ? orders.reduce(
+        (sum, o) =>
+          o.prepStatus === 'cancelled'
+            ? sum
+            : sum + Math.max(0, (o.totalPaise ?? 0) - (o.paidPaise ?? 0)),
+        0,
+      )
+    : 0;
   const pendingHandoffCount = isModeA
     ? orders.filter((o) => {
         if (o.prepStatus === 'cancelled') return false;
@@ -239,42 +248,66 @@ export function OrdersScreen({
 
   return (
     <OwnerPage active="orders" outlet={outlet} wide>
-      <OpsSurface>
+      <OpsSurface tone="welcome">
         {/* New orders land while the ledger is open. Slow, silent, and paused
             while somebody is typing in the search box. */}
         <AutoRefresh enabled={live && !blocked} />
-      <PageHead
-        kicker="Orders"
-        title="Order ledger"
-        meta={
-          <>
-            {live && !blocked ? data?.range.label : 'Sample ledger · fictional orders'}
-            {' · '}
-            {openCount} open
-            {canViewFinance ? ` · ${unsettledCount} not settled` : ''}
-            {cancelledCount > 0 ? ` · ${cancelledCount} cancelled` : ''}
-          </>
-        }
-        actions={
-          live && !blocked ? (
-            <>
-              <BtnLink href="/kitchen" tone="ghost">
-                Kitchen board
-              </BtnLink>
-              {canExport ? (
-                <>
-                  {/* A route handler that answers with a file, so an anchor
-                      with `download` rather than <Link>: client-side navigation
-                      has no RSC payload to fetch here. */}
-                  <a className={btn('ghost')} href={exportHref} download>
-                    Order CSV
-                  </a>
-                </>
-              ) : null}
-            </>
-          ) : null
-        }
-      />
+      {blocked ? (
+        <PageHead kicker="Orders" title="Order ledger" meta="Sign in to open the ledger." />
+      ) : (
+        <header className="overview-welcome orders-hero">
+          <div className="overview-welcome-copy">
+            <p className="overview-eyebrow">
+              <span aria-hidden="true" />
+              Orders · {live ? data?.range.label : 'Sample ledger'}
+            </p>
+            <h1>Order ledger</h1>
+            <p className="overview-intro">
+              Every ticket in the window, what the kitchen did with it, and what is still to
+              collect.
+            </p>
+            {live ? (
+              <div className="overview-actions">
+                <Link href="/dashboard/orders?status=open" className="overview-action-primary">
+                  Work the queue <span aria-hidden="true">↗</span>
+                </Link>
+                <Link href="/kitchen" className="overview-action-secondary">
+                  Kitchen board <span aria-hidden="true">→</span>
+                </Link>
+                {canExport ? (
+                  <>
+                    {/* A route handler that answers with a file, so an anchor
+                        with `download` rather than <Link>: client-side navigation
+                        has no RSC payload to fetch here. */}
+                    <a className="overview-action-secondary" href={exportHref} download>
+                      Order CSV <span aria-hidden="true">↓</span>
+                    </a>
+                  </>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+          {live ? (
+            <div className="overview-clock">
+              <span className="overview-clock-label">In this range</span>
+              <strong>
+                {orders.length} order{orders.length === 1 ? '' : 's'}
+              </strong>
+              <span>
+                {openCount} open
+                {canViewFinance ? ` · ${unsettledCount} not settled` : ''}
+                {cancelledCount > 0 ? ` · ${cancelledCount} cancelled` : ''}
+              </span>
+            </div>
+          ) : (
+            <div className="overview-clock">
+              <span className="overview-clock-label">No outlet connected</span>
+              <strong>Sample ledger</strong>
+              <span>fictional orders</span>
+            </div>
+          )}
+        </header>
+      )}
 
       {blocked && <SignInPrompt reason={blocked} screen="order ledger" />}
 
@@ -299,8 +332,81 @@ export function OrdersScreen({
         </Notice>
       )}
 
+      {!blocked && orders.length > 0 && (
+        <section aria-label="Ledger at a glance" className="ledger-stats">
+          <Link
+            href={href(rangeKey, 'open', query, dates)}
+            className="ledger-stat"
+            aria-label="In service"
+            aria-describedby="orders-stat-open-note"
+          >
+            <span className="ledger-stat-label">In service</span>
+            <strong className="ledger-stat-value tnum">{openCount}</strong>
+            <span className="ledger-stat-note">open orders</span>
+            <span id="orders-stat-open-note" className="sr-only">
+              {openCount} open orders
+            </span>
+          </Link>
+          <Link
+            href={href(rangeKey, 'delayed', query, dates)}
+            className="ledger-stat"
+            aria-label="Needs attention"
+            aria-describedby="orders-stat-delayed-note"
+          >
+            <span className="ledger-stat-label">Needs attention</span>
+            <strong className="ledger-stat-value tnum">{delayedCount}</strong>
+            <span className="ledger-stat-note">
+              {delayedCount > 0 ? 'delayed or unacknowledged' : 'nothing stalled'}
+            </span>
+            <span id="orders-stat-delayed-note" className="sr-only">
+              {delayedCount} delayed or unacknowledged
+            </span>
+          </Link>
+          {canViewFinance ? (
+            <div className="ledger-stat ledger-stat--money">
+              <span className="ledger-stat-label">To collect</span>
+              <strong className="ledger-stat-value tnum">
+                <Money value={outstandingPaise} />
+              </strong>
+              <span className="ledger-stat-note">
+                {unsettledCount} bill{unsettledCount === 1 ? '' : 's'} not settled
+              </span>
+            </div>
+          ) : null}
+          {canViewFinance ? (
+            <Link
+              href={href(rangeKey, 'settled', query, dates)}
+              className="ledger-stat"
+              aria-label="Paid at counter"
+              aria-describedby="orders-stat-settled-note"
+            >
+              <span className="ledger-stat-label">Paid at counter</span>
+              <strong className="ledger-stat-value tnum">{settledCount}</strong>
+              <span className="ledger-stat-note">settled at the counter</span>
+              <span id="orders-stat-settled-note" className="sr-only">
+                {settledCount} settled at the counter
+              </span>
+            </Link>
+          ) : (
+            <Link
+              href={href(rangeKey, 'cancelled', query, dates)}
+              className="ledger-stat"
+              aria-label="Cancelled"
+              aria-describedby="orders-stat-cancelled-note"
+            >
+              <span className="ledger-stat-label">Cancelled</span>
+              <strong className="ledger-stat-value tnum">{cancelledCount}</strong>
+              <span className="ledger-stat-note">kept for the record</span>
+              <span id="orders-stat-cancelled-note" className="sr-only">
+                {cancelledCount} cancelled
+              </span>
+            </Link>
+          )}
+        </section>
+      )}
+
       {!blocked && (
-        <div className="mb-3 flex flex-col gap-2">
+        <div className="orders-toolbar mb-3 flex flex-col gap-2">
           {/* Two questions, two rows: which days, and which rows. They used to
               share one wrapping row of identical chips, so "Last 7 days" and
               "Open" looked like the same kind of choice. */}
@@ -429,6 +535,7 @@ export function OrdersScreen({
               {data?.ordersTruncated ? ' · showing the most recent hundred' : ''}
             </>
           }
+          className="orders-ledger"
           bodyClassName=""
         >
 
@@ -565,7 +672,7 @@ export function OrdersScreen({
                                     <Link
                                       href={`/cashier?order=${encodeURIComponent(live && !blocked ? order.id : order.code)}`}
                                       title={`Take payment for ${order.code} at the counter`}
-                                      className={btn('ghost', 'sm')}
+                                      className={`${btn('ghost', 'sm')} orders-collect`}
                                     >
                                       Collect <Money value={outstanding} />
                                     </Link>
@@ -597,7 +704,7 @@ export function OrdersScreen({
                 </TableWrap>
               </div>
 
-              <ul className="flex flex-col divide-y divide-hair lg:hidden">
+              <ul className="orders-cards flex flex-col divide-y divide-hair lg:hidden">
                 {visible.map((order) => {
                   const outstanding = Math.max(0, (order.totalPaise ?? 0) - (order.paidPaise ?? 0));
                   const cancelled = order.prepStatus === 'cancelled';
@@ -670,7 +777,7 @@ export function OrdersScreen({
                             <Link
                               href={`/cashier?order=${encodeURIComponent(live && !blocked ? order.id : order.code)}`}
                               title={`Take payment for ${order.code} at the counter`}
-                              className={btn('ghost', 'sm')}
+                              className={`${btn('ghost', 'sm')} orders-collect`}
                             >
                               Collect <Money value={outstanding} />
                             </Link>
