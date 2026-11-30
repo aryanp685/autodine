@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
 
 import { useRailStagger } from './owner/useRailStagger';
+import { ThemeToggle } from './owner/ThemeToggle';
 import type { ReactNode } from 'react';
 import { OutletSwitcher } from '@/components/OutletSwitcher';
 import { ShellSearch } from '@/components/ShellSearch';
@@ -439,6 +440,7 @@ export function DashboardBar({
               </Link>
             )}
             {children}
+            <ThemeToggle />
             {/* The jump search keeps its 92px field from `sm` up. At 320px it
                 was the 26px that pushed the bar sideways, and a phone already
                 carries every destination in the drawer, so the field is the

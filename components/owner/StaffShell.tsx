@@ -5,6 +5,9 @@ import { usePathname } from 'next/navigation';
 import { DashboardBar } from '@/components/DashboardBar';
 import { isWideSection, sectionForPathname } from '@/components/shell-links';
 import type { OutletBar } from '@/lib/outlets';
+
+/** The owner surface's colour mode, passed down by the staff layout. */
+type OwnerMode = 'light' | 'dark';
 import { PageMotion } from '@/components/owner/PageMotion';
 import { GlobalAnnouncementProvider } from '@/components/announcements/GlobalAnnouncementProvider';
 import { AnnouncementInbox, AnnouncementToasts } from '@/components/announcements/AnnouncementInbox';
@@ -64,12 +67,15 @@ export function StaffShell({
   outlet,
   restaurantId,
   signOut = true,
+  mode = 'light',
   children,
 }: {
   outlet?: OutletBar | null;
   restaurantId?: string | null;
   /** Off where there is nobody signed in to sign out of. */
   signOut?: boolean;
+  /** Day/night colour mode, read from the `ad-owner-mode` cookie upstream. */
+  mode?: OwnerMode;
   children: ReactNode;
 }) {
   const pathname = usePathname();
@@ -81,7 +87,11 @@ export function StaffShell({
   return (
     <StaffShellContext.Provider value={true}>
       <GlobalAnnouncementProvider restaurantId={activeRestaurantId}>
-        <div data-surface="owner" className="min-h-dvh bg-paper text-gink antialiased">
+        <div
+          data-surface="owner"
+          data-owner-mode={mode === 'dark' ? 'dark' : undefined}
+          className="min-h-dvh bg-paper text-gink antialiased"
+        >
           {/*
            * `active` is left to the bar, which derives it from this same path.
            * Passing it here as well would be a second source of truth for the one
