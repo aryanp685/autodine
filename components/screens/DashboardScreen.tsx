@@ -416,9 +416,10 @@ export function Dashboard({
           <div className="relative flex flex-col gap-5 p-5 sm:p-6">
             {/* the figure */}
             <div className="min-w-0">
-              <p className="text-[10.5px] font-semibold tracking-[0.16em] text-[var(--p-ink-46)] uppercase">
-                {leadStat.label}
-              </p>
+              <div className="overview-card-heading">
+                <p className="text-[10.5px] font-semibold tracking-[0.16em] text-[var(--p-ink-46)] uppercase">{leadStat.label}</p>
+                <span className="overview-stat-icon" aria-hidden="true">₹</span>
+              </div>
               {/* The one display numeral on the surface. `tabular-nums` keeps
                   the rupee digits from shivering as the day grows, and the
                   clamp lets it be enormous on a laptop without wrapping on a
@@ -568,12 +569,13 @@ export function Dashboard({
                 key={card.label}
                 className={`flex flex-1 flex-col justify-center rounded-[var(--p-r-card)] border border-[var(--p-line-soft)] px-5 py-4 shadow-[var(--p-shadow-1),inset_0_1px_0_rgba(255,255,255,0.55)] transition-[box-shadow,transform] duration-200 ease-[var(--o-ease)] hover:-translate-y-px hover:shadow-[var(--p-shadow-2),inset_0_1px_0_rgba(255,255,255,0.55)] sm:px-6 ${tint}`}
               >
-                <span
-                  aria-hidden="true"
-                  className="mb-3 block h-[3px] w-7 rounded-full"
-                  style={{ backgroundColor: rule }}
-                />
-                <p className="text-[11.5px] font-semibold tracking-[0.06em] text-gink-64 uppercase">{card.label}</p>
+                <div className="overview-card-heading">
+                  <span aria-hidden="true" className="block h-[3px] w-7 rounded-full" style={{ backgroundColor: rule }} />
+                  <span className="overview-stat-icon overview-stat-icon--small" aria-hidden="true">
+                    {card.label === 'Orders today' ? '↗' : card.label === 'Average ticket' ? '₹' : '◷'}
+                  </span>
+                </div>
+                <p className="mt-2 text-[11.5px] font-semibold tracking-[0.06em] text-gink-64 uppercase">{card.label}</p>
                 <span className="mt-1.5 text-[clamp(1.55rem,2.3vw,1.9rem)] leading-none font-semibold tracking-[-0.03em] text-gink tabular-nums">
                   {card.value}
                 </span>
@@ -806,7 +808,7 @@ export function Dashboard({
           laptop: both are "what sold / what is stuck", both are lists, and
           neither needs the full width to be read. On a phone they stack in the
           same order. */}
-      <div className="mt-6 grid gap-5 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] xl:items-start">
+      <div className={`overview-insights mt-6 grid gap-5 ${live && !blocked && data?.orderHealth ? 'xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] xl:items-start' : ''}`}>
         <Panel
           title="Top items"
           meta={live ? 'Today · by quantity' : 'Sample · fictional'}
