@@ -485,7 +485,7 @@ export function OrdersScreen({
                 <span
                   className={[
                     'tnum text-[11.5px]',
-                    activeFilter === f.key ? 'text-[var(--p-accent)]' : 'text-gink-46',
+                    activeFilter === f.key ? 'text-[var(--p-on-ink)] opacity-80' : 'text-gink-46',
                   ].join(' ')}
                 >
                   {filterCounts[f.key]}
@@ -869,8 +869,8 @@ export function OrdersScreen({
 /**
  * A chip, for a filter or a range.
  *
- * Selected chips are black, not green: on this screen green means "paid", and a
- * green filter chip beside a green payment pill reads as a statement about the
- * rows rather than about the filter.
+ * Selected chips carry the accent fill, not a green one: on this screen green
+ * means "paid", and a green filter chip beside a green payment pill reads as a
+ * statement about the rows rather than about the filter.
  */
 

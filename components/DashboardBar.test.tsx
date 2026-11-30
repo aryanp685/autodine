@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { DashboardBar } from './DashboardBar';
 import { DASHBOARD_LINKS, SHELL_GROUPS } from './shell-links';
@@ -158,5 +159,24 @@ describe('DashboardBar, the rail', () => {
     expect(out).toContain('inset-y-0 max-h-none');
     expect(out).not.toContain('max-h-[80dvh]');
     expect(out).toContain('lg:translate-y-0');
+  });
+
+  it('leaves one close button, and hides the page without deleting it', () => {
+    const out = html({ active: 'overview' });
+
+    // The scrim and the drawer's × both called themselves "Close navigation",
+    // so voice control and any by-name lookup saw two buttons with one name and
+    // could not pick one. A pointer still closes the sheet by tapping the
+    // scrim; the × and Escape are the keyboard paths.
+    expect(out.split('aria-label="Close navigation"').length - 1).toBe(1);
+
+    // The covered page is taken out of the tab order and out of the
+    // accessibility tree by `inert` + `aria-hidden`. It must stay in the
+    // document as well: `visibility: hidden` also erased the ledger's own words
+    // from text extraction and print, so a fully covered page read as a page
+    // that does not exist. It moves below the fold instead.
+    const source = readFileSync(new URL('./DashboardBar.tsx', import.meta.url), 'utf8');
+    expect(source).toContain("el.style.top = '100dvh'");
+    expect(source).not.toContain("style.visibility = 'hidden'");
   });
 });

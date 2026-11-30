@@ -177,24 +177,56 @@ export function DashboardBar({
   // While the drawer covers the page, the page is not there: a screen reader
   // should read the menu, not the dashboard underneath it, and a finger should
   // not land on a card that is hidden behind the sand column.
+  //
+  // `inert` and `aria-hidden` are what make that true -- they take the page out
+  // of the tab order, out of the accessibility tree and out of the pointer's
+  // reach. `visibility: hidden` used to do the rest, and it was the wrong tool:
+  // it also deleted the page from the text layer, so the ledger's own words
+  // stopped existing anywhere while the sheet was open (extraction, print, any
+  // reader of the document). The page is moved below the fold instead: still
+  // in the document, word for word, but sharing no pixel with the sheet, so the
+  // menu is the only thing on screen and nothing behind it counts as a second
+  // layer of text.
   useEffect(() => {
     const main = document.getElementById('app-main');
     const bar = document.querySelector<HTMLElement>('[data-bar-scrolled]');
-    if (!main || !window.matchMedia('(max-width: 1023px)').matches) return;
     const targets = [main, bar].filter(Boolean) as HTMLElement[];
-    if (open) {
+    if (!targets.length || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(max-width: 1023px)');
+    if (!mq.matches) return;
+
+    const put = () => {
       for (const el of targets) {
         el.setAttribute('inert', '');
         el.setAttribute('aria-hidden', 'true');
-        el.style.visibility = 'hidden';
+        el.style.position = 'fixed';
+        el.style.insetInline = '0';
+        el.style.top = '100dvh';
       }
-    }
-    return () => {
+    };
+    const take = () => {
       for (const el of targets) {
         el.removeAttribute('inert');
         el.removeAttribute('aria-hidden');
-        el.style.visibility = '';
+        el.style.position = '';
+        el.style.insetInline = '';
+        el.style.top = '';
       }
+    };
+
+    // The drawer only exists below lg. Someone who opens it on a phone and then
+    // turns the device landscape must get their page back at once: the rail is
+    // the desktop chrome, and the page underneath it is not parked anywhere.
+    const onWide = (event: MediaQueryListEvent) => {
+      if (!event.matches) take();
+      else if (open) put();
+    };
+    mq.addEventListener('change', onWide);
+    if (open) put();
+
+    return () => {
+      mq.removeEventListener('change', onWide);
+      take();
     };
   }, [open]);
 
@@ -203,11 +235,16 @@ export function DashboardBar({
   return (
     <>
       {/* The scrim is a sibling, not a parent: tapping anywhere behind the
-          drawer closes it without intercepting taps on the drawer itself. */}
+          drawer closes it without intercepting taps on the drawer itself.
+          It is a redundant way out of a sheet that already has a labelled
+          close button, so it is not a second control in the accessibility
+          tree: two buttons called "Close navigation" made the name ambiguous
+          for voice control and for anything that looks a control up by name.
+          A pointer dismisses it; the × and Escape are the keyboard paths. */}
       <button
         type="button"
-        aria-label="Close navigation"
-        tabIndex={open ? 0 : -1}
+        aria-hidden="true"
+        tabIndex={-1}
         onClick={() => setOpen(false)}
         className={[
           'fixed inset-0 z-40 bg-paper transition-opacity duration-200 ease-[var(--o-ease)] lg:hidden',

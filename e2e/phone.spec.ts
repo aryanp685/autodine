@@ -9,6 +9,18 @@ import { RAIL, expectShell, railLink } from './shell';
  * choice closes it, and Escape gets out of it.
  */
 
+/**
+ * The top-bar opener.
+ *
+ * Found by its label rather than by role because of what the drawer does to
+ * the page it covers: while the sheet is up, the bar is `inert` and
+ * `aria-hidden` (nothing behind a modal should be reachable or announced), so
+ * a role lookup could not find the toggle whose `aria-expanded` this file
+ * asserts. The label is the product's own -- "Open menu", which carries the
+ * visible word "Menu" -- and the state attribute tells the two positions apart.
+ */
+const OPENER = 'button[aria-label="Open menu"]';
+
 test('the rail is a closed drawer, and Menu opens it', async ({ page }) => {
   await page.goto('/dashboard');
   await expect(page.locator(RAIL)).toHaveCount(1);
@@ -27,7 +39,7 @@ test('the rail is a closed drawer, and Menu opens it', async ({ page }) => {
     })
     .toBeGreaterThanOrEqual(843);
 
-  const menu = page.getByRole('button', { name: 'Menu' });
+  const menu = page.locator(OPENER);
   await expect(menu).toBeVisible();
   await expect(menu).toHaveAttribute('aria-expanded', 'false');
 
@@ -51,7 +63,7 @@ test('the rail is a closed drawer, and Menu opens it', async ({ page }) => {
 
 test('choosing Kitchen from the drawer navigates and closes the drawer', async ({ page }) => {
   await page.goto('/dashboard');
-  await page.getByRole('button', { name: 'Menu' }).click();
+  await page.locator(OPENER).click();
   await expect(page.locator(RAIL)).toHaveAttribute('data-rail-open', 'true');
 
   await railLink(page, 'Kitchen').click();
@@ -65,7 +77,7 @@ test('choosing Kitchen from the drawer navigates and closes the drawer', async (
 
 test('Escape closes the drawer', async ({ page }) => {
   await page.goto('/kitchen');
-  await page.getByRole('button', { name: 'Menu' }).click();
+  await page.locator(OPENER).click();
   await expect(page.locator(RAIL)).toHaveAttribute('data-rail-open', 'true');
 
   await page.keyboard.press('Escape');

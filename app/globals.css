@@ -2363,6 +2363,7 @@ a.ledger-stat:focus-visible { outline: 2px solid var(--overview-color-38); outli
   border: 1px solid var(--overview-color-35);
   border-radius: 14px;
   background: var(--overview-color-9);
+  box-shadow: var(--p-shadow-1);
 }
 .orders-ledger { border-radius: 18px; border-color: var(--overview-color-35); box-shadow: var(--p-shadow-1); }
 .orders-ledger tbody tr { transition: background-color .15s ease; }

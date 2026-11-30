@@ -108,7 +108,7 @@ export function chipClass(active: boolean): string {
     'transition-[background-color,color,box-shadow] duration-150 ease-[var(--o-ease)]',
     'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--p-accent)]',
     active
-      ? 'bg-grass text-cream'
+      ? 'bg-[var(--p-accent)] text-[var(--p-on-ink)] shadow-[0_6px_16px_-8px_color-mix(in_oklab,var(--p-accent)_70%,transparent)] hover:bg-[var(--p-accent-strong)]'
       : 'bg-[color-mix(in_oklab,var(--p-ink)_6%,transparent)] text-gink-64 hover:bg-[color-mix(in_oklab,var(--p-ink)_9%,transparent)] hover:text-gink',
   ].join(' ');
 }
