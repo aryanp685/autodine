@@ -379,7 +379,7 @@ export const kitchenOrders: KitchenOrder[] = [
     table: 'T3',
     placedAt: '12:38 PM',
     ageMin: 8,
-    state: 'preparing',
+    state: 'ready',
     items: [
       { qty: 2, name: 'Hyderabadi Chicken Biryani', detail: 'Hot · Boondi raita', veg: false },
       { qty: 3, name: 'Tandoori Roti', veg: true },

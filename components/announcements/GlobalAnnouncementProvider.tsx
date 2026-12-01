@@ -109,7 +109,10 @@ function readSettings(restaurantId: string | null): AnnouncementSettings {
       const parsed = JSON.parse(raw) as Partial<AnnouncementSettings>;
       return {
         soundOn: typeof parsed.soundOn === 'boolean' ? parsed.soundOn : DEFAULT_SETTINGS.soundOn,
-        lang: parsed.lang === 'en' || parsed.lang === 'hi' ? parsed.lang : DEFAULT_SETTINGS.lang,
+        lang:
+          parsed.lang === 'en' || parsed.lang === 'hi' || parsed.lang === 'hinglish'
+            ? parsed.lang
+            : DEFAULT_SETTINGS.lang,
         voiceName: typeof parsed.voiceName === 'string' ? parsed.voiceName : null,
       };
     }

@@ -42,8 +42,10 @@ describe('Kitchen board', () => {
     expect(html).toContain('aria-label="Announcement language"');
     expect(html).toContain('>हिन्दी<');
     expect(html).toContain('>English<');
-    // Hinglish removed per strict scope: only Hindi+English (exactly 4 controls), so assert it's gone
-    expect(html).not.toContain('>Hinglish<');
+    // Owner asked for a third mode on 2026-12-01: Hinglish wording (Hindi
+    // sentence, English dish names) sits between the two, and it is a real
+    // option on the desk rather than a hidden stored value.
+    expect(html).toContain('>Hinglish<');
   });
 
   it('names the voice it will use rather than promising Hindi blindly', () => {
@@ -470,10 +472,10 @@ describe('Kitchen board, the redesign', () => {
     expect(html.slice(at, html.indexOf('</button>', at))).toContain('<svg');
   });
 
-  it('labels both order tickets and waiter calls as five-second polling', () => {
+  it('labels both order tickets and waiter calls as three-second polling', () => {
     const html = live();
-    expect(html).toContain('Tickets and waiter calls refresh every five seconds.');
-    expect(html).toContain('5s polling');
+    expect(html).toContain('Tickets and waiter calls refresh every three seconds.');
+    expect(html).toContain('3s polling');
     expect(html).not.toContain('calls live');
   });
 

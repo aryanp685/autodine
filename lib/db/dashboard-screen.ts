@@ -298,6 +298,7 @@ export async function getDashboardScreenData(): Promise<DashboardScreenData | nu
   if (!staff.ok) {
     // Unconfigured: the screen falls back to its demo rows, as it always has.
     if (staff.reason === 'unconfigured') return null;
+    // Remaining failure reasons still return the empty board below.
     return {
       restaurantName: '',
       timezone: RESTAURANT_TIME_ZONE,

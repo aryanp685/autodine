@@ -1,14 +1,16 @@
 'use client';
 
 /**
- * AnnouncementSettings — Exactly Four Controls
+ * AnnouncementSettings — Four Controls
  *
  * 1. Sound ON/OFF
- * 2. Language selection (Hindi | English only)
+ * 2. Language selection (हिन्दी | Hinglish | English)
  * 3. Voice selection (device + Edge catalogue)
  * 4. Test voice
  *
- * No: speed, dialect, Hinglish, desi toggle, priority, replay, categories.
+ * Hinglish is a wording choice, not a voice: it speaks Latin dish names inside
+ * a Hindi sentence, so it uses the Hindi voice list. No: speed, dialect, desi
+ * toggle, priority, replay, categories.
  */
 
 import { useAnnouncementsOptional } from './GlobalAnnouncementProvider';
@@ -29,7 +31,7 @@ export function AnnouncementSettings() {
   const { settings, setSettings, hindiVoices, englishVoices, voiceState, voiceName, voiceAvailable, testVoice, enableSound } = ctx;
 
   const lang = settings.lang;
-  const voices = lang === 'hi' ? hindiVoices : englishVoices;
+  const voices = lang === 'en' ? englishVoices : hindiVoices;
 
   return (
     <section aria-labelledby="announcement-settings-heading" className="rounded-[var(--p-r-card)] border border-hair bg-card">
@@ -65,19 +67,26 @@ export function AnnouncementSettings() {
           </button>
         </div>
 
-        {/* 2. Language selection — Hindi | English only */}
-        <div className="flex items-center justify-between gap-4">
+        {/* 2. Language selection — हिन्दी | Hinglish | English */}
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0">
             <p className="text-sm font-medium text-gink">Language</p>
-            <p className="text-xs text-gink-46">Announcement language</p>
+            <p className="text-xs text-gink-46">
+              {lang === 'hi'
+                ? 'पूरा ऑर्डर हिन्दी में सुनाया जाएगा'
+                : lang === 'hinglish'
+                  ? 'Hindi sentence, English dish names — “Table 5, do butter naan”'
+                  : 'The whole order is read in English'}
+            </p>
           </div>
           <Segmented
             label="Announcement language"
             size="sm"
             value={lang}
-            onChange={(next) => setSettings({ lang: next as 'hi' | 'en' })}
+            onChange={(next) => setSettings({ lang: next as 'hi' | 'en' | 'hinglish' })}
             options={[
               { value: 'hi', label: 'हिन्दी' },
+              { value: 'hinglish', label: 'Hinglish' },
               { value: 'en', label: 'English' },
             ]}
           />

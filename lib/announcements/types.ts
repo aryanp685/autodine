@@ -9,7 +9,16 @@
  * and the written-notification UI so they cannot drift apart.
  */
 
-export type AnnouncementLang = 'hi' | 'en';
+/**
+ * The three ways a kitchen can hear an order.
+ *
+ * `hinglish` is Hindi sentence structure with English dish names read as they
+ * are printed on the menu ("Table 5, do butter naan, ek half, note: less
+ * spicy"), which is how most Indian kitchens actually talk. The voice itself
+ * is a Hindi voice -- a Hindi engine reads Latin dish names correctly -- so
+ * choosing Hinglish changes the wording, never the voice family.
+ */
+export type AnnouncementLang = 'hi' | 'en' | 'hinglish';
 
 export type OrderAnnouncementEvent = {
   kind: 'order';
@@ -90,8 +99,14 @@ export const SETTINGS_KEY = (restaurantId: string) => `autodine:announcements:${
 export const SEEN_KEY = (restaurantId: string) => `autodine:announcements:seen:${restaurantId}`;
 export const NOTIFICATIONS_KEY = (restaurantId: string) => `autodine:announcements:notifications:${restaurantId}`;
 
-/** Poll interval: 5 seconds globally */
-export const POLL_INTERVAL_MS = 5_000;
+/**
+ * Poll interval: 3 seconds globally.
+ *
+ * This number IS the delay between a guest tapping "Place order" and the
+ * kitchen hearing it. At 5s a cook could wait almost six seconds; 3s keeps
+ * the p95 under four and stays inside the poll route's rate limits.
+ */
+export const POLL_INTERVAL_MS = 3_000;
 
 /** How long a claimed announcement may be stuck before recovery (2 minutes) */
 export const CLAIM_RECOVERY_MS = 2 * 60 * 1000;

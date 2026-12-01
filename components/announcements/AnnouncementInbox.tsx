@@ -12,6 +12,7 @@
 
 import { useState, useEffect, useRef } from 'react';
 import { useAnnouncementsOptional } from './GlobalAnnouncementProvider';
+import { AnnouncementSettings } from './AnnouncementSettings';
 
 function KindGlyph({ kind }: { kind: string }) {
   if (kind === 'waiter') {
@@ -55,16 +56,41 @@ function ClockLabel({ iso }: { iso: number | string }) {
 
 export function AnnouncementInbox() {
   const ctx = useAnnouncementsOptional();
+  const [open, setOpen] = useState(false);
+  const [view, setView] = useState<'inbox' | 'settings'>('inbox');
+  const [confirmClear, setConfirmClear] = useState(false);
+
+  // Escape closes the panel; closing it drops a half-finished "Clear all?"
+  useEffect(() => {
+    if (!open) {
+      setConfirmClear(false);
+      setView('inbox');
+      return;
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open]);
+
+  // A half-pressed "Clear all?" reverts on its own so it never sits armed
+  useEffect(() => {
+    if (!confirmClear) return;
+    const timer = setTimeout(() => setConfirmClear(false), 5000);
+    return () => clearTimeout(timer);
+  }, [confirmClear]);
+
   if (!ctx) return null;
 
-  const { notifications, unreadCount, markRead, markAllRead, dismiss } = ctx;
-  const [open, setOpen] = useState(false);
+  const { notifications, unreadCount, markRead, markAllRead, clearAll, dismiss } = ctx;
 
   return (
     <div className="relative">
       <button
         type="button"
         aria-label={`Notifications${unreadCount > 0 ? `, ${unreadCount} unread` : ''}`}
+        aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
         className="relative grid size-9 shrink-0 place-items-center rounded-full border border-hair bg-card text-gink-64 transition-[background-color,color,box-shadow,transform] duration-150 ease-[var(--o-ease)] hover:-translate-y-px hover:bg-paper-deep hover:text-gink hover:shadow-[var(--p-shadow-1)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--p-accent)] active:translate-y-0"
       >
@@ -91,28 +117,102 @@ export function AnnouncementInbox() {
             className="fixed inset-x-3 top-[64px] z-50 overflow-hidden rounded-[16px] border border-hair-strong bg-card shadow-[0_18px_50px_rgba(43,32,21,0.16),0_2px_6px_rgba(43,32,21,0.06)] sm:absolute sm:inset-x-auto sm:right-0 sm:top-12 sm:w-[392px]"
           >
             <div className="flex items-center justify-between gap-3 border-b border-hair px-4 py-3">
-              <div className="flex items-baseline gap-2">
-                <h2 className="text-[13.5px] font-semibold tracking-[-0.01em] text-gink">
-                  Notifications
-                </h2>
-                {unreadCount > 0 && (
-                  <span className="rounded-full bg-[var(--p-accent-soft)] px-2 py-[2px] text-[10.5px] font-semibold text-[var(--p-accent-strong)]">
-                    {unreadCount} new
-                  </span>
-                )}
-              </div>
-              {notifications.length > 0 && (
+              {view === 'settings' ? (
+                <div className="flex min-w-0 items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setView('inbox')}
+                    aria-label="Back to notifications"
+                    className="-ml-1 grid size-7 shrink-0 place-items-center rounded-full text-gink-64 transition-colors hover:bg-gink-07 hover:text-gink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--p-accent)]"
+                  >
+                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M15 18l-6-6 6-6" />
+                    </svg>
+                  </button>
+                  <h2 className="truncate text-[13.5px] font-semibold tracking-[-0.01em] text-gink">
+                    Sound &amp; language
+                  </h2>
+                </div>
+              ) : (
+                <div className="flex items-baseline gap-2">
+                  <h2 className="text-[13.5px] font-semibold tracking-[-0.01em] text-gink">
+                    Notifications
+                  </h2>
+                  {unreadCount > 0 && (
+                    <span className="rounded-full bg-[var(--p-accent-soft)] px-2 py-[2px] text-[10.5px] font-semibold text-[var(--p-accent-strong)]">
+                      {unreadCount} new
+                    </span>
+                  )}
+                </div>
+              )}
+
+              {view === 'inbox' ? (
+                <div className="flex shrink-0 items-center gap-0.5">
+                  {notifications.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={markAllRead}
+                      disabled={unreadCount === 0}
+                      className="rounded-full px-2 py-1 text-[11.5px] font-medium text-gink-64 transition-colors hover:bg-gink-07 hover:text-gink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--p-accent)] disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent"
+                    >
+                      Mark all read
+                    </button>
+                  )}
+                  {notifications.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!confirmClear) {
+                          setConfirmClear(true);
+                          return;
+                        }
+                        clearAll();
+                        setConfirmClear(false);
+                      }}
+                      aria-label={confirmClear ? 'Confirm clear all notifications' : 'Clear all notifications'}
+                      className={[
+                        'rounded-full px-2 py-1 text-[11.5px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--p-accent)]',
+                        confirmClear
+                          ? 'bg-[var(--p-accent)] text-white hover:opacity-90'
+                          : 'text-gink-64 hover:bg-gink-07 hover:text-gink',
+                      ].join(' ')}
+                    >
+                      {confirmClear ? 'Clear all?' : 'Clear all'}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setView('settings')}
+                    aria-label="Announcement settings"
+                    className="ml-0.5 grid size-7 place-items-center rounded-full text-gink-64 transition-colors hover:bg-gink-07 hover:text-gink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--p-accent)]"
+                  >
+                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <circle cx="12" cy="12" r="3" />
+                      <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5 2 2 0 1 1-4 0 1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1 2 2 0 1 1 0-4 1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H10a1.7 1.7 0 0 0 1-1.5 2 2 0 1 1 4 0 1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1 2 2 0 1 1 0 4 1.7 1.7 0 0 0-1.5 1Z" />
+                    </svg>
+                  </button>
+                </div>
+              ) : (
                 <button
                   type="button"
-                  onClick={markAllRead}
-                  className="rounded-full px-2 py-1 text-[11.5px] font-medium text-gink-46 transition-colors hover:bg-gink-07 hover:text-gink"
+                  onClick={() => setOpen(false)}
+                  aria-label="Close"
+                  className="grid size-7 shrink-0 place-items-center rounded-full text-gink-46 transition-colors hover:bg-gink-07 hover:text-gink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--p-accent)]"
                 >
-                  Mark all read
+                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+                    <path d="M6 6l12 12M18 6L6 18" />
+                  </svg>
                 </button>
               )}
             </div>
 
-            <div className="max-h-[56vh] overflow-auto overscroll-contain">
+            {view === 'settings' && (
+              <div className="max-h-[62vh] overflow-auto overscroll-contain bg-paper-deep/40 p-3">
+                <AnnouncementSettings />
+              </div>
+            )}
+
+            <div hidden={view !== 'inbox'} className="max-h-[56vh] overflow-auto overscroll-contain">
               {notifications.length === 0 ? (
                 <div className="flex flex-col items-center gap-1.5 px-6 py-12 text-center">
                   <span aria-hidden="true" className="grid size-9 place-items-center rounded-full bg-paper-deep text-gink-46">

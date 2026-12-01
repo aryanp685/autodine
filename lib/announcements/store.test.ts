@@ -108,10 +108,32 @@ describe('announcements store — strict scope lock', () => {
       expect(eventToVoiceText(evt, 'en')).toContain('T3');
     });
 
-    it('only hi and en are valid AnnouncementLang', () => {
+    it('only hi, hinglish and en are valid AnnouncementLang', () => {
       const o = orderEvent({ orderId: 'o1' });
       expect(eventToVoiceText(o, 'hi')).toBeTruthy();
       expect(eventToVoiceText(o, 'en')).toBeTruthy();
+      expect(eventToVoiceText(o, 'hinglish')).toBeTruthy();
+    });
+
+    it('Hinglish speaks a Hindi sentence with the dish names as printed', () => {
+      const evt = orderEvent({ orderId: 'o1' });
+      const text = eventToVoiceText(evt, 'hinglish');
+      // Latin menu names, not a Devanagari transliteration of the dish...
+      expect(text).toContain('Paneer Tikka');
+      expect(text).not.toContain('पनीर');
+      // ...inside a Hindi sentence that still names the table number aloud.
+      expect(text).toContain('Table');
+      expect(text).toContain('पाँच');
+      // Different wording from both fixed languages, not an alias of one.
+      expect(text).not.toBe(eventToVoiceText(evt, 'en'));
+      expect(text).not.toBe(eventToVoiceText(evt, 'hi'));
+    });
+
+    it('Hinglish waiter call names the table and asks for the waiter', () => {
+      const evt = waiterEvent({ callId: 'w1', table: 'T3' });
+      const text = eventToVoiceText(evt, 'hinglish');
+      expect(text).toContain('T3');
+      expect(text.toLowerCase()).toContain('waiter');
     });
   });
 

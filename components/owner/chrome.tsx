@@ -529,6 +529,12 @@ export function BtnLink({
 export type SegmentedOption<T extends string> = {
   value: T;
   label: ReactNode;
+  /**
+   * Spoken name, when the label is a composition of parts. Without it a tab
+   * whose label is "Preparing" plus a bare count is announced as one run-on
+   * word -- "Preparing1" -- to a screen reader and to a test.
+   */
+  ariaLabel?: string;
   title?: string;
   /** Extra data attributes, for a test that needs to name one item. */
   data?: Record<string, string>;
@@ -589,6 +595,7 @@ export function Segmented<T extends string>({
             key={option.value}
             type="button"
             aria-pressed={on}
+            aria-label={option.ariaLabel}
             title={option.title}
             onClick={() => onChange(option.value)}
             {...option.data}

@@ -71,7 +71,7 @@ updates, and three waves of 20 concurrent polling requests using the fixture
 Owner's authenticated PostgREST token. Those reads are not Kitchen-role
 verification. It opens no Realtime channel: the current order-read migration removes raw
 `orders` and waiter-call rows from the publication, and Kitchen refreshes through
-role-scoped reads every five seconds. The workflow saves JSON metrics, test
+role-scoped reads every three seconds. The workflow saves JSON metrics, test
 reports, traces and screenshots as a 30-day artifact. It uses no hosted project
 credentials or production data and deploys nothing. A workflow definition is
 not evidence until its run finishes; retain its per-test reports and

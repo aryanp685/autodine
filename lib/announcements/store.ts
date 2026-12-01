@@ -11,7 +11,7 @@ import type {
   SeenState,
 } from './types';
 import { MAX_NOTIFICATIONS } from './types';
-import { newOrderText, newOrderTextEn, waiterCallAnnouncement } from '@/lib/announce';
+import { newOrderText, newOrderTextEn, newOrderTextHinglish, waiterCallAnnouncement } from '@/lib/announce';
 import type { AnnouncementLang } from './types';
 
 /** Build a written notification from an announcement event. */
@@ -29,7 +29,12 @@ export function eventToNotification(
       id: `order:${event.orderId}`,
       kind: 'order',
       table: event.table,
-      title: lang === 'hi' ? `नया ऑर्डर — टेबल ${event.table}` : `New order — Table ${event.table}`,
+      title:
+        lang === 'hi'
+          ? `नया ऑर्डर — टेबल ${event.table}`
+          : lang === 'hinglish'
+            ? `Naya order — Table ${event.table}`
+            : `New order — Table ${event.table}`,
       body: `${event.code} · ${itemsText}${notePart}`,
       orderDetails: {
         code: event.code,
@@ -47,10 +52,15 @@ export function eventToNotification(
     id: `waiter:${event.callId}`,
     kind: 'waiter',
     table: event.table,
-    title: lang === 'hi' ? `वेटर कॉल — टेबल ${event.table}` : `Waiter call — Table ${event.table}`,
-    body: lang === 'hi'
-      ? `टेबल ${event.table} को सहायता चाहिए`
-      : `Table ${event.table} needs assistance`,
+    title: lang === 'hi'
+      ? `वेटर कॉल — टेबल ${event.table}`
+      : `Waiter call — Table ${event.table}`,
+    body:
+      lang === 'hi'
+        ? `टेबल ${event.table} को सहायता चाहिए`
+        : lang === 'hinglish'
+          ? `Table ${event.table} ko help chahiye`
+          : `Table ${event.table} needs assistance`,
     createdAt: event.createdAt,
     read: false,
     eventAt: event.eventAt,
@@ -74,11 +84,18 @@ export function eventToVoiceText(
     if (lang === 'hi') {
       return newOrderText(event.table, items, event.note);
     }
+    if (lang === 'hinglish') {
+      return newOrderTextHinglish(event.table, items, event.note);
+    }
     return newOrderTextEn(event.table, items, event.note);
   }
   // Waiter call: table number only, professional delivery
   if (lang === 'hi') {
     return waiterCallAnnouncement(event.table);
+  }
+  if (lang === 'hinglish') {
+    const safeTable = event.table.replace(/[\r\n\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 40) || 'Table';
+    return `Table ${safeTable}, waiter ko bula lijiye.`;
   }
   // English waiter call
   const safeTable = event.table.replace(/[\r\n\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 40) || 'Table';

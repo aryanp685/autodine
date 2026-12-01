@@ -289,14 +289,16 @@ function Items({ order, compact }: { order: BoardTicket; compact?: boolean }) {
    about a second, the table and the dishes with their portions, out loud, in
    Hindi. Five things have to be true:
 
-     delivery   tickets and waiter calls refresh every five seconds; neither
+     delivery   tickets and waiter calls refresh every three seconds; neither
                 source table is published as a Realtime row stream
-     one voice  Hindi, and only Hindi. There is no English fallback, because a
+     one voice  a Hindi voice for हिन्दी and Hinglish, an English voice for
+                English -- chosen by staff, never detected per order, because a
                 Devanagari sentence read by an English voice is silence, and a
                 silent board that looks live is the failure that costs a table
                 its dinner
-     wording    lib/announce.ts builds the sentence; lib/hindi.ts makes every
-                word of it Devanagari, including the dish names
+     wording    lib/announce.ts builds the sentence in the chosen language;
+                lib/hindi.ts makes the Hindi words Devanagari, including dish
+                names; Hinglish keeps the dish names as printed on the menu
      pacing     short phrases and explicit pauses; voice character remains device-dependent
      honesty    when sound cannot happen at all -- no Hindi voice, no tap yet,
                 sound off, engine wedged -- the board says so in one banner,
@@ -1536,12 +1538,15 @@ export function Kitchen({
   const financeRole = data?.role === 'owner' || data?.role === 'manager' || data?.role === 'cashier';
   const canCancel = !live || Boolean(financeRole && data?.cannotAdvance !== 'plan');
 
-  const cols: { key: string; title: string; orders: BoardTicket[] }[] = [
-    { key: 'new', title: 'New', orders: orders.filter((o) => o.state === 'new') },
-    { key: 'preparing', title: 'Preparing', orders: orders.filter((o) => o.state === 'preparing') },
+  const cols: { key: string; title: string; short: string; orders: BoardTicket[] }[] = [
+    { key: 'new', title: 'New', short: 'New', orders: orders.filter((o) => o.state === 'new') },
+    { key: 'preparing', title: 'Preparing', short: 'Preparing', orders: orders.filter((o) => o.state === 'preparing') },
     {
       key: 'ready',
       title: 'Ready / Served',
+      /* The phone tab is narrow; it says "Ready" while its spoken name keeps
+         the full column name, and the column head above the cards keeps it too. */
+      short: 'Ready',
       orders: orders.filter((o) => o.state === 'ready' || o.state === 'served'),
     },
   ];
@@ -1612,7 +1617,7 @@ export function Kitchen({
         title={live ? data?.restaurantName || 'Kitchen' : restaurant.name}
         meta={
           live
-            ? 'Tickets and waiter calls refresh every five seconds.'
+            ? 'Tickets and waiter calls refresh every three seconds.'
             : 'A rehearsal board: nothing here reaches a kitchen.'
         }
         actions={
@@ -1621,7 +1626,7 @@ export function Kitchen({
                 source tables are not published as Realtime row streams. */}
             <Tag tone="neutral">
               <Dot tone="idle" />
-              {live ? '5s polling' : 'Demo board · local only'}
+              {live ? '3s polling' : 'Demo board · local only'}
             </Tag>
             {waiting > 0 && <Tag tone="work">{waiting} waiting</Tag>}
           </div>
@@ -1721,6 +1726,7 @@ export function Kitchen({
             onChange={(next) => setAnnounceLang(next)}
             options={[
               { value: 'hi', label: 'हिन्दी' },
+              { value: 'hinglish', label: 'Hinglish' },
               { value: 'en', label: 'English' },
             ]}
           />
@@ -2080,9 +2086,10 @@ export function Kitchen({
         onChange={(next) => setMobileCol(next as typeof mobileCol)}
         options={cols.map((c) => ({
           value: c.key,
+          ariaLabel: `${c.title} ${c.orders.length}`,
           label: (
             <>
-              {c.title}
+              {c.short}
               <span className="tnum text-[11.5px] opacity-70">{c.orders.length}</span>
             </>
           ),
@@ -2121,7 +2128,7 @@ export function Kitchen({
                   className={[
                     'h-3.5 w-[3px] rounded-full',
                     c.key === 'new'
-                      ? 'bg-grass'
+                      ? 'bg-[var(--p-accent)]'
                       : c.key === 'preparing'
                         ? 'bg-gink'
                         : 'bg-[var(--p-live)]',
@@ -2167,7 +2174,7 @@ export function Kitchen({
                     className={[
                       'absolute inset-y-0 left-0 w-[3px]',
                       o.state === 'new'
-                        ? 'bg-grass'
+                        ? 'bg-[var(--p-accent)]'
                         : o.state === 'preparing'
                           ? 'bg-gink'
                           : o.state === 'ready'
@@ -2179,6 +2186,32 @@ export function Kitchen({
                     <span className="tnum text-[15px] font-semibold tracking-[-0.01em] text-gink">{o.code}</span>
                     <span className="rounded-[var(--p-r-chip)] bg-paper-deep px-1.5 py-0.5 text-[11.5px] font-semibold tracking-[0.04em] text-gink-80">
                       {o.table}
+                    </span>
+                    {/* The stage in words. The 3px edge names the column it is
+                        under, but a card carries no column once it is read on
+                        a phone tab or after a move — so it says its own state.
+                        Same three words the button uses, or the cook has to
+                        translate between two vocabularies at 8pm. */}
+                    <span
+                      data-stage-label={o.state}
+                      className={[
+                        'rounded-[var(--p-r-chip)] px-1.5 py-0.5 text-[10.5px] font-semibold uppercase tracking-[0.06em]',
+                        o.state === 'new'
+                          ? 'bg-[var(--p-accent-soft)] text-[var(--p-accent-strong)]'
+                          : o.state === 'preparing'
+                            ? 'bg-paper-deep text-gink-80'
+                            : o.state === 'ready'
+                              ? 'bg-[var(--p-live-soft)] text-[var(--p-live)]'
+                              : 'bg-transparent text-gink-46',
+                      ].join(' ')}
+                    >
+                      {o.state === 'new'
+                        ? 'New'
+                        : o.state === 'preparing'
+                          ? 'Cooking'
+                          : o.state === 'ready'
+                            ? 'Ready'
+                            : 'Served'}
                     </span>
                     {/* Age is the one number a cook acts on without reading
                         anything else, so it is the loudest thing on the row --
@@ -2414,7 +2447,10 @@ export function Kitchen({
  * is a rectangle, and a pill means "status" everywhere else in this product.
  */
 function kbBtn(tone: 'solid' | 'quiet' | 'danger'): string {
-  if (tone === 'solid') return btn('solid', 'md');
+  /* The advance button is the accent, not the brand green: on this board the
+     grass tone read as a foreign colour against the orange columns, and the
+     one control a cook hits fifty times a shift has to look like the board. */
+  if (tone === 'solid') return btn('accent', 'md');
   if (tone === 'danger') return btn('danger', 'sm');
   return btn('quiet', 'sm');
 }
@@ -2504,7 +2540,7 @@ function writeSeen(restaurantId: string | null, ids: string[]): void {
  * not wait to be pushed.
  *
  * Tickets and waiter calls are fetched through role-scoped Server Component
- * reads every five seconds; neither source table is published as a Realtime
+ * reads every three seconds; neither source table is published as a Realtime
  * row stream. The timer remains scheduled in a hidden tab, but `refresh` skips
  * those ticks; the visibility listener refreshes immediately when the tab returns.
  *
