@@ -91,7 +91,7 @@ export function TextImportPanel({
           <button
             type="button"
             className={btn('solid', 'sm')}
-            disabled={!canWrite || reading || text.trim() === ''}
+            disabled={reading || text.trim() === ''}
             onClick={read}
           >
             Read the menu
@@ -99,7 +99,7 @@ export function TextImportPanel({
           <button
             type="button"
             className={btn('quiet', 'sm')}
-            disabled={!canWrite || reading}
+            disabled={reading}
             onClick={() => {
               setText(EXAMPLE);
               setParsed(null);
@@ -113,7 +113,7 @@ export function TextImportPanel({
         </div>
         {!canWrite && (
           <p className="m-0 text-[12px] leading-[1.5] text-gink-46">
-            Reading only on this account — saving a menu needs an owner or manager sign-in.
+            Reading only on this account — you can preview an import, but saving it needs an owner or manager sign-in.
           </p>
         )}
         {error && <p role="alert" className="m-0 text-[12.5px] text-[var(--p-due)]">{error}</p>}

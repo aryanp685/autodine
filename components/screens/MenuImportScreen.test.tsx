@@ -86,3 +86,17 @@ describe('the journey frame', () => {
     expect(html).not.toContain('data-design-chooser');
   });
 });
+
+describe('reading a text menu without write permission', () => {
+  /* Previewing is a read: pasting the example and parsing it never persist
+     anything. Gating those two controls on canWrite left a read-only account
+     looking at two dead buttons with no way to see what an import would do. */
+  it('keeps Paste an example and Read the menu usable, and says what is gated', () => {
+    const html = renderToStaticMarkup(<MenuImportScreen visionEnabled />);
+
+    const example = html.lastIndexOf('<button', html.indexOf('Paste an example'));
+    expect(html.slice(example, example + 400)).not.toContain('disabled');
+
+    expect(html).toContain('you can preview an import');
+  });
+});
