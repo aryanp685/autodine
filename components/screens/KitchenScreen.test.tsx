@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { Kitchen, movedLine, TicketMovedNote } from './KitchenScreen';
+import { Kitchen, movedLine, phoneColumnAfterMove, TicketMovedNote } from './KitchenScreen';
 
 /**
  * The kitchen board, rendered the way the server renders it.
@@ -585,6 +585,41 @@ describe('Kitchen board on a phone', () => {
     expect(html).toMatch(/flex flex-wrap items-center gap-1\.5 border-t/);
   });
 
+  it('follows the card to the next column when the tap empties the one on screen', () => {
+    // One tap starts a dish; the New column is now empty. Leaving the cook on
+    // an empty column buries "Mark ready" one tab away, so the board follows
+    // the ticket it just moved.
+    expect(
+      phoneColumnAfterMove({ visible: 'new', from: 'new', to: 'preparing', leftInVisibleColumn: 0 }),
+    ).toBe('preparing');
+    expect(
+      phoneColumnAfterMove({
+        visible: 'preparing',
+        from: 'preparing',
+        to: 'ready',
+        leftInVisibleColumn: 0,
+      }),
+    ).toBe('ready');
+  });
+
+  it('stays where the cook is while that column still has tickets', () => {
+    // A busy pass must not be dragged sideways after every plate.
+    expect(
+      phoneColumnAfterMove({ visible: 'new', from: 'new', to: 'preparing', leftInVisibleColumn: 2 }),
+    ).toBeNull();
+  });
+
+  it('stays put when the tap was in a column the phone is not showing', () => {
+    expect(
+      phoneColumnAfterMove({ visible: 'ready', from: 'new', to: 'preparing', leftInVisibleColumn: 0 }),
+    ).toBeNull();
+    // Ready and Served share the third column, so serving a plate is a move
+    // inside the column that is already on screen.
+    expect(
+      phoneColumnAfterMove({ visible: 'ready', from: 'ready', to: 'served', leftInVisibleColumn: 0 }),
+    ).toBeNull();
+  });
+
   it('says nothing about a move before one has happened', () => {
     expect(renderToStaticMarkup(<Kitchen />)).not.toContain('moved to');
   });
@@ -684,7 +719,7 @@ describe('the line that says where a ticket went', () => {
     // is not reaching for a button. Rendered to a static string so the whole
     // element is compared, class list included.
     expect(html).toBe(
-      '<p tabindex="-1" class="mt-2 text-[12.5px] leading-[1.5] text-gink-64 focus-visible:rounded-[var(--p-r-chip)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--p-accent)]">T4 · KI-8F2A1 moved to Preparing.</p>',
+      '<p tabindex="-1" class="mt-2 scroll-mt-24 text-[12.5px] leading-[1.5] text-gink-64 focus-visible:rounded-[var(--p-r-chip)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--p-accent)]">T4 · KI-8F2A1 moved to Preparing.</p>',
     );
   });
 });

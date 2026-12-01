@@ -10,7 +10,6 @@ import {
   Empty,
   Notice,
   OwnerPage,
-  PageHead,
   Panel,
   Segmented,
   SwitchTrack,
@@ -139,6 +138,9 @@ function kitchenStorage(): Storage | null {
  * that mutates renders only when it is present, so a fictional ticket can
  * never be submitted as if it were a real one.
  */
+/** Below `lg` the board shows one column at a time; these are its keys. */
+type PhoneColumn = 'new' | 'preparing' | 'ready';
+
 type BoardTicket = {
   key: string;
   orderId?: string;
@@ -369,7 +371,7 @@ export function Kitchen({
   const [demoState, setDemoState] = useState<Record<string, PrepState>>({});
   const [demoCancelled, setDemoCancelled] = useState<string[]>([]);
   /** Which column a phone is looking at. Ignored on a wall tablet. */
-  const [mobileCol, setMobileCol] = useState<'new' | 'preparing' | 'ready'>('new');
+  const [mobileCol, setMobileCol] = useState<PhoneColumn>('new');
   /** Tickets that just appeared, so the card can announce itself. */
   const [arrivals, setArrivals] = useState<string[]>([]);
   /**
@@ -1341,6 +1343,19 @@ export function Kitchen({
     const lockKey = ticket.orderId ?? ticket.key;
     if (advancingRef.current.has(lockKey)) return;
     advancingRef.current.add(lockKey);
+
+    /* A phone shows one column: when this tap empties the column being
+       watched, follow the card so its next action is under the same thumb. */
+    const follow = phoneColumnAfterMove({
+      visible: mobileCol,
+      from: ticket.state,
+      to: next,
+      leftInVisibleColumn: orders.filter(
+        (o) => o.key !== ticket.key && phoneColumnFor(o.state) === phoneColumnFor(ticket.state),
+      ).length,
+    });
+    if (follow) setMobileCol(follow);
+
     try {
       await advanceOnce(ticket, next);
     } finally {
@@ -1551,6 +1566,17 @@ export function Kitchen({
     },
   ];
 
+  /* The four numbers the pass works to. Ready and Served share the third
+     column, but a cook still wants them apart: one waits on a runner, the
+     other has already left the pass. */
+  const boardCounts = {
+    waiting: cols[0].orders.length,
+    cooking: cols[1].orders.length,
+    ready: orders.filter((o) => o.state === 'ready').length,
+    served: orders.filter((o) => o.state === 'served').length,
+  };
+  const onThePass = boardCounts.waiting + boardCounts.cooking;
+
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const _latest = orders.find((order) => order.state !== 'served') ?? orders[0];
 
@@ -1612,16 +1638,22 @@ export function Kitchen({
      */
     <OwnerPage active="kitchen" outlet={outlet} signOut={signOut} wide>
       <OpsSurface>
-      <PageHead
-        kicker={live ? 'Kitchen · live board' : 'Kitchen · demo mode'}
-        title={live ? data?.restaurantName || 'Kitchen' : restaurant.name}
-        meta={
-          live
-            ? 'Tickets and waiter calls refresh every three seconds.'
-            : 'A rehearsal board: nothing here reaches a kitchen.'
-        }
-        actions={
-          <div className="flex flex-wrap items-center gap-1.5">
+      {/* The same welcome band the counter screens wear: who you are, what
+          this board is, and one clock that answers "how much is on the pass
+          right now" before a word is read. */}
+      <header className="overview-welcome kitchen-hero">
+        <div className="overview-welcome-copy">
+          <p className="overview-eyebrow">
+            <span aria-hidden="true" />
+            {live ? 'Kitchen · live board' : 'Kitchen · demo mode'}
+          </p>
+          <h1>{live ? data?.restaurantName || 'Kitchen' : restaurant.name}</h1>
+          <p className="overview-intro">
+            {live
+              ? 'Tickets and waiter calls refresh every three seconds.'
+              : 'A rehearsal board: nothing here reaches a kitchen.'}
+          </p>
+          <div className="overview-actions">
             {/* All live board data comes from role-scoped server reads; the
                 source tables are not published as Realtime row streams. */}
             <Tag tone="neutral">
@@ -1630,8 +1662,43 @@ export function Kitchen({
             </Tag>
             {waiting > 0 && <Tag tone="work">{waiting} waiting</Tag>}
           </div>
-        }
-      />
+        </div>
+        <div className="overview-clock">
+          <span className="overview-clock-label">On the pass now</span>
+          <strong>{onThePass}</strong>
+          <span>
+            {boardCounts.waiting} waiting · {boardCounts.cooking} cooking ·{' '}
+            {boardCounts.ready} to serve
+          </span>
+        </div>
+      </header>
+
+      <section aria-label="Board at a glance" className="ledger-stats kitchen-stats">
+        <div
+          className="ledger-stat kitchen-stat"
+          data-stage="new"
+          data-live={boardCounts.waiting > 0 ? 'true' : undefined}
+        >
+          <span className="ledger-stat-label">Waiting to start</span>
+          <strong className="ledger-stat-value tnum">{boardCounts.waiting}</strong>
+          <span className="ledger-stat-note">tickets just landed</span>
+        </div>
+        <div className="ledger-stat kitchen-stat" data-stage="preparing">
+          <span className="ledger-stat-label">On the range</span>
+          <strong className="ledger-stat-value tnum">{boardCounts.cooking}</strong>
+          <span className="ledger-stat-note">being cooked now</span>
+        </div>
+        <div className="ledger-stat kitchen-stat" data-stage="ready">
+          <span className="ledger-stat-label">Ready to serve</span>
+          <strong className="ledger-stat-value tnum">{boardCounts.ready}</strong>
+          <span className="ledger-stat-note">waiting on a runner</span>
+        </div>
+        <div className="ledger-stat kitchen-stat" data-stage="served">
+          <span className="ledger-stat-label">Gone out</span>
+          <strong className="ledger-stat-value tnum">{boardCounts.served}</strong>
+          <span className="ledger-stat-note">served this service</span>
+        </div>
+      </section>
 
       {/*
        * THE SOUND DESK
@@ -2486,7 +2553,7 @@ export const TicketMovedNote = forwardRef<HTMLParagraphElement, { text: string }
       <p
         ref={forwardedRef}
         tabIndex={-1}
-        className="mt-2 text-[12.5px] leading-[1.5] text-gink-64 focus-visible:rounded-[var(--p-r-chip)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--p-accent)]"
+        className="mt-2 scroll-mt-24 text-[12.5px] leading-[1.5] text-gink-64 focus-visible:rounded-[var(--p-r-chip)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--p-accent)]"
       >
         {text}
       </p>
@@ -2510,6 +2577,31 @@ const MOVED_TO: Record<PrepState, string> = {
 
 export function movedLine(ticket: Pick<BoardTicket, 'table' | 'code'>, next: PrepState): string {
   return `${ticket.table} · ${ticket.code} moved to ${MOVED_TO[next]}.`;
+}
+
+/** The phone column a prep state is shown in. Ready and Served share one. */
+function phoneColumnFor(state: PrepState): PhoneColumn {
+  return state === 'ready' || state === 'served' ? 'ready' : state;
+}
+
+/**
+ * Where the phone board should look after a ticket moves.
+ *
+ * A phone shows one column, so a tap that empties the column being watched
+ * would leave the cook staring at nothing with the dish one tab away. When
+ * that column still holds other tickets, the cook keeps their place -- a busy
+ * pass is never dragged sideways mid-service. Returns `null` to stay put.
+ */
+export function phoneColumnAfterMove(args: {
+  visible: PhoneColumn;
+  from: PrepState;
+  to: PrepState;
+  leftInVisibleColumn: number;
+}): PhoneColumn | null {
+  const from = phoneColumnFor(args.from);
+  const to = phoneColumnFor(args.to);
+  if (args.visible !== from || from === to) return null;
+  return args.leftInVisibleColumn > 0 ? null : to;
 }
 
 /* ------------------------------------------------------------------ storage */

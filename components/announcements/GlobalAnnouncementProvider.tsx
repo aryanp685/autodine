@@ -182,7 +182,7 @@ export function GlobalAnnouncementProvider({
   const isStaffRoute = restaurantId !== null;
 
   // Settings (per-restaurant)
-  const [settings, setSettingsState] = useState<AnnouncementSettings>(() => readSettings(restaurantId));
+  const [settings, setSettingsState] = useState<AnnouncementSettings>({ ...DEFAULT_SETTINGS });
 
   // Restore settings when restaurant changes
   useEffect(() => {
@@ -204,7 +204,10 @@ export function GlobalAnnouncementProvider({
   );
 
   // Notifications inbox
-  const [notifications, setNotifications] = useState<WrittenNotification[]>(() => readNotifications(restaurantId));
+  //
+  // Same rule as the settings above: storage is read after mount, so the first
+  // client pass matches the server HTML instead of hydrating a different list.
+  const [notifications, setNotifications] = useState<WrittenNotification[]>([]);
 
   useEffect(() => {
     setNotifications(readNotifications(restaurantId));

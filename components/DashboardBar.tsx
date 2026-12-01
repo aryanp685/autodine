@@ -458,7 +458,7 @@ export function DashboardBar({
                agree, and it says what the tap does. */
             aria-label="Open menu"
             onClick={() => setOpen(true)}
-            className="flex items-center gap-2 rounded-full bg-[color-mix(in_oklab,var(--p-ink)_7%,transparent)] py-2 pr-4 pl-3 text-[12.5px] font-medium text-gink transition-colors duration-150 ease-[var(--o-ease)] hover:bg-[color-mix(in_oklab,var(--p-ink)_11%,transparent)] lg:hidden"
+            className="flex shrink-0 items-center gap-2 rounded-full bg-[color-mix(in_oklab,var(--p-ink)_7%,transparent)] py-2 pr-4 pl-3 text-[12.5px] font-medium text-gink transition-colors duration-150 ease-[var(--o-ease)] hover:bg-[color-mix(in_oklab,var(--p-ink)_11%,transparent)] lg:hidden"
           >
             <span aria-hidden="true" className="flex flex-col gap-[3px]">
               <i className="block h-px w-3.5 bg-current" />
@@ -473,7 +473,7 @@ export function DashboardBar({
               the venue is already answered by the rail's foot. The name is
               prefixed with the same glyph the rail uses for that destination,
               so the bar and the rail never disagree about what this page is. */}
-          <div className="flex min-w-0 items-center gap-2.5">
+          <div className="flex min-w-0 flex-1 items-center gap-2.5">
             <span
               aria-hidden="true"
               className="hidden size-7 shrink-0 place-items-center rounded-[9px] border border-hair bg-paper text-gink-46 sm:grid [&_svg]:size-[15px]"

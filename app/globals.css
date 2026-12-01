@@ -2325,6 +2325,47 @@ a.ledger-stat:focus-visible { outline: 2px solid var(--overview-color-38); outli
 .ledger-stat--money { background: linear-gradient(150deg, var(--overview-color-13), var(--overview-color-30)); }
 .ledger-stat--money .ledger-stat-value { color: var(--overview-color-34); }
 
+/* The pass: the counter's welcome band, then four stage counters that run
+   orange -> ink -> forest, in the same order as the stage bars under them, so
+   the strip and the board read as one column map. No new colours. */
+.kitchen-hero { align-items: center; margin-bottom: 18px; }
+.kitchen-hero .overview-eyebrow + h1 { margin-top: 6px; }
+.kitchen-hero .overview-intro { max-width: 56ch; }
+.kitchen-hero .overview-clock strong { font-size: 30px; }
+.kitchen-hero .overview-clock span { font-variant-numeric: tabular-nums; }
+
+.kitchen-stats { margin-bottom: 16px; }
+.kitchen-stat {
+  position: relative;
+  overflow: hidden;
+  transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease;
+}
+.kitchen-stat:hover { transform: translateY(-2px); box-shadow: var(--p-shadow-2); }
+.kitchen-stat::after {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 3px;
+  background: transparent;
+}
+.kitchen-stat[data-stage='new']::after { background: var(--p-accent); }
+.kitchen-stat[data-stage='preparing']::after { background: var(--p-ink); }
+.kitchen-stat[data-stage='ready']::after { background: var(--p-live); }
+.kitchen-stat[data-stage='new'] .ledger-stat-value { color: var(--p-accent); }
+
+/* A waiting ticket is the only number on this strip that is going stale, so
+   it is the only one that breathes. */
+@keyframes kitchen-wait-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: .35; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .kitchen-stat[data-live='true'] .ledger-stat-value { animation: kitchen-wait-pulse 2.6s ease-in-out infinite; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .kitchen-stat, .kitchen-stat:hover { transition: none; transform: none; }
+}
+
 /* Invoice history: the same strip and the same table finish as the order
    ledger, so the two halves of billing read as one room. */
 .invoices-ledger { border-radius: 18px; border-color: var(--overview-color-35); box-shadow: var(--p-shadow-1); }
