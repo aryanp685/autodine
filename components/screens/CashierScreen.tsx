@@ -36,6 +36,7 @@ import { CloseSessionButton } from '@/components/owner/CloseSessionButton';
 import { paiseToRupees } from '@/lib/money';
 import { cancelStaffOrderAction } from '@/app/orders/actions';
 import { SignInPrompt } from '@/components/SignInPrompt';
+import { BrandMark } from '@/components/BrandMark';
 import { useInStaffShell } from '@/components/owner/StaffShell';
 import {
   PageHead,
@@ -759,44 +760,100 @@ export function Cashier({
    */
   const content = (
     <div className="mx-auto w-full max-w-[1180px] px-5 pt-6 pb-20 sm:px-7 lg:pt-9">
-          <PageHead
-            kicker={
-              <span className="inline-flex items-center gap-1.5">
-                <Dot tone={live ? 'live' : 'idle'} />
-                {live ? 'Counter · open' : 'Counter · demo mode'}
-              </span>
-            }
-            title={blocked ? 'The counter' : live ? data?.restaurantName || 'This restaurant' : restaurant.name}
-            meta={
-              blocked ? (
-                'Payments can only be recorded by a signed-in member of staff.'
-              ) : (
-                <>
-                  {outstandingNote}
-                  <span className="mx-2 text-gink-28">·</span>
-                  <span className="text-gink tabular-nums">{inr(outstanding)}</span> outstanding
-                </>
-              )
-            }
-            actions={
-              !blocked ? (
-                <div className="flex flex-wrap items-center gap-2">
-                  {live && (data?.menuItems?.length ?? 0) > 0 ? (
-                    <button
-                      type="button"
-                      className={btn(showNewOrder ? 'solid' : 'ghost', 'sm')}
-                      onClick={() => setShowNewOrder((prev) => !prev)}
-                    >
-                      {showNewOrder ? 'Close counter entry' : '+ New counter order'}
-                    </button>
-                  ) : null}
-                  <BtnLink href="/dashboard/orders" tone="ghost" size="sm">
-                    The ledger
-                  </BtnLink>
+          {blocked ? (
+            <PageHead
+              kicker={
+                <span className="inline-flex items-center gap-1.5">
+                  <Dot tone="idle" />
+                  Counter
+                </span>
+              }
+              title="The counter"
+              meta="Payments can only be recorded by a signed-in member of staff."
+            />
+          ) : (
+            <>
+              <header className="overview-welcome counter-hero">
+                <div className="overview-welcome-copy">
+                  <p className="overview-eyebrow">
+                    <span aria-hidden="true" />
+                    {live ? 'Counter · open' : 'Counter · rehearsal'}
+                  </p>
+                  <h1>{live ? data?.restaurantName || 'This restaurant' : restaurant.name}</h1>
+                  <p className="overview-intro">
+                    Pick a waiting ticket, take the money, hand the bill over. The queue clears
+                    table by table as each one settles.
+                  </p>
+                  <div className="overview-actions">
+                    {live && (data?.menuItems?.length ?? 0) > 0 ? (
+                      <button
+                        type="button"
+                        className="counter-action"
+                        aria-expanded={showNewOrder}
+                        onClick={() => setShowNewOrder((prev) => !prev)}
+                      >
+                        {showNewOrder ? 'Close counter entry' : '+ New counter order'}
+                      </button>
+                    ) : null}
+                    <BtnLink href="/dashboard/orders" tone="ghost" size="sm">
+                      The ledger
+                    </BtnLink>
+                  </div>
+                  <p className="counter-brand">
+                    <BrandMark size={16} />
+                    <span>AutoDine POS</span>
+                    {!live ? <em>· sample tickets</em> : null}
+                  </p>
                 </div>
-              ) : null
-            }
-          />
+                <div className="overview-clock counter-clock">
+                  <span className="overview-clock-label">At the counter</span>
+                  <strong className="tnum">{inr(outstanding)}</strong>
+                  <span>{outstandingNote}</span>
+                  <span className="counter-live">
+                    <Dot tone={live ? 'live' : 'idle'} />
+                    {live ? 'Ledger connected' : 'Preview · nothing saved'}
+                  </span>
+                </div>
+              </header>
+
+              <section aria-label="Counter at a glance" className="ledger-stats counter-stats">
+                <div
+                  className="ledger-stat counter-stat"
+                  data-tone="accent"
+                  data-live={visible.length > 0 ? 'true' : undefined}
+                >
+                  <span className="ledger-stat-label">Awaiting payment</span>
+                  <strong className="ledger-stat-value tnum">{visible.length}</strong>
+                  <span className="ledger-stat-note">
+                    {visible.length === 1 ? 'ticket in the queue' : 'tickets in the queue'}
+                  </span>
+                </div>
+                <div className="ledger-stat ledger-stat--money counter-stat" data-tone="money">
+                  <span className="ledger-stat-label">To collect</span>
+                  <strong className="ledger-stat-value tnum">{inr(outstanding)}</strong>
+                  <span className="ledger-stat-note">still owed at the till</span>
+                </div>
+                <div className="ledger-stat counter-stat" data-tone="ink">
+                  <span className="ledger-stat-label">Partly paid</span>
+                  <strong className="ledger-stat-value tnum">
+                    {visible.filter((row) => row.paid > 0).length}
+                  </strong>
+                  <span className="ledger-stat-note">part of the bill already in</span>
+                </div>
+                <div className="ledger-stat counter-stat" data-tone="calm">
+                  <span className="ledger-stat-label">
+                    {live ? 'Settled sittings' : 'Settled in preview'}
+                  </span>
+                  <strong className="ledger-stat-value tnum">
+                    {live ? (data?.settledSessions?.length ?? 0) : demoDone.length}
+                  </strong>
+                  <span className="ledger-stat-note">
+                    {live ? 'closed and ready to invoice' : 'nothing persists here'}
+                  </span>
+                </div>
+              </section>
+            </>
+          )}
 
           {blocked && <SignInPrompt reason={blocked} screen="counter" />}
 
@@ -1007,10 +1064,14 @@ export function Cashier({
                 />
                 {visible.length ? (
                   <ul className="m-0 flex list-none flex-col gap-2 p-0" data-counter-queue>
-                    {visible.map((item) => {
+                    {visible.map((item, index) => {
                       const selected = order?.key === item.key;
                       return (
-                        <li key={item.key}>
+                        <li
+                          key={item.key}
+                          className="counter-ticket-row"
+                          style={{ animationDelay: `${Math.min(index, 8) * 45}ms` }}
+                        >
                           <button
                             type="button"
                             data-counter-ticket
@@ -1023,7 +1084,7 @@ export function Cashier({
                               setError('');
                             }}
                             className={[
-                              'o-choice w-full rounded-[var(--p-r-block)] px-4 py-3 text-left',
+                              'counter-ticket o-choice w-full rounded-[var(--p-r-block)] px-4 py-3 text-left',
                               'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--p-accent)]',
                             ].join(' ')}
                           >
@@ -1032,7 +1093,7 @@ export function Cashier({
                                 <strong className="text-[13.5px] font-semibold tracking-[-0.01em] text-gink">
                                   {item.code}
                                 </strong>
-                                <span className="text-[12.5px] text-gink-64">{item.table}</span>
+                                <span className="counter-ticket-table">{item.table}</span>
                               </span>
                               <span className="text-[11.5px] text-gink-64 tabular-nums">{item.at}</span>
                             </span>
@@ -1041,14 +1102,15 @@ export function Cashier({
                               {item.items}
                             </span>
 
-                            <span className="mt-2.5 flex min-w-0 items-center justify-between gap-3">
+                            <span className="mt-2.5 flex min-w-0 items-end justify-between gap-3">
                               <span className="flex min-w-0 flex-wrap items-center gap-1.5">
                                 {/* The kitchen's own word for where the food is,
                                     as a status tag: the string was bare 11.5px
                                     grey text sitting beside two real tags. */}
                                 <Tag tone="neutral">{item.state}</Tag>
+                                {item.paid > 0 ? <Tag tone="due">Part paid</Tag> : null}
                               </span>
-                              <span className="shrink-0 text-[15px] font-semibold whitespace-nowrap text-gink tabular-nums">
+                              <span className="shrink-0 text-[15px] leading-none font-semibold whitespace-nowrap text-gink tabular-nums">
                                 {/* Outstanding, not total: what the till actually
                                     wants, at the size a cashier reads across a
                                     counter. It was 13.5px next to a 13.5px code. */}
@@ -1119,33 +1181,47 @@ export function Cashier({
 
                   <Card>
                     {/* the amount is the one large thing on this screen */}
-                    <div className="flex flex-wrap items-start justify-between gap-4 border-b border-hair px-5 py-5">
-                      <div className="min-w-0">
-                        <div className="text-[11.5px] font-medium tracking-[0.03em] text-gink-46">
-                          Order {order.code} · {order.table}
-                          {order.orderId ? (
-                            <>
-                              {' · '}
-                              <Link
-                                href={`/bill/${order.orderId}`}
-                                className="text-gink underline decoration-hair-strong underline-offset-2 hover:decoration-gink"
-                              >
-                                bill
-                              </Link>
-                            </>
-                          ) : null}
+                    <div className="counter-bill-head">
+                      <div className="flex flex-wrap items-start justify-between gap-4">
+                        <div className="min-w-0">
+                          <div className="text-[11.5px] font-medium tracking-[0.03em] text-gink-46">
+                            Order {order.code} · {order.table}
+                            {order.orderId ? (
+                              <>
+                                {' · '}
+                                <Link
+                                  href={`/bill/${order.orderId}`}
+                                  className="text-gink underline decoration-hair-strong underline-offset-2 hover:decoration-gink"
+                                >
+                                  bill
+                                </Link>
+                              </>
+                            ) : null}
+                          </div>
+                          <h2 id="cashier-order-title" className="counter-bill-amount">
+                            {inr(order.outstanding)}
+                          </h2>
+                          <p className="counter-bill-caption">due now at the counter</p>
                         </div>
-                        <h2
-                          id="cashier-order-title"
-                          className="mt-1.5 text-[clamp(2rem,3.4vw,2.6rem)] leading-none font-medium tracking-[-0.045em] text-gink tabular-nums"
-                        >
-                          {inr(order.outstanding)}
-                        </h2>
+                        <div className="flex flex-col items-end gap-1.5">
+                          <Tag tone="due">Payment due</Tag>
+                          {order.pendingOnline ? <Tag tone="due">Online payment in progress</Tag> : null}
+                        </div>
                       </div>
-                      <div className="flex flex-col items-end gap-1.5">
-                        <Tag tone="due">Payment due</Tag>
-                        {order.pendingOnline ? <Tag tone="due">Online payment in progress</Tag> : null}
-                      </div>
+                      <dl className="counter-bill-figures">
+                        <div>
+                          <dt>Bill total</dt>
+                          <dd className="tnum">{inr(order.total)}</dd>
+                        </div>
+                        <div>
+                          <dt>Already paid</dt>
+                          <dd className="tnum">{inr(order.paid)}</dd>
+                        </div>
+                        <div className="is-due">
+                          <dt>Due now</dt>
+                          <dd className="tnum">{inr(order.outstanding)}</dd>
+                        </div>
+                      </dl>
                     </div>
 
                     <div className="px-5 py-4">
@@ -1424,7 +1500,7 @@ export function Cashier({
                                       value={adjCompReason}
                                       onChange={(e) => setAdjCompReason(e.target.value)}
                                       placeholder="Reason (required)"
-                                      className="flex-1 rounded border border-hair bg-paper px-2 py-1 text-[12.5px] text-gink"
+                                      className="counter-field flex-1"
                                     />
                                   ) : null}
                                 </div>
@@ -1486,7 +1562,7 @@ export function Cashier({
                                       ),
                                     )
                                   }
-                                  className="rounded border border-hair bg-paper px-2 py-1.5 text-[12.5px] text-gink"
+                                  className="counter-field"
                                 >
                                   {SPLIT_METHODS.map((m) => (
                                     <option key={m} value={m}>
@@ -1507,7 +1583,7 @@ export function Cashier({
                                       ),
                                     )
                                   }
-                                  className="w-28 rounded border border-hair bg-paper px-2 py-1.5 text-[12.5px] text-gink tabular-nums"
+                                  className="counter-field w-28 tabular-nums"
                                 />
                                 <input
                                   type="text"
@@ -1520,7 +1596,7 @@ export function Cashier({
                                       ),
                                     )
                                   }
-                                  className="min-w-0 flex-1 rounded border border-hair bg-paper px-2 py-1.5 text-[12.5px] text-gink"
+                                  className="counter-field min-w-0 flex-1"
                                 />
                                 {splits.length > 1 ? (
                                   <button
@@ -1571,7 +1647,7 @@ export function Cashier({
                             value={upiRef}
                             onChange={(e) => setUpiRef(e.target.value.trim())}
                             placeholder="UPI TRN / transaction ID"
-                            className="w-full rounded-[var(--p-r-control)] border border-hair bg-card px-1.5 py-1 text-[11.5px] text-gink"
+                            className="counter-field w-full"
                             autoComplete="off"
                             spellCheck={false}
                           />

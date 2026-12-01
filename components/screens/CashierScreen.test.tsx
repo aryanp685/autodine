@@ -300,4 +300,73 @@ describe('Counter, the redesign', () => {
     expect(html).toContain('Ready to close &amp; issue invoice');
     expect(html).toContain('Business buyer? Add GSTIN');
   });
+
+  /* The till summary is money on screen: it must add up the queue it is
+     actually showing, never a stored total or a sample figure. */
+  it('sums the till from the tickets on screen', () => {
+    const html = renderToStaticMarkup(
+      <Cashier
+        nav={nav}
+        data={{
+          restaurantName: 'Kabir',
+          queue: [
+            {
+              id: 'k1',
+              code: 'KA-1',
+              table: 'T1',
+              at: '8:00 pm',
+              state: 'Ready',
+              total: 900,
+              outstanding: 400,
+              paid: 500,
+              items: '2 × Paneer Tikka',
+              pendingOnline: false,
+            },
+            {
+              id: 'k2',
+              code: 'KA-2',
+              table: 'T4',
+              at: '8:10 pm',
+              state: 'Preparing',
+              total: 750,
+              outstanding: 750,
+              paid: 0,
+              items: '3 × Dal Makhani',
+              pendingOnline: false,
+            },
+          ],
+        }}
+      />,
+    );
+    const collect = html.match(/To collect[\s\S]*?<strong[^>]*>([^<]+)<\/strong>/)?.[1] ?? '';
+    expect(collect).toContain('1,150');
+    expect(html).toMatch(/Awaiting payment[\s\S]*?<strong[^>]*>2<\/strong>/);
+  });
+
+  it('marks a ticket that has already paid part of its bill', () => {
+    const html = renderToStaticMarkup(
+      <Cashier
+        nav={nav}
+        data={{
+          restaurantName: 'Kabir',
+          queue: [
+            {
+              id: 'k1',
+              code: 'KA-1',
+              table: 'T1',
+              at: '8:00 pm',
+              state: 'Ready',
+              total: 900,
+              outstanding: 400,
+              paid: 500,
+              items: '2 × Paneer Tikka',
+              pendingOnline: false,
+            },
+          ],
+        }}
+      />,
+    );
+    expect(html).toContain('Part paid');
+    expect(html).toContain('of ₹900');
+  });
 });

@@ -2381,6 +2381,205 @@ a.ledger-stat:focus-visible { outline: 2px solid var(--overview-color-38); outli
   .kitchen-stat, .kitchen-stat:hover { transition: none; transform: none; }
 }
 
+/* The counter: the same paper room as the kitchen pass and the order ledger.
+   Orange marks money still owed, forest marks what is settled, and the only
+   motion is a ticket settling into the list — the till should feel still. */
+.counter-hero {
+  align-items: center;
+  margin-bottom: 18px;
+}
+.counter-hero .overview-eyebrow + h1 { margin-top: 6px; }
+.counter-hero .overview-intro { max-width: 54ch; }
+.counter-hero .overview-clock strong { font-size: 24px; }
+.counter-hero .overview-clock span { font-variant-numeric: tabular-nums; }
+.counter-brand {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 16px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--overview-color-17);
+}
+.counter-brand em { font-style: normal; font-weight: 500; letter-spacing: .04em; text-transform: none; color: var(--overview-color-18); }
+.counter-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+  color: var(--overview-color-18);
+}
+.counter-action {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 7px;
+  padding: 0 16px;
+  border: 1px solid var(--overview-color-14);
+  border-radius: 999px;
+  background: var(--p-accent);
+  color: var(--p-on-ink);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform .18s ease, box-shadow .18s ease, background-color .18s ease;
+}
+.counter-action:hover { background: var(--p-accent-deep, var(--p-accent)); box-shadow: var(--p-shadow-2); }
+.counter-action:active { transform: translateY(1px); box-shadow: none; }
+.counter-action:focus-visible { outline: 2px solid var(--overview-color-38); outline-offset: 3px; }
+
+.counter-stats { margin-bottom: 16px; }
+.counter-stat {
+  position: relative;
+  overflow: hidden;
+  transition: transform .2s ease, box-shadow .2s ease;
+}
+.counter-stat:hover { transform: translateY(-2px); box-shadow: var(--p-shadow-2); }
+.counter-stat::after {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 3px;
+  background: transparent;
+}
+.counter-stat[data-tone='accent']::after { background: var(--p-accent); }
+.counter-stat[data-tone='ink']::after { background: var(--p-ink); }
+.counter-stat[data-tone='calm']::after { background: var(--p-live); }
+.counter-stat[data-tone='accent'] .ledger-stat-value { color: var(--p-accent); }
+@media (prefers-reduced-motion: no-preference) {
+  .counter-stat[data-live='true'] .ledger-stat-value { animation: kitchen-wait-pulse 2.8s ease-in-out infinite; }
+}
+
+@keyframes counter-ticket-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.counter-ticket-row {
+  animation: counter-ticket-in .3s ease-out both;
+}
+.counter-ticket { position: relative; overflow: hidden; }
+.counter-ticket::before {
+  content: '';
+  position: absolute;
+  inset: 9px auto 9px 0;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--p-accent);
+  transform: scaleY(0);
+  transform-origin: center;
+  transition: transform .18s ease;
+}
+.counter-ticket[aria-pressed='true']::before { transform: scaleY(1); }
+.counter-ticket-table {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--overview-color-37);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .02em;
+  color: var(--overview-color-24);
+}
+
+/* Counter form controls sit at 44px: a cashier types a UPI reference with a
+   thumb, and the old 22px inputs were below a comfortable touch target. */
+.counter-field {
+  min-height: 44px;
+  padding: 9px 11px;
+  border: 1px solid var(--overview-color-35);
+  border-radius: var(--p-r-control);
+  background: var(--p-paper);
+  font-size: 13px;
+  color: var(--p-ink);
+  transition: border-color .16s ease;
+}
+.counter-field::placeholder { color: var(--overview-color-18); }
+.counter-field:focus-visible,
+.counter-field:focus {
+  border-color: var(--p-accent);
+  /* The focus ring is an outline, not a shadow: elevation stays on the two
+     shadow tokens and a wash is not depth. */
+  outline: 3px solid var(--p-accent-wash);
+}
+.counter-bill-head {
+  position: relative;
+  padding: 20px 20px 14px;
+  border-bottom: 1px solid var(--hair, var(--overview-color-23));
+  background: linear-gradient(180deg, var(--overview-color-9), transparent);
+}
+.counter-bill-amount {
+  margin-top: 6px;
+  font-family: var(--font-display, 'Fraunces'), Georgia, serif;
+  font-size: clamp(2rem, 3.4vw, 2.6rem);
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -.03em;
+  color: var(--overview-color-15);
+  font-variant-numeric: tabular-nums;
+}
+.counter-bill-caption {
+  margin-top: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--overview-color-17);
+}
+.counter-bill-figures {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 16px 0 0;
+}
+.counter-bill-figures > div {
+  padding: 9px 11px;
+  border: 1px solid var(--overview-color-35);
+  border-radius: 11px;
+  background: var(--overview-color-9);
+}
+.counter-bill-figures dt {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--overview-color-17);
+}
+.counter-bill-figures dd {
+  margin: 3px 0 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--overview-color-15);
+}
+.counter-bill-figures .is-due dd { color: var(--p-accent); }
+
+@media (max-width: 640px) {
+  .counter-hero { padding: 26px 22px; gap: 20px; }
+  .counter-hero .overview-clock {
+    padding-left: 0;
+    border-left: 0;
+    padding-top: 16px;
+    border-top: 1px solid var(--overview-color-23);
+  }
+  .counter-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .counter-bill-figures { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .counter-bill-figures > div { padding: 8px; }
+  .counter-bill-figures dd { font-size: 13.5px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .counter-ticket-row,
+  .counter-stat[data-live='true'] .ledger-stat-value { animation: none; }
+  .counter-ticket { transition: none; }
+  .counter-stat:hover { transform: none; }
+}
+
 /* Invoice history: the same strip and the same table finish as the order
    ledger, so the two halves of billing read as one room. */
 .invoices-ledger { border-radius: 18px; border-color: var(--overview-color-35); box-shadow: var(--p-shadow-1); }
