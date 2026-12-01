@@ -13,6 +13,7 @@ import { ImportShowcase } from '@/components/screens/ImportShowcase';
 import { PhotoImportPanel, type PhotoDraft } from '@/components/PhotoImportPanel';
 import { TextImportPanel } from '@/components/TextImportPanel';
 import { cropFromImage } from '@/lib/import/crop';
+import { generateAttemptUuid } from '@/lib/order-recovery';
 import type { OutletBar } from '@/lib/outlets';
 import { Card, OwnerPage, PageHead, btn } from '@/components/owner/chrome';
 import { OpsSurface } from '@/components/owner/OpsSurface';
@@ -108,7 +109,7 @@ export function MenuImportScreen({
 
   /* The stable import identifier: the menu draft and the brand draft share
      it, and a repeated Create finds the same pair instead of doubling it. */
-  const [importId] = useState(() => crypto.randomUUID());
+  const [importId] = useState(() => generateAttemptUuid());
   const [menuFile, setMenuFile] = useState<File | null>(null);
   const [brandState, setBrandState] = useState<BrandReviewState | null>(null);
   const [photoDraft, setPhotoDraft] = useState<PhotoDraft | null>(null);
@@ -229,7 +230,7 @@ export function MenuImportScreen({
             kicker="AI Menu Studio"
             title={
               <>
-                Turn Your Menu into a <span className="text-plum">Branded Storefront</span>
+                Turn Your Menu into a <span className="text-[var(--p-accent)]">Branded Storefront</span>
               </>
             }
             meta="Upload your existing menu and let AI extract items, prices, photos and your brand style — then get two ready-to-publish designs."
@@ -261,7 +262,7 @@ export function MenuImportScreen({
                       className={[
                         'flex min-w-0 items-center gap-2 rounded-[10px] border px-2.5 py-1.5',
                         state === 'active'
-                          ? 'border-plum bg-plum font-semibold text-onink'
+                          ? 'border-[var(--p-accent)] bg-[var(--p-accent)] font-semibold text-onink'
                           : state === 'done'
                             ? 'border-gink bg-gink text-onink'
                             : state === 'todo'
@@ -274,7 +275,7 @@ export function MenuImportScreen({
                         className={[
                           'grid size-5 shrink-0 place-items-center rounded-full text-[10px] font-semibold',
                           state === 'active'
-                            ? 'bg-onink text-plum'
+                            ? 'bg-onink text-[var(--p-accent)]'
                             : state === 'done'
                               ? 'bg-onink text-gink'
                               : 'bg-gink-07 text-gink-46',
@@ -286,8 +287,12 @@ export function MenuImportScreen({
                         <span className="block truncate text-[11.5px] leading-tight">{step.label}</span>
                         <span
                           className={[
-                            'block truncate text-[10px] leading-tight',
-                            state === 'active' ? 'text-onink/70' : 'text-gink-46',
+                            'hidden truncate text-[10px] leading-tight sm:block',
+                            state === 'active'
+                              ? 'text-onink'
+                              : state === 'done'
+                                ? 'text-onink-64'
+                                : 'text-gink-46',
                           ].join(' ')}
                         >
                           {step.sub}
@@ -394,7 +399,7 @@ export function MenuImportScreen({
           <div key={benefit.title} className="flex min-w-0 items-start gap-2.5">
             <span
               aria-hidden="true"
-              className="grid size-8 shrink-0 place-items-center rounded-[10px] bg-plum-soft text-plum"
+              className="grid size-8 shrink-0 place-items-center rounded-[10px] bg-accent-soft text-[var(--p-accent-deep)]"
             >
               {benefit.icon}
             </span>

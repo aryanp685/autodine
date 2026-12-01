@@ -1037,18 +1037,18 @@ export function Cashier({
                               <span className="text-[11.5px] text-gink-64 tabular-nums">{item.at}</span>
                             </span>
 
-                            <span className="mt-1.5 block truncate text-[12.5px] leading-[1.45] text-gink-64">
+                            <span className="mt-1.5 block w-full min-w-0 truncate text-[12.5px] leading-[1.45] text-gink-64">
                               {item.items}
                             </span>
 
-                            <span className="mt-2.5 flex items-center justify-between gap-3">
-                              <span className="flex flex-wrap items-center gap-1.5">
+                            <span className="mt-2.5 flex min-w-0 items-center justify-between gap-3">
+                              <span className="flex min-w-0 flex-wrap items-center gap-1.5">
                                 {/* The kitchen's own word for where the food is,
                                     as a status tag: the string was bare 11.5px
                                     grey text sitting beside two real tags. */}
                                 <Tag tone="neutral">{item.state}</Tag>
                               </span>
-                              <span className="text-[15px] font-semibold text-gink tabular-nums">
+                              <span className="shrink-0 text-[15px] font-semibold whitespace-nowrap text-gink tabular-nums">
                                 {/* Outstanding, not total: what the till actually
                                     wants, at the size a cashier reads across a
                                     counter. It was 13.5px next to a 13.5px code. */}

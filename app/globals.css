@@ -403,10 +403,12 @@ body {
   --p-ink: #211a15;
   --p-ink-80: rgba(33, 26, 21, 0.86);
   --p-ink-64: rgba(33, 26, 21, 0.72);
-  /* Meta lines, table cells, notes: 5.9:1 on a sheet, and still above 4.5:1
-     on the tinted panel heads, where 0.62 measured 4.1:1. Quieter than the
-     ink, still readable -- at 0.44 this was 3.1:1 and read as switched off. */
-  --p-ink-46: rgba(33, 26, 21, 0.68);
+  /* Meta lines, table cells, notes. At 0.68 this measured 5.9:1 on a sheet and
+     still read as switched off in the owner's own screenshot: a 10.5px line at
+     ~6:1 loses its strokes to antialiasing. 0.76 measures 7.5:1 on the field
+     and 7.8:1 on a card, so a quiet line stays quiet but keeps its letters.
+     The name is historical -- the ramp is opacity, not a target ratio. */
+  --p-ink-46: rgba(33, 26, 21, 0.76);
   /* Placeholders and resting rules. 2.4:1: present, plainly not content. */
   --p-ink-28: rgba(33, 26, 21, 0.38);
   --p-ink-12: rgba(33, 26, 21, 0.14);

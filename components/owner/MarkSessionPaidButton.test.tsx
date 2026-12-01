@@ -47,4 +47,22 @@ describe('MarkSessionPaidButton', () => {
     );
     expect(html).not.toContain('data-mark-upi-ref');
   });
+
+  /* The owner's 2026-12-01 screenshot: "Card" and "UPI" were white on a pale
+     pill. The cause was not a shade choice but the palette -- this control was
+     painted with the marketing tokens, where `--color-ink` is a near-white
+     surface (#fbfaf7), so `text-ink/70` was white type on a 6% black wash. The
+     kit's chip and button carry the surface's own tokens, and that is what
+     keeps the labels visible in either palette. */
+  it('styles the method chips and the action with the owner kit, not the marketing palette', () => {
+    const html = renderToStaticMarkup(
+      <MarkSessionPaidButton sessionId={SESSION_ID} table="T4" />,
+    );
+
+    expect(html).not.toContain('text-ink');
+    expect(html).not.toContain('bg-ink');
+    expect(html).not.toContain('bg-black');
+    expect(html).toContain('text-gink-64');
+    expect(html).toContain('bg-[var(--p-accent)]');
+  });
 });

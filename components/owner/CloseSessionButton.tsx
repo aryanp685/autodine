@@ -52,7 +52,7 @@ export function CloseSessionButton({
 
   if (outstandingPaise > 0) {
     return (
-      <p role="note" className="max-w-[260px] text-right text-[10.5px] leading-[1.45] text-gink-46">
+      <p role="note" className="max-w-[320px] text-left text-[11.5px] leading-[1.45] text-gink-46 sm:text-right">
         Settle the outstanding balance before closing this table.
       </p>
     );
@@ -177,24 +177,24 @@ export function CloseSessionButton({
 
   const buyerBlock = gstMode === 'regular' && buyerOpen ? (
     <fieldset aria-label="B2B buyer details (optional)" className="mb-2 w-full rounded-[var(--p-r-control)] border border-hair bg-paper-deep px-2.5 py-2 text-left">
-      <legend className="px-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-gink-46">Buyer (B2B, optional)</legend>
-      <label className="block text-[10px] text-gink-46">Legal name
+      <legend className="px-1 text-[10.5px] font-semibold uppercase tracking-[0.12em] text-gink-46">Buyer (B2B, optional)</legend>
+      <label className="block text-[10.5px] text-gink-46">Legal name
         <input className="mt-0.5 w-full rounded-[var(--p-r-control)] border border-hair bg-card px-1.5 py-1 text-[11.5px] text-gink" value={buyer.name} autoComplete="organization" onChange={(e) => setBuyer({ ...buyer, name: e.target.value })} placeholder="Buyer Pvt Ltd" />
       </label>
-      <label className="mt-1 block text-[10px] text-gink-46">GSTIN
+      <label className="mt-1 block text-[10.5px] text-gink-46">GSTIN
         <input className="mt-0.5 w-full rounded-[var(--p-r-control)] border border-hair bg-card px-1.5 py-1 font-mono text-[11.5px] uppercase text-gink" value={buyer.gstin} autoComplete="off" maxLength={15} spellCheck={false} onChange={(e) => setBuyer({ ...buyer, gstin: e.target.value.toUpperCase() })} placeholder="27ABCDE1234F1Z5" />
       </label>
-      <label className="mt-1 block text-[10px] text-gink-46">Billing address (optional)
+      <label className="mt-1 block text-[10.5px] text-gink-46">Billing address (optional)
         <input className="mt-0.5 w-full rounded-[var(--p-r-control)] border border-hair bg-card px-1.5 py-1 text-[11.5px] text-gink" value={buyer.address} autoComplete="street-address" onChange={(e) => setBuyer({ ...buyer, address: e.target.value })} placeholder="Registered office, City" />
       </label>
-      <label className="mt-1 block text-[10px] text-gink-46">Email (optional)
+      <label className="mt-1 block text-[10.5px] text-gink-46">Email (optional)
         <input className="mt-0.5 w-full rounded-[var(--p-r-control)] border border-hair bg-card px-1.5 py-1 text-[11.5px] text-gink" type="email" value={buyer.email} autoComplete="email" onChange={(e) => setBuyer({ ...buyer, email: e.target.value })} placeholder="accounts@buyer.example" />
       </label>
     </fieldset>
   ) : null;
 
   const buyerToggle = gstMode === 'regular' ? (
-    <button type="button" className="mb-1 text-[10px] font-medium text-gink-46 underline underline-offset-2" onClick={() => setBuyerOpen((open) => !open)} aria-expanded={buyerOpen}>
+    <button type="button" className="mb-1 text-[11.5px] font-medium text-gink-46 underline underline-offset-2" onClick={() => setBuyerOpen((open) => !open)} aria-expanded={buyerOpen}>
       {buyerOpen ? 'Hide buyer details' : 'Business buyer? Add GSTIN'}
     </button>
   ) : null;

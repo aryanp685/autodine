@@ -226,7 +226,7 @@ function Items({ order, compact }: { order: BoardTicket; compact?: boolean }) {
           key={i}
           className={[
             'flex items-baseline gap-2.5',
-            compact ? 'text-[13.5px]' : 'text-[15px] leading-[1.35]',
+            compact ? 'text-[13.5px] leading-[1.45]' : 'text-[15px] leading-[1.5]',
           ].join(' ')}
         >
           <span
@@ -237,7 +237,7 @@ function Items({ order, compact }: { order: BoardTicket; compact?: boolean }) {
           >
             {it.qty}×
           </span>
-          <span className="min-w-0 text-gink">
+          <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-gink">
             {/* min-w-0 and shrink-0 are load-bearing, not cosmetic: a flex item
                 refuses to go narrower than its longest word by default, so a
                 long dish name used to run past the card and get clipped by the
@@ -256,15 +256,15 @@ function Items({ order, compact }: { order: BoardTicket; compact?: boolean }) {
             {/* The portion is the part a cook must not get wrong, so it is
                 ink at the same size as the dish, not a grey aside. */}
             {it.portion ? (
-              <span className="font-medium text-gink-80"> · {it.portion}</span>
+              <span className="text-gink-80">· {it.portion}</span>
             ) : !it.addons && it.detail ? (
-              <span className="text-[12.5px] text-gink-64"> · {it.detail}</span>
+              <span className="text-[12.5px] text-gink-64">· {it.detail}</span>
             ) : null}
             {it.addons?.map((addon) => (
               <span
                 key={addon}
                 data-addon=""
-                className="ml-1.5 inline-block max-w-full rounded-[var(--p-r-chip)] border border-hair bg-paper-deep px-1.5 py-[2px] text-[11.5px] leading-[1.4] font-medium whitespace-nowrap text-gink-64 max-lg:whitespace-normal"
+                className="max-w-full rounded-[var(--p-r-chip)] border border-hair bg-paper-deep px-1.5 py-px text-[11.5px] leading-[1.3] font-medium whitespace-nowrap text-gink-64 max-lg:whitespace-normal"
               >
                 {/* nowrap keeps a two-word modifier on one line where there is
                     room; below lg it wraps instead of being clipped, because a
@@ -2187,10 +2187,10 @@ export function Kitchen({
                       className={[
                         'tnum ml-auto rounded-full px-2.5 py-[3px] text-[11.5px] font-semibold tracking-[0.01em]',
                         o.ageMin >= LATE_AFTER_MIN
-                          ? 'bg-[color-mix(in_oklab,var(--p-due)_10%,var(--p-card))] text-[var(--p-due)]'
+                          ? 'bg-due-soft text-[var(--p-due)]'
                           : o.ageMin >= WARN_AFTER_MIN
-                            ? 'bg-paper-deep text-gink-64'
-                            : 'bg-accent-soft text-[var(--p-accent)]',
+                            ? 'bg-paper-deep text-gink-80'
+                            : 'bg-accent-soft text-[var(--p-accent-deep)]',
                       ].join(' ')}
                     >
                       {o.ageMin} min

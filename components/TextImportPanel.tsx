@@ -111,6 +111,11 @@ export function TextImportPanel({
           </button>
           {parsed && <p role="status" className="m-0 text-[12px] text-gink-64">{itemCount} priced dish{itemCount === 1 ? '' : 'es'} ready to save as a draft.</p>}
         </div>
+        {!canWrite && (
+          <p className="m-0 text-[12px] leading-[1.5] text-gink-46">
+            Reading only on this account — saving a menu needs an owner or manager sign-in.
+          </p>
+        )}
         {error && <p role="alert" className="m-0 text-[12.5px] text-[var(--p-due)]">{error}</p>}
         {parsed?.issues.length ? (
           <div role="status" className="grid gap-1 text-[12px] text-gink-64">

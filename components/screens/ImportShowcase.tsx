@@ -52,7 +52,7 @@ export function ImportShowcase() {
               )}
             </div>
             <div aria-hidden="true" className="mt-2.5 flex gap-1.5">
-              <div className="h-9 flex-1 rounded-[8px] bg-plum-soft" />
+              <div className="h-9 flex-1 rounded-[8px] bg-accent-soft" />
               <div className="h-9 flex-1 rounded-[8px] bg-ink-soft" />
             </div>
           </div>
@@ -63,7 +63,7 @@ export function ImportShowcase() {
         <svg
           aria-hidden="true"
           viewBox="0 0 56 40"
-          className="hidden h-9 w-12 shrink-0 text-plum md:block"
+          className="hidden h-9 w-12 shrink-0 text-accent md:block"
           fill="none"
         >
           <path
@@ -83,7 +83,7 @@ export function ImportShowcase() {
 
         {/* The sample storefront on a phone. */}
         <div className="flex w-[186px] shrink-0 flex-col items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-hair bg-plum-soft px-2.5 py-1 text-[10px] font-semibold text-plum">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-hair bg-accent-soft px-2.5 py-1 text-[10px] font-semibold text-[var(--p-accent-deep)]">
             <svg aria-hidden="true" viewBox="0 0 16 16" className="size-3" fill="none">
               <path
                 d="M3 8.5L6.5 12L13 4.5"
@@ -100,13 +100,13 @@ export function ImportShowcase() {
               <div className="flex items-center gap-1.5">
                 <span
                   aria-hidden="true"
-                  className="grid size-5 place-items-center rounded-full bg-plum-soft text-[10px] font-semibold text-plum"
+                  className="grid size-5 place-items-center rounded-full bg-accent-soft text-[10px] font-semibold text-accent"
                 >
                   C
                 </span>
-                <div className="min-w-0">
-                  <p className="m-0 truncate text-[11.5px] font-semibold">The Courtyard</p>
-                  <p className="m-0 text-[10px]">Café &amp; Bistro</p>
+                <div className="min-w-0 leading-tight">
+                  <p className="m-0 truncate text-[11.5px] leading-[1.25] font-semibold">The Courtyard</p>
+                  <p className="m-0 text-[10px] leading-[1.35] opacity-80">Café &amp; Bistro</p>
                 </div>
               </div>
             </div>
@@ -116,7 +116,7 @@ export function ImportShowcase() {
                   key={chip}
                   className={[
                     'rounded-full px-2 py-0.5 text-[10px]',
-                    index === 0 ? 'bg-plum font-semibold text-onink' : 'border border-hair text-gink-46',
+                    index === 0 ? 'bg-accent font-semibold text-onink' : 'border border-hair text-gink-46',
                   ].join(' ')}
                 >
                   {chip}
@@ -124,7 +124,7 @@ export function ImportShowcase() {
               ))}
             </div>
             <div className="mt-2 flex items-start gap-2">
-              <div aria-hidden="true" className="h-11 w-12 shrink-0 rounded-[8px] bg-plum-soft" />
+              <div aria-hidden="true" className="h-11 w-12 shrink-0 rounded-[8px] bg-accent-soft" />
               <div className="min-w-0 flex-1">
                 <p className="m-0 truncate text-[10.5px] font-semibold text-gink">Paneer Tikka</p>
                 <p className="m-0 text-[10px] leading-[1.35] text-gink-46">
@@ -132,7 +132,7 @@ export function ImportShowcase() {
                 </p>
                 <div className="mt-1 flex items-center justify-between gap-1.5">
                   <span className="text-[11.5px] font-semibold tabular-nums text-gink">₹249</span>
-                  <span className="rounded-full bg-grass px-2 py-0.5 text-[10px] font-medium text-cream">
+                  <span className="rounded-full bg-accent px-2 py-0.5 text-[10px] font-medium text-onink">
                     + Add
                   </span>
                 </div>

@@ -113,6 +113,18 @@ describe('owner palette tokens', () => {
     expect(contrast(over(tokens['p-rail-ink-40'], tokens['p-rail']), rail)).toBeGreaterThanOrEqual(4.5);
   });
 
+  it('keeps the quiet meta ramp legible at the 10.5px size it is painted at', () => {
+    /* The owner's 2026-12-01 screenshot: the active-table card's session line
+       and "Paid / Outstanding" line were so faint they could not be read, even
+       though the token measured ~5.9:1. Thin strokes at 10.5px lose coverage to
+       antialiasing, so the meta ramp has to clear 7:1 -- the floor for body
+       text, not the 4.5:1 floor written for large type. */
+    for (const base of ['p-paper', 'p-card']) {
+      const bg = rgb(tokens[base]);
+      expect(contrast(over(tokens['p-ink-46'], tokens[base]), bg)).toBeGreaterThanOrEqual(7);
+    }
+  });
+
   it('keeps both status meanings readable on their own washes', () => {
     expect(contrast(rgb(tokens['p-live']), rgb(tokens['p-live-soft']))).toBeGreaterThanOrEqual(4.5);
     expect(contrast(rgb(tokens['p-due']), rgb(tokens['p-due-soft']))).toBeGreaterThanOrEqual(4.5);

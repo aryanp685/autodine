@@ -294,7 +294,7 @@ export function Stat({
         tone === 'live'
           ? 'border-[color-mix(in_oklab,var(--p-accent)_26%,transparent)] bg-[color-mix(in_oklab,var(--p-accent-soft)_62%,var(--p-card))]'
           : tone === 'due'
-            ? 'border-[color-mix(in_oklab,var(--p-due)_22%,transparent)] bg-[color-mix(in_oklab,var(--p-due)_5%,var(--p-card))]'
+            ? 'border-[color-mix(in_oklab,var(--p-due)_22%,transparent)] bg-due-soft'
             : lead
               ? 'border-[color-mix(in_oklab,var(--p-accent)_20%,transparent)] bg-card'
               : 'border-hair bg-card',
@@ -421,7 +421,7 @@ export function Notice({
         </svg>
       </span>
       {label ? <span className="text-[12.5px] font-medium text-gink">{label}</span> : null}
-      <span className="min-w-0 text-[12.5px] leading-[1.5] text-gink-64">{children}</span>
+      <span className="min-w-0 flex-1 basis-[18rem] text-[12.5px] leading-[1.5] text-gink-64">{children}</span>
       {action ? <span className="ml-auto shrink-0">{action}</span> : null}
     </div>
   );

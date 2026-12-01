@@ -2,6 +2,7 @@
 
 import { useRef, useState, useTransition } from 'react';
 import { markSessionPaidAction } from '@/app/(staff)/dashboard/actions';
+import { btn, chipClass, inputClass } from '@/components/owner/chrome';
 import { COUNTER_METHODS, COUNTER_METHOD_LABEL, type CounterMethod } from '@/lib/payment-methods';
 
 /**
@@ -10,6 +11,12 @@ import { COUNTER_METHODS, COUNTER_METHOD_LABEL, type CounterMethod } from '@/lib
  * ledger, the sales analysis and the bill carry the real method instead of a
  * generic manual marker. UPI asks for the transaction reference, matching the
  * cashier screen's contract.
+ *
+ * The controls come from the owner kit (`chipClass`, `btn`, `inputClass`), not
+ * from hand-written colours: an earlier pass styled them with the marketing
+ * palette, where `--color-ink` is a NEAR-WHITE surface tone, so the resting
+ * "Card" and "UPI" labels rendered white on a pale pill and the action was a
+ * black pill in an orange screen. Both read as broken on the owner surface.
  */
 export function MarkSessionPaidButton({ sessionId, table }: { sessionId: string; table: string }) {
   const [pending, startTransition] = useTransition();
@@ -40,8 +47,9 @@ export function MarkSessionPaidButton({ sessionId, table }: { sessionId: string;
   }
 
   return (
-    <div className="flex flex-col items-start gap-1.5">
-      <div role="radiogroup" aria-label={`How did the ${table} guest pay?`} className="flex gap-1">
+    <div className="flex w-full flex-col items-start gap-2 sm:max-w-[320px] sm:items-end">
+      <p className="text-[10.5px] font-semibold text-gink-64">How did they pay?</p>
+      <div role="radiogroup" aria-label={`How did the ${table} guest pay?`} className="flex flex-wrap gap-1.5">
         {COUNTER_METHODS.map((m) => (
           <button
             key={m}
@@ -50,8 +58,10 @@ export function MarkSessionPaidButton({ sessionId, table }: { sessionId: string;
             aria-checked={method === m}
             data-mark-method={m}
             onClick={() => setMethod(method === m ? null : m)}
-            className={`rounded-full px-2.5 py-0.5 text-[11.5px] font-medium ${
-              method === m ? 'bg-ink text-surface' : 'bg-black/[0.06] text-ink/70'
+            className={`${chipClass(method === m)} h-8! px-3! text-[11.5px]! ${
+              method === m
+                ? 'bg-[var(--p-accent-deep)]! font-semibold text-[var(--p-on-ink)]!'
+                : 'text-gink!'
             }`}
           >
             {COUNTER_METHOD_LABEL[m]}
@@ -66,24 +76,28 @@ export function MarkSessionPaidButton({ sessionId, table }: { sessionId: string;
           placeholder="UPI transaction reference (TRN)"
           aria-label="UPI transaction reference"
           data-mark-upi-ref
-          className="w-full rounded-lg border border-black/10 px-2 py-1 text-xs"
+          className={`${inputClass} h-9! text-[12.5px]!`}
         />
       )}
       <button
         type="button"
         onClick={markPaid}
-        disabled={!canSubmit}
         aria-label={`Mark ${table} paid`}
+        disabled={!canSubmit}
         data-mark-session-paid={sessionId}
-        className="rounded-full bg-black px-3 py-1 text-xs font-semibold text-white disabled:opacity-40"
+        className={btn('accent', 'sm')}
       >
         {pending ? 'Saving…' : '✓ Mark paid'}
       </button>
       {message && (
-        <p role="status" data-mark-paid-status={message} className="text-[11.5px] text-emerald-700">{message}</p>
+        <p role="status" data-mark-paid-status={message} className="text-[11.5px] text-[var(--p-live)]">
+          {message}
+        </p>
       )}
       {error && (
-        <p role="alert" className="text-[11.5px] text-red-700">{error}</p>
+        <p role="alert" className="text-[11.5px] text-[var(--p-due)]">
+          {error}
+        </p>
       )}
     </div>
   );

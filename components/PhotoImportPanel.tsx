@@ -334,12 +334,12 @@ export function PhotoImportPanel({
           <div
             className={[
               'flex flex-col items-center gap-3 rounded-[14px] border-2 border-dashed px-4 py-8 text-center transition-colors duration-150',
-              dragOver ? 'border-plum bg-plum-soft' : 'border-hair',
+              dragOver ? 'border-accent bg-accent-soft' : 'border-hair',
             ].join(' ')}
           >
             <span
               aria-hidden="true"
-              className="grid size-12 place-items-center rounded-full bg-plum-soft text-plum"
+              className="grid size-12 place-items-center rounded-full bg-accent-soft text-accent"
             >
               <svg viewBox="0 0 24 24" fill="none" className="size-5">
                 <path
@@ -358,8 +358,8 @@ export function PhotoImportPanel({
 
             {/* One way in, by the owner's call: a photo of the printed menu.
                 The card reads selected because it is the only method. */}
-            <div className="flex w-full max-w-[280px] items-center gap-2.5 rounded-[12px] border border-plum bg-plum-soft px-3.5 py-2.5 text-left">
-              <span aria-hidden="true" className="shrink-0 text-plum">
+            <div className="flex w-full max-w-[280px] items-center gap-2.5 rounded-[12px] border border-accent bg-accent-soft px-3.5 py-2.5 text-left">
+              <span aria-hidden="true" className="shrink-0 text-accent">
                 <svg viewBox="0 0 20 20" fill="none" className="size-[18px]">
                   <rect x="2.5" y="3.5" width="15" height="13" rx="2" stroke="currentColor" strokeWidth="1.5" />
                   <circle cx="7.5" cy="8" r="1.4" stroke="currentColor" strokeWidth="1.3" />
@@ -378,7 +378,7 @@ export function PhotoImportPanel({
               </div>
               <span
                 aria-hidden="true"
-                className="grid size-5 shrink-0 place-items-center rounded-full bg-plum text-onink"
+                className="grid size-5 shrink-0 place-items-center rounded-full bg-accent text-onink"
               >
                 <svg viewBox="0 0 16 16" fill="none" className="size-3">
                   <path

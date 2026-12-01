@@ -61,7 +61,7 @@ export function DesignChooser({
               data-selected={selected ? 'true' : undefined}
               className={[
                 'min-w-0 rounded-[12px] p-2.5 transition-colors duration-150',
-                selected ? 'border-2 border-plum bg-plum-soft' : 'border border-hair',
+                selected ? 'border-2 border-[var(--p-accent)] bg-accent-soft' : 'border border-hair',
               ].join(' ')}
             >
               {/* The live mini-storefront: the guest renderer, painted from
@@ -101,7 +101,7 @@ export function DesignChooser({
                   <p className="m-0 flex items-center gap-1.5 text-[13px] font-semibold text-gink">
                     {design.name}
                     {selected && (
-                      <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" className="size-3.5 text-plum">
+                      <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" className="size-3.5 text-[var(--p-accent)]">
                         <path
                           d="M3 8.5L6.5 12L13 4.5"
                           stroke="currentColor"

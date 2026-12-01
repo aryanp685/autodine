@@ -551,9 +551,11 @@ export function Dashboard({
                hairline, like the reference dashboard's tiles -- colour is
                reserved for the thing that needs a glance. */
             const tinted = card.label === 'Open orders' && openCount > 0;
-            const tint = tinted
-              ? 'bg-[color-mix(in_oklab,var(--p-accent-soft)_62%,var(--p-card))]'
-              : 'bg-[var(--p-card)]';
+            /* The tint is painted by its own layer rather than the tile's own
+               background-color: a colour-mix background computed to `oklab(...)`
+               which some contrast checkers cannot read, so the label over it was
+               reported as unreadable even at full ink. The tile itself keeps the
+               solid card colour; the wash sits behind the content. */
             /* One hair of colour per tile, and each reading its own: the queue
                is accent, money is the settled green, the count is amber. It is
                the only colour an untinted tile carries, so the band reads as a
@@ -567,19 +569,31 @@ export function Dashboard({
             return (
               <div
                 key={card.label}
-                className={`flex flex-1 flex-col justify-center rounded-[var(--p-r-card)] border border-[var(--p-line-soft)] px-5 py-4 shadow-[var(--p-shadow-1),inset_0_1px_0_rgba(255,255,255,0.55)] transition-[box-shadow,transform] duration-200 ease-[var(--o-ease)] hover:-translate-y-px hover:shadow-[var(--p-shadow-2),inset_0_1px_0_rgba(255,255,255,0.55)] sm:px-6 ${tint}`}
+                className={`relative isolate flex flex-1 flex-col justify-center rounded-[var(--p-r-card)] border border-[var(--p-line-soft)] bg-[var(--p-card)] px-5 py-4 shadow-[var(--p-shadow-1),inset_0_1px_0_rgba(255,255,255,0.55)] transition-[box-shadow,transform] duration-200 ease-[var(--o-ease)] hover:-translate-y-px hover:shadow-[var(--p-shadow-2),inset_0_1px_0_rgba(255,255,255,0.55)] sm:px-6`}
               >
+                {tinted ? (
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 -z-10 bg-[color-mix(in_oklab,var(--p-accent-soft)_62%,var(--p-card))]"
+                  />
+                ) : null}
                 <div className="overview-card-heading">
                   <span aria-hidden="true" className="block h-[3px] w-7 rounded-full" style={{ backgroundColor: rule }} />
                   <span className="overview-stat-icon overview-stat-icon--small" aria-hidden="true">
                     {card.label === 'Orders today' ? '↗' : card.label === 'Average ticket' ? '₹' : '◷'}
                   </span>
                 </div>
-                <p className="mt-2 text-[11.5px] font-semibold tracking-[0.06em] text-gink-64 uppercase">{card.label}</p>
+                <p
+                  className={`mt-2 text-[11.5px] font-semibold tracking-[0.06em] uppercase ${tinted ? 'text-gink' : 'text-gink-64'}`}
+                >
+                  {card.label}
+                </p>
                 <span className="mt-1.5 text-[clamp(1.55rem,2.3vw,1.9rem)] leading-none font-semibold tracking-[-0.03em] text-gink tabular-nums">
                   {card.value}
                 </span>
-                <span className="mt-2 text-[11.5px] leading-[1.45] text-gink-64">
+                <span
+                  className={`mt-2 text-[11.5px] leading-[1.45] ${tinted ? 'text-gink' : 'text-gink-64'}`}
+                >
                   {card.meta}
                 </span>
               </div>
@@ -740,7 +754,7 @@ export function Dashboard({
                           {session.orderCount} ticket{session.orderCount === 1 ? '' : 's'}
                           {session.orderCodes.length ? ` · ${session.orderCodes.join(', ')}` : ''}
                         </p>
-                        <p className="mt-1 break-all text-[10px] text-gink-46">
+                        <p className="mt-1 break-all text-[11.5px] text-gink-46">
                           Session {session.id} · opened {clockTimeInZone(timezone, session.openedAt)}
                         </p>
                       </div>
@@ -754,24 +768,24 @@ export function Dashboard({
                             <span className="min-w-0 break-words text-gink">
                               <strong className="font-semibold">{item.quantity} × {item.name}</strong>
                               {item.variant || item.addons.length ? (
-                                <span className="block text-[10px] text-gink-46">
+                                <span className="block text-[10.5px] text-gink-46">
                                   {[item.variant, ...item.addons].filter(Boolean).join(' · ')}
                                 </span>
                               ) : null}
                             </span>
-                            <span className="shrink-0 text-[10px] text-gink-46">{item.ticketCode}</span>
+                            <span className="shrink-0 text-[10.5px] text-gink-46">{item.ticketCode}</span>
                           </li>
                         ))}
                       </ul>
                     ) : null}
 
-                    <div className="mt-3 flex items-end justify-between gap-3 border-t border-hair pt-3">
+                    <div className="mt-3 flex flex-col gap-3 border-t border-hair pt-3 sm:flex-row sm:items-end sm:justify-between">
                       <div>
                         <p className="text-[10.5px] text-gink-46">Session total</p>
                         <p data-session-total className="mt-0.5 text-[18px] font-semibold tracking-[-0.025em] text-gink tabular-nums">
                           <Money value={session.totalPaise} />
                         </p>
-                        <p className="mt-1 text-[10.5px] text-gink-46">
+                        <p className="mt-1 text-[11.5px] text-gink-46">
                           Paid <Money value={session.paidPaise} /> · Outstanding <Money value={session.outstandingPaise} />
                         </p>
                         {!unpaid && session.paidAt ? (
@@ -781,7 +795,7 @@ export function Dashboard({
                         ) : null}
                       </div>
                       {data.canMarkPaid ? (
-                        <div className="flex flex-col items-end gap-2">
+                        <div className="flex flex-col items-start gap-2 sm:items-end">
                           {unpaid ? <MarkSessionPaidButton sessionId={session.id} table={session.table} /> : null}
                           <CloseSessionButton
                             sessionId={session.id}
@@ -1065,7 +1079,7 @@ function ServiceFact({
       href={href}
       className="group flex min-h-11 flex-col justify-between gap-2 bg-[var(--p-card)] px-4 py-3.5 no-underline transition-colors duration-150 hover:bg-[var(--p-paper)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--p-accent)] sm:px-5"
     >
-      <span className="text-[10px] font-semibold tracking-[0.13em] text-[var(--p-ink-46)] uppercase">
+      <span className="text-[10.5px] font-semibold tracking-[0.13em] text-[var(--p-ink-46)] uppercase">
         {label}
       </span>
       <span
