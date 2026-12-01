@@ -2340,6 +2340,88 @@ a.ledger-stat:focus-visible { outline: 2px solid var(--overview-color-38); outli
 .ledger-stat--money { background: linear-gradient(150deg, var(--overview-color-13), var(--overview-color-30)); }
 .ledger-stat--money .ledger-stat-value { color: var(--overview-color-34); }
 
+/* Menus: the same paper room, with the board itself in the middle of it.
+   Three columns at xl (categories / dishes / editor), one stack on a phone,
+   and the counters in the strip are the numbers the editor writes. */
+.menu-hero { align-items: center; margin-bottom: 18px; }
+.menu-hero .overview-eyebrow + h1 { margin-top: 6px; }
+.menu-hero .overview-intro { max-width: 58ch; }
+.menu-clock strong { font-size: 26px; }
+.menu-clock span { font-variant-numeric: tabular-nums; }
+.menu-live { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+.menu-brand {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 14px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--overview-color-18);
+}
+.menu-brand em {
+  font-style: normal;
+  letter-spacing: .04em;
+  text-transform: none;
+  color: var(--overview-color-19);
+}
+.menu-board-label {
+  margin: 0 0 8px 2px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--overview-color-18);
+}
+.menu-stats { margin-bottom: 18px; }
+.menu-stat[data-tone='accent'] {
+  border-color: var(--p-accent-line, var(--overview-color-31));
+  background: linear-gradient(150deg, var(--overview-color-13), var(--overview-color-30));
+}
+.menu-stat[data-tone='accent'] .ledger-stat-value { color: var(--p-accent); }
+.menu-tabs { scrollbar-width: none; }
+/* The board table lives in the middle column of a three-column page, so it
+   spends its width on content rather than padding: at 1280px the five columns
+   (item, price, stock, sizes, actions) must fit without the header labels
+   spilling into their neighbours. */
+/* TableWrap pulls itself 16px left with -mx-4, which the card's rounded
+   overflow then clips -- the first column lost its left edge on a phone. */
+.menu-board-wrap { margin-inline: 0; }
+.menu-board-table th, .menu-board-table td { padding-left: 9px; padding-right: 9px; }
+.menu-board-table th:first-child, .menu-board-table td:first-child { padding-left: 4px; }
+.menu-board-table th:last-child, .menu-board-table td:last-child { padding-right: 4px; }
+.menu-col--rail, .menu-col--board, .menu-col--detail { min-width: 0; }
+@media (min-width: 1280px) {
+  .menu-col--rail { position: sticky; top: 92px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .menu-col { animation: menu-col-in .34s var(--p-ease) both; }
+  .menu-col--board { animation-delay: .04s; }
+  .menu-col--detail { animation-delay: .08s; }
+  .menu-stats .menu-stat { animation: menu-col-in .3s var(--p-ease) both; }
+  .menu-stats .menu-stat:nth-child(2) { animation-delay: .03s; }
+  .menu-stats .menu-stat:nth-child(3) { animation-delay: .06s; }
+  .menu-stats .menu-stat:nth-child(4) { animation-delay: .09s; }
+}
+@keyframes menu-col-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+@media (max-width: 640px) {
+  .menu-hero { padding: 24px 20px; gap: 18px; }
+  .menu-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .menu-clock strong { font-size: 23px; }
+  /* On a phone the board shows what you act on: the dish, its price and
+     whether it is sold out. Sizes and the "Editing" marker live in the panel
+     below, so the table fits without a sideways scroll. */
+  .menu-board-table th:nth-child(4), .menu-board-table td:nth-child(4),
+  .menu-board-table th:nth-child(5), .menu-board-table td:nth-child(5) { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .menu-col, .menu-stats .menu-stat { animation: none; }
+}
+
 /* The pass: the counter's welcome band, then four stage counters that run
    orange -> ink -> forest, in the same order as the stage bars under them, so
    the strip and the board read as one column map. No new colours. */

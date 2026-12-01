@@ -802,3 +802,32 @@ describe('MenuEditorScreen, the description writer', () => {
     expect(html).not.toContain('Enhance menu with AI');
   });
 });
+
+describe('MenuEditorScreen masthead', () => {
+  it('states the published state once, in the eyebrow', () => {
+    // The state used to be printed as a meta line, a tag and a chip badge in
+    // one viewport. One statement is the contract now.
+    const live = render(data({ published: true }));
+    expect(live).toContain('Menu · Live to guests');
+    expect(live.match(/Live to guests/g)).toHaveLength(1);
+
+    const draft = render(data({ published: false }));
+    expect(draft).toContain('Menu · Draft');
+  });
+
+  it('counts the dishes, the sold-out dishes and the categories in the strip', () => {
+    const html = render(crowded());
+
+    // crowded() has nine dishes on one category, two of them unavailable.
+    expect(html).toContain('2 sold out today');
+    expect(html).toContain('9 dishes');
+    expect(html).toContain('every dish filed');
+  });
+
+  it('says a preview saves nothing instead of claiming the menu is live', () => {
+    const html = render(null);
+
+    expect(html).toContain('Preview · nothing saved');
+    expect(html).not.toContain('Menu · Live to guests');
+  });
+});

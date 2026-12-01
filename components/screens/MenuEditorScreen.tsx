@@ -7,7 +7,7 @@ import type { MenuEditorData } from '@/lib/db/menu-editor';
 import { SignInPrompt } from '@/components/SignInPrompt';
 import {
   OwnerPage,
-  PageHead,
+
   SectionHead,
   Card,
   BtnLink,
@@ -25,7 +25,9 @@ import {
   Th,
   Td,
   Tr,
+  Dot,
 } from '@/components/owner/chrome';
+import { BrandMark } from '@/components/BrandMark';
 import { SubmitButton } from '@/components/owner/SubmitButton';
 import { OpsSurface } from '@/components/owner/OpsSurface';
 import { ConfirmSubmit } from '@/components/owner/ConfirmSubmit';
@@ -288,35 +290,114 @@ export function MenuEditorScreen({
   })();
   const narrowActive = Boolean(q) || showFilter !== 'all' || sortOrder !== 'menu';
 
+  // Honest counters for the masthead: what is on this menu, what guests can
+  // actually see today, and how many menus of the outlet are published.
+  const soldOutCount = tableRows.filter(
+    (i) => !i.available && (live || i.category === 'curries')
+  ).length;
+  const categoryCount = live ? liveCategories.length : categories.length;
+  const menuCount = live ? (data?.menus.length ?? 0) : 1;
+  const publishedMenus = live ? (data?.menus.filter((m) => m.published).length ?? 0) : 1;
+
+  /* The menu's published state is stated in the hero eyebrow ("Menu · Live to
+     guests" / "Draft") and by the status dot under the clock. It used to be
+     printed three times in one viewport -- meta line, tag and chip badge --
+     which is two times too many. */
+  const menuState = !live ? 'Preview' : data?.published ? 'Live to guests' : 'Draft';
+
   return (
     <OwnerPage active="menus" outlet={outlet} wide>
       <OpsSurface>
-      <PageHead
-        kicker="Menus"
-        title={menuName}
-        meta={
-          <>
-            <span className="tabular-nums">{itemCount}</span> {itemCount === 1 ? 'dish' : 'dishes'}
-            <span className="mx-2 text-gink-28">·</span>
-            {!live ? 'Preview — nothing is saved' : data?.published ? 'Live to guests' : 'Draft'}
-          </>
-        }
-        actions={
-          /* The menu's published state is in the meta line under the title
-             ("Live to guests" / "Draft"). It used to be printed there AND as a
-             tag here AND as a badge on the chip below -- three times in one
-             viewport, which is two times too many. */
-          <BtnLink href="/dashboard/menus/import" tone="ghost" size="sm">
-            Import a menu
-          </BtnLink>
-        }
-      />
+      <header className="overview-welcome menu-hero">
+        <div className="overview-welcome-copy">
+          <p className="overview-eyebrow">
+            <span aria-hidden="true" />
+            Menu · {menuState}
+          </p>
+          <h1>{menuName}</h1>
+          <p className="overview-intro">
+            Everything a guest can order, in the order they read it. Dishes sit in the
+            middle, categories on the left, and the dish you pick opens on the right.
+          </p>
+          <div className="overview-actions">
+            <BtnLink href="/dashboard/menus/import" tone="primary" size="sm">
+              Import a menu
+            </BtnLink>
+            <Link href="/dashboard/menus/translate" className="overview-action-secondary">
+              Translate menu
+            </Link>
+          </div>
+          <p className="menu-brand">
+            <BrandMark size={16} />
+            <span>AutoDine Menus</span>
+            {!live ? <em>· sample board</em> : null}
+          </p>
+        </div>
+        <div className="overview-clock menu-clock">
+          <span className="overview-clock-label">On the menu</span>
+          <strong className="tnum">
+            {itemCount} {itemCount === 1 ? 'dish' : 'dishes'}
+          </strong>
+          <span>
+            {soldOutCount > 0
+              ? `${tableRows.length - soldOutCount} available · ${soldOutCount} sold out today`
+              : live
+                ? 'Every dish available'
+                : 'Sample dishes'}
+          </span>
+          <span className="menu-live">
+            <Dot tone={!live ? 'idle' : data?.published ? 'live' : 'alert'} />
+            {!live
+              ? 'Preview · nothing saved'
+              : data?.published
+                ? 'Seen by guests'
+                : 'Not published yet'}
+          </span>
+        </div>
+      </header>
+
+      <h2 className="menu-board-label">Menu at a glance</h2>
+      <section aria-label="Menu at a glance" className="ledger-stats menu-stats">
+        <div className="ledger-stat menu-stat">
+          <span className="ledger-stat-label">Dishes</span>
+          <strong className="ledger-stat-value tnum">{itemCount}</strong>
+          <span className="ledger-stat-note">on {menuName}</span>
+        </div>
+        <div className="ledger-stat menu-stat">
+          <span className="ledger-stat-label">Categories</span>
+          <strong className="ledger-stat-value tnum">{categoryCount}</strong>
+          <span className="ledger-stat-note">
+            {live
+              ? uncategorised > 0
+                ? `${uncategorised} without a category`
+                : 'every dish filed'
+              : 'sample categories'}
+          </span>
+        </div>
+        <div
+          className="ledger-stat menu-stat"
+          data-tone={soldOutCount > 0 ? 'accent' : undefined}
+        >
+          <span className="ledger-stat-label">Sold out</span>
+          <strong className="ledger-stat-value tnum">{soldOutCount}</strong>
+          <span className="ledger-stat-note">hidden from guests today</span>
+        </div>
+        <div className="ledger-stat ledger-stat--money menu-stat">
+          <span className="ledger-stat-label">
+            {live ? 'Published menus' : 'Menus in sample'}
+          </span>
+          <strong className="ledger-stat-value tnum">
+            {publishedMenus}/{menuCount}
+          </strong>
+          <span className="ledger-stat-note">live across this outlet</span>
+        </div>
+      </section>
 
       {/* ------------------------------------------------------------ menu tabs
           One chip per menu, each its own form so switching works without
           JavaScript. The draft marker is part of the chip, because a menu you
           cannot see on a guest's phone is the one thing this row must say. */}
-      <div className="mb-5 flex flex-wrap items-center gap-2 border-b border-hair pb-4">
+      <div className="menu-tabs mb-5 flex flex-wrap items-center gap-2 border-b border-hair pb-4">
         {data && !data.blocked ? (
           <>
             {data.menus.map((menu) => {
@@ -418,9 +499,9 @@ export function MenuEditorScreen({
       )}
 
       {!blocked && (
-        <div className="grid min-w-0 max-w-full gap-6 overflow-x-clip xl:grid-cols-[212px_minmax(0,1fr)_344px] xl:items-start">
+        <div className="menu-columns grid min-w-0 max-w-full gap-6 overflow-x-clip xl:grid-cols-[212px_minmax(0,1fr)_344px] xl:items-start">
           {/* ------------------------------------------------- categories rail */}
-          <aside aria-labelledby="menu-categories">
+          <aside aria-labelledby="menu-categories" className="menu-col menu-col--rail">
             <SectionHead title={<span id="menu-categories">Categories</span>} />
             <Card className="px-3 py-3">
               {live ? (
@@ -594,7 +675,7 @@ export function MenuEditorScreen({
           </aside>
 
           {/* ------------------------------------------------------- item table */}
-          <section aria-labelledby="menu-items" className="min-w-0">
+          <section aria-labelledby="menu-items" className="menu-col menu-col--board min-w-0">
             <SectionHead
               title={<span id="menu-items">{live ? 'All items' : 'Curries & Mains'}</span>}
               meta={
@@ -875,8 +956,8 @@ export function MenuEditorScreen({
             )}
 
             <Card className="overflow-hidden">
-              <TableWrap>
-                <table className={tableClass} data-menu-items>
+              <TableWrap className="menu-board-wrap">
+                <table className={`${tableClass} menu-board-table`} data-menu-items>
                   <thead>
                     <tr>
                       <Th>Item</Th>
@@ -961,7 +1042,7 @@ export function MenuEditorScreen({
                                     {i.name}
                                   </strong>
                                 )}
-                                <div className="mt-0.5 max-w-[46ch] truncate text-[11.5px] leading-[1.4] text-gink-46">
+                                <div className="mt-0.5 max-w-[46ch] text-[11.5px] leading-[1.4] text-gink-46">
                                   {i.desc}
                                 </div>
                               </div>
@@ -1109,7 +1190,7 @@ export function MenuEditorScreen({
           </section>
 
           {/* ---------------------------------------------------- dish editor */}
-          <aside aria-labelledby="menu-editor" className="min-w-0">
+          <aside aria-labelledby="menu-editor" className="menu-col menu-col--detail min-w-0">
             <SectionHead
               title={<span id="menu-editor">{selected.name}</span>}
               meta="Editing draft"

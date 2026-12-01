@@ -34,12 +34,12 @@ export { DASHBOARD_LINKS };
  *
  * THE THREE LAYOUTS, AND WHY EACH ONE
  *
- *   laptop and up   a fixed 232px rail, always visible. The content column is
+ *   laptop and up   a fixed 244px rail, always visible. The content column is
  *                   padded by exactly its width, so nothing is ever hidden
  *                   behind it.
  *   tablet          the rail becomes a drawer with a scrim, opened from the
- *                   top bar. 1100px is where a 232px column stops being free
- *                   space and starts being a quarter of the working area.
+ *                   top bar. `lg` (1024px) is where a 244px column stops being
+ *                   free space and starts being a quarter of the working area.
  *   phone           the same contents as a sheet that rises from the bottom
  *                   edge, with the current screen in the top bar. A drawer
  *                   that slides in from the side puts its first item at the
@@ -306,7 +306,7 @@ export function DashboardBar({
 
         {/* Only when there is something to switch between. With one outlet the
             foot of the rail already names the venue, and printing the same name
-            twice in a 232px column reads as a bug. */}
+            twice in a 244px column reads as a bug. */}
         {outlet && outlet.outlets.length > 1 && (
           <div className="border-b border-rail-line px-4 py-3 lg:px-5">
             <span className="mb-1.5 block text-[10px] font-semibold tracking-[0.16em] text-rail-ink-40 uppercase">

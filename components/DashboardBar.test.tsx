@@ -79,7 +79,7 @@ describe('DashboardBar', () => {
   /**
    * With one outlet there is nothing to switch between, so the picker is not
    * rendered -- the venue name is already at the foot of the rail, and printing
-   * it twice in a 232px column reads as a bug.
+   * it twice in a 244px column reads as a bug.
    */
   it('hides the outlet picker when there is only one outlet', () => {
     const single = { outlets: [OUTLET.outlets[0]], activeId: 'r1' };
