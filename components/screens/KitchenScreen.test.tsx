@@ -34,6 +34,33 @@ vi.mock('@/lib/supabase/client', () => ({
 }));
 
 describe('Kitchen board', () => {
+  it('counts every plate on the pass, not only the ones still cooking', () => {
+    const html = renderToStaticMarkup(<Kitchen />);
+
+    // The demo board holds one waiting, one ready and three served tickets.
+    // "On the pass now" is everything a cook still owes a guest -- a counter
+    // that read 1 while plates sat waiting would send the pass home early.
+    const clock = html.slice(html.indexOf('On the pass now'));
+    expect(clock.slice(0, 400)).toContain('<strong>2</strong>');
+    expect(clock.slice(0, 400)).toContain('1 to serve');
+    expect(clock.slice(0, 400)).toContain('1 waiting');
+  });
+
+  it('names what an empty stage means instead of saying "Nothing here"', () => {
+    const html = renderToStaticMarkup(<Kitchen />);
+
+    // The demo board leaves at least one stage empty, and every empty stage
+    // says what "empty" means there: the cook reads the state of their pass,
+    // not a shrug.
+    const stageCopy = [
+      'No new tickets — the pass is clear.',
+      'Nothing on the range.',
+      'Nothing waiting on a runner.',
+    ];
+    expect(stageCopy.some((line) => html.includes(line))).toBe(true);
+    expect(html).not.toContain('>Nothing here<');
+  });
+
   it('offers Hindi, English and a distinct mixed-language Hinglish mode', () => {
     const html = renderToStaticMarkup(<Kitchen />);
 

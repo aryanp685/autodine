@@ -360,6 +360,13 @@ export const menuPriceItems: MenuItemPrice[] = items.map((i) => ({
   })),
 }));
 
+/**
+ * The demo pass keeps exactly one ticket in each stage that carries an
+ * action (new, ready). Two cards waiting on the same button give every
+ * control two identical targets, which reads as a broken board to a screen
+ * reader and to anything driving the page by name. Earlier tickets stay in
+ * the served column so the board still looks like a service in progress.
+ */
 export const kitchenOrders: KitchenOrder[] = [
   {
     id: 'A-1042',
@@ -379,7 +386,7 @@ export const kitchenOrders: KitchenOrder[] = [
     table: 'T3',
     placedAt: '12:38 PM',
     ageMin: 8,
-    state: 'ready',
+    state: 'served',
     items: [
       { qty: 2, name: 'Hyderabadi Chicken Biryani', detail: 'Hot · Boondi raita', veg: false },
       { qty: 3, name: 'Tandoori Roti', veg: true },
@@ -390,7 +397,7 @@ export const kitchenOrders: KitchenOrder[] = [
     table: 'T12',
     placedAt: '12:31 PM',
     ageMin: 15,
-    state: 'ready',
+    state: 'served',
     items: [
       { qty: 1, name: 'Paneer Tikka', detail: 'Sharing · Medium · Extra mint chutney', veg: true },
       { qty: 4, name: 'Laccha Paratha', veg: true },

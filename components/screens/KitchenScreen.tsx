@@ -336,6 +336,13 @@ export function Kitchen({
   const [speed, setSpeed] = useState<Speed>('normal');
   /** Which language the pass announces in: Hindi (default) or English. */
   const [announceLang, setAnnounceLang] = useState<AnnounceLang>('hi');
+  /**
+   * The voice controls are a once-a-shift job, the board is a every-minute
+   * job, so the desk starts folded: the header still states what will be
+   * spoken, and the controls are one press away instead of pushing the first
+   * ticket half a screen down on a phone.
+   */
+  const [soundOpen, setSoundOpen] = useState(false);
   /** Expressive desi personality on/off. Default on — the voice prototype. */
   const [expressive, setExpressive] = useState(true);
   /** Which desi dialect the voice speaks: Nagpuri (default) or Mumbai. */
@@ -1575,7 +1582,16 @@ export function Kitchen({
     ready: orders.filter((o) => o.state === 'ready').length,
     served: orders.filter((o) => o.state === 'served').length,
   };
-  const onThePass = boardCounts.waiting + boardCounts.cooking;
+  const onThePass = boardCounts.waiting + boardCounts.cooking + boardCounts.ready;
+
+  /**
+   * The oldest dish still on the pass. A count says how much work there is;
+   * this says how late the pass is, which is the number a cook acts on.
+   */
+  const oldestActive = orders.reduce(
+    (max, order) => (order.state === 'served' ? max : Math.max(max, order.ageMin)),
+    0,
+  );
 
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const _latest = orders.find((order) => order.state !== 'served') ?? orders[0];
@@ -1669,6 +1685,7 @@ export function Kitchen({
           <span>
             {boardCounts.waiting} waiting · {boardCounts.cooking} cooking ·{' '}
             {boardCounts.ready} to serve
+            {oldestActive > 0 && <> · oldest {oldestActive} min</>}
           </span>
         </div>
       </header>
@@ -1755,9 +1772,18 @@ export function Kitchen({
               </Tag>
             )}
           </span>
+          <button
+            type="button"
+            aria-expanded={soundOpen}
+            aria-controls="sound-desk-body"
+            onClick={() => setSoundOpen((open) => !open)}
+            className={btn('ghost', 'sm') + ' ml-auto'}
+          >
+            {soundOpen ? 'Hide voice controls' : 'Adjust voice'}
+          </button>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 px-4 py-3">
+        <div id="sound-desk-body" hidden={!soundOpen} className="flex flex-wrap items-center gap-2 px-4 py-3">
           {/* One control, not a pill with a link inside it. The state is the
               button: pressing it is the only thing you can do to it. */}
           <button
@@ -1850,7 +1876,7 @@ export function Kitchen({
           </span>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-hair px-4 py-2 text-[11.5px] text-gink-64">
+        <div hidden={!soundOpen} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-hair px-4 py-2 text-[11.5px] text-gink-64">
           <p aria-live="polite">
             Selected Hindi voice:{' '}
             <strong className="font-semibold text-gink">
@@ -2492,7 +2518,13 @@ export function Kitchen({
               ))}
 
               {c.orders.length === 0 && (
-                <Empty className="min-h-[76px] py-5">Nothing here</Empty>
+                <Empty className="min-h-[76px] py-5">
+                  {c.key === 'new'
+                    ? 'No new tickets — the pass is clear.'
+                    : c.key === 'preparing'
+                      ? 'Nothing on the range.'
+                      : 'Nothing waiting on a runner.'}
+                </Empty>
               )}
             </div>
           </section>
