@@ -73,6 +73,11 @@ describe('Kitchen board', () => {
     // sentence, English dish names) sits between the two, and it is a real
     // option on the desk rather than a hidden stored value.
     expect(html).toContain('>Hinglish<');
+    // One language out of three is a radio group, not a row of independent
+    // switches, so the choice is announced as "radio, N of 3, checked".
+    expect(html).toContain('role="radiogroup"');
+    expect((html.match(/role="radio"/g) ?? []).length).toBe(3);
+    expect((html.match(/aria-checked="true"/g) ?? []).length).toBe(1);
   });
 
   it('names the voice it will use rather than promising Hindi blindly', () => {

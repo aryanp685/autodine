@@ -518,11 +518,15 @@ export function BtnLink({
  * strip.
  *
  * `aria-pressed` on a group of toggle buttons is the honest description of
- * "one of these is the current choice". A tablist claim requires tabpanels,
- * arrow-key roving and `aria-controls`; a control that switches a panel it
- * cannot name is not a tab strip.
+ * "one of these is the current choice" when the pills are independent switches
+ * sharing a row. Where the control is a single choice -- one language, one
+ * payment method -- `selection="single"` describes it as what it is: a radio
+ * group, announced with "radio, 1 of 3" and read by its own name.
  *
- * The buttons are real buttons, so keyboard order is left to right, Enter and
+ * A tablist claim requires tabpanels, arrow-key roving and `aria-controls`; a
+ * control that switches a panel it cannot name is not a tab strip.
+ *
+ * The items are real buttons, so keyboard order is left to right, Enter and
  * Space both work, and the height matches `btn('sm')` so a segmented control
  * can sit beside a button without a step.
  */
@@ -547,6 +551,7 @@ export function Segmented<T extends string>({
   options,
   size = 'md',
   fill = false,
+  selection = 'toggle',
   className = '',
 }: {
   /** Names the group. A group of three buttons with no name is three buttons. */
@@ -561,6 +566,13 @@ export function Segmented<T extends string>({
    * left edge are three small targets instead of one row.
    */
   fill?: boolean;
+  /**
+   * "toggle" (default) marks each pill `aria-pressed`, for switches that merely
+   * share a row. "single" marks the track a radiogroup and each pill a radio
+   * with `aria-checked`, for a control that is one choice out of N -- the
+   * kitchen's announcement language is one of these.
+   */
+  selection?: 'toggle' | 'single';
   className?: string;
 }) {
   const box = size === 'sm' ? 'h-9' : 'h-11';
@@ -576,7 +588,7 @@ export function Segmented<T extends string>({
       : 'h-9 px-3.5 text-[12.5px]';
   return (
     <div
-      role="group"
+      role={selection === 'single' ? 'radiogroup' : 'group'}
       aria-label={label}
       className={[
         /* iOS segmented control: a grey track with a white thumb, no border.
@@ -594,7 +606,9 @@ export function Segmented<T extends string>({
           <button
             key={option.value}
             type="button"
-            aria-pressed={on}
+            role={selection === 'single' ? 'radio' : undefined}
+            aria-checked={selection === 'single' ? on : undefined}
+            aria-pressed={selection === 'single' ? undefined : on}
             aria-label={option.ariaLabel}
             title={option.title}
             onClick={() => onChange(option.value)}

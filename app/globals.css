@@ -29,6 +29,21 @@
 @import 'tailwindcss/theme.css' layer(theme);
 @import 'tailwindcss/utilities.css' layer(utilities);
 
+/* The `hidden` attribute, put back where preflight would have left it.
+ *
+ * Without preflight there is no author rule for `hidden`, so only the browser's
+ * own stylesheet stops it -- and an author display UTILITY (`flex`, `grid`)
+ * outranks that stylesheet and paints the element anyway. The kitchen's
+ * "Adjust voice" button toggled the attribute and flipped its own label for a
+ * whole release while the voice desk it folds stayed on screen; a staff member
+ * read that as a dead button. An element carrying `hidden` is hidden here too.
+ *
+ * Unlayered and !important, for the same reason preflight writes it that way:
+ * a utility layer would otherwise win the cascade, which is the bug itself. */
+[hidden]:where(:not([hidden='until-found'])) {
+  display: none !important;
+}
+
 /* Inter, self-hosted from npm rather than fetched from Google Fonts.
  *
  * Two reasons. First, a third-party font request costs a round trip to a

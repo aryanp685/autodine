@@ -82,6 +82,27 @@ describe('Segmented', () => {
 
     expect((html.match(/type="button"/g) ?? []).length).toBe(2);
   });
+
+  it('announces a single choice as a radio group when asked', () => {
+    const html = renderToStaticMarkup(
+      <Segmented
+        label="Announcement language"
+        value="text"
+        onChange={() => {}}
+        options={options}
+        selection="single"
+      />,
+    );
+
+    // "One of these is the language" is a radio group; a screen reader then says
+    // "radio, 2 of 2, checked" instead of "toggle button, pressed".
+    expect(html).toContain('role="radiogroup"');
+    expect((html.match(/role="radio"/g) ?? []).length).toBe(2);
+    expect((html.match(/aria-checked="true"/g) ?? []).length).toBe(1);
+    // aria-pressed belongs to the toggle flavour and must not ride along: it is
+    // not allowed on role="radio".
+    expect(html).not.toContain('aria-pressed');
+  });
 });
 
 /**

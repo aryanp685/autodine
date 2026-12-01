@@ -208,3 +208,19 @@ describe('the selected counter ticket sits on a token, not a blend', () => {
     expect(background).not.toContain('color-mix');
   });
 });
+
+/**
+ * The `hidden` attribute, which preflight would normally cover.
+ *
+ * This stylesheet imports Tailwind without its preflight, so a panel that closes
+ * by setting `hidden` on a `flex` element stayed on screen: the utility painted
+ * it, the attribute did nothing, and the kitchen's "Adjust voice" button looked
+ * dead. The rule has to be !important for the same reason preflight's is --
+ * otherwise the utility layer wins again.
+ */
+describe('the hidden attribute is honoured', () => {
+  it('stops a display utility from painting a hidden element', () => {
+    const rule = /\[hidden\][\s\S]{0,120}?\{[^}]*display:\s*none\s*!important/;
+    expect(css.match(rule), 'nothing in the stylesheet hides a `hidden` attribute').toBeTruthy();
+  });
+});

@@ -1739,13 +1739,17 @@ export function Kitchen({
             legible thing on the screen. */}
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-hair px-4 py-2.5">
           <h2 className="text-[13.5px] font-semibold tracking-[-0.014em] text-gink">Sound</h2>
-          <span className="text-[11.5px] text-gink-46">
+          <span className="min-w-0 text-[11.5px] text-gink-46">
             {announceLang === 'en'
               ? 'Orders are read out in English, one sentence at a time.'
               : announceLang === 'hinglish'
                 ? 'Hindi order structure with English dish names and notes — Hinglish.'
                 : 'Orders are read out in Hindi, one sentence at a time.'}
           </span>
+          {/* One right-hand cluster, one auto margin. Tags and the disclosure
+              button used to carry an `ml-auto` each, so on a wide desk the two
+              of them and the sentence above fought for the same edge and the
+              line and the last tag were measured on top of each other. */}
           <span className="ml-auto flex flex-wrap items-center gap-1.5">
             <Tag tone={voiceState === 'ready' ? 'live' : 'due'}>
               {announceLang === 'en'
@@ -1771,16 +1775,16 @@ export function Kitchen({
                 {speaksHere ? 'This screen speaks' : 'Screen muted'}
               </Tag>
             )}
+            <button
+              type="button"
+              aria-expanded={soundOpen}
+              aria-controls="sound-desk-body"
+              onClick={() => setSoundOpen((open) => !open)}
+              className={btn('ghost', 'sm')}
+            >
+              {soundOpen ? 'Hide voice controls' : 'Adjust voice'}
+            </button>
           </span>
-          <button
-            type="button"
-            aria-expanded={soundOpen}
-            aria-controls="sound-desk-body"
-            onClick={() => setSoundOpen((open) => !open)}
-            className={btn('ghost', 'sm') + ' ml-auto'}
-          >
-            {soundOpen ? 'Hide voice controls' : 'Adjust voice'}
-          </button>
         </div>
 
         <div id="sound-desk-body" hidden={!soundOpen} className="flex flex-wrap items-center gap-2 px-4 py-3">
@@ -1815,6 +1819,7 @@ export function Kitchen({
           <Segmented
             label="Announcement language"
             size="sm"
+            selection="single"
             value={announceLang}
             onChange={(next) => setAnnounceLang(next)}
             options={[
