@@ -946,3 +946,20 @@ describe('MenuEditorScreen filters and the dish form', () => {
     expect(html).toContain('<option value="c-2" selected="">Desserts</option>');
   });
 });
+
+describe('the masthead counters', () => {
+  it('counts availability from the same dishes as the dish count', () => {
+    // The sample board holds all of the fixture's dishes, but only the curries
+    // are "on this menu". The lead sentence used to subtract from every row,
+    // so it printed "4 dishes · 21 available" — more available dishes than the
+    // menu contains.
+    const html = render(null);
+    const clock = html.slice(html.indexOf('On the menu'), html.indexOf('Preview · nothing saved'));
+    const dishes = Number(clock.match(/(\d+) dishes/)?.[1]);
+    const available = Number(clock.match(/(\d+) available/)?.[1]);
+    const soldOut = Number(clock.match(/(\d+) sold out/)?.[1]);
+
+    expect(dishes).toBe(4);
+    expect(available + soldOut).toBe(dishes);
+  });
+});

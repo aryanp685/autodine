@@ -231,7 +231,10 @@ export function MenuEditorScreen({
 
   const menuName =
     data?.menus.find((m) => m.id === data.menuId)?.name ?? (live ? 'This menu' : 'Main menu');
-  const itemCount = tableRows.filter((i) => (live ? true : i.category === 'curries')).length;
+  // What is on this menu. The sample board shows one category; a live menu
+  // shows every row in it, including uncategorised dishes.
+  const menuRows = tableRows.filter((i) => (live ? true : i.category === 'curries'));
+  const itemCount = menuRows.length;
 
   /*
    * FINDING A DISH.
@@ -315,11 +318,13 @@ export function MenuEditorScreen({
 
   // Honest counters for the masthead: what is on this menu, what guests can
   // actually see today, and how many menus of the outlet are published. Both
-  // numbers are taken from the same set of rows, so "4 dishes · 3 available"
-  // can never be produced from two different sets.
-  const soldOutCount = tableRows.filter(
-    (i) => !i.available && (live || i.category === 'curries')
-  ).length;
+  // availability numbers come from `menuRows` -- the same rows as the dish
+  // count -- so "4 dishes · 3 available" can never be produced from two
+  // different sets. It was: the dish count was this menu's 4 rows while
+  // "available" subtracted from all 22 rows on the board, printing
+  // "4 dishes · 21 available".
+  const soldOutCount = menuRows.filter((i) => !i.available).length;
+  const availableCount = menuRows.length - soldOutCount;
   const categoryCount = live ? liveCategories.length : categories.length;
   const menuCount = live ? (data?.menus.length ?? 0) : 1;
   const publishedMenus = live ? (data?.menus.filter((m) => m.published).length ?? 0) : 1;
@@ -365,7 +370,7 @@ export function MenuEditorScreen({
           </strong>
           <span>
             {soldOutCount > 0
-              ? `${tableRows.length - soldOutCount} available · ${soldOutCount} sold out today`
+              ? `${availableCount} available · ${soldOutCount} sold out today`
               : live
                 ? 'Every dish available'
                 : 'Sample dishes'}
