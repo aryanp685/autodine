@@ -521,7 +521,9 @@ describe('MenuEditorScreen menu tabs', () => {
  * The item table used to carry a "Status" column holding the MENU's Live/Draft
  * badge, printed identically on every row. A column of one value reads as
  * per-dish state and is not: a dish is live because the menu is. What the table
- * actually needs to say is which row the editor on the right is holding open.
+ * actually needs to say is which row the editor on the right is holding open —
+ * and the owner asked for that to be the row's own tint and rail, not an
+ * "Editing" chip sitting in the actions column.
  */
 describe('the item table', () => {
   it('marks the row being edited instead of repeating the menu badge', () => {
@@ -532,8 +534,10 @@ describe('the item table', () => {
       }),
     );
 
-    expect(html).toContain('Editing');
     expect(html).toContain('data-row-selected="true"');
+    // "Editing draft" is the dish panel's own heading; what must be gone is the
+    // per-row "Editing" chip that sat in the actions column.
+    expect(html).not.toContain('>Editing<');
     // The menu's own state stays on the page head, not in a column of rows.
     expect(html).not.toContain('>Status</th>');
   });

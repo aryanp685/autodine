@@ -1,7 +1,7 @@
 import type { OutletBar } from '@/lib/outlets';
 import Link from 'next/link';
 import { categories, items as demoItems, inr } from '@/lib/demo-data';
-import { VegMark } from '@/components/ui';
+import { Chevron, VegMark } from '@/components/ui';
 import { paiseToRupees } from '@/lib/money';
 import type { MenuEditorData } from '@/lib/db/menu-editor';
 import { SignInPrompt } from '@/components/SignInPrompt';
@@ -17,7 +17,6 @@ import {
   inputClass,
   selectClass,
   textareaClass,
-  Tag,
   Empty,
   SwitchTrack,
   TableWrap,
@@ -562,9 +561,9 @@ export function MenuEditorScreen({
                                     data-move-category="up"
                                     aria-label={`Move category ${c.name} up`}
                                     disabled={index === 0}
-                                    className="grid size-5 place-items-center rounded-full text-[11.5px] leading-none text-gink-46 hover:bg-gink-07 hover:text-gink disabled:opacity-30 disabled:hover:bg-transparent"
+                                    className="grid size-5 place-items-center rounded-full text-gink-46 hover:bg-gink-07 hover:text-gink disabled:opacity-30 disabled:hover:bg-transparent"
                                   >
-                                    ↑
+                                    <Chevron dir="up" />
                                   </button>
                                 </form>
                                 <form action={moveCategoryAction}>
@@ -575,9 +574,9 @@ export function MenuEditorScreen({
                                     data-move-category="down"
                                     aria-label={`Move category ${c.name} down`}
                                     disabled={index === liveCategories.length - 1}
-                                    className="grid size-5 place-items-center rounded-full text-[11.5px] leading-none text-gink-46 hover:bg-gink-07 hover:text-gink disabled:opacity-30 disabled:hover:bg-transparent"
+                                    className="grid size-5 place-items-center rounded-full text-gink-46 hover:bg-gink-07 hover:text-gink disabled:opacity-30 disabled:hover:bg-transparent"
                                   >
-                                    ↓
+                                    <Chevron dir="down" />
                                   </button>
                                 </form>
                               </span>
@@ -1040,9 +1039,9 @@ export function MenuEditorScreen({
                                       data-move-item="up"
                                       aria-label={`Move ${i.name} up in its category`}
                                       disabled={firstInCategory.has(i.id)}
-                                      className="grid size-5 place-items-center rounded-full text-[11.5px] leading-none text-gink-46 hover:bg-gink-07 hover:text-gink disabled:opacity-30 disabled:hover:bg-transparent"
+                                      className="grid size-5 place-items-center rounded-full text-gink-46 hover:bg-gink-07 hover:text-gink disabled:opacity-30 disabled:hover:bg-transparent"
                                     >
-                                      ↑
+                                      <Chevron dir="up" />
                                     </button>
                                   </form>
                                   <form action={moveItemAction}>
@@ -1053,9 +1052,9 @@ export function MenuEditorScreen({
                                       data-move-item="down"
                                       aria-label={`Move ${i.name} down in its category`}
                                       disabled={lastInCategory.has(i.id)}
-                                      className="grid size-5 place-items-center rounded-full text-[11.5px] leading-none text-gink-46 hover:bg-gink-07 hover:text-gink disabled:opacity-30 disabled:hover:bg-transparent"
+                                      className="grid size-5 place-items-center rounded-full text-gink-46 hover:bg-gink-07 hover:text-gink disabled:opacity-30 disabled:hover:bg-transparent"
                                     >
-                                      ↓
+                                      <Chevron dir="down" />
                                     </button>
                                   </form>
                                 </span>
@@ -1171,11 +1170,9 @@ export function MenuEditorScreen({
                           </Td>
                           <Td>
                             <div className="flex items-center justify-end gap-2">
-                              {/* Which row the editor on the right is changing.
-                                  The menu's own Live/Draft state is on the page
-                                  head and on every menu chip; repeating it here
-                                  told the owner nothing about the dish. */}
-                              {i.id === selected.id ? <Tag tone="ink">Editing</Tag> : null}
+                              {/* The row the editor on the right is changing is
+                                  already marked by its tint and accent rail, so
+                                  no "Editing" chip is repeated here. */}
                               {/* Deleting is immediate and reversible. A confirm
                                   dialog on every press would slow down the one
                                   edit a busy owner makes most, so the safeguard
@@ -1605,3 +1602,9 @@ export function MenuEditorScreen({
     </OwnerPage>
   );
 }
+
+/**
+ * The reorder controls used to be the text glyphs ↑ and ↓ at 11.5px, which the
+ * browser drew at a different weight and baseline in every font. They now use
+ * the shared drawn Chevron, inside the same 20px hit area.
+ */

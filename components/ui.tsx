@@ -66,6 +66,39 @@ export function QrChip({ value, size = 96 }: { value: string; size?: number }) {
   );
 }
 
+/**
+ * One drawn chevron for every up/down control in the product. Text glyphs
+ * (↑ ↓) sit at a different weight and baseline in every font the browser picks,
+ * which is why the reorder and scroll arrows used to look like stray marks next
+ * to the drawn select arrow.
+ */
+export function Chevron({
+  dir,
+  size = 12,
+  className = '',
+}: {
+  dir: 'up' | 'down';
+  size?: number;
+  className?: string;
+}) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 12 12"
+      width={size}
+      height={size}
+      className={className}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d={dir === 'up' ? 'M2.5 7.5 6 4 9.5 7.5' : 'M2.5 4.5 6 8 9.5 4.5'} />
+    </svg>
+  );
+}
+
 export function VegMark({ veg, size = 14 }: { veg: boolean | null; size?: number }) {
   /* The square-and-dot mark, drawn rather than typed. It is a legal marker in
      India, not a decoration, so the colours are the two conventional ones and

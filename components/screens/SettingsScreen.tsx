@@ -1,3 +1,4 @@
+import { Chevron } from '@/components/ui';
 import Link from 'next/link';
 import { SignInPrompt } from '@/components/SignInPrompt';
 import { CopyButton } from '@/components/CopyButton';
@@ -1094,9 +1095,9 @@ export function SettingsScreen({
                         <span className="min-w-0 flex-1 truncate">{section.label}</span>
                         <span
                           aria-hidden="true"
-                          className="text-[10.5px] text-gink-28 transition-colors group-hover:text-[var(--p-accent)]"
+                          className="text-gink-46 transition-colors group-hover:text-[var(--p-accent)]"
                         >
-                          ↓
+                          <Chevron dir="down" size={11} />
                         </span>
                       </a>
                     </li>
