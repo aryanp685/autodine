@@ -333,6 +333,27 @@ describe('getKitchenScreenData', () => {
     expect(ticket?.note).toBe('Ring the bell');
   });
 
+  it('draws one card when the same order row is read twice', async () => {
+    // Offset paging over a changing table can hand the same row back on two
+    // pages. Two cards for one order make every action on it ambiguous, and
+    // the live board showed exactly that.
+    const order = {
+      id: 'o-dup',
+      code: 'PU-DUP1',
+      table_id: null,
+      customer_note: null,
+      prep_status: 'new',
+      placed_at: iso(1),
+    };
+    mocks.staff.result = signedIn(
+      fakeSupabase({ orders: [order, { ...order }], order_items: [] })
+    );
+
+    const tickets = (await getKitchenScreenData())?.tickets ?? [];
+    expect(tickets).toHaveLength(1);
+    expect(tickets[0]?.id).toBe('o-dup');
+  });
+
   /* --------------------------------------------------------- who may write
      The board must not offer a button the database will refuse, and it must
      explain the refusal in words the person reading the screen can act on.

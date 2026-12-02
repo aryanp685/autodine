@@ -357,7 +357,17 @@ export async function getKitchenScreenData(): Promise<KitchenScreenData | null> 
     throw new Error(`Could not load cancellations: ${cancelledResult.error.message}`);
   }
 
-  const rows = ordersResult.data ?? [];
+  /* One card per order, whatever the read returned.
+   *
+   * The read is offset-paged over a table that changes while it is being
+   * paged: an order that leaves the filter between two pages (cancelled, or
+   * older than the cutoff) shifts every later row up, so a row can land on two
+   * pages and appear twice. The board then draws one order as two cards and
+   * every action on it becomes ambiguous. Deduplicating by id keeps the
+   * invariant the screen relies on -- one order, one card. */
+  const rows = [
+    ...new Map((ordersResult.data ?? []).map((row) => [row.id, row])).values(),
+  ];
   const cancelledRows = cancelledResult.data ?? [];
 
   const orderIds = rows.map((row) => row.id);

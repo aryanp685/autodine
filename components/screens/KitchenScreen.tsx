@@ -2425,7 +2425,7 @@ export function Kitchen({
                           o.orderId ? o : undefined,
                         )
                       }
-                      className={`${btn('ghost', 'sm')} w-9 px-0`}
+                      className={`${btn('ghost', 'sm')} w-9 px-0!`}
                     >
                       <svg
                         aria-hidden="true"

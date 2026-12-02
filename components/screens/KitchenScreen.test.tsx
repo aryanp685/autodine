@@ -46,6 +46,8 @@ describe('Kitchen board', () => {
   });
 
   it('names what an empty stage means instead of saying "Nothing here"', () => {
+    // The demo board keeps a ticket in every stage, so the empty wording only
+    // shows on a real board that has been cleared: render that board.
     const html = renderToStaticMarkup(
       <Kitchen
         data={{
