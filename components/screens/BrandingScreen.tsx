@@ -512,7 +512,7 @@ export function BrandingScreen({
           ) : null}
           <div className="mt-3 grid gap-3 lg:grid-cols-2">
             <Panel
-              title="Announcement banner"
+              title="Guest announcement"
               meta={live ? (data?.announcement.on ? 'On the guest menu' : 'Off') : 'Preview'}
               bodyClassName="px-4 py-4"
             >

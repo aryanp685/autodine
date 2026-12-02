@@ -807,7 +807,7 @@ export function Cashier({
                 </div>
                 <div className="overview-clock counter-clock">
                   <span className="overview-clock-label">At the counter</span>
-                  <strong className="tnum">{inr(outstanding)}</strong>
+                  <strong className="tnum">{inr(outstanding)} outstanding</strong>
                   <span>{outstandingNote}</span>
                   <span className="counter-live">
                     <Dot tone={live ? 'live' : 'idle'} />

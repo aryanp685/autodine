@@ -37,27 +37,36 @@ describe('Kitchen board', () => {
   it('counts every plate on the pass, not only the ones still cooking', () => {
     const html = renderToStaticMarkup(<Kitchen />);
 
-    // The demo board holds one waiting, one ready and three served tickets.
-    // "On the pass now" is everything a cook still owes a guest -- a counter
-    // that read 1 while plates sat waiting would send the pass home early.
+    // The demo board holds one waiting, one cooking, one ready and two served
+    // tickets. "On the pass now" is everything a cook still owes a guest -- a
+    // counter that read 1 while plates sat waiting would send the pass home early.
     const clock = html.slice(html.indexOf('On the pass now'));
-    expect(clock.slice(0, 400)).toContain('<strong>2</strong>');
-    expect(clock.slice(0, 400)).toContain('1 to serve');
-    expect(clock.slice(0, 400)).toContain('1 waiting');
+    expect(clock.slice(0, 400)).toContain('<strong>3</strong>');
+    expect(clock.slice(0, 400)).toContain('1 waiting · 1 cooking · 1 to serve');
   });
 
   it('names what an empty stage means instead of saying "Nothing here"', () => {
-    const html = renderToStaticMarkup(<Kitchen />);
+    const html = renderToStaticMarkup(
+      <Kitchen
+        data={{
+          restaurantName: 'Demo Kitchen',
+          restaurantId: null,
+          tickets: [],
+          cancelled: [],
+          role: 'owner',
+          canAdvance: true,
+        }}
+      />,
+    );
 
-    // The demo board leaves at least one stage empty, and every empty stage
-    // says what "empty" means there: the cook reads the state of their pass,
-    // not a shrug.
+    // Every empty stage says what "empty" means there: the cook reads the
+    // state of their pass, not a shrug.
     const stageCopy = [
       'No new tickets — the pass is clear.',
       'Nothing on the range.',
       'Nothing waiting on a runner.',
     ];
-    expect(stageCopy.some((line) => html.includes(line))).toBe(true);
+    for (const line of stageCopy) expect(html).toContain(line);
     expect(html).not.toContain('>Nothing here<');
   });
 
