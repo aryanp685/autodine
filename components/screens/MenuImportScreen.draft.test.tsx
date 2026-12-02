@@ -151,6 +151,29 @@ describe('one draft slot per reader', () => {
   });
 });
 
+describe('reading a pasted menu', () => {
+  it('shows the draft from a paste without pressing Read the menu', async () => {
+    vi.useFakeTimers();
+    try {
+      await act(async () => root.render(<MenuImportScreen visionEnabled role="owner" />));
+      const textarea = host.querySelector('textarea') as HTMLTextAreaElement;
+      const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set;
+      await act(async () => {
+        setter?.call(textarea, 'CURRIES\nDal Makhani 280');
+        textarea.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(800);
+      });
+
+      expect(host.textContent).toContain('Draft from your paste');
+      expect(host.textContent).toContain('1 dish · 1 category');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe('saving a draft', () => {
   it('blocks a draft whose dishes have no usable price and says how many', async () => {
     await act(async () => root.render(<MenuImportScreen visionEnabled role="owner" />));

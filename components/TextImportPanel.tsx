@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useTransition } from 'react';
+import { useCallback, useEffect, useRef, useState, useTransition } from 'react';
 import { previewTextMenuImportAction } from '@/app/(staff)/dashboard/menus/import-actions';
 import type { MenuImportDraft } from '@/lib/menu-import';
 import { Card, btn, inputClass } from '@/components/owner/chrome';
@@ -24,22 +24,30 @@ export function TextImportPanel({
   const [parsed, setParsed] = useState<MenuImportDraft | null>(null);
   const [error, setError] = useState('');
   const [reading, startReading] = useTransition();
+  const readSeq = useRef(0);
+  const emitRef = useRef(onDraftChange);
+  useEffect(() => {
+    emitRef.current = onDraftChange;
+  }, [onDraftChange]);
 
-  function read() {
+  const read = useCallback((source: string) => {
+    const emit = emitRef.current;
+    const seq = ++readSeq.current;
     setError('');
     startReading(async () => {
       try {
-        const result = await previewTextMenuImportAction(text);
+        const result = await previewTextMenuImportAction(source);
+        if (seq !== readSeq.current) return;
         if (!result.ok) {
           setParsed(null);
-          onDraftChange(null);
+          emit(null);
           setError(result.error);
           return;
         }
 
         const draft = result.draft;
         setParsed(draft);
-        onDraftChange({
+        emit({
           payload: {
             categories: draft.categories.map((category) => ({
               name: category.name,
@@ -59,12 +67,23 @@ export function TextImportPanel({
           file: null,
         });
       } catch {
+        if (seq !== readSeq.current) return;
         setParsed(null);
-        onDraftChange(null);
+        emit(null);
         setError('Could not read that text. Try again.');
       }
     });
-  }
+  }, []);
+
+  // Reading happens as soon as the text looks like a menu, so a paste shows its
+  // draft without a second click. Typing still re-reads, and the button is
+  // there for an explicit re-read.
+  useEffect(() => {
+    const trimmed = text.trim();
+    if (trimmed === '' || !/\d/.test(trimmed)) return;
+    const timer = setTimeout(() => read(text), 700);
+    return () => clearTimeout(timer);
+  }, [text, read]);
 
   const itemCount = parsed?.categories.reduce((sum, category) => sum + category.items.length, 0) ?? 0;
   const categoryCount = parsed?.categories.length ?? 0;
@@ -113,7 +132,7 @@ export function TextImportPanel({
             type="button"
             className={btn('solid', 'sm')}
             disabled={reading || !hasText}
-            onClick={read}
+            onClick={() => read(text)}
           >
             {reading ? 'Reading…' : 'Read the menu'}
           </button>
