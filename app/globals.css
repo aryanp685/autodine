@@ -1914,6 +1914,12 @@ html.splash-seen [data-splash] {
   display: none !important;
 }
 
+/* The client never mounted (see the head-script deadline in app/layout.tsx):
+   the veil is hidden rather than left on top of the app eating every tap. */
+html.splash-stalled [data-splash] {
+  display: none !important;
+}
+
 /* ---------------------------------------------------------------------------
    THE WELCOME DISPLAY FACE, INSIDE THE PRODUCT
 

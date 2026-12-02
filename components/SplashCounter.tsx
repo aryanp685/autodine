@@ -27,10 +27,17 @@ export function SplashCounter({ force = false, minMs = 2800 }: { force?: boolean
   const done = useRef(false);
 
   useEffect(() => {
+    // Tell the head-script deadline the client is alive and owns the veil.
+    // Without this, a bundle that never mounts leaves the opaque splash on
+    // top of the app, and no tap reaches the rail or the page underneath.
+    const root = document.documentElement;
+    root.setAttribute('data-splash-live', '');
+
     // Repeat visit: the CSS has already hidden the veil; just unmount.
     if (!force) {
       try {
         if (window.sessionStorage.getItem('autodine.splash.seen')) {
+          root.removeAttribute('data-splash-live');
           setGone(true);
           return;
         }
@@ -68,6 +75,7 @@ export function SplashCounter({ force = false, minMs = 2800 }: { force?: boolean
     return () => {
       cancelAnimationFrame(raf);
       clearTimeout(safety);
+      root.removeAttribute('data-splash-live');
     };
   }, [force, minMs]);
 

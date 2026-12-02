@@ -55,4 +55,31 @@ describe('SiteMotion', () => {
     expect(source).toMatch(/const WATCHDOG_MS = \d+/);
     expect(source).toMatch(/const SAFETY_MS = \d+/);
   });
+
+  /**
+   * The reported bug: on a page where the client bundle never mounted, the
+   * server-rendered splash veil stayed on top of everything and swallowed
+   * every tap, so no sidebar row opened its screen. The component's own
+   * safety timer only exists after hydration, so the head script must be the
+   * one that fails open -- and the stylesheet must actually remove it.
+   */
+  it('drops the splash veil when the client never reports in', () => {
+    const layout = readFileSync(join(process.cwd(), 'app/layout.tsx'), 'utf8');
+    const css = readFileSync(join(process.cwd(), 'app/globals.css'), 'utf8');
+    const splash = readFileSync(join(process.cwd(), 'components/SplashCounter.tsx'), 'utf8');
+
+    expect(layout).toContain("classList.add('splash-stalled')");
+    expect(layout).toContain("hasAttribute('data-splash-live')");
+    expect(css).toMatch(/html\.splash-stalled\s*\[data-splash\]\s*\{[^}]*display:\s*none/);
+    expect(splash).toContain("setAttribute('data-splash-live'");
+
+    // The head script is built from concatenated string literals; joining them
+    // without a separator produced `},4000)setTimeout(...)`, a syntax error
+    // that killed the whole script. Parse what the browser would actually get.
+    const htmlBlock = layout.slice(layout.indexOf('dangerouslySetInnerHTML'));
+    const literals = [...htmlBlock.matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((m) => JSON.parse(`"${m[1]}"`));
+    const script = literals.filter((s) => s.startsWith('(') || s.startsWith('setTimeout')).join('');
+    expect(script).toContain('setTimeout');
+    expect(() => new Function(script)).not.toThrow();
+  });
 });

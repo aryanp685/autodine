@@ -94,7 +94,14 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               // chunk that 404s, an extension that blocks the bundle), dropping
               // .motion makes every staged element visible again -- un-animated,
               // but readable, which is the right way to lose.
-              "setTimeout(function(){if(!d.hasAttribute('data-motion-ready'))d.classList.remove('motion')},4000)})()",
+              "setTimeout(function(){if(!d.hasAttribute('data-motion-ready'))d.classList.remove('motion')},4000);" +
+              // And fail open on the veil. The splash is server-rendered and
+              // opaque, and only a mounted client ever lifts it -- so if the
+              // bundle never mounts (a blocked chunk, a hydration that never
+              // commits), every tap lands on the veil and nothing opens: the
+              // sidebar looks dead. If no SplashCounter reported in by the
+              // deadline, drop the veil so the page stays usable.
+              "setTimeout(function(){if(!d.hasAttribute('data-splash-live'))d.classList.add('splash-stalled')},6000)})()",
           }}
         />
       </head>
