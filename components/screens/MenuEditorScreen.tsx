@@ -353,11 +353,13 @@ export function MenuEditorScreen({
           </span>
           <span className="menu-live">
             <Dot tone={!live ? 'idle' : data?.published ? 'accent' : 'alert'} />
-            {!live
-              ? 'Preview · nothing saved'
-              : data?.published
-                ? 'Seen by guests'
-                : 'Not published yet'}
+            <span>
+              {!live
+                ? 'Preview · nothing saved'
+                : data?.published
+                  ? 'Seen by guests'
+                  : 'Not published yet'}
+            </span>
           </span>
         </div>
       </header>

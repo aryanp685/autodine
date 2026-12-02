@@ -2373,7 +2373,10 @@ a.ledger-stat:focus-visible { outline: 2px solid var(--overview-color-38); outli
 .menu-hero .overview-intro { max-width: 58ch; }
 .menu-clock strong { font-size: 26px; }
 .menu-clock span { font-variant-numeric: tabular-nums; }
-.menu-live { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+.menu-live { display: inline-flex; align-items: flex-start; gap: 6px; font-weight: 600; }
+/* The dot rides with the first line of the label: centred against a wrapped
+   two-line label it drifted below the text on a 390px phone. */
+.menu-live > :first-child { margin-top: 4px; flex-shrink: 0; }
 .menu-brand {
   display: flex;
   align-items: center;
