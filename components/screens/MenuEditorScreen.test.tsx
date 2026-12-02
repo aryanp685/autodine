@@ -609,6 +609,22 @@ describe('MenuEditorScreen, finding a dish in a menu that grows', () => {
     expect(tbody).not.toContain('Butter Chicken');
   });
 
+  it('counts the picked category, not the sample default, in the strip and header', () => {
+    // The strip and the board header kept counting the curries while the table
+    // showed Desserts' two rows, so the page said "4 dishes" above a 2-row table.
+    const html = render(null, undefined, { cat: 'desserts' });
+
+    expect(html).toContain('in Desserts');
+    expect(html).not.toContain('in Curries &amp; Mains');
+
+    const strip = html.slice(html.indexOf('Menu at a glance'), html.indexOf('Main menu</h2>'));
+    expect(strip).toContain('>2</strong>');
+    expect(strip).toMatch(/Sold out<\/span><strong[^>]*>0<\/strong>/);
+    // The editor follows the table: it used to stay on Butter Chicken while
+    // the board showed Desserts.
+    expect(html).toContain('name="name" value="Gulab Jamun"');
+  });
+
   it('offers a find bar once the table is long enough to need one', () => {
     const html = render(crowded());
 

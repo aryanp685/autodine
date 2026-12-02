@@ -112,6 +112,10 @@ export function MenuEditorScreen({
     ? demoItems.find((i) => i.id === 'it-butter-chicken')!
     : (data?.items.find((i) => i.id === selectedId) ??
        data?.items[0] ??
+       // The sample board opens the editor on a dish from the category it is
+       // showing. It used to be pinned to Butter Chicken, so picking Desserts
+       // left the panel editing a dish the table no longer listed.
+       (cat ? demoItems.filter((i) => i.category === cat) : demoItems.filter((i) => i.category === 'curries'))[0] ??
        demoItems.find((i) => i.id === 'it-butter-chicken')!);
 
   // Demo rows are rupees; the database stores paise. Normalise to rupees for
@@ -246,7 +250,7 @@ export function MenuEditorScreen({
     data?.menus.find((m) => m.id === data.menuId)?.name ?? (live ? 'This menu' : 'Main menu');
   // What is on this menu. The sample board shows one category; a live menu
   // shows every row in it, including uncategorised dishes.
-  const menuRows = tableRows.filter((i) => (live ? true : i.category === 'curries'));
+  const menuRows = tableRows.filter((i) => (live ? true : cat ? i.category === cat : i.category === 'curries'));
   const itemCount = menuRows.length;
 
   /*
@@ -258,7 +262,9 @@ export function MenuEditorScreen({
    * the single category the sample board opens on) keeps the two agreeing.
    */
   const shownCategoryName = cat
-    ? (liveCategories.find((c) => c.id === cat)?.name ?? 'this category')
+    ? (liveCategories.find((c) => c.id === cat)?.name ??
+      categories.find((c) => c.id === cat)?.name ??
+      'this category')
     : live
       ? null
       : 'Curries & Mains';
@@ -758,7 +764,7 @@ export function MenuEditorScreen({
           {/* ------------------------------------------------------- item table */}
           <section aria-labelledby="menu-items" className="menu-col menu-col--board min-w-0">
             <SectionHead
-              title={<span id="menu-items">{live ? 'All items' : 'Curries & Mains'}</span>}
+              title={<span id="menu-items">{live ? 'All items' : (shownCategoryName ?? 'All items')}</span>}
               meta={
                 live
                   ? narrowActive
@@ -1298,7 +1304,11 @@ export function MenuEditorScreen({
           </section>
 
           {/* ---------------------------------------------------- dish editor */}
-          <aside aria-labelledby="menu-editor" className="menu-col menu-col--detail min-w-0">
+          <aside
+            aria-labelledby="menu-editor"
+            className="menu-col menu-col--detail min-w-0"
+            key={selected.id}
+          >
             <SectionHead
               title={<span id="menu-editor">{selected.name}</span>}
               meta="Editing draft"
