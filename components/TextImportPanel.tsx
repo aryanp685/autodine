@@ -12,9 +12,12 @@ const MAX_TEXT_CHARS = 20_000;
 /** Deterministic, no-AI path for owners who have a text menu or no vision service. */
 export function TextImportPanel({
   canWrite,
+  active = false,
   onDraftChange,
 }: {
   canWrite: boolean;
+  /** Is this read the one the screen is currently holding as its draft? */
+  active?: boolean;
   onDraftChange: (draft: PhotoDraft | null) => void;
 }) {
   const [text, setText] = useState('');
@@ -49,7 +52,9 @@ export function TextImportPanel({
               })),
             })),
           },
-          missingPrice: false,
+          missingPrice: draft.categories.some((category) =>
+            category.items.some((item) => !(item.pricePaise > 0)),
+          ),
           crops: [],
           file: null,
         });
@@ -62,16 +67,31 @@ export function TextImportPanel({
   }
 
   const itemCount = parsed?.categories.reduce((sum, category) => sum + category.items.length, 0) ?? 0;
+  const categoryCount = parsed?.categories.length ?? 0;
+  const hasText = text.trim() !== '';
 
   return (
-    <Card className="mt-4">
-      <div className="border-b border-hair px-4 py-3 sm:px-5">
-        <h2 className="text-[13px] font-semibold text-gink">Paste a menu</h2>
-        <p className="mt-1 text-[12.5px] leading-[1.5] text-gink-46">
-          Text import works without a vision service. Prices are read as printed; unclear lines are shown for review.
-        </p>
+    <Card className="import-source-card" data-text-import data-active={active ? 'true' : 'false'}>
+      <div className="import-source-head">
+        <span aria-hidden="true" className="import-source-glyph">
+          <svg viewBox="0 0 20 20" fill="none">
+            <path
+              d="M5 3.5h7.5L16 7v9.5H5z"
+              stroke="currentColor"
+              strokeWidth="1.4"
+              strokeLinejoin="round"
+            />
+            <path d="M12 3.5V7h3.5M7.5 10h6M7.5 13h4" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+          </svg>
+        </span>
+        <div className="min-w-0 flex-1">
+          <h2 className="import-source-title">Paste a menu</h2>
+          <p className="import-source-sub">No photo needed — works without a vision service.</p>
+        </div>
+        {active && <span className="import-source-badge">In the draft</span>}
       </div>
-      <div className="grid gap-3 px-4 py-4 sm:px-5">
+
+      <div className="import-source-body">
         <label className="grid gap-1.5 text-[12px] font-medium text-gink-64">
           Menu text
           <textarea
@@ -87,14 +107,15 @@ export function TextImportPanel({
             placeholder={'STARTERS\nPaneer Tikka 320\nDal Makhani 280'}
           />
         </label>
-        <div className="flex flex-wrap items-center gap-2">
+
+        <div className="import-source-actions">
           <button
             type="button"
             className={btn('solid', 'sm')}
-            disabled={reading || text.trim() === ''}
+            disabled={reading || !hasText}
             onClick={read}
           >
-            Read the menu
+            {reading ? 'Reading…' : 'Read the menu'}
           </button>
           <button
             type="button"
@@ -109,20 +130,47 @@ export function TextImportPanel({
           >
             Paste an example
           </button>
-          {parsed && <p role="status" className="m-0 text-[12px] text-gink-64">{itemCount} priced dish{itemCount === 1 ? '' : 'es'} ready to save as a draft.</p>}
+          <span className="import-source-count">
+            {hasText
+              ? `${text.length.toLocaleString()} / ${MAX_TEXT_CHARS.toLocaleString()} characters`
+              : 'A heading and a dish with its price is enough'}
+          </span>
         </div>
-        {!canWrite && (
-          <p className="m-0 text-[12px] leading-[1.5] text-gink-46">
-            Reading only on this account — you can preview an import, but saving it needs an owner or manager sign-in.
+
+        {error && (
+          <p role="alert" className="m-0 text-[12.5px] leading-[1.5] text-[var(--p-due)]">
+            {error}
           </p>
         )}
-        {error && <p role="alert" className="m-0 text-[12.5px] text-[var(--p-due)]">{error}</p>}
+
+        {parsed && (
+          <p role="status" className="import-source-status">
+            <strong className="font-semibold text-gink">
+              {itemCount} priced dish{itemCount === 1 ? '' : 'es'}
+            </strong>{' '}
+            in {categoryCount} categor{categoryCount === 1 ? 'y' : 'ies'} — held as the draft below.
+          </p>
+        )}
+
         {parsed?.issues.length ? (
-          <div role="status" className="grid gap-1 text-[12px] text-gink-64">
-            <strong className="font-semibold text-gink">Check these lines; they were not imported.</strong>
-            {parsed.issues.map((issue, index) => <p key={`${index}-${issue.line}`} className="m-0">{issue.line}: {issue.reason}</p>)}
+          <div role="status" className="import-source-issues">
+            <strong className="font-semibold text-gink">
+              Check these lines; they were not imported.
+            </strong>
+            {parsed.issues.map((issue, index) => (
+              <p key={`${index}-${issue.line}`} className="m-0">
+                <span className="font-mono text-[11.5px]">{issue.line}</span> — {issue.reason}
+              </p>
+            ))}
           </div>
         ) : null}
+
+        {!canWrite && (
+          <p className="m-0 text-[12px] leading-[1.5] text-gink-46">
+            Reading only on this account — you can preview an import, but saving it needs an owner
+            or manager sign-in.
+          </p>
+        )}
       </div>
     </Card>
   );

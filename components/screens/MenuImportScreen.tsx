@@ -15,14 +15,21 @@ import { TextImportPanel } from '@/components/TextImportPanel';
 import { cropFromImage } from '@/lib/import/crop';
 import { generateAttemptUuid } from '@/lib/order-recovery';
 import type { OutletBar } from '@/lib/outlets';
-import { Card, OwnerPage, PageHead, btn } from '@/components/owner/chrome';
+import { Card, Notice, OwnerPage, btn } from '@/components/owner/chrome';
 import { OpsSurface } from '@/components/owner/OpsSurface';
 
 /**
- * The AI Menu Studio journey, in four words the owner can follow: add the
- * menu, check it, choose a design, publish. Only the first two steps exist
- * on this screen today — the design step is next on the build — so the last
- * two render dashed and quiet instead of pretending to be buttons.
+ * The menu import journey, in four words the owner can follow: add the menu,
+ * check it, choose a design, publish.
+ *
+ * Two readers feed one draft slot each — a photo read and a text read — and
+ * the screen keeps them apart until one is explicitly the active source. They
+ * used to share a single slot, so clearing the textarea silently threw away a
+ * photo that had already been read while its upload stayed attached.
+ *
+ * Nothing on this screen writes until the one Save, and Save writes a DRAFT:
+ * the live menu is untouched and publishing happens in the editor, which is
+ * why the last step stays dashed here.
  */
 const STEPS = [
   { label: 'Add Menu', sub: 'Upload or import' },
@@ -30,6 +37,9 @@ const STEPS = [
   { label: 'Choose Design', sub: 'Pick your style' },
   { label: 'Publish', sub: 'Go live in minutes' },
 ];
+
+/** Which reader produced the draft the screen is showing. */
+type ImportSource = 'photo' | 'text';
 
 const BENEFITS = [
   {
@@ -112,12 +122,42 @@ export function MenuImportScreen({
   const [importId] = useState(() => generateAttemptUuid());
   const [menuFile, setMenuFile] = useState<File | null>(null);
   const [brandState, setBrandState] = useState<BrandReviewState | null>(null);
-  const [photoDraft, setPhotoDraft] = useState<PhotoDraft | null>(null);
+  /**
+   * One slot per reader, so a text read cannot throw away a photo read (or the
+   * other way round). `lastSource` remembers which reader produced the newest
+   * draft; the screen falls back to the other slot when that one is cleared.
+   */
+  const [drafts, setDrafts] = useState<{ photo: PhotoDraft | null; text: PhotoDraft | null }>({
+    photo: null,
+    text: null,
+  });
+  const [lastSource, setLastSource] = useState<ImportSource | null>(null);
   /**
    * The chosen storefront design — step 3. Optional on purpose: with no pick
    * the save keeps the extracted style exactly as it always has.
    */
   const [designPick, setDesignPick] = useState<DesignId | null>(null);
+
+  const receiveDraft = (source: ImportSource) => (next: PhotoDraft | null) => {
+    setDrafts((current) => ({ ...current, [source]: next }));
+    if (next) setLastSource(source);
+  };
+
+  const activeSource: ImportSource | null =
+    lastSource && drafts[lastSource]
+      ? lastSource
+      : drafts.photo
+        ? 'photo'
+        : drafts.text
+          ? 'text'
+          : null;
+  const photoDraft = activeSource ? drafts[activeSource] : null;
+  const otherSource: ImportSource | null = activeSource
+    ? activeSource === 'photo'
+      ? 'text'
+      : 'photo'
+    : null;
+  const spareDraft = otherSource ? drafts[otherSource] : null;
 
   const designs = designCandidates(brandState?.theme ?? null);
   const chosenDesign = designs.find((design) => design.id === designPick) ?? null;
@@ -134,9 +174,18 @@ export function MenuImportScreen({
       )
     : [];
 
-  const saveCount = photoDraft
-    ? photoDraft.payload.categories.reduce((sum, category) => sum + category.items.length, 0)
-    : 0;
+  /* Counted from the payload on screen, not from a flag a reader set: a dish
+     with no usable price is the one thing that stops the save, so the number
+     the owner sees has to come from the rows themselves. */
+  const saveCount = previewDishes.length;
+  const categoryCount = photoDraft?.payload.categories.length ?? 0;
+  const unpricedCount = previewDishes.filter((dish) => !(dish.pricePaise > 0)).length;
+  const readCategories = photoDraft
+    ? photoDraft.payload.categories.map((category) => ({
+        name: category.name,
+        count: category.items.length,
+      }))
+    : [];
 
   /*
    * The one save, below the brand review on purpose: whatever the owner
@@ -147,8 +196,10 @@ export function MenuImportScreen({
   function saveImport() {
     setError(null);
     if (!photoDraft) return;
-    if (photoDraft.missingPrice) {
-      setError('Some dishes have no price. Type one, or remove the dish.');
+    if (unpricedCount > 0) {
+      setError(
+        `${unpricedCount} dish${unpricedCount === 1 ? ' has' : 'es have'} no price. Type one in the draft, or remove the dish before saving.`,
+      );
       return;
     }
 
@@ -221,44 +272,80 @@ export function MenuImportScreen({
   return (
     <OwnerPage active="import" outlet={outlet}>
       <OpsSurface>
-      {/* The hero band: the masthead and journey steps on the left, the
-          menu-to-storefront showcase on the right. The showcase is a
-          demonstration on design-system tokens — flat paper, no gradients. */}
-      <div className="grid gap-x-8 gap-y-5 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.85fr)] lg:items-center">
+      {/* The masthead on the same tokens as Overview, Orders, Kitchen and the
+          menu board, with the menu-to-storefront showcase beside it. The
+          showcase is a demonstration on design-system tokens — flat paper. */}
+      <div className="grid gap-x-8 gap-y-6 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.8fr)] lg:items-center">
         <div className="min-w-0">
-          <PageHead
-            kicker="AI Menu Studio"
-            title={
-              <>
-                Turn Your Menu into a <span className="text-[var(--p-accent)]">Branded Storefront</span>
-              </>
-            }
-            meta="Upload your existing menu and let AI extract items, prices, photos and your brand style — then get two ready-to-publish designs."
-            actions={
-              <Link href="/dashboard/menus" className={btn('ghost', 'sm')}>
-                Back to the menu editor
-              </Link>
-            }
-          />
+          <header className="overview-welcome menu-hero import-hero">
+            <div className="overview-welcome-copy">
+              <p className="overview-eyebrow">
+                <span aria-hidden="true" />
+                Menu · {activeSource ? 'Import · review' : 'Import'}
+              </p>
+              <h1>
+                Import a menu<span className="import-hero-dot">.</span>
+              </h1>
+              <p className="overview-intro">
+                Read a photo of your printed card, or paste its text. Every dish and price lands in
+                a draft you check first — the live menu stays exactly as it is until you publish a
+                draft from the editor.
+              </p>
+              <div className="overview-actions">
+                <Link href="/dashboard/menus" className="import-back">
+                  <svg aria-hidden="true" viewBox="0 0 12 12" fill="none">
+                    <path
+                      d="M7.5 2.5L4 6l3.5 3.5"
+                      stroke="currentColor"
+                      strokeWidth="1.8"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                  Back to the menu board
+                </Link>
+                {photoDraft && canWrite ? (
+                  <a href="#import-save" className={btn('solid', 'sm')}>
+                    Review and save {saveCount} dish{saveCount === 1 ? '' : 'es'}
+                  </a>
+                ) : null}
+              </div>
+              <p className="menu-brand">
+                AutoDine <em>·</em> Menu import{' '}
+                {activeSource ? `· read from ${activeSource === 'photo' ? 'a photo' : 'a paste'}` : '· photo or text'}
+              </p>
+            </div>
+          </header>
 
           {/* The journey so far, from real state only: publish stays dashed
               because it happens on the menu draft, in the editor. */}
           {!blocked && (
             <ol className="m-0 flex list-none flex-wrap items-center gap-1.5 p-0" data-import-steps>
               {STEPS.map((step, index) => {
-                const position = photoDraft ? (designPick ? 2 : 1) : 0;
+                /* Read off real state: a draft makes step 1 done, the design
+                   pick closes step 2 and 3, and publishing stays dashed
+                   because it happens on the draft, in the editor. */
                 const state =
                   index === 3
                     ? 'upcoming'
-                    : index < position
-                      ? 'done'
-                      : index === position
+                    : !photoDraft
+                      ? index === 0
                         ? 'active'
-                        : 'todo';
+                        : 'todo'
+                      : index === 0
+                        ? 'done'
+                        : index === 1
+                          ? designPick
+                            ? 'done'
+                            : 'active'
+                          : designPick
+                            ? 'done'
+                            : 'todo';
                 return (
                   <li key={step.label} className="flex min-w-0 items-center gap-1.5">
                     <span
                       data-step={state}
+                      aria-current={state === 'active' ? 'step' : undefined}
                       className={[
                         'flex min-w-0 items-center gap-2 rounded-[10px] border px-2.5 py-1.5',
                         state === 'active'
@@ -327,18 +414,112 @@ export function MenuImportScreen({
 
       {blocked && <SignInPrompt reason={blocked} screen="menu import" />}
 
-      {!blocked && visionEnabled && (
-        <PhotoImportPanel canWrite={canWrite} onFileChange={setMenuFile} onDraftChange={setPhotoDraft} />
+      {!blocked && (
+        <section aria-label="Import at a glance" className="ledger-stats counter-stats">
+          <div className="ledger-stat counter-stat" data-tone={photoDraft ? 'accent' : 'ink'}>
+            <span className="ledger-stat-label">Source</span>
+            <strong className="ledger-stat-value">
+              {activeSource === 'photo' ? 'Photo' : activeSource === 'text' ? 'Paste' : 'Not read'}
+            </strong>
+            <span className="ledger-stat-note">
+              {activeSource
+                ? activeSource === 'photo'
+                  ? 'read from the card you uploaded'
+                  : 'read from the text you pasted'
+                : 'a photo or a paste starts it'}
+            </span>
+          </div>
+          <div className="ledger-stat counter-stat" data-tone="ink">
+            <span className="ledger-stat-label">Dishes read</span>
+            <strong className="ledger-stat-value">{photoDraft ? saveCount : '—'}</strong>
+            <span className="ledger-stat-note">
+              {photoDraft ? `across ${categoryCount} categor${categoryCount === 1 ? 'y' : 'ies'}` : 'nothing read yet'}
+            </span>
+          </div>
+          <div className="ledger-stat counter-stat" data-tone={unpricedCount > 0 ? 'due' : 'calm'}>
+            <span className="ledger-stat-label">Prices</span>
+            <strong className="ledger-stat-value">
+              {!photoDraft ? '—' : unpricedCount > 0 ? `${unpricedCount} to fix` : 'All priced'}
+            </strong>
+            <span className="ledger-stat-note">
+              {!photoDraft
+                ? 'checked before saving'
+                : unpricedCount > 0
+                  ? 'a dish without a price blocks the save'
+                  : 'every dish has a printed price'}
+            </span>
+          </div>
+          <div className="ledger-stat counter-stat" data-tone={designPick ? 'accent' : 'ink'}>
+            <span className="ledger-stat-label">Design</span>
+            <strong className="ledger-stat-value">{chosenDesign ? chosenDesign.name : 'Not picked'}</strong>
+            <span className="ledger-stat-note">
+              {chosenDesign ? 'the storefront will wear it' : 'optional — the read style is kept'}
+            </span>
+          </div>
+        </section>
       )}
-      {!blocked && <TextImportPanel canWrite={canWrite} onDraftChange={setPhotoDraft} />}
 
-      {error && (
-        <p
-          role="alert"
-          className="mt-4 rounded-[12px] border border-[var(--p-due)]/30 bg-[var(--p-due)]/8 px-4 py-3 text-[12.5px] text-[var(--p-due)]"
-        >
-          {error}
-        </p>
+      {!blocked && (
+        <section className="import-block" aria-labelledby="import-source-head">
+          <div className="import-block-head">
+            <h2 id="import-source-head">Add your menu</h2>
+            <p className="import-block-note">
+              Use one or both — the draft you save comes from{' '}
+              {activeSource === 'photo' ? 'the photo' : activeSource === 'text' ? 'the paste' : 'whichever you read'}.
+              {spareDraft ? ' The other read is kept, not thrown away.' : ''}
+            </p>
+          </div>
+
+          <div className="import-sources" data-active-source={activeSource ?? 'none'}>
+            {visionEnabled && (
+              <PhotoImportPanel
+                canWrite={canWrite}
+                onFileChange={setMenuFile}
+                onDraftChange={receiveDraft('photo')}
+              />
+            )}
+            <TextImportPanel
+              canWrite={canWrite}
+              active={activeSource === 'text'}
+              onDraftChange={receiveDraft('text')}
+            />
+          </div>
+        </section>
+      )}
+
+      {/* What the save will write, from the rows themselves — the owner should
+          not have to press Save to find out what was read. */}
+      {photoDraft && (
+        <Card className="import-draft">
+          <div className="import-draft-head">
+            <div className="min-w-0">
+              <p className="import-draft-kicker">
+                <span aria-hidden="true" />
+                Draft from {activeSource === 'photo' ? 'your photo' : 'your paste'}
+              </p>
+              <h2 className="import-draft-title">
+                {saveCount} dish{saveCount === 1 ? '' : 'es'} · {categoryCount}{' '}
+                categor{categoryCount === 1 ? 'y' : 'ies'}
+              </h2>
+            </div>
+            <span className={unpricedCount > 0 ? 'import-draft-flag is-due' : 'import-draft-flag'}>
+              {unpricedCount > 0 ? `${unpricedCount} need a price` : 'Ready to save'}
+            </span>
+          </div>
+          <ul className="import-draft-cats">
+            {readCategories.map((category) => (
+              <li key={category.name}>
+                <span className="import-draft-cat-name">{category.name}</span>
+                <span className="import-draft-cat-count">{category.count}</span>
+              </li>
+            ))}
+          </ul>
+          <p className="import-draft-foot">
+            {activeSource === 'photo'
+              ? 'Dish photos are cropped from this upload after the menu exists.'
+              : 'Prices were read as printed; unclear lines are listed under the paste box.'}
+          </p>
+        </Card>
       )}
 
       {/* The brand half of the import. Independent extraction, independent
@@ -353,12 +534,14 @@ export function MenuImportScreen({
 
       {/* Step 3: the storefront design — real previews of the real draft,
           painted by the same pipeline the guest menu uses. Optional: with no
-          pick, the save keeps the extracted style. */}
-      {!blocked && canWrite && photoDraft && (
+          pick, the save keeps the extracted style. Read-only accounts still
+          see the previews, with the picks disabled. */}
+      {!blocked && photoDraft && (
         <DesignChooser
           designs={designs}
           selectedId={designPick}
           onSelect={setDesignPick}
+          disabled={!canWrite}
           name={
             brandState?.name ??
             outlet?.outlets.find((o) => o.id === outlet.activeId)?.name ??
@@ -371,22 +554,43 @@ export function MenuImportScreen({
       )}
 
       {/* The one save. Below the brand review on purpose: dishes and brand
-          style go in together. */}
+          style go in together. Its own failure shows here, next to the button
+          that failed, not a screen above it. */}
       {!blocked && canWrite && photoDraft && (
-        <Card className="mt-4">
-          <div className="border-b border-hair px-4 py-3 sm:px-5">
-            <h2 className="text-[13px] font-semibold text-gink">Save the draft</h2>
-            <p className="mt-1 text-[12.5px] leading-[1.5] text-gink-46">
-              Dishes and brand style save together as one draft
-              {chosenDesign ? ` (${chosenDesign.name})` : ''}. Your live menu is untouched.
+        <Card className="mt-4" >
+          <div className="import-save" id="import-save">
+            <div className="import-save-copy">
+              <h2 className="import-save-title">Save the draft</h2>
+              <p className="import-save-note">
+                {saveCount} dish{saveCount === 1 ? '' : 'es'} and the brand style save together as
+                one draft{chosenDesign ? ` wearing ${chosenDesign.name}` : ''}. Your live menu is
+                untouched — publish it from the editor when you are happy.
+              </p>
+            </div>
+            <div className="import-save-actions">
+              <button
+                type="button"
+                className={btn('solid')}
+                onClick={saveImport}
+                disabled={writing || unpricedCount > 0}
+              >
+                {writing ? 'Saving…' : `Save ${saveCount} dish${saveCount === 1 ? '' : 'es'} as a draft`}
+              </button>
+            </div>
+          </div>
+          {error && (
+            <p role="alert" className="import-save-error">
+              {error}
             </p>
-          </div>
-          <div className="flex flex-wrap items-center justify-end gap-2 px-4 py-4 sm:px-5">
-            <button type="button" className={btn('solid')} onClick={saveImport} disabled={writing}>
-              {writing ? 'Saving…' : `Save ${saveCount} dish${saveCount === 1 ? '' : 'es'} as a draft`}
-            </button>
-          </div>
+          )}
         </Card>
+      )}
+
+      {!blocked && !canWrite && (
+        <Notice tone="plain" label="Read-only account">
+          You can read a menu and preview the designs here. Saving a draft needs an owner or
+          manager sign-in.
+        </Notice>
       )}
 
       {/* What this journey does, in four lines — the page-end summary, after

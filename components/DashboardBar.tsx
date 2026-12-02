@@ -487,7 +487,7 @@ export function DashboardBar({
               <Link
                 href={activeLink.href}
                 aria-current={activeSection === activeLink?.key ? 'page' : undefined}
-                className="truncate text-[13.5px] font-semibold tracking-[-0.022em] text-gink transition-colors duration-150 ease-[var(--o-ease)] hover:text-gink-62 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--p-accent)]"
+                className="min-w-0 truncate text-[13.5px] font-semibold tracking-[-0.022em] text-gink transition-colors duration-150 ease-[var(--o-ease)] hover:text-gink-62 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--p-accent)]"
               >
                 {activeLink.label}
               </Link>
