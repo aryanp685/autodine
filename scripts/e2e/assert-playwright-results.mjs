@@ -32,8 +32,11 @@ try {
 }
 const stats = report.stats;
 if (!stats || !Number.isInteger(stats.expected)) throw new Error('Playwright JSON report has no valid stats.expected field.');
-const passed = stats.expected - stats.skipped - stats.unexpected;
-console.log(`Playwright evidence: ${passed}/${stats.expected} passed, ${stats.skipped} skipped, ${stats.unexpected} unexpected, ${stats.flaky} flaky.`);
+// Playwright's stats.expected counts the outcomes that matched expectation (passes,
+// and expected-failures); failing, flaky and skipped tests live in their own
+// buckets. Discovery is the sum, not stats.expected alone.
+const discovered = stats.expected + stats.unexpected + stats.flaky + stats.skipped;
+console.log(`Playwright evidence: ${discovered} discovered, ${stats.expected} expected passes, ${stats.skipped} skipped, ${stats.unexpected} unexpected, ${stats.flaky} flaky.`);
 
 const failedTests = [];
 const skippedTests = [];
@@ -76,7 +79,7 @@ if (process.env.GITHUB_STEP_SUMMARY) {
   const lines = [
     '## Playwright evidence',
     '',
-    `- Expected: ${stats.expected}; passed: ${passed}; skipped: ${stats.skipped}; unexpected: ${stats.unexpected}; flaky: ${stats.flaky}.`,
+    `- Discovered: ${discovered}; expected passes: ${stats.expected}; skipped: ${stats.skipped}; unexpected: ${stats.unexpected}; flaky: ${stats.flaky}.`,
   ];
   if (failedTests.length) lines.push('', '### Failed tests', ...failedTests.map((test) => `- ${escapeMarkdown(test.name)} — ${escapeMarkdown(safeDetail(test.detail))}`));
   if (skippedTests.length) lines.push('', '### Skipped tests', ...skippedTests.map((name) => `- ${escapeMarkdown(name)}`));
@@ -85,7 +88,7 @@ if (process.env.GITHUB_STEP_SUMMARY) {
 }
 
 const problems = [];
-if (stats.expected !== expectedCount) problems.push(`expected ${expectedCount} discovered tests, got ${stats.expected}`);
+if (discovered !== expectedCount) problems.push(`expected ${expectedCount} discovered tests, got ${discovered}`);
 if (stats.skipped !== 0) problems.push(`${stats.skipped} skipped tests are not verified`);
 if (stats.unexpected !== 0) problems.push(`${stats.unexpected} unexpected failures`);
 if (stats.flaky !== 0) problems.push(`${stats.flaky} flaky tests`);

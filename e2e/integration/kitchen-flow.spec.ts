@@ -162,6 +162,10 @@ test.describe('kitchen — real database', () => {
     const board = await signInOwner(context);
     await recordAnnouncements(board);
     await board.goto(`${BASE}/kitchen`);
+    // The voice desk is collapsed by default; its controls are not rendered
+    // into the accessibility tree until "Adjust voice" opens it.
+    const voiceDesk = board.getByRole('button', { name: /^(Adjust voice|Hide voice controls)$/ });
+    if ((await voiceDesk.getAttribute('aria-expanded')) !== 'true') await voiceDesk.click();
     const audioToggle = board.getByRole('button', { name: /^Kitchen audio (on|off)$/ });
     if ((await audioToggle.getAttribute('aria-pressed')) === 'true') await audioToggle.click();
     await expect(audioToggle).toHaveAttribute('aria-pressed', 'false');
