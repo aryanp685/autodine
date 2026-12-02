@@ -89,6 +89,7 @@ const render = (
     show?: string;
     sort?: string;
     cat?: string;
+    selectedId?: string;
     bulkMode?: boolean;
     enhanceConfigured?: boolean;
   } = {}
@@ -623,6 +624,19 @@ describe('MenuEditorScreen, finding a dish in a menu that grows', () => {
     // The editor follows the table: it used to stay on Butter Chicken while
     // the board showed Desserts.
     expect(html).toContain('name="name" value="Gulab Jamun"');
+  });
+
+  it('lets the sample board open any dish by link, and the editor follows', () => {
+    // Sample rows used to be plain text, so an owner could not click through
+    // the board to see what editing a dish looks like before connecting.
+    const html = render(null, undefined, { cat: 'desserts' });
+    expect(html).toContain('/dashboard/menus?item=it-rasmalai&amp;cat=desserts');
+
+    const opened = render(null, undefined, { selectedId: 'it-rasmalai' });
+    expect(opened).toContain('name="name" value="Rasmalai"');
+    // Opening a dessert with no category in the URL still lists Desserts,
+    // rather than the curries beside a dessert in the editor.
+    expect(opened).toContain('in Desserts');
   });
 
   it('offers a find bar once the table is long enough to need one', () => {

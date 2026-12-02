@@ -108,6 +108,15 @@ export function MenuEditorScreen({
   // hidden for them, so whatever this resolves to is never rendered -- it is
   // kept non-null so the form's shape and its types stay unchanged.
   const blocked = data?.blocked;
+  /*
+   * The category the sample board shows: the one picked in the rail, or the one
+   * the selected sample dish belongs to. Without the second half, opening a
+   * dessert by link (or by pressing it in the table) left the panel editing
+   * Rasmalai while the board still listed the curries.
+   */
+  const shownCat =
+    cat ?? (live ? undefined : demoItems.find((i) => i.id === selectedId)?.category);
+
   const selected = blocked
     ? demoItems.find((i) => i.id === 'it-butter-chicken')!
     : (data?.items.find((i) => i.id === selectedId) ??
@@ -115,7 +124,8 @@ export function MenuEditorScreen({
        // The sample board opens the editor on a dish from the category it is
        // showing. It used to be pinned to Butter Chicken, so picking Desserts
        // left the panel editing a dish the table no longer listed.
-       (cat ? demoItems.filter((i) => i.category === cat) : demoItems.filter((i) => i.category === 'curries'))[0] ??
+       (selectedId ? demoItems.find((i) => i.id === selectedId) : undefined) ??
+       (shownCat ? demoItems.filter((i) => i.category === shownCat) : demoItems.filter((i) => i.category === 'curries'))[0] ??
        demoItems.find((i) => i.id === 'it-butter-chicken')!);
 
   // Demo rows are rupees; the database stores paise. Normalise to rupees for
@@ -250,7 +260,9 @@ export function MenuEditorScreen({
     data?.menus.find((m) => m.id === data.menuId)?.name ?? (live ? 'This menu' : 'Main menu');
   // What is on this menu. The sample board shows one category; a live menu
   // shows every row in it, including uncategorised dishes.
-  const menuRows = tableRows.filter((i) => (live ? true : cat ? i.category === cat : i.category === 'curries'));
+  const menuRows = tableRows.filter((i) =>
+    live ? true : shownCat ? i.category === shownCat : i.category === 'curries',
+  );
   const itemCount = menuRows.length;
 
   /*
@@ -261,9 +273,9 @@ export function MenuEditorScreen({
    * the label named the wrong thing. Naming the slice (the picked category, or
    * the single category the sample board opens on) keeps the two agreeing.
    */
-  const shownCategoryName = cat
-    ? (liveCategories.find((c) => c.id === cat)?.name ??
-      categories.find((c) => c.id === cat)?.name ??
+  const shownCategoryName = shownCat
+    ? (liveCategories.find((c) => c.id === shownCat)?.name ??
+      categories.find((c) => c.id === shownCat)?.name ??
       'this category')
     : live
       ? null
@@ -1143,19 +1155,21 @@ export function MenuEditorScreen({
                               <div className="min-w-0">
                                 {/* Selecting a row to edit it. A query
                                     parameter keeps this a plain link, so it
-                                    works without JavaScript. */}
-                                {live ? (
-                                  <Link
-                                    href={`/dashboard/menus?item=${i.id}`}
-                                    className="text-[13px] font-medium text-gink underline-offset-2 hover:underline"
-                                  >
-                                    {i.name}
-                                  </Link>
-                                ) : (
-                                  <strong className="text-[13px] font-medium text-gink">
-                                    {i.name}
-                                  </strong>
-                                )}
+                                    works without JavaScript. The sample board
+                                    is selectable too -- it is how an owner
+                                    sees what editing a dish is like before
+                                    the database is connected; nothing on it
+                                    saves, as the note above the table says. */}
+                                <Link
+                                  href={
+                                    live || !cat
+                                      ? `/dashboard/menus?item=${i.id}`
+                                      : `/dashboard/menus?item=${i.id}&cat=${cat}`
+                                  }
+                                  className="text-[13px] font-medium text-gink underline-offset-2 hover:underline"
+                                >
+                                  {i.name}
+                                </Link>
                                 <div className="mt-0.5 max-w-[46ch] text-[11.5px] leading-[1.4] text-gink-46">
                                   {i.desc}
                                 </div>
