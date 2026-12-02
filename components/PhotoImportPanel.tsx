@@ -88,6 +88,19 @@ export function PhotoImportPanel({
   onDraftChange?: (draft: PhotoDraft | null) => void;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
+  /**
+   * The reader reports through a ref, like its text sibling does.
+   *
+   * The effect below lifts the draft whenever the reading changes. Holding the
+   * callback in state's dependency list made it re-run whenever the parent
+   * re-rendered with a fresh function -- and since the effect itself writes
+   * into the parent, that is a loop. Through a ref, a new identity costs
+   * nothing and the lift only happens when the reading actually changed.
+   */
+  const emitRef = useRef(onDraftChange);
+  useEffect(() => {
+    emitRef.current = onDraftChange;
+  }, [onDraftChange]);
 
   const [file, setFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
@@ -258,9 +271,10 @@ export function PhotoImportPanel({
    * crop from.
    */
   useEffect(() => {
-    if (!onDraftChange) return;
+    const emit = emitRef.current;
+    if (!emit) return;
     if (status !== 'review' || categories.length === 0) {
-      onDraftChange(null);
+      emit(null);
       return;
     }
 
@@ -295,7 +309,7 @@ export function PhotoImportPanel({
       });
     });
 
-    onDraftChange({
+    emit({
       payload,
       missingPrice: keptNonEmpty.some((category) =>
         category.items.some((item) => item.price.trim() === ''),
@@ -303,7 +317,7 @@ export function PhotoImportPanel({
       crops,
       file,
     });
-  }, [status, categories, dropped, file, onDraftChange]);
+  }, [status, categories, dropped, file]);
 
   if (!canWrite) {
     return (

@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState, useTransition } from 'react';
+import { useCallback, useState, useTransition } from 'react';
 import { SignInPrompt } from '@/components/SignInPrompt';
 import { attachImportPhotosAction, type CropUpload } from '@/app/(staff)/dashboard/menus/import-actions';
 import { createImportPairAction } from '@/app/(staff)/dashboard/menus/brand-actions';
@@ -138,10 +138,28 @@ export function MenuImportScreen({
    */
   const [designPick, setDesignPick] = useState<DesignId | null>(null);
 
-  const receiveDraft = (source: ImportSource) => (next: PhotoDraft | null) => {
-    setDrafts((current) => ({ ...current, [source]: next }));
+  /**
+   * One stable callback per reader, and a setter that bails on no change.
+   *
+   * The readers report their draft through an effect that depends on this
+   * prop. A callback built inline here is a new identity on every render, so
+   * the effect re-fired on every render, wrote the same draft back into state
+   * and re-rendered -- a loop with no idle frame. That loop is what made this
+   * screen feel stuck, and it is why no other screen opened afterwards: the
+   * router never got a commit to start the next route in.
+   */
+  const receiveDraft = useCallback((source: ImportSource, next: PhotoDraft | null) => {
+    setDrafts((current) => (current[source] === next ? current : { ...current, [source]: next }));
     if (next) setLastSource(source);
-  };
+  }, []);
+  const receivePhotoDraft = useCallback(
+    (next: PhotoDraft | null) => receiveDraft('photo', next),
+    [receiveDraft],
+  );
+  const receiveTextDraft = useCallback(
+    (next: PhotoDraft | null) => receiveDraft('text', next),
+    [receiveDraft],
+  );
 
   const activeSource: ImportSource | null =
     lastSource && drafts[lastSource]
@@ -481,13 +499,13 @@ export function MenuImportScreen({
               <PhotoImportPanel
                 canWrite={canWrite}
                 onFileChange={setMenuFile}
-                onDraftChange={receiveDraft('photo')}
+                onDraftChange={receivePhotoDraft}
               />
             )}
             <TextImportPanel
               canWrite={canWrite}
               active={activeSource === 'text'}
-              onDraftChange={receiveDraft('text')}
+              onDraftChange={receiveTextDraft}
             />
           </div>
         </section>
