@@ -865,12 +865,3 @@ export function OrdersScreen({
     </OwnerPage>
   );
 }
-
-/**
- * A chip, for a filter or a range.
- *
- * Selected chips carry the accent fill, not a green one: on this screen green
- * means "paid", and a green filter chip beside a green payment pill reads as a
- * statement about the rows rather than about the filter.
- */
-

@@ -99,7 +99,9 @@ export function chipClass(active: boolean): string {
    * picked, which meant the resting state was already an outlined box -- three
    * of them in a row looked like a form. A pill with a fill reads as a filter,
    * and the selected one is the accent itself: "these rows" is a state, and
-   * the accent is what this surface uses for a state.
+   * the accent is what this surface uses for a state. Never a green fill: on
+   * the operations screens green means "paid", and a green filter chip beside
+   * a green payment pill would read as a statement about the rows.
    *
    * Both states keep the same height and the same horizontal padding, so
    * picking one does not resize the row it sits in.

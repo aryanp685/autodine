@@ -227,7 +227,7 @@ export function DashboardBar({
       }
     };
 
-    // The drawer only exists below lg. Someone who opens it on a phone and then
+    // The drawer only exists below md. Someone who opens it on a phone and then
     // turns the device landscape must get their page back at once: the rail is
     // the desktop chrome, and the page underneath it is not parked anywhere.
     const onWide = (event: MediaQueryListEvent) => {
@@ -287,14 +287,18 @@ export function DashboardBar({
              a hard seam. On a phone the same edge reads as the top lip of the
              sheet, which is where a bottom sheet catches light. */
           'shadow-[var(--p-shadow-3)] md:shadow-none',
-          'inset-y-0 max-h-none rounded-none border-t-0 border-rail-line pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]',
+          /* Full width as well as full height: without `inset-x-0` a fixed
+             flex column is only as wide as its widest row, so a thumb aimed
+             at the menu landed on the scrim beside it -- the drawer closed and
+             no screen opened. */
+          'inset-x-0 inset-y-0 max-h-none rounded-none border-t-0 border-rail-line pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]',
           'transition-transform duration-[280ms] ease-[var(--o-ease)] will-change-transform',
           /* Closed on a phone means out of the document's sight as well as off
              the screen: a sheet parked below the fold still counts as content
              over the page (assistive checks, focus). Laptop keeps it in layout. */
           open ? '' : 'max-md:invisible',
           open ? 'translate-y-0' : 'translate-y-full',
-          'md:inset-y-0 md:left-0 md:w-[244px] md:max-h-none md:translate-y-0 md:rounded-none md:border-t-0 md:border-r md:pt-0 md:pb-0',
+          'md:inset-y-0 md:right-auto md:bottom-auto md:left-0 md:w-[244px] md:max-h-none md:translate-y-0 md:rounded-none md:border-t-0 md:border-r md:pt-0 md:pb-0',
         ].join(' ')}
       >
         {/* The brand block is a band with a hairline under it, so the rail has a

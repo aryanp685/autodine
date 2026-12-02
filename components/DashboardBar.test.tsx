@@ -164,8 +164,10 @@ describe('DashboardBar, the rail', () => {
     // rows sit on top of the dashboard's own words: two texts in the same
     // place, and the one behind is still readable to anything measuring the
     // page. The drawer owns the whole screen on a phone and becomes the rail
-    // again from lg up.
-    expect(out).toContain('inset-y-0 max-h-none');
+    // again from md up. "Whole screen" is both axes: without `inset-x-0` the
+    // fixed column shrank to its widest row, so a tap beside the menu hit the
+    // scrim and closed the drawer without opening anything.
+    expect(out).toContain('inset-x-0 inset-y-0 max-h-none');
     expect(out).not.toContain('max-h-[80dvh]');
     expect(out).toContain('md:translate-y-0');
   });
