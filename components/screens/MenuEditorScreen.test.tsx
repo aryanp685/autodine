@@ -312,6 +312,18 @@ describe('MenuEditorScreen, live', () => {
     // delete control, not on the field name.
     expect(html).not.toContain('data-row-delete');
   });
+
+  it('counts the sample rail from the sample rows, not the fixture totals', () => {
+    // The rail used to print `categories[].count` from the fixture — 6 starters,
+    // 8 curries — beside a board holding 4, so the column contradicted the rows
+    // directly underneath it.
+    const html = render(null);
+
+    const rows = html.split('data-demo-count="').slice(1);
+    const curries = rows.find((row) => row.includes('Curries &amp; Mains'));
+    expect(curries?.match(/^(\d+)/)?.[1]).toBe('4');
+    expect(html).not.toContain('data-demo-count="8"');
+  });
 });
 
 describe('portions', () => {

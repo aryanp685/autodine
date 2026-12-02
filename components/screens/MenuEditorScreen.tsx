@@ -148,6 +148,19 @@ export function MenuEditorScreen({
       }));
 
   const liveCategories = data?.categories ?? [];
+
+  /**
+   * The sample board's rail counts, counted from the sample board itself.
+   *
+   * They used to print `categories[].count` from the fixture — 6 starters,
+   * 8 curries — beside a board that holds 3 and 4, so the rail disagreed with
+   * the rows one line below it. Counting the rows makes the two agree by
+   * construction.
+   */
+  const demoCountByCategory = new Map<string, number>();
+  for (const dish of demoItems) {
+    demoCountByCategory.set(dish.category, (demoCountByCategory.get(dish.category) ?? 0) + 1);
+  }
   const uncategorised = (data?.items ?? []).filter((i) => !i.categoryId).length;
 
   // A newly added dish goes into the category the owner is looking at, not the
@@ -235,6 +248,20 @@ export function MenuEditorScreen({
   // shows every row in it, including uncategorised dishes.
   const menuRows = tableRows.filter((i) => (live ? true : i.category === 'curries'));
   const itemCount = menuRows.length;
+
+  /*
+   * Which slice of the menu the board under the strip actually shows.
+   *
+   * The strip used to say "4 dishes on Main menu" while the rail beside it
+   * listed 22 dishes across 7 categories: the number was right for the rows,
+   * the label named the wrong thing. Naming the slice (the picked category, or
+   * the single category the sample board opens on) keeps the two agreeing.
+   */
+  const shownCategoryName = cat
+    ? (liveCategories.find((c) => c.id === cat)?.name ?? 'this category')
+    : live
+      ? null
+      : 'Curries & Mains';
 
   /*
    * FINDING A DISH.
@@ -393,7 +420,9 @@ export function MenuEditorScreen({
         <div className="ledger-stat menu-stat">
           <span className="ledger-stat-label">Dishes</span>
           <strong className="ledger-stat-value tnum">{itemCount}</strong>
-          <span className="ledger-stat-note">on {menuName}</span>
+          <span className="ledger-stat-note">
+            {shownCategoryName ? `in ${shownCategoryName}` : `on ${menuName}`}
+          </span>
         </div>
         <div className="ledger-stat menu-stat">
           <span className="ledger-stat-label">Categories</span>
@@ -697,6 +726,7 @@ export function MenuEditorScreen({
                   {categories.map((c) => (
                     <li
                       key={c.id}
+                      data-demo-count={demoCountByCategory.get(c.id) ?? 0}
                       data-category-active={cat === c.id ? 'true' : undefined}
                       className={[
                         'flex items-baseline justify-between gap-2 rounded-[var(--p-r-chip)] px-2 py-1.5 text-[12.5px]',
@@ -710,7 +740,9 @@ export function MenuEditorScreen({
                       >
                         {c.name}
                       </Link>
-                      <span className="text-[11.5px] text-gink-46 tabular-nums">{c.count}</span>
+                      <span className="text-[11.5px] text-gink-46 tabular-nums">
+                        {demoCountByCategory.get(c.id) ?? 0}
+                      </span>
                     </li>
                   ))}
                 </ul>
