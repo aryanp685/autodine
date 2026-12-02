@@ -2544,6 +2544,29 @@ a.ledger-stat:focus-visible { outline: 2px solid var(--overview-color-38); outli
 .counter-action:active { transform: translateY(1px); box-shadow: none; }
 .counter-action:focus-visible { outline: 2px solid var(--overview-color-38); outline-offset: 3px; }
 
+/* The branding hero's "Open guest menu" action: the ghost pill beside the solid
+   Preview action, with the same states the counter's hero button carries. */
+.branding-open {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  padding: 0 19px;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--p-ink) 7%, transparent);
+  color: var(--p-ink);
+  font-size: 12.5px;
+  font-weight: 600;
+  transition: background-color .18s ease, transform .18s ease;
+}
+.branding-open:hover { background: color-mix(in oklab, var(--p-ink) 11%, transparent); transform: translateY(-2px); }
+.branding-open:active { transform: translateY(1px); }
+.branding-open:focus-visible { outline: 2px solid var(--overview-color-38); outline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) {
+  .branding-open { transition: none; }
+  .branding-open:hover, .branding-open:active { transform: none; }
+}
+
+
 .counter-stats { margin-bottom: 16px; }
 .counter-stat {
   position: relative;

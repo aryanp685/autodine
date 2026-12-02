@@ -41,7 +41,9 @@ export { DASHBOARD_LINKS };
  *                   top bar. `lg` (1024px) is where a 244px column stops being
  *                   free space and starts being a quarter of the working area.
  *   phone           the same contents as a sheet that rises from the bottom
- *                   edge, with the current screen in the top bar. A drawer
+ *                   edge, with the current screen in the top bar as a tappable
+ *                   self-link (the rail is closed, so this is the one visible
+ *                   link for where you are). A drawer
  *                   that slides in from the side puts its first item at the
  *                   top of the screen, out of a thumb's reach; the bottom
  *                   third is where the hand already is.
@@ -318,8 +320,8 @@ export function DashboardBar({
 
         <nav aria-label="Restaurant" className="min-h-0 flex-1 overflow-y-auto px-3 py-2">
           {groups.map((group) => (
-            <div key={group.name} className="mb-2.5 last:mb-0">
-              <div className="flex items-center gap-2 px-3 pt-2 pb-2">
+            <div key={group.name} className="mb-2 last:mb-0">
+              <div className="flex items-center gap-2 px-3 pt-1.5 pb-1.5">
                 <span className="text-[10px] font-semibold tracking-[0.2em] text-rail-ink-40 uppercase">
                   {group.name}
                 </span>
@@ -383,7 +385,7 @@ export function DashboardBar({
             loose text. It is the one object on this sand column that is about a
             person rather than a destination, so it gets its own surface -- a
             white card on the sand, with a hairline. */}
-        <div className="shrink-0 border-t border-rail-line p-2.5">
+        <div className="relative z-10 shrink-0 border-t border-rail-line bg-rail p-2.5">
           <div className="rounded-[var(--p-r-block)] border border-rail-line bg-[var(--p-rail-raised)] p-2">
             <div className="flex items-center gap-2.5 rounded-[10px] p-1">
               <span
@@ -468,11 +470,12 @@ export function DashboardBar({
             Menu
           </button>
 
-          {/* Where you are, then who you are. The screen name is ink and the
-              venue is meta: on a long shift the question is "which page", and
-              the venue is already answered by the rail's foot. The name is
-              prefixed with the same glyph the rail uses for that destination,
-              so the bar and the rail never disagree about what this page is. */}
+          {/* Where you are, then who you are. The screen name is a link to the
+              screen itself -- on a phone the rail is a closed sheet, so this is
+              the one visible, labelled link for the current destination (and it
+              carries the aria-current). The name is prefixed with the same glyph
+              the rail uses for that destination, so the bar and the rail never
+              disagree about what this page is. */}
           <div className="flex min-w-0 flex-1 items-center gap-2.5">
             <span
               aria-hidden="true"
@@ -480,9 +483,19 @@ export function DashboardBar({
             >
               {activeSection ? ICONS[activeSection] : null}
             </span>
-            <span className="truncate text-[13.5px] font-semibold tracking-[-0.022em] text-gink">
-              {activeLink?.label ?? 'Dashboard'}
-            </span>
+            {activeLink ? (
+              <Link
+                href={activeLink.href}
+                aria-current={activeSection === activeLink?.key ? 'page' : undefined}
+                className="truncate text-[13.5px] font-semibold tracking-[-0.022em] text-gink transition-colors duration-150 ease-[var(--o-ease)] hover:text-gink-62 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--p-accent)]"
+              >
+                {activeLink.label}
+              </Link>
+            ) : (
+              <span className="truncate text-[13.5px] font-semibold tracking-[-0.022em] text-gink">
+                Dashboard
+              </span>
+            )}
             {activeOutlet && (
               <>
                 <span aria-hidden="true" className="hidden h-4 w-px shrink-0 bg-hair-strong sm:block" />

@@ -38,7 +38,12 @@ describe('DashboardBar', () => {
 
     for (const link of DASHBOARD_LINKS) {
       const count = out.split(`href="${link.href}"`).length - 1;
-      expect(count, `${link.label} (${link.href}) should appear once`).toBe(1);
+      // The top bar repeats the current screen's name as a self-link so a phone
+      // (where the rail lives in a closed sheet) still has a visible, tappable
+      // link for where you are. So the current destination may appear twice:
+      // once in the rail, once in the bar. Every other destination appears once.
+      const expected = link.key === 'overview' ? 2 : 1;
+      expect(count, `${link.label} (${link.href}) should appear`).toBe(expected);
     }
   });
 
@@ -46,16 +51,16 @@ describe('DashboardBar', () => {
     const out = html({ active: 'reports' });
 
     expect(out).toContain('aria-current="page"');
-    // One current page, never several.
-    expect(out.split('aria-current="page"').length - 1).toBe(1);
-    // And it is the right one: the aria-current sits on the Reports link.
-    // Slice to the anchor's own closing bracket rather than a character window:
-    // a fixed window breaks every time somebody adds a class to the link, which
-    // says nothing about whether the right link is marked.
-    const at = out.indexOf('aria-current="page"');
-    const open = out.lastIndexOf('<a', at);
-    const around = out.slice(open, out.indexOf('>', at) + 1);
-    expect(around).toContain('href="/dashboard/reports"');
+    // Twice, never more or on the wrong screen: once on the rail's Reports
+    // link, once on the top bar's self-link for the same page.
+    expect(out.split('aria-current="page"').length - 1).toBe(2);
+    // And they are the right ones: every aria-current sits on the Reports link.
+    for (const match of out.matchAll(/aria-current="page"/g)) {
+      const at = match.index ?? 0;
+      const open = out.lastIndexOf('<a', at);
+      const around = out.slice(open, out.indexOf('>', at) + 1);
+      expect(around).toContain('href="/dashboard/reports"');
+    }
   });
 
   /**

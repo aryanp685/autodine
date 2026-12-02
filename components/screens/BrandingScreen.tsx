@@ -24,7 +24,6 @@ import {
   Field,
   Notice,
   OwnerPage,
-  PageHead,
   Panel,
   SectionHead,
   Tag,
@@ -35,6 +34,7 @@ import { SubmitButton } from '@/components/owner/SubmitButton';
 import { OpsSurface } from '@/components/owner/OpsSurface';
 import { ImagePick } from '@/components/owner/ImagePick';
 import { CopyButton } from '@/components/CopyButton';
+import { BrandMark } from '@/components/BrandMark';
 
 /**
  * Menu branding.
@@ -120,33 +120,100 @@ export function BrandingScreen({
   // caller has a restaurant of their own.
   const guestMenuHref = live && data?.slug ? `/menu?s=${encodeURIComponent(data.slug)}` : null;
 
+  // The glance strip reads the same rows the panels below edit, so a stat can
+  // never promise something its control contradicts.
+  const currentDesign = data?.designs.find((d) => d.id === data.currentDesignId) ?? null;
+  const designLabel = currentDesign?.name ?? 'Your own';
+  const storefrontCount = Math.max(data?.storefronts.length ?? 0, live ? 1 : 0);
+
   return (
     <OwnerPage active="branding" outlet={outlet}>
       <OpsSurface>
-      <PageHead
-        kicker="Menu branding"
-        title={name}
-        meta="Everything guests see — your mark, banner, design and storefront."
-        actions={
-          live ? (
-            <div className="flex flex-wrap items-center gap-1.5">
-              {guestMenuHref ? (
-                <a
-                  href={guestMenuHref}
-                  target="_blank"
-                  rel="noreferrer"
-                  className={btn('ghost', 'md')}
-                >
-                  Open guest menu
-                </a>
-              ) : null}
+      <header className="overview-welcome counter-hero branding-hero">
+        <div className="overview-welcome-copy">
+          <p className="overview-eyebrow">
+            <span aria-hidden="true" />
+            {live ? 'Branding · guest storefront' : 'Branding · preview'}
+          </p>
+          <h1>{name}</h1>
+          <p className="overview-intro">
+            Your mark, banner and design are the first two seconds of the guest menu. Set them
+            here once — every storefront of this restaurant wears them.
+          </p>
+          <div className="overview-actions">
+            {guestMenuHref ? (
+              <a
+                href={guestMenuHref}
+                target="_blank"
+                rel="noreferrer"
+                className="branding-open"
+              >
+                Open guest menu
+              </a>
+            ) : null}
+            {live ? (
               <BtnLink href="/dashboard/branding/preview" tone="solid" size="md">
                 Preview as a guest
               </BtnLink>
-            </div>
-          ) : null
-        }
-      />
+            ) : null}
+          </div>
+          <p className="counter-brand">
+            <BrandMark size={16} />
+            <span>AutoDine · Menu branding</span>
+            {!live ? <em>· nothing can save</em> : null}
+          </p>
+        </div>
+        <div className="overview-clock branding-clock">
+          <span className="overview-clock-label">The storefront</span>
+          <strong className="tnum">{`/menu?s=${data?.slug || 'your-address'}`}</strong>
+          <span>{data?.tagline ? data.tagline : 'Your tagline appears here'}</span>
+          <span className="counter-live">
+            {live && data?.orderingOpen !== false
+              ? 'Guests can order'
+              : live
+                ? 'Closed — new orders blocked'
+                : 'Not connected'}
+          </span>
+        </div>
+      </header>
+
+      {live ? (
+        <section aria-label="Branding at a glance" className="ledger-stats counter-stats">
+          <div
+            className="ledger-stat counter-stat"
+            data-tone={data?.orderingOpen ? 'calm' : 'accent'}
+          >
+            <span className="ledger-stat-label">Ordering</span>
+            <strong className="ledger-stat-value">{data?.orderingOpen ? 'Open' : 'Closed'}</strong>
+            <span className="ledger-stat-note">
+              {data?.orderingOpen
+                ? 'guests can order right now'
+                : 'guests see a closed note'}
+            </span>
+          </div>
+          <div className="ledger-stat counter-stat" data-tone="ink">
+            <span className="ledger-stat-label">Logo</span>
+            <strong className="ledger-stat-value">{data?.logoUrl ? 'Set' : 'Not set'}</strong>
+            <span className="ledger-stat-note">
+              {data?.logoUrl ? 'beside your name on the menu' : 'your initials show for now'}
+            </span>
+          </div>
+          <div className="ledger-stat counter-stat" data-tone="money">
+            <span className="ledger-stat-label">Banner</span>
+            <strong className="ledger-stat-value">{data?.bannerUrl ? 'Set' : 'Paper header'}</strong>
+            <span className="ledger-stat-note">
+              {data?.bannerUrl ? 'the wide photo at the top' : 'optional — paper works too'}
+            </span>
+          </div>
+          <div className="ledger-stat counter-stat" data-tone="calm">
+            <span className="ledger-stat-label">Design · {storefrontCount}</span>
+            <strong className="ledger-stat-value">{designLabel}</strong>
+            <span className="ledger-stat-note">
+              {storefrontCount === 1 ? 'one storefront wearing it' : 'storefronts wearing it'}
+            </span>
+          </div>
+        </section>
+      ) : null}
 
       {error ? (
         <Notice tone="due" role="alert" label="Nothing was saved.">
@@ -418,16 +485,21 @@ export function BrandingScreen({
           owner flips mid-service, so they sit here with the storefront, not in
           Settings among the tax rows. The address is only pointed at: it is
           edited in Settings, where its old-link warning already lives. */}
-      {live ? (
-        <section aria-labelledby="branding-storefront" className="mt-6">
+      <section aria-labelledby="branding-storefront" className="mt-6">
           <SectionHead
             title={<span id="branding-storefront">Storefront settings</span>}
-            meta="What guests read before they order"
+            meta={live ? 'What guests read before they order' : 'Preview — nothing saves yet'}
           />
+          {!live ? (
+            <Notice tone="plain" label="Not connected" className="mb-3">
+              These controls show where each setting lives. They stay disabled until a restaurant
+              is connected, so a preview can never write over real data.
+            </Notice>
+          ) : null}
           <div className="mt-3 grid gap-3 lg:grid-cols-2">
             <Panel
               title="Announcement banner"
-              meta={data?.announcement.on ? 'On the guest menu' : 'Off'}
+              meta={live ? (data?.announcement.on ? 'On the guest menu' : 'Off') : 'Preview'}
               bodyClassName="px-4 py-4"
             >
               <form action={updateAnnouncementAction} className="grid gap-3">
@@ -468,7 +540,13 @@ export function BrandingScreen({
 
             <Panel
               title="Ordering status"
-              meta={data?.orderingOpen ? 'Open — guests can order' : 'Closed — new orders are blocked'}
+              meta={
+                live
+                  ? data?.orderingOpen
+                    ? 'Open — guests can order'
+                    : 'Closed — new orders are blocked'
+                  : 'Preview'
+              }
               bodyClassName="px-4 py-4"
             >
               <form action={updateOrderingStatusAction} className="grid gap-3">
@@ -524,7 +602,6 @@ export function BrandingScreen({
             .
           </Notice>
         </section>
-      ) : null}
 
       {/* ------------------------------------------------------ your storefronts
           The chain view. One card per outlet: the guest link, the code and

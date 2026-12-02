@@ -7,6 +7,10 @@ assertBuildIsolation(process.env);
 
 const nextConfig = {
   reactStrictMode: true,
+  // The dev overlay's floating badge sits bottom-left, right on top of the staff
+  // rail's foot ("Sign out"), so a preview screenshot shows a stray dark circle
+  // and a false overlap. Development only; production never renders it either way.
+  devIndicators: false,
   // The browser bundle has no VERCEL_ENV. Inline the deployment's environment so
   // the same isolation rule holds on the client (lib/supabase/env.ts).
   env: {
