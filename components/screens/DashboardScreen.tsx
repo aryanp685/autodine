@@ -224,10 +224,25 @@ export function Dashboard({
    * tables" is a fact about the room, and hiding it would make an empty room
    * look like a missing read.
    */
-  const openTables = live ? (data?.activeSessions.length ?? 0) : 0;
+  /*
+   * In demo mode these four facts used to be hardcoded to zero while the same
+   * board showed 128 orders and ten lakh in revenue: the strip read "Room is
+   * clear / Everything settled" over a ledge of unsettled bills. They are
+   * derived from the sample rows now, so the strip and the ledger below it
+   * always agree -- T3 and T9 are the two "Counter due" tickets, ₹1,247 +
+   * ₹737, which is the same ₹1,984 the Orders screen collects.
+   */
+  const demoTables = recentOrders
+    .filter((order) => order.state.toLowerCase() !== 'served')
+    .map((order) => order.table);
+  const openTables = live
+    ? (data?.activeSessions.length ?? 0)
+    : new Set(demoTables).size;
   const unsettled = live
     ? (data?.activeSessions.filter((s) => s.outstandingPaise > 0) ?? [])
-    : [];
+    : recentOrders
+        .filter((order) => demoPaymentState(order.payment) === 'pending')
+        .map((order) => ({ outstandingPaise: rupeesToPaise(order.total) }));
   const unsettledPaise = unsettled.reduce((sum, s) => sum + s.outstandingPaise, 0);
   const flagged = live ? (data?.orderHealth?.flaggedOrders.length ?? 0) : 0;
   const delayed = live ? (data?.orderHealth?.delayedCount ?? 0) : 0;
@@ -928,7 +943,10 @@ export function Dashboard({
           meta={
             live && stats
               ? `${stats.openOrders} open · ${stats.ordersToday} today`
-              : '5 open · 2 awaiting counter payment'
+              /* The sample table shows five tickets, one of them served, so
+                 "5 open" over a row marked Served was a count that contradicted
+                 its own table. Both figures are read from the rows now. */
+              : `${recentOrders.filter((o) => o.state.toLowerCase() !== 'served').length} open · ${unsettled.length} awaiting counter payment`
           }
           bodyClassName=""
           action={

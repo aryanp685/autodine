@@ -552,3 +552,27 @@ describe('Dashboard kitchen pipeline', () => {
     expect(html.match(/Counter due<\/span>/g)).toHaveLength(2);
   });
 });
+
+describe('Dashboard "Right now" strip', () => {
+  /*
+   * The sample board used to hardcode these four facts to zero: the strip read
+   * "Open tables 0 / Bills to settle Rs 0 / All clear" directly above a kitchen
+   * pipeline of open tickets and a ledger with two counter-due bills. A demo
+   * that argues with itself teaches the owner not to trust the real screen.
+   */
+  it('reads the demo strip off the same rows the ledger lists', () => {
+    const html = renderToStaticMarkup(<Dashboard data={null} />);
+    // Five sample tickets, one already Served: four tables still seated.
+    expect(html).toContain('>4</span><span class="truncate text-[11.5px] text-gink-46">tables seated');
+    // Rs 1,247 (T3) + Rs 737 (T9) = Rs 1,984, the sum the Orders ledger collects.
+    expect(html).toContain('₹1,984');
+    expect(html).toContain('2 tables running a bill');
+  });
+
+  it('counts only open tickets in the demo "Recent orders" meta', () => {
+    const html = renderToStaticMarkup(<Dashboard data={null} />);
+    // Four open of the five listed -- the fifth row is marked Served.
+    expect(html).toContain('4 open · 2 awaiting counter payment');
+    expect(html).not.toContain('5 open');
+  });
+});
