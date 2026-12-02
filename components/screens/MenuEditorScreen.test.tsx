@@ -873,3 +873,76 @@ describe('MenuEditorScreen masthead', () => {
     expect(html).not.toContain('Menu · Live to guests');
   });
 });
+
+describe('MenuEditorScreen filters and the dish form', () => {
+  it('searches a small menu instead of quietly returning every dish', () => {
+    // Three dishes is under the threshold that used to switch filtering off:
+    // the search was applied only when the table had more than five rows, so a
+    // small menu ignored `?q=` and showed everything.
+    const small = data({
+      categories: [{ id: 'c-1', name: 'Starters', itemCount: 3, sortOrder: 0 }],
+      items: [
+        item('it-1', 'Paneer Tikka'),
+        item('it-2', 'Chicken Tikka', { veg: false }),
+        item('it-3', 'Dal Bukhara'),
+      ],
+    });
+
+    const html = render(small, undefined, { query: 'dal' });
+    const tbody = html.slice(html.indexOf('<tbody>'), html.indexOf('</tbody>'));
+
+    expect(tbody).toContain('Dal Bukhara');
+    expect(tbody).not.toContain('Paneer Tikka');
+  });
+
+  it('keeps the category when the filter bar is cleared', () => {
+    const html = render(crowded(), undefined, { cat: 'c-1', query: 'tikka' });
+
+    // Clearing resets the search, not the category the owner is working in.
+    expect(html).toContain('href="/dashboard/menus?cat=c-1"');
+  });
+
+  it('offers "No category" so saving cannot file an uncategorised dish', () => {
+    const html = render(
+      data({
+        categories: [{ id: 'c-1', name: 'Starters', itemCount: 1, sortOrder: 0 }],
+        items: [item('it-1', 'Paneer Tikka', { categoryId: null })],
+      })
+    );
+
+    expect(html).toContain('No category — hidden from guests');
+    expect(html).toContain('value="none" selected=""');
+  });
+
+  it('keeps "Not marked" as a food type, and never defaults a new dish to veg', () => {
+    const html = render(
+      data({
+        categories: [{ id: 'c-1', name: 'Starters', itemCount: 1, sortOrder: 0 }],
+        items: [item('it-1', 'Paneer Tikka', { veg: null })],
+      })
+    );
+
+    // The editor used to open on "Vegetarian" and save `is_veg = true` for a
+    // dish nobody had classified.
+    expect(html).toContain('>Not marked<');
+    expect(html).toContain('<option value="not" selected="">Not marked</option>');
+  });
+
+  it('files a new dish into the category the owner is looking at', () => {
+    const html = render(
+      data({
+        categories: [
+          { id: 'c-1', name: 'Starters', itemCount: 0, sortOrder: 0 },
+          { id: 'c-2', name: 'Desserts', itemCount: 0, sortOrder: 1 },
+        ],
+        items: [],
+      }),
+      undefined,
+      { cat: 'c-2' }
+    );
+
+    // The add form's category default follows `?cat=`, so a dish typed while
+    // the table is filtered to Desserts lands in Desserts.
+    expect(html).toContain('<option value="c-2" selected="">Desserts</option>');
+  });
+});

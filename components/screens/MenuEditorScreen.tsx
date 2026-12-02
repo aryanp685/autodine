@@ -150,10 +150,12 @@ export function MenuEditorScreen({
   const liveCategories = data?.categories ?? [];
   const uncategorised = (data?.items ?? []).filter((i) => !i.categoryId).length;
 
-  // The first category is the default home for a newly added item. It is the
-  // only way an item can be visible to diners, so the add row is hidden until
-  // one exists rather than creating something invisible.
-  const defaultCategoryId = liveCategories[0]?.id ?? '';
+  // A newly added dish goes into the category the owner is looking at, not the
+  // first one in the list. Filing every new dish into the top category while
+  // the table below was filtered to "Desserts" meant the dish the owner just
+  // typed appeared to vanish.
+  const defaultCategoryId =
+    (cat && liveCategories.some((c) => c.id === cat) ? cat : '') || liveCategories[0]?.id || '';
 
   // Folded so a hand-typed "starters" matches the preset "Starters" instead
   // of showing a duplicate chip next to the category it already is.
@@ -247,7 +249,6 @@ export function MenuEditorScreen({
   const showFilter = show === 'available' || show === 'soldout' ? show : 'all';
   const sortOrder =
     sort === 'name' || sort === 'price-asc' || sort === 'price-desc' ? sort : 'menu';
-  const filtered = tableRows.length > 5;
   /*
    * THE MENU ORDER IS CATEGORY ORDER, THEN DISH ORDER.
    *
@@ -277,18 +278,25 @@ export function MenuEditorScreen({
   const rows = (() => {
     // The sample board keeps itself to one category unless the owner has asked
     // for a different one from the rail; a chosen category always wins.
-    const base = tableRows.filter((i) => (live || cat ? true : i.category === 'curries'));
-    const narrowedByCategory = cat ? base.filter((i) => i.category === cat) : base;
-    if (!live || !filtered) return inMenuOrder(narrowedByCategory);
+    const base = tableRows
+      .filter((i) => (live || cat ? true : i.category === 'curries'))
+      .filter((i) => (cat ? i.category === cat : true));
+
+    /*
+     * The filter bar filters the rows it sits above, in both modes. Searching
+     * used to be switched off whenever the menu had five dishes or fewer, so a
+     * search on a small menu silently returned every dish, and the sample board
+     * ignored the filter entirely while still showing the controls.
+     */
     const needle = q.toLowerCase();
     const narrowed = base.filter((i) => {
-      if (cat && i.category !== cat) return false;
       if (needle && !i.name.toLowerCase().includes(needle)) return false;
       if (showFilter === 'available') return Boolean(i.available);
       if (showFilter === 'soldout') return !i.available;
       return true;
     });
-    if (sortOrder === 'menu') return inMenuOrder(narrowed);
+
+    if (!live || sortOrder === 'menu') return inMenuOrder(narrowed);
     const byName = [...narrowed].sort((a, b) => a.name.localeCompare(b.name));
     if (sortOrder === 'name') return byName;
     const byPrice = [...narrowed].sort((a, b) => a.price - b.price);
@@ -296,8 +304,19 @@ export function MenuEditorScreen({
   })();
   const narrowActive = Boolean(q) || showFilter !== 'all' || sortOrder !== 'menu';
 
+  // "Clear" resets the search, the sold-out filter and the order, but keeps the
+  // category the owner is working in and the dish they have open: it is a reset
+  // of the filter bar, not of the whole screen.
+  const clearParams = new URLSearchParams();
+  if (selectedId) clearParams.set('item', selectedId);
+  if (cat) clearParams.set('cat', cat);
+  if (bulkMode) clearParams.set('bulk', '1');
+  const clearFiltersHref = `/dashboard/menus${clearParams.size ? `?${clearParams}` : ''}`;
+
   // Honest counters for the masthead: what is on this menu, what guests can
-  // actually see today, and how many menus of the outlet are published.
+  // actually see today, and how many menus of the outlet are published. Both
+  // numbers are taken from the same set of rows, so "4 dishes · 3 available"
+  // can never be produced from two different sets.
   const soldOutCount = tableRows.filter(
     (i) => !i.available && (live || i.category === 'curries')
   ).length;
@@ -719,6 +738,11 @@ export function MenuEditorScreen({
                      lose by putting a dish back on sale. */
                   <div className="flex flex-wrap items-center gap-1.5">
                     <form action={setAllAvailabilityAction}>
+                      <input
+                        type="hidden"
+                        name="itemIds"
+                        value={tableRows.map((i) => i.id).join(',')}
+                      />
                       <ConfirmSubmit
                         tone="quiet"
                         size="sm"
@@ -732,6 +756,11 @@ export function MenuEditorScreen({
                       </ConfirmSubmit>
                     </form>
                     <form action={setAllAvailabilityAction}>
+                      <input
+                        type="hidden"
+                        name="itemIds"
+                        value={tableRows.map((i) => i.id).join(',')}
+                      />
                       <SubmitButton
                         tone="quiet"
                         name="available"
@@ -859,11 +888,15 @@ export function MenuEditorScreen({
                   <select
                     className={selectClass.replace('h-11', 'h-9')}
                     name="veg"
-                    defaultValue="veg"
+                    defaultValue="not"
                   >
+                    {/* A new dish is unmarked until the owner says what it is.
+                        Defaulting to "Veg" wrote a classification nobody chose,
+                        and the green/red mark on the guest menu is a legal claim
+                        in India, not a display preference. */}
+                    <option value="not">Not marked</option>
                     <option value="veg">Veg</option>
                     <option value="non">Non-veg</option>
-                    <option value="not">Not marked</option>
                   </select>
                 </label>
                 <label className="col-span-2 block sm:col-span-1">
@@ -919,11 +952,11 @@ export function MenuEditorScreen({
               </Empty>
             )}
 
-            {/* A category filter can leave five rows or fewer, which used to
-                drop the whole filter bar — and with it the only "Show every
-                category" door out of the filter. Keep the bar whenever a
-                filter is on, whatever the row count. */}
-            {(filtered || cat) && (
+            {/* The bar is shown when there is something to filter, not only on a
+                big menu: a six-dish menu still needs "sold out only", and a
+                category filter or an active search must always keep its door
+                back out. */}
+            {(tableRows.length > 5 || cat || narrowActive) && (
               <form
                 method="get"
                 action="/dashboard/menus"
@@ -976,7 +1009,7 @@ export function MenuEditorScreen({
                 </button>
                 {narrowActive && (
                   <Link
-                    href={selectedId ? `/dashboard/menus?item=${encodeURIComponent(selectedId)}` : '/dashboard/menus'}
+                    href={clearFiltersHref}
                     className={btn('quiet', 'sm')}
                   >
                     Clear
@@ -1275,10 +1308,14 @@ export function MenuEditorScreen({
                       className={selectClass}
                       name="categoryId"
                       defaultValue={
-                        (selected as { categoryId?: string | null }).categoryId ??
-                        defaultCategoryId
+                        (selected as { categoryId?: string | null }).categoryId ?? 'none'
                       }
                     >
+                      {/* A dish with no category is not shown to guests, and it
+                          stays that way unless the owner picks a category. The
+                          select used to open on the first category, so pressing
+                          Save on such a dish filed it there without a word. */}
+                      <option value="none">No category — hidden from guests</option>
                       {liveCategories.map((c) => (
                         <option key={c.id} value={c.id}>
                           {c.name}
@@ -1302,6 +1339,10 @@ export function MenuEditorScreen({
                       name="veg"
                       defaultValue={selected.veg === null ? 'not' : selected.veg ? 'veg' : 'non'}
                     >
+                      {/* Without the "not" option an unmarked dish opened on
+                          "Vegetarian" and saving it wrote `is_veg = true` — a
+                          classification the owner never chose. */}
+                      <option value="not">Not marked</option>
                       <option value="veg">Vegetarian</option>
                       <option value="non">Non-vegetarian</option>
                     </select>

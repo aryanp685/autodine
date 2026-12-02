@@ -17,7 +17,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { cookies } from 'next/headers';
+import { cookies, headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { getStaffContextDetailed } from '@/lib/db/staff';
 import { rupeesToPaise } from '@/lib/money';
@@ -55,8 +55,53 @@ import {
 
 const MENUS_PATH = '/dashboard/menus';
 
-function fail(message: string): never {
-  redirect(`${MENUS_PATH}?error=${encodeURIComponent(message)}`);
+/**
+ * Where a form wants the page to land after the action, if it asked.
+ *
+ * Every save used to redirect to the bare editor path, which threw away the
+ * dish that was open (`?item=`) and the filter the owner was working under. So
+ * editing a dish, changing its price and saving dropped you back on the first
+ * dish of the menu: the one edit a busy owner repeats all evening reset the
+ * screen every time.
+ *
+ * The path comes from the page the form was submitted from, which the browser
+ * sends as `Referer`. Only a same-origin `/dashboard/menus` path is accepted:
+ * a redirect target taken from a request is an open redirect unless it is
+ * checked, so anything else falls back to the editor.
+ */
+async function returnTo(formData: FormData): Promise<string> {  const fromForm = String(formData.get('next') ?? '').trim();
+  if (fromForm) return safeMenusPath(fromForm) ?? MENUS_PATH;
+
+  const referer = (await headers()).get('referer');
+  if (!referer) return MENUS_PATH;
+
+  try {
+    const url = new URL(referer);
+    return safeMenusPath(`${url.pathname}${url.search}`) ?? MENUS_PATH;
+  } catch {
+    return MENUS_PATH;
+  }
+}
+
+function safeMenusPath(raw: string): string | null {
+  if (/\/\/|\\|:/i.test(raw)) return null;
+  if (raw !== MENUS_PATH && !raw.startsWith(`${MENUS_PATH}?`)) return null;
+  return raw;
+}
+
+function appendQuery(path: string, key: string, value: string): string {
+  return `${path}${path.includes('?') ? '&' : '?'}${key}=${encodeURIComponent(value)}`;
+}
+
+function redirectFail(message: string, next: string): never {
+  redirect(appendQuery(next, 'error', message));
+}
+
+/* Defaults for the actions that do not rebuild the editor's view (choosing a
+   menu, creating one, the undo link). Actions that do, shadow these with the
+   same two names bound to `returnTo(formData)`. */
+function fail(message: string, next: string = MENUS_PATH): never {
+  return redirectFail(message, next);
 }
 
 async function currentRestaurant() {
@@ -73,9 +118,13 @@ async function currentRestaurant() {
   };
 }
 
-function ok(message: string): never {
+function redirectOk(message: string, next: string): never {
   revalidatePath(MENUS_PATH);
-  redirect(`${MENUS_PATH}?notice=${encodeURIComponent(message)}`);
+  redirect(appendQuery(next, 'notice', message));
+}
+
+function ok(message: string, next: string = MENUS_PATH): never {
+  return redirectOk(message, next);
 }
 
 type Ctx = NonNullable<Awaited<ReturnType<typeof currentRestaurant>>>;
@@ -328,6 +377,14 @@ export async function deleteCategoryAction(formData: FormData): Promise<void> {
 }
 
 export async function deleteItemAction(formData: FormData): Promise<void> {
+  // Deleting clears the dish that was open, so `item=` is dropped from the
+  // return path; the category, the search and the order all stay.
+  const backTo = await returnTo(formData);
+  const [path, search = ''] = backTo.split('?');
+  const kept = new URLSearchParams(search);
+  kept.delete('item');
+  const next = `${path}${kept.size ? `?${kept}` : ''}`;
+  function fail(message: string): never { return redirectFail(message, next); }
   const ctx = await currentRestaurant();
   if (!ctx) fail('You need to be signed in to edit the menu.');
 
@@ -370,7 +427,7 @@ export async function deleteItemAction(formData: FormData): Promise<void> {
 
   revalidatePath(MENUS_PATH);
   redirect(
-    `${MENUS_PATH}?notice=${encodeURIComponent(`"${undo.name}" deleted.`)}` +
+    appendQuery(next, 'notice', `"${undo.name}" deleted.`) +
       `&undo=${encodeURIComponent(JSON.stringify(undo))}`
   );
 }
@@ -422,6 +479,9 @@ export async function restoreItemAction(formData: FormData): Promise<void> {
 }
 
 export async function saveItemAction(formData: FormData): Promise<void> {
+  const next = await returnTo(formData);
+  function ok(message: string): never { return redirectOk(message, next); }
+  function fail(message: string): never { return redirectFail(message, next); }
   const ctx = await currentRestaurant();
   if (!ctx) fail('You need to be signed in to edit the menu.');
 
@@ -432,7 +492,12 @@ export async function saveItemAction(formData: FormData): Promise<void> {
   const veg = vegRaw === 'veg' ? true : vegRaw === 'non' ? false : null;
   const spokenName = String(formData.get('spokenName') ?? '').trim();
   const rawPrice = String(formData.get('price') ?? '').trim();
-  const categoryId = await resolveCategoryId(ctx, formData.get('categoryId'));
+  // "none" is the editor saying, in words, that this dish has no category. It
+  // is different from an empty field, which means "leave it as it was": an
+  // uncategorised dish used to be silently filed into the first category just
+  // because that was what the select happened to open on.
+  const categoryRaw = String(formData.get('categoryId') ?? '').trim();
+  const categoryId = categoryRaw === 'none' ? null : await resolveCategoryId(ctx, categoryRaw);
 
   if (!itemId) fail('No item selected.');
   if (!name) fail('An item needs a name.');
@@ -452,7 +517,11 @@ export async function saveItemAction(formData: FormData): Promise<void> {
       spoken_name: spokenName || null,
       price_paise: rupeesToPaise(rupees),
       is_veg: veg,
-      ...(categoryId ? { category_id: categoryId } : {}),
+      ...(categoryRaw === 'none'
+        ? { category_id: null }
+        : categoryId
+          ? { category_id: categoryId }
+          : {}),
     })
     .eq('id', itemId)
     .eq('restaurant_id', ctx.restaurantId);
@@ -463,6 +532,9 @@ export async function saveItemAction(formData: FormData): Promise<void> {
 }
 
 export async function addItemAction(formData: FormData): Promise<void> {
+  const next = await returnTo(formData);
+  function ok(message: string): never { return redirectOk(message, next); }
+  function fail(message: string): never { return redirectFail(message, next); }
   const ctx = await currentRestaurant();
   if (!ctx) fail('You need to be signed in to edit the menu.');
 
@@ -509,22 +581,42 @@ export async function addItemAction(formData: FormData): Promise<void> {
 }
 
 export async function setAllAvailabilityAction(formData: FormData): Promise<void> {
+  const next = await returnTo(formData);
+  function ok(message: string): never { return redirectOk(message, next); }
+  function fail(message: string): never { return redirectFail(message, next); }
   const ctx = await currentRestaurant();
   if (!ctx) fail('You need to be signed in to edit the menu.');
 
   const available = formData.get('available') === 'true';
 
+  /*
+   * This used to update every item of the restaurant. The button sits on one
+   * menu and its label counts that menu's dishes ("all 12 dishes"), yet it also
+   * marked every dish on every other menu sold out -- a change nothing on the
+   * screen had asked for or shown. The form now sends the ids of the dishes it
+   * actually counted, and the update is restricted to those rows and to this
+   * restaurant.
+   */
+  const itemIds = String(formData.get('itemIds') ?? '')
+    .split(',')
+    .map((id) => id.trim())
+    .filter((id) => /^[0-9a-f-]{36}$/i.test(id))
+    .slice(0, 500);
+
+  if (itemIds.length === 0) fail('There are no dishes on this menu to change.');
+
   const { error } = await ctx.supabase
     .from('items')
     .update({ is_available: available })
+    .in('id', itemIds)
     .eq('restaurant_id', ctx.restaurantId);
 
   if (error) fail(`Could not update availability: ${error.message}`);
 
   ok(
     available
-      ? 'Every item is now available.'
-      : 'Every item is now marked unavailable. Diners will see an empty menu.'
+      ? `Every dish on this menu (${itemIds.length}) is available again.`
+      : `Every dish on this menu (${itemIds.length}) is marked sold out.`
   );
 }
 
@@ -622,6 +714,9 @@ async function requireOwnItem(ctx: Ctx, raw: FormDataEntryValue | null): Promise
  * description in the wrong field.
  */
 export async function addVariantAction(formData: FormData): Promise<void> {
+  const next = await returnTo(formData);
+  function ok(message: string): never { return redirectOk(message, next); }
+  function fail(message: string): never { return redirectFail(message, next); }
   const ctx = await currentRestaurant();
   if (!ctx) fail('You need to be signed in to edit the menu.');
 
@@ -670,6 +765,9 @@ export async function addVariantAction(formData: FormData): Promise<void> {
  * past bill still reads correctly after this.
  */
 export async function deleteVariantAction(formData: FormData): Promise<void> {
+  const next = await returnTo(formData);
+  function ok(message: string): never { return redirectOk(message, next); }
+  function fail(message: string): never { return redirectFail(message, next); }
   const ctx = await currentRestaurant();
   if (!ctx) fail('You need to be signed in to edit the menu.');
 
@@ -714,6 +812,9 @@ export async function deleteVariantAction(formData: FormData): Promise<void> {
  * the guest sheet and the kitchen both read this row.
  */
 export async function addAddonGroupAction(formData: FormData): Promise<void> {
+  const next = await returnTo(formData);
+  function ok(message: string): never { return redirectOk(message, next); }
+  function fail(message: string): never { return redirectFail(message, next); }
   const ctx = await currentRestaurant();
   if (!ctx) fail('You need to be signed in to edit the menu.');
 
@@ -765,6 +866,9 @@ export async function addAddonGroupAction(formData: FormData): Promise<void> {
  * order_items stores its own snapshot.
  */
 export async function deleteAddonGroupAction(formData: FormData): Promise<void> {
+  const next = await returnTo(formData);
+  function ok(message: string): never { return redirectOk(message, next); }
+  function fail(message: string): never { return redirectFail(message, next); }
   const ctx = await currentRestaurant();
   if (!ctx) fail('You need to be signed in to edit the menu.');
 
@@ -795,6 +899,9 @@ export async function deleteAddonGroupAction(formData: FormData): Promise<void> 
 
 /** Add one choice to a group: a name and what it costs per plate. */
 export async function addAddonAction(formData: FormData): Promise<void> {
+  const next = await returnTo(formData);
+  function ok(message: string): never { return redirectOk(message, next); }
+  function fail(message: string): never { return redirectFail(message, next); }
   const ctx = await currentRestaurant();
   if (!ctx) fail('You need to be signed in to edit the menu.');
 
@@ -851,6 +958,9 @@ export async function addAddonAction(formData: FormData): Promise<void> {
 
 /** Remove one choice. Past orders keep the copy they were sold with. */
 export async function deleteAddonAction(formData: FormData): Promise<void> {
+  const next = await returnTo(formData);
+  function ok(message: string): never { return redirectOk(message, next); }
+  function fail(message: string): never { return redirectFail(message, next); }
   const ctx = await currentRestaurant();
   if (!ctx) fail('You need to be signed in to edit the menu.');
 
@@ -899,6 +1009,9 @@ export async function deleteAddonAction(formData: FormData): Promise<void> {
  * hand starts there — and it repairs any older ties on the first press.
  */
 export async function moveCategoryAction(formData: FormData): Promise<void> {
+  const next = await returnTo(formData);
+  function ok(message: string): never { return redirectOk(message, next); }
+  function fail(message: string): never { return redirectFail(message, next); }
   const ctx = await currentRestaurant();
   if (!ctx) fail('You need to be signed in to edit the menu.');
 
@@ -953,6 +1066,9 @@ export async function moveCategoryAction(formData: FormData): Promise<void> {
  * (all at sort_order 0) become a stable sequence on the first press.
  */
 export async function moveItemAction(formData: FormData): Promise<void> {
+  const next = await returnTo(formData);
+  function ok(message: string): never { return redirectOk(message, next); }
+  function fail(message: string): never { return redirectFail(message, next); }
   const ctx = await currentRestaurant();
   if (!ctx) fail('You need to be signed in to edit the menu.');
 
@@ -1018,6 +1134,9 @@ export async function moveItemAction(formData: FormData): Promise<void> {
  * the outcome, never silently dropped.
  */
 export async function bulkAddItemsAction(formData: FormData): Promise<void> {
+  const next = await returnTo(formData);
+  function ok(message: string): never { return redirectOk(message, next); }
+  function fail(message: string): never { return redirectFail(message, next); }
   const ctx = await currentRestaurant();
   if (!ctx) fail('You need to be signed in to edit the menu.');
 
@@ -1471,6 +1590,9 @@ export async function saveTranslationsAction(formData: FormData): Promise<void> 
  * owner pressing "sold out" deserves a sentence they can act on.
  */
 export async function setItemAvailabilityAction(formData: FormData): Promise<void> {
+  const next = await returnTo(formData);
+  function ok(message: string): never { return redirectOk(message, next); }
+  function fail(message: string): never { return redirectFail(message, next); }
   const ctx = await currentRestaurant();
   if (!ctx) fail('You need to be signed in to edit the menu.');
 
