@@ -23,7 +23,13 @@ export function SiteLoader() {
       const skeleton = document.querySelector('[data-route-skeleton]');
       if (skeleton) {
         if (timer) clearTimeout(timer);
-        timer = setTimeout(() => setSlow(true), 1200);
+        // Re-checked at fire time, not only at mutation time. Next removes the
+        // skeleton and inserts the page in one commit; a timer armed a tick
+        // earlier would otherwise raise an opaque veil over a route that had
+        // already arrived, and swallow every tap for two seconds.
+        timer = setTimeout(() => {
+          if (document.querySelector('[data-route-skeleton]')) setSlow(true);
+        }, 1200);
       } else {
         if (timer) clearTimeout(timer);
         setSlow(false);

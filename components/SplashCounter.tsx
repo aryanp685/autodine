@@ -16,12 +16,19 @@
  *
  * The component marks the session as "seen" the moment it mounts, so a
  * visitor who closes the tab mid-count does not see it twice.
+ *
+ * IT NEVER EATS A TAP. The veil is decoration over a page that is already in
+ * the DOM, so it is `pointer-events-none` from the first frame: a person who
+ * taps a rail row while it counts navigates through it. And the first
+ * pointer/key/wheel input dismisses it outright, so the count can never be the
+ * reason a screen "does not open".
  */
 
 import { useEffect, useRef, useState } from 'react';
 import { BrandMark } from '@/components/BrandMark';
 
-export function SplashCounter({ force = false, minMs = 2800 }: { force?: boolean; minMs?: number }) {  const [pct, setPct] = useState(0);
+export function SplashCounter({ force = false, minMs = 2800 }: { force?: boolean; minMs?: number }) {
+  const [pct, setPct] = useState(0);
   const [leaving, setLeaving] = useState(false);
   const [gone, setGone] = useState(false);
   const done = useRef(false);
@@ -72,9 +79,15 @@ export function SplashCounter({ force = false, minMs = 2800 }: { force?: boolean
     // and in some embedded webviews, which would leave the veil covering the
     // page with the counter frozen. Dismiss on a timer whatever happens.
     const safety = setTimeout(finish, minMs + 600);
+    // The very first thing a person does is leave. Dismiss on it, so the veil
+    // is never the reason a tap appears to do nothing -- a person who waited
+    // two seconds and then tapped got a dead screen for another second.
+    const inputs: readonly string[] = ['pointerdown', 'keydown', 'touchstart', 'wheel'];
+    for (const type of inputs) window.addEventListener(type, finish, { capture: true, passive: true });
     return () => {
       cancelAnimationFrame(raf);
       clearTimeout(safety);
+      for (const type of inputs) window.removeEventListener(type, finish, { capture: true });
       root.removeAttribute('data-splash-live');
     };
   }, [force, minMs]);
@@ -87,8 +100,8 @@ export function SplashCounter({ force = false, minMs = 2800 }: { force?: boolean
       role="status"
       aria-label="Loading AutoDine"
       className={[
-        'fixed inset-0 z-[100] flex flex-col items-center justify-center bg-[linear-gradient(160deg,#fdf8f0_0%,#f6efe1_58%,#eee3cd_100%)] transition-[opacity,transform] duration-600 ease-[cubic-bezier(0.22,1,0.36,1)]',
-        leaving ? 'pointer-events-none -translate-y-3 opacity-0' : 'opacity-100',
+        'pointer-events-none fixed inset-0 z-[100] flex flex-col items-center justify-center bg-[linear-gradient(160deg,#fdf8f0_0%,#f6efe1_58%,#eee3cd_100%)] transition-[opacity,transform] duration-600 ease-[cubic-bezier(0.22,1,0.36,1)]',
+        leaving ? '-translate-y-3 opacity-0' : 'opacity-100',
       ].join(' ')}
     >
       <div aria-hidden="true" className="pointer-events-none absolute -top-24 left-1/2 size-[420px] -translate-x-1/2 rounded-full bg-[radial-gradient(circle,rgba(255,112,37,0.12),transparent_65%)]" />
