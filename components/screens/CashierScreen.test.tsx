@@ -128,7 +128,7 @@ describe('Counter, the redesign', () => {
   it('clears the rail by its actual width', () => {
     // The foundation widened the rail to 244px. This screen writes its own
     // offset because its bar is rendered on the server, so it has to be pinned.
-    expect(html()).toContain('lg:pl-[244px]');
+    expect(html()).toContain('md:pl-[244px]');
     expect(html()).not.toContain('lg:pl-[232px]');
   });
 

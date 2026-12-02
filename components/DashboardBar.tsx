@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { useRailStagger } from './owner/useRailStagger';
 import type { ReactNode } from 'react';
@@ -34,12 +34,11 @@ export { DASHBOARD_LINKS };
  *
  * THE THREE LAYOUTS, AND WHY EACH ONE
  *
- *   laptop and up   a fixed 244px rail, always visible. The content column is
+ *   tablet and up   a fixed 244px rail, always visible. The content column is
  *                   padded by exactly its width, so nothing is ever hidden
- *                   behind it.
- *   tablet          the rail becomes a drawer with a scrim, opened from the
- *                   top bar. `lg` (1024px) is where a 244px column stops being
- *                   free space and starts being a quarter of the working area.
+ *                   behind it. A staff tablet is a counter device: hiding the
+ *                   destinations behind a drawer made every screen a two-tap
+ *                   trip, and `md` (768px) still leaves 524px of working area.
  *   phone           the same contents as a sheet that rises from the bottom
  *                   edge, with the current screen in the top bar as a tappable
  *                   self-link (the rail is closed, so this is the one visible
@@ -107,6 +106,10 @@ export function DashboardBar({
   const activeSection = active ?? sectionForPathname(pathname);
 
   const [open, setOpen] = useState(false);
+  /* The drawer moves focus into itself before the page behind is hidden, and
+     hands it back to this button on close -- see the inert effect below. */
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
   /* GSAP, lazily, for the drawer's rows only -- see components/owner/useRailStagger.ts
      for why this is the surface that needs a timeline and the rest does not. */
   const railRef = useRailStagger<HTMLElement>(open);
@@ -194,10 +197,18 @@ export function DashboardBar({
     const bar = document.querySelector<HTMLElement>('[data-bar-scrolled]');
     const targets = [main, bar].filter(Boolean) as HTMLElement[];
     if (!targets.length || typeof window.matchMedia !== 'function') return;
-    const mq = window.matchMedia('(max-width: 1023px)');
+    const mq = window.matchMedia('(max-width: 767px)');
     if (!mq.matches) return;
 
     const put = () => {
+      /* Chrome refuses aria-hidden on an ancestor of the focused element, and a
+         drawer is exactly that case: the tap that opened it left focus on the
+         "Open menu" button inside this very bar. Take focus into the sheet
+         first, then hide what is behind it. */
+      const active = document.activeElement as HTMLElement | null;
+      if (active && targets.some((el) => el.contains(active))) {
+        closeButtonRef.current?.focus({ preventScroll: true });
+      }
       for (const el of targets) {
         el.setAttribute('inert', '');
         el.setAttribute('aria-hidden', 'true');
@@ -229,6 +240,11 @@ export function DashboardBar({
     return () => {
       mq.removeEventListener('change', onWide);
       take();
+      /* Closing returns the person to the control that opened the sheet. On
+         unmount the bar is gone with the page, so there is nowhere to return. */
+      if (open && closeButtonRef.current === document.activeElement) {
+        menuButtonRef.current?.focus({ preventScroll: true });
+      }
     };
   }, [open]);
 
@@ -249,7 +265,7 @@ export function DashboardBar({
         tabIndex={-1}
         onClick={() => setOpen(false)}
         className={[
-          'fixed inset-0 z-40 bg-paper transition-opacity duration-200 ease-[var(--o-ease)] lg:hidden',
+          'fixed inset-0 z-40 bg-paper transition-opacity duration-200 ease-[var(--o-ease)] md:hidden',
           open ? 'opacity-100' : 'pointer-events-none opacity-0',
         ].join(' ')}
       />
@@ -261,30 +277,31 @@ export function DashboardBar({
         data-rail-open={open ? 'true' : 'false'}
         className={[
           /* Phone: a sheet from the bottom edge, because the thumb is there.
-             Tablet: the same sheet. Laptop: a fixed rail that is part of the
-             layout and never moves. One tree, three positions. */
+             Tablet and laptop: a fixed rail that is part of the layout and
+             never moves -- a staff tablet is a counter device, and hiding its
+             destinations behind a drawer made every screen a two-tap trip. */
           'dashboard-rail fixed z-50 flex flex-col bg-rail text-rail-ink',
           /* Two shadows, both doing a job: an outer one to lift the sheet off
              the page, and an inner lit edge on the rail's right side so the
              sand column has a boundary against the paper instead of ending in
              a hard seam. On a phone the same edge reads as the top lip of the
              sheet, which is where a bottom sheet catches light. */
-          'shadow-[var(--p-shadow-3)] lg:shadow-none',
+          'shadow-[var(--p-shadow-3)] md:shadow-none',
           'inset-y-0 max-h-none rounded-none border-t-0 border-rail-line pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]',
           'transition-transform duration-[280ms] ease-[var(--o-ease)] will-change-transform',
           /* Closed on a phone means out of the document's sight as well as off
              the screen: a sheet parked below the fold still counts as content
              over the page (assistive checks, focus). Laptop keeps it in layout. */
-          open ? '' : 'max-lg:invisible',
+          open ? '' : 'max-md:invisible',
           open ? 'translate-y-0' : 'translate-y-full',
-          'lg:inset-y-0 lg:left-0 lg:w-[244px] lg:max-h-none lg:translate-y-0 lg:rounded-none lg:border-t-0 lg:border-r lg:pt-0 lg:pb-0',
+          'md:inset-y-0 md:left-0 md:w-[244px] md:max-h-none md:translate-y-0 md:rounded-none md:border-t-0 md:border-r md:pt-0 md:pb-0',
         ].join(' ')}
       >
         {/* The brand block is a band with a hairline under it, so the rail has a
             top edge instead of a wordmark floating in dark space. The venue is
             named once, at the foot, where the account lives -- printing it here
             as well would put the same words twice in a 244px column. */}
-        <div className="flex items-center justify-between border-b border-rail-line px-4 py-3.5 lg:px-5 lg:py-4">
+        <div className="flex items-center justify-between border-b border-rail-line px-4 py-3.5 md:px-5 md:py-4">
           <Link
             href="/"
             aria-label="AutoDine"
@@ -296,13 +313,19 @@ export function DashboardBar({
             <BrandLockup height={27} />
           </Link>
 
+          {/* The glyph is decoration and the name is real text. An icon button
+              whose only name lives in `aria-label` is invisible to anything
+              that reads the page's words -- text extraction and print included
+              -- so the label is a visually hidden span and the name comes from
+              the content. */}
           <button
+            ref={closeButtonRef}
             type="button"
-            aria-label="Close navigation"
             onClick={() => setOpen(false)}
-            className="grid size-8 place-items-center rounded-[var(--p-r-chip)] text-[18px] leading-none text-rail-ink-64 transition-colors duration-150 hover:bg-gink-07 hover:text-rail-ink focus-visible:outline-[var(--p-rail-ink)] lg:hidden"
+            className="grid size-8 place-items-center rounded-[var(--p-r-chip)] text-[18px] leading-none text-rail-ink-64 transition-colors duration-150 hover:bg-gink-07 hover:text-rail-ink focus-visible:outline-[var(--p-rail-ink)] md:hidden"
           >
-            ×
+            <span aria-hidden="true">×</span>
+            <span className="sr-only">Close navigation</span>
           </button>
         </div>
 
@@ -310,7 +333,7 @@ export function DashboardBar({
             foot of the rail already names the venue, and printing the same name
             twice in a 244px column reads as a bug. */}
         {outlet && outlet.outlets.length > 1 && (
-          <div className="border-b border-rail-line px-4 py-3 lg:px-5">
+          <div className="border-b border-rail-line px-4 py-3 md:px-5">
             <span className="mb-1.5 block text-[10px] font-semibold tracking-[0.16em] text-rail-ink-40 uppercase">
               Switch outlet
             </span>
@@ -442,7 +465,7 @@ export function DashboardBar({
           /* The sheet colour, not the field: the bar is chrome, and on a pale
              field a white bar with a hairline reads as a bar, while a grey one
              reads as a band of the page that forgot to scroll. */
-          'dashboard-topbar sticky top-0 z-30 border-b border-hair bg-card lg:pl-[244px]',
+          'dashboard-topbar sticky top-0 z-30 border-b border-hair bg-card md:pl-[244px]',
           'transition-shadow duration-200 ease-[var(--o-ease)]',
           /* One elevation token, not a hand-tuned shadow: the bar lifts to the
              same contact shadow as a card, so the shell and the content agree
@@ -452,6 +475,7 @@ export function DashboardBar({
       >
         <div className="flex h-14 items-center gap-3 px-4 sm:h-[60px] sm:px-6">
           <button
+            ref={menuButtonRef}
             type="button"
             aria-expanded={open}
             aria-controls="app-rail"
@@ -460,7 +484,7 @@ export function DashboardBar({
                agree, and it says what the tap does. */
             aria-label="Open menu"
             onClick={() => setOpen(true)}
-            className="mr-1 flex shrink-0 items-center gap-2 rounded-full bg-[color-mix(in_oklab,var(--p-ink)_7%,transparent)] py-2 pr-5 pl-3 text-[12.5px] font-medium text-gink transition-colors duration-150 ease-[var(--o-ease)] hover:bg-[color-mix(in_oklab,var(--p-ink)_11%,transparent)] lg:hidden"
+            className="mr-1 flex shrink-0 items-center gap-2 rounded-full bg-[color-mix(in_oklab,var(--p-ink)_7%,transparent)] py-2 pr-5 pl-3 text-[12.5px] font-medium text-gink transition-colors duration-150 ease-[var(--o-ease)] hover:bg-[color-mix(in_oklab,var(--p-ink)_11%,transparent)] md:hidden"
           >
             <span aria-hidden="true" className="flex flex-col gap-[3px]">
               <i className="block h-px w-3.5 bg-current" />
@@ -581,7 +605,7 @@ const ICONS: Record<DashboardSection, ReactNode> = {
       <path d="M4.5 13h15M6 13v4.5M18 13v4.5" strokeLinecap="round" />
     </svg>
   ),
-  counter: (
+  cashier: (
     <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.6">
       <path d="M4 7h16v10H4z" strokeLinejoin="round" />
       <path d="M4 11h16" strokeLinecap="round" />

@@ -89,7 +89,7 @@ describe('the rail for one role', () => {
 describe('shell-links operating mode adaptation', () => {
   it('keeps Counter, Invoices, and Reports visible in Mode B (default)', () => {
     const ownerLinks = linksForRole('owner', 'mode_b').map((l) => l.key);
-    expect(ownerLinks).toContain('counter');
+    expect(ownerLinks).toContain('cashier');
     expect(ownerLinks).toContain('invoices');
     expect(ownerLinks).toContain('reports');
     expect(ownerLinks).toContain('kitchen');
@@ -98,7 +98,7 @@ describe('shell-links operating mode adaptation', () => {
 
   it('hides Counter, Invoices, and Reports in Mode A while keeping QR ordering, Orders, Kitchen, and Settings', () => {
     const ownerLinks = linksForRole('owner', 'mode_a').map((l) => l.key);
-    expect(ownerLinks).not.toContain('counter');
+    expect(ownerLinks).not.toContain('cashier');
     expect(ownerLinks).not.toContain('invoices');
     expect(ownerLinks).not.toContain('reports');
     expect(ownerLinks).toContain('overview');

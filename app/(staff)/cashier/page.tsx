@@ -66,7 +66,7 @@ export default async function CashierPage({
         focus={focus}
         nav={
           <DashboardBar
-            active="counter"
+            active="cashier"
             outlet={outlet}
             signOut={!data?.blocked}
           />

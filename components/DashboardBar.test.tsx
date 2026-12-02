@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -100,14 +101,17 @@ describe('DashboardBar', () => {
   /**
    * The drawer on a phone needs a way to be opened and a way to be dismissed.
    * Both are real buttons with names: an icon-only control with no accessible
-   * label is unusable with a screen reader.
+   * label is unusable with a screen reader. The closer's name is a visually
+   * hidden span rather than an `aria-label`, so the label is also real text on
+   * the page -- text extraction and print can see it, and so can anything that
+   * looks a control up by its words.
    */
   it('gives the drawer an opener and a closer, both labelled', () => {
     const out = html({ active: 'overview' });
 
     expect(out).toContain('aria-controls="app-rail"');
     expect(out).toContain('id="app-rail"');
-    expect(out).toContain('aria-label="Close navigation"');
+    expect(out).toContain('<span class="sr-only">Close navigation</span>');
     expect(out).toContain('type="submit"');
   });
 
@@ -163,7 +167,87 @@ describe('DashboardBar, the rail', () => {
     // again from lg up.
     expect(out).toContain('inset-y-0 max-h-none');
     expect(out).not.toContain('max-h-[80dvh]');
-    expect(out).toContain('lg:translate-y-0');
+    expect(out).toContain('md:translate-y-0');
+  });
+
+  it('moves focus into the drawer before hiding the page behind it', async () => {
+    // Chrome blocks `aria-hidden` (and `inert`) on an ancestor of the focused
+    // element -- "Blocked aria-hidden on an element because its descendant
+    // retained focus" -- and a drawer is exactly that case: the tap that opened
+    // it left focus on the "Open menu" button inside the bar being hidden.
+    const { createRoot } = await import('react-dom/client');
+    const { act } = await import('react');
+    // Flags act() as expected for this renderer; without it React logs a
+    // "not configured to support act" warning for every interaction below.
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+    window.matchMedia = ((query: string) => ({
+      matches: query.includes('767px'),
+      media: query,
+      onchange: null,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      addListener: () => {},
+      removeListener: () => {},
+      dispatchEvent: () => false,
+    })) as unknown as typeof window.matchMedia;
+
+    const main = document.createElement('main');
+    main.id = 'app-main';
+    document.body.append(main);
+
+    const host = document.createElement('div');
+    document.body.append(host);
+    const root = createRoot(host);
+
+    await act(async () => {
+      root.render(
+        <DashboardBar active="overview" signOut={false}>
+          page
+        </DashboardBar>,
+      );
+    });
+
+    // The component's own bar, found the way the effect finds it. The bar is
+    // rendered beside the page rather than inside the render host, so it is
+    // matched by its attribute, not by containment.
+    const barEl = document.querySelector<HTMLElement>('[data-bar-scrolled]');
+    expect(barEl).not.toBeNull();
+    const bar = barEl!;
+
+    const opener = host.querySelector<HTMLButtonElement>('button[aria-label^="Open"]');
+    expect(opener).not.toBeNull();
+    // A real tap focuses the button before it activates it; `.click()` alone
+    // does not, and that focus is the whole point of this test.
+    await act(async () => {
+      opener!.focus();
+      opener!.click();
+    });
+
+    // The closer is found by its words, the way a person would: the glyph is
+    // decorative and "Close navigation" is the button's own text.
+    const close =
+      Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find((button) =>
+        (button.textContent ?? '').includes('Close navigation'),
+      ) ?? null;
+    expect(close).not.toBeNull();
+    // The hidden bar must not hold focus -- that is what Chrome refuses.
+    expect(bar.getAttribute('aria-hidden')).toBe('true');
+    expect(bar.contains(document.activeElement)).toBe(false);
+    expect(document.activeElement).toBe(close);
+
+    await act(async () => {
+      close!.click();
+    });
+    expect(bar.getAttribute('aria-hidden')).toBeNull();
+    expect(document.activeElement).toBe(opener);
+
+    await act(async () => {
+      root.unmount();
+    });
+    host.remove();
+    bar.remove();
+    main.remove();
   });
 
   it('leaves one close button, and hides the page without deleting it', () => {
@@ -172,15 +256,18 @@ describe('DashboardBar, the rail', () => {
     // The scrim and the drawer's × both called themselves "Close navigation",
     // so voice control and any by-name lookup saw two buttons with one name and
     // could not pick one. A pointer still closes the sheet by tapping the
-    // scrim; the × and Escape are the keyboard paths.
-    expect(out.split('aria-label="Close navigation"').length - 1).toBe(1);
+    // scrim; the × and Escape are the keyboard paths. Exactly one control
+    // carries the words.
+    expect(out.split('>Close navigation</span>').length - 1).toBe(1);
 
     // The covered page is taken out of the tab order and out of the
     // accessibility tree by `inert` + `aria-hidden`. It must stay in the
     // document as well: `visibility: hidden` also erased the ledger's own words
     // from text extraction and print, so a fully covered page read as a page
     // that does not exist. It moves below the fold instead.
-    const source = readFileSync(new URL('./DashboardBar.tsx', import.meta.url), 'utf8');
+    // Read from the repository root: under the jsdom environment
+    // `import.meta.url` is not a file URL, so the sibling path is spelled out.
+    const source = readFileSync('components/DashboardBar.tsx', 'utf8');
     expect(source).toContain("el.style.top = '100dvh'");
     expect(source).not.toContain("style.visibility = 'hidden'");
   });

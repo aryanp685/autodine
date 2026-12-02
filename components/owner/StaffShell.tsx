@@ -93,7 +93,7 @@ export function StaffShell({
           <DashboardBar outlet={outlet} signOut={signOut} chrome={paperView ? 'bare' : 'full'}>
             <AnnouncementInbox />
           </DashboardBar>
-          <div className={paperView ? '' : 'lg:pl-[244px]'}>
+          <div className={paperView ? '' : 'md:pl-[244px]'}>
             <main
               id="app-main"
               className={[

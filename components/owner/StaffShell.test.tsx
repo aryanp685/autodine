@@ -49,7 +49,7 @@ describe('the staff shell', () => {
     );
 
     // One rail, one content column. A second of either is the double-frame bug.
-    // (`lg:pl-[244px]` is deliberately NOT counted: the sticky top bar carries
+    // (`md:pl-[244px]` is deliberately NOT counted: the sticky top bar carries
     // the same offset so its content clears the rail, so it appears twice in a
     // correct render.)
     expect(count(html, 'id="app-rail"')).toBe(1);

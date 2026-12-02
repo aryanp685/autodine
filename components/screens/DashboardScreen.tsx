@@ -266,7 +266,11 @@ export function Dashboard({
         <div className="overview-welcome-copy">
           <p className="overview-eyebrow"><span /> {live ? 'YOUR RESTAURANT OVERVIEW' : 'SAMPLE DASHBOARD · FICTIONAL DATA'}</p>
           <h1>{greeting}{venueName ? `, ${venueName}.` : '.'}</h1>
-          <p className="overview-intro">{live ? 'A little clarity for a great day of service. Here’s what’s happening at your restaurant.' : venueMeta}</p>
+          <p className="overview-intro">
+            {live
+              ? 'Your whole service, one warm glance. Here’s what’s happening at your restaurant today.'
+              : `Your whole service, one warm glance${venueMeta ? ` · ${venueMeta}` : '.'}`}
+          </p>
           {!blocked && <div className="overview-actions">
             <Link href="/dashboard/orders" className="overview-action-primary">View orders <span aria-hidden="true">↗</span></Link>
             <Link href="/dashboard/tables" className="overview-action-secondary">Tables &amp; QR <span aria-hidden="true">→</span></Link>

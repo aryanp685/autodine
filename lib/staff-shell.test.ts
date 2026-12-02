@@ -31,7 +31,7 @@ const ROUTES: Record<string, { dir: string; key: string }> = {
   subscription: { dir: 'app/(staff)/dashboard/subscription', key: 'subscription' },
   settings: { dir: 'app/(staff)/dashboard/settings', key: 'settings' },
   kitchen: { dir: 'app/(staff)/kitchen', key: 'kitchen' },
-  counter: { dir: 'app/(staff)/cashier', key: 'counter' },
+  cashier: { dir: 'app/(staff)/cashier', key: 'cashier' },
 };
 
 describe('the staff shell', () => {
@@ -86,7 +86,7 @@ describe('the staff shell', () => {
      * gets its own assertion: the bar must still be told where it is.
      */
     const cashierPage = readFileSync('app/(staff)/cashier/page.tsx', 'utf8');
-    expect(cashierPage).toMatch(/<DashboardBar[\s\S]*active="counter"/);
+    expect(cashierPage).toMatch(/<DashboardBar[\s\S]*active="cashier"/);
   });
 
   it('navigates with the client router, not with a full page load', () => {

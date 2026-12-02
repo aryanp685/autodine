@@ -51,7 +51,7 @@ export function OwnerFrame({
   return (
     <div data-surface="owner" className="min-h-dvh bg-paper text-gink antialiased">
       <DashboardBar active={active} outlet={outlet} signOut={signOut} />
-      <div className="lg:pl-[244px]">
+      <div className="md:pl-[244px]">
         <main
           className={[
             'mx-auto w-full px-5 pt-7 pb-24 sm:px-8 lg:pt-10',

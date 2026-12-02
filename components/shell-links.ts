@@ -25,7 +25,7 @@ export type DashboardSection =
   | 'orders'
   | 'invoices'
   | 'kitchen'
-  | 'counter'
+  | 'cashier'
   | 'reports'
   | 'subscription'
   | 'settings';
@@ -78,7 +78,7 @@ export const DASHBOARD_LINKS: ReadonlyArray<ShellLink> = [
   },
   { key: 'kitchen', label: 'Kitchen', href: '/kitchen', group: 'Service', roles: KITCHEN },
   {
-    key: 'counter',
+    key: 'cashier',
     label: 'Counter',
     href: '/cashier',
     group: 'Service',
@@ -186,5 +186,5 @@ export function sectionForPathname(pathname: string | null | undefined): Dashboa
  */
 export function isWideSection(pathname: string | null | undefined): boolean {
   const key = sectionForPathname(pathname);
-  return key === 'kitchen' || key === 'menus' || key === 'orders' || key === 'invoices' || key === 'reports' || key === 'counter';
+  return key === 'kitchen' || key === 'menus' || key === 'orders' || key === 'invoices' || key === 'reports' || key === 'cashier';
 }

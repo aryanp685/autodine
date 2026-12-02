@@ -1890,7 +1890,7 @@ export function Cashier({
   return (
     <div data-surface="owner" className="min-h-dvh bg-paper text-gink antialiased">
       {nav}
-      <div className="lg:pl-[244px]">{content}</div>
+      <div className="md:pl-[244px]">{content}</div>
     </div>
   );
 }
