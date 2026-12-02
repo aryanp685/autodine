@@ -51,6 +51,25 @@ const VEG_SUFFIX = /\s*[([]\s*(v|veg|n|nv|non[\s-]?veg)\s*[)\]]\s*$/i;
 const EXPLICIT_NON_VEG = /\b(non[\s-]?veg|nonvegetarian|chicken|mutton|lamb|goat|fish|prawn|shrimp|egg|keema|kheema|bacon|ham|pork|beef|crab|squid|seafood)\b/i;
 
 /**
+ * Hindi and Marathi menus print prices in Devanagari digits ("३२०"),
+ * sometimes after a rupee word ("रु. ३२०"). Both are normalised to ASCII
+ * before any price regex runs, so one parser reads all three languages.
+ */
+export function normaliseDevanagariDigits(value: string): string {
+  return value.replace(/[\u0966-\u096f]/g, (digit) =>
+    String(digit.charCodeAt(0) - 0x0966),
+  );
+}
+
+/**
+ * The same printed evidence in Hindi and Marathi. `\b` does not exist around
+ * Devanagari, so these are matched without word boundaries; every word here
+ * is a meat, fish or egg the menu printed itself.
+ */
+const EXPLICIT_NON_VEG_INDIC =
+  /(चिकन|चिकेन|मटण|मटन|मछली|मासे|झींगा|कोलंबी|कोळंबी|सुरमई|अंडा|अंडे|अंडी|बकरा|मटण)/;
+
+/**
  * Decoration a heading is wrapped in: dashes, stars, unicode rules, pipes.
  */
 const CATEGORY_NOISE = /^[\s\-_=*~•·—–|]+|[\s\-_=*~•·—–|]+$/g;
@@ -58,13 +77,17 @@ const CATEGORY_NOISE = /^[\s\-_=*~•·—–|]+|[\s\-_=*~•·—–|]+$/g;
 const BOILERPLATE = /\b(tax|taxes|gst|vat|service charge|prices? \w* ?inclusive|inclusive of|copyright|www\.|@|phone|call us|timings|happy hours|terms|conditions)\b/i;
 
 /**
- * A price at the end of a line, in the four shapes menus actually use:
- *   320      ₹320       Rs. 320      1,200.50      320/-      320 only
+ * A price at the end of a line, in the shapes menus actually use, including
+ * the Hindi and Marathi print: "320  ₹320  Rs. 320  रु. 320  रुपये 320
+ * 1,200.50  320/-  320 only". Devanagari digits are normalised before this
+ * runs, so "३२०" arrives here as "320".
  */
-const TRAILING_PRICE = /(?:(?:₹|rs\.?|inr)\s*)?([0-9][0-9,]*(?:\.[0-9]{1,2})?)\s*(?:\/-|\/--|only)?\s*\.?$/i;
+const TRAILING_PRICE =
+  /(?:(?:₹|rs\.?|inr|रु\.?|रुपये?)\s*)?([0-9][0-9,]*(?:\.[0-9]{1,2})?)\s*(?:\/-|\/--|only)?\s*\.?$/i;
 
 /** Every price-shaped run in a line, for detecting "Half 180 / Full 320". */
-const ANY_PRICE = /(?:(?:₹|rs\.?|inr)\s*)?([0-9][0-9,]*(?:\.[0-9]{1,2})?)\s*(?:\/-|\/--|only)?/gi;
+const ANY_PRICE =
+  /(?:(?:₹|rs\.?|inr|रु\.?|रुपये?)\s*)?([0-9][0-9,]*(?:\.[0-9]{1,2})?)\s*(?:\/-|\/--|only)?/gi;
 
 /**
  * "Half 240" — a portion word and its price. The shape menus use when one
@@ -72,8 +95,23 @@ const ANY_PRICE = /(?:(?:₹|rs\.?|inr)\s*)?([0-9][0-9,]*(?:\.[0-9]{1,2})?)\s*(?
  * "Chicken 65 360" is a dish, not a portion, and a false variant on an
  * ordinary line is a warning people learn to ignore.
  */
-const VARIANT_PAIR =
-  /\b(half|full|small|large|regular|mini|single|double|quarter|qtr)\b\s*(?:[:\-–—/]\s*)?(?:(?:₹|rs\.?|inr)\s*)?([0-9][0-9,]*(?:\.[0-9]{1,2})?)/gi;
+/**
+ * Portion words in the language the card is printed in: English, and the
+ * Hindi/Marathi words Indian menus actually use for half and full plates.
+ */
+const PORTION_WORDS_EN = 'half|full|small|large|regular|mini|single|double|quarter|qtr';
+const PORTION_WORDS_INDIC = 'हाफ़|हाफ|फ़ुल|फुल|आधी|आधा|पूरा|पूरी';
+
+/**
+ * "Half 240" — a portion word and its price. The shape menus use when one
+ * dish is sold in more than one size. Only real portion words count:
+ * "Chicken 65 360" is a dish, not a portion, and a false variant on an
+ * ordinary line is a warning people learn to ignore.
+ */
+const VARIANT_PAIR = new RegExp(
+  `(?:\\b(${PORTION_WORDS_EN})\\b|(${PORTION_WORDS_INDIC}))\\s*(?:[:\\-–—/]\\s*)?(?:(?:₹|rs\\.?|inr|रु\\.?|रुपये?)\\s*)?([0-9][0-9,]*(?:\\.[0-9]{1,2})?)`,
+  'gi',
+);
 
 /**
  * "Butter Chicken Half 240 / Full 420" -> two real portions, or null when the
@@ -84,9 +122,9 @@ const VARIANT_PAIR =
 export function parseVariantPairs(line: string): ImportedVariant[] | null {
   const pairs: ImportedVariant[] = [];
   for (const match of line.matchAll(VARIANT_PAIR)) {
-    const price = parsePriceToPaise(match[2]);
+    const price = parsePriceToPaise(match[3]);
     if (price === null) continue;
-    const word = match[1].toLowerCase();
+    const word = (match[1] ?? match[2]).toLowerCase();
     const name = word.charAt(0).toUpperCase() + word.slice(1);
     if (pairs.some((p) => p.name === name)) continue;
     pairs.push({ name, pricePaise: price });
@@ -94,7 +132,10 @@ export function parseVariantPairs(line: string): ImportedVariant[] | null {
   return pairs.length >= 2 ? pairs : null;
 }
 
-const SIZE_TAIL = /[\s\-–—:/]*\b(half|full|small|large|regular|mini|single|double|quarter|qtr|plate|piece|pcs?)\s*$/i;
+const SIZE_TAIL = new RegExp(
+  `[\\s\\-–—:/]*(?:\\b(?:half|full|small|large|regular|mini|single|double|quarter|qtr|plate|piece|pcs?)\\b|(?:${PORTION_WORDS_INDIC}))\\s*$`,
+  'i',
+);
 
 /**
  * "Butter Chicken Half" -> "Butter Chicken".
@@ -126,7 +167,7 @@ function cleanName(value: string): string {
 
 /** "1,200.50" -> 120050 paise. Null when the number is not a usable price. */
 export function parsePriceToPaise(raw: string): number | null {
-  const cleaned = raw.replace(/,/g, '');
+  const cleaned = normaliseDevanagariDigits(raw).replace(/,/g, '');
   if (!/^[0-9]+(\.[0-9]{1,2})?$/.test(cleaned)) return null;
 
   const [whole, fraction = ''] = cleaned.split('.');
@@ -148,7 +189,10 @@ export function parsePriceToPaise(raw: string): number | null {
  * about a variant that does not exist. A warning that fires on ordinary
  * menus teaches people to ignore warnings.
  */
-const SIZE_WORDS = /\b(half|full|small|large|regular|mini|single|double|quarter|qtr|plate|piece|pcs?)\b/i;
+const SIZE_WORDS = new RegExp(
+  `(?:\\b(?:half|full|small|large|regular|mini|single|double|quarter|qtr|plate|piece|pcs?)\\b|(?:${PORTION_WORDS_INDIC}))`,
+  'i',
+);
 
 function hasVariantPricing(line: string): boolean {
   if (!SIZE_WORDS.test(line)) return false;
@@ -215,7 +259,7 @@ function nameFromLine(line: string): string {
  * because "Chicken 65" is printed evidence, not inference.
  */
 function nonVegFromName(name: string): boolean | null {
-  return EXPLICIT_NON_VEG.test(name) ? false : null;
+  return EXPLICIT_NON_VEG.test(name) || EXPLICIT_NON_VEG_INDIC.test(name) ? false : null;
 }
 
 /**
@@ -236,7 +280,7 @@ export function parseMenuText(raw: string): MenuImportDraft {
    * above was blank is the only thing the parser needs from them, and it is
    * what separates a heading from an unpriced dish.
    */
-  const rows = raw.replace(/\r\n?/g, '\n').split('\n');
+  const rows = normaliseDevanagariDigits(raw).replace(/\r\n?/g, '\n').split('\n');
 
   let current: ImportedCategory | null = null;
   let itemCount = 0;

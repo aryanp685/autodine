@@ -5,13 +5,25 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MenuImportScreen } from './MenuImportScreen';
 import type { PhotoDraft } from '@/components/PhotoImportPanel';
 
+const state = vi.hoisted(() => ({
+  pairOk: false,
+  attachFails: false,
+  pushed: [] as string[],
+}));
+
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ refresh: () => {}, push: () => {} }),
+  useRouter: () => ({
+    refresh: () => {},
+    push: (url: string) => state.pushed.push(url),
+  }),
   usePathname: () => '/dashboard/menus/import',
 }));
 
 vi.mock('@/app/(staff)/dashboard/menus/import-actions', () => ({
-  attachImportPhotosAction: async () => ({ ok: true, attached: 0, skipped: 0, skippedNames: [] }),
+  attachImportPhotosAction: async () =>
+    state.attachFails
+      ? { ok: false as const, error: 'The photo upload failed.' }
+      : { ok: true as const, attached: 1, skipped: 0, skippedNames: [] },
   previewTextMenuImportAction: async (value: string) => ({
     ok: true as const,
     draft: {
@@ -28,7 +40,8 @@ vi.mock('@/app/(staff)/dashboard/menus/import-actions', () => ({
 }));
 
 vi.mock('@/app/(staff)/dashboard/menus/brand-actions', () => ({
-  createImportPairAction: async () => ({ ok: false }),
+  createImportPairAction: async () =>
+    state.pairOk ? { ok: true as const, menuId: 'm-imported', items: 2 } : { ok: false as const, error: 'nope' },
   extractBrandFromPhotoAction: async () => ({ ok: false }),
   uploadBrandAssetAction: async () => ({ ok: false }),
 }));
@@ -40,6 +53,10 @@ vi.mock('@/components/screens/BrandReview', () => ({
 
 vi.mock('@/components/screens/DesignChooser', () => ({
   DesignChooser: () => <div data-design-chooser>designs</div>,
+}));
+
+vi.mock('@/lib/import/crop', () => ({
+  cropFromImage: async () => ({ dataUrl: 'data:image/jpeg;base64,AAAA' }),
 }));
 
 const photoDraft: PhotoDraft = {
@@ -55,8 +72,8 @@ const photoDraft: PhotoDraft = {
     ],
   },
   missingPrice: false,
-  crops: [],
-  file: null,
+  crops: [{ categoryIndex: 0, itemIndex: 0, box: { page: 1, x: 0, y: 0, w: 10, h: 10 } }],
+  file: new File(['x'], 'menu.jpg', { type: 'image/jpeg' }),
 };
 
 vi.mock('@/components/PhotoImportPanel', () => ({
@@ -74,6 +91,9 @@ let host: HTMLDivElement;
 
 beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  state.pairOk = false;
+  state.attachFails = false;
+  state.pushed = [];
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
@@ -165,5 +185,24 @@ describe('saving a draft', () => {
     ) as HTMLButtonElement | undefined;
     expect(save?.disabled).toBe(false);
     expect(host.textContent).toContain('Ready to save');
+  });
+
+  it('tells the owner when the dish photos could not be copied', async () => {
+    // The menu saves without its photos when the upload fails. Swallowing that
+    // leaves empty photo slots the owner cannot explain.
+    state.pairOk = true;
+    state.attachFails = true;
+    await act(async () => root.render(<MenuImportScreen visionEnabled role="owner" />));
+    await click(host.querySelector('[data-testid="photo-read"]'));
+
+    const save = Array.from(host.querySelectorAll('button')).find((button) =>
+      button.textContent?.includes('as a draft'),
+    );
+    await click(save ?? null);
+    await act(async () => {});
+
+    const handoff = state.pushed.at(-1) ?? '';
+    expect(decodeURIComponent(handoff)).toContain('could not be copied');
+    expect(handoff).toContain('menu=m-imported');
   });
 });

@@ -151,7 +151,7 @@ async function readRememberedMenu(): Promise<string | null> {
   }
 }
 
-export async function getMenuEditorData(): Promise<MenuEditorData | null> {
+export async function getMenuEditorData(preferredMenuId?: string): Promise<MenuEditorData | null> {
   const staff = await getStaffContextDetailed();
 
   // Nested rather than a compound condition: a narrowed && does not carry into
@@ -176,11 +176,16 @@ export async function getMenuEditorData(): Promise<MenuEditorData | null> {
    * Every menu, drafts included -- this is the editor, and a draft is exactly
    * what gets edited before it goes live.
    *
-   * Which one is being edited comes from a cookie rather than the URL, so that
-   * every existing form in this screen keeps its action and its redirect
-   * unchanged. A URL would have meant threading a menu id through twenty
-   * forms, and the first one anybody forgot would silently save into the
-   * other menu.
+   * Which one is being edited normally comes from a cookie rather than the
+   * URL, so that every existing form in this screen keeps its action and its
+   * redirect unchanged. A URL would have meant threading a menu id through
+   * twenty forms, and the first one anybody forgot would silently save into
+   * the other menu.
+   *
+   * The one exception is the import hand-off: it names the draft it just
+   * created, because the cookie still points at whatever was open before and
+   * the owner would otherwise land on the wrong menu and never see the import.
+   * The id is only honoured when it belongs to this restaurant's menus.
    */
   const { data: menuRows, error: menuError } = await supabase
     .from('menus')
@@ -208,7 +213,7 @@ export async function getMenuEditorData(): Promise<MenuEditorData | null> {
   }
 
   const remembered = await readRememberedMenu();
-  const menu = chooseMenu(allMenus, remembered) ?? allMenus[0];
+  const menu = chooseMenu(allMenus, preferredMenuId ?? remembered) ?? allMenus[0];
 
   // Separate queries rather than an embedded select: lib/db/database.ts is
   // hand-written and does not declare every relationship, so an embed such as

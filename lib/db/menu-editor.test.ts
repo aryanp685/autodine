@@ -161,4 +161,44 @@ describe('getMenuEditorData', () => {
     expect(data?.categories[0].itemCount).toBe(1);
     expect(data?.items.filter((i) => !i.categoryId)).toHaveLength(1);
   });
+
+  it('opens the menu the import hand-off names, not the remembered one', async () => {
+    // The import redirect carries ?menu=<draft>. Without this the owner lands
+    // on whatever menu the cookie still points at, and the draft they just
+    // created looks like it was never saved.
+    mocks.staff.result = signedIn(
+      fakeSupabase({
+        menus: [
+          { id: 'm-old', name: 'Old menu', is_published: true },
+          { id: 'm-imported', name: 'Imported draft', is_published: false },
+        ],
+        categories: [],
+        items: [],
+      })
+    );
+
+    const data = await getMenuEditorData('m-imported');
+
+    expect(data?.menuId).toBe('m-imported');
+    expect(data?.menuName).toBe('Imported draft');
+  });
+
+  it('ignores a menu id that is not one of this restaurant’s menus', async () => {
+    // The id arrives in the URL, so it is user input: an id from another
+    // account must never open that account's menu.
+    mocks.staff.result = signedIn(
+      fakeSupabase({
+        menus: [
+          { id: 'm-1', name: 'Main menu', is_published: true },
+          { id: 'm-2', name: 'Draft', is_published: false },
+        ],
+        categories: [],
+        items: [],
+      })
+    );
+
+    const data = await getMenuEditorData('m-from-another-restaurant');
+
+    expect(data?.menuId).toBe('m-1');
+  });
 });

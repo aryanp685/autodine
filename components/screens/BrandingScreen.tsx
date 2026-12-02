@@ -163,17 +163,31 @@ export function BrandingScreen({
             {!live ? <em>· nothing can save</em> : null}
           </p>
         </div>
+        {/* Each line under the address says what it is. A bare tagline sitting
+            under a URL reads as leftover placeholder text, and a capped
+            "GUESTS CAN ORDER" hides the part the owner actually needs: that
+            payment stays at the counter. */}
         <div className="overview-clock branding-clock">
           <span className="overview-clock-label">The storefront</span>
           <strong className="tnum">{`/menu?s=${data?.slug || 'your-address'}`}</strong>
-          <span>{data?.tagline ? data.tagline : 'Your tagline appears here'}</span>
-          <span className="counter-live">
-            {live && data?.orderingOpen !== false
-              ? 'Guests can order'
-              : live
-                ? 'Closed — new orders blocked'
-                : 'Not connected'}
-          </span>
+          <dl className="branding-facts">
+            <div>
+              <dt>Tagline</dt>
+              <dd>
+                {data?.tagline ? data.tagline : 'Not set yet — the menu shows your name alone.'}
+              </dd>
+            </div>
+            <div>
+              <dt>Ordering</dt>
+              <dd>
+                {live
+                  ? data?.orderingOpen !== false
+                    ? 'Open — guests order from the QR and pay at the counter.'
+                    : 'Closed — guests see the menu, new orders are blocked.'
+                  : 'Preview — nothing saves until this outlet is connected.'}
+              </dd>
+            </div>
+          </dl>
         </div>
       </header>
 

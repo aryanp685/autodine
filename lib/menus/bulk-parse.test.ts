@@ -365,3 +365,37 @@ describe('parseMenuXlsx', () => {
     vi.resetModules();
   });
 });
+
+describe('Hindi and Marathi menus', () => {
+  it('reads a price printed in Devanagari digits', () => {
+    expect(parsePriceToPaise('३२०')).toBe(32000);
+    expect(parsePriceToPaise('१,२००')).toBe(120000);
+  });
+
+  it('reads a card with a Hindi heading, rupee word and Devanagari prices', () => {
+    const draft = parseMenuText(
+      ['स्टार्टर्स', 'पनीर टिक्का रु. ३२०', 'चिकन टिक्का ₹३८०', '', 'मुख्य व्यंजन', 'दाल मखनी २८०'].join(
+        '\n',
+      ),
+    );
+
+    expect(draft.categories.map((category) => category.name)).toEqual(['स्टार्टर्स', 'मुख्य व्यंजन']);
+    expect(draft.categories[0].items.map((item) => item.pricePaise)).toEqual([32000, 38000]);
+    expect(draft.categories[1].items[0].pricePaise).toBe(28000);
+    expect(draft.issues).toEqual([]);
+  });
+
+  it('marks a dish whose name prints meat in Devanagari as non-veg', () => {
+    const draft = parseMenuText(['मुख्य व्यंजन', 'चिकन करी ४२०', 'पनीर करी ३६०'].join('\n'));
+
+    expect(draft.categories[0].items[0].isVeg).toBe(false);
+    expect(draft.categories[0].items[1].isVeg).toBeNull();
+  });
+
+  it('reads half and full plates printed in Hindi', () => {
+    const draft = parseMenuText(['बिर्याणी', 'चिकन बिर्याणी हाफ २२० / फुल ३८०'].join('\n'));
+    const item = draft.categories[0].items[0];
+
+    expect(item.variants?.map((variant) => variant.pricePaise)).toEqual([22000, 38000]);
+  });
+});

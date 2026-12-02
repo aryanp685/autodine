@@ -243,7 +243,13 @@ export function MenuImportScreen({
             const failed = crops.length - ready.length;
             if (ready.length > 0) {
               const attached = await attachImportPhotosAction(result.menuId, ready);
-              if (attached.ok && attached.skipped > 0) {
+              if (!attached.ok) {
+                // The menu saved but the photos did not: say so here, or the
+                // owner finds empty photo slots later and cannot tell why.
+                photoNote = ` ${ready.length} dish photo${ready.length === 1 ? '' : 's'} could not be copied (${
+                  'error' in attached ? attached.error : 'the upload failed'
+                }) — add them by hand in the editor.`;
+              } else if (attached.skipped > 0) {
                 const names =
                   attached.skippedNames.length > 0 ? ` (${attached.skippedNames.join(', ')})` : '';
                 photoNote = ` ${attached.skipped} photo${attached.skipped === 1 ? '' : 's'} could not be copied${names} — add them by hand in the editor.`;

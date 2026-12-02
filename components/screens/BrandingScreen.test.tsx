@@ -187,6 +187,23 @@ describe('Branding, the redesign', () => {
     expect(html).toContain('Nothing is published yet.');
     expect(html).toContain('href="/dashboard/menus"');
   });
+
+  it('labels the words under the storefront address', () => {
+    // The tagline used to sit bare under the URL and read as leftover
+    // placeholder text, and the ordering line was a capped "GUESTS CAN ORDER"
+    // that never said payment stays at the counter.
+    const html = render(data());
+    expect(html).toContain('Tagline');
+    expect(html).toContain('North Indian, since 1998');
+    expect(html).toContain('Ordering');
+    expect(html).toContain('guests order from the QR and pay at the counter.');
+    expect(html).not.toContain('Guests can order');
+  });
+
+  it('says what a missing tagline means instead of leaving a gap', () => {
+    const html = render(data({ tagline: '' } as Partial<BrandingScreenData>));
+    expect(html).toContain('Not set yet — the menu shows your name alone.');
+  });
 });
 
 describe('BrandingScreen, the storefront design section', () => {

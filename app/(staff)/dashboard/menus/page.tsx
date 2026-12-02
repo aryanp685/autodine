@@ -19,16 +19,19 @@ export default async function MenusPage({
     sort?: string;
     cat?: string;
     bulk?: string;
+    menu?: string;
   }>;
 }) {
   // `q`, `show` and `sort` narrow the dish table. They are read here so the
   // screen stays a server component and the filter survives a reload.
   // `bulk` swaps the single-dish form for the bulk add panel, the same way.
-  const { error, notice, item, undo, q, show, sort, cat, bulk } = await searchParams;
+  // `menu` is the import hand-off: it opens the draft that was just created
+  // instead of whatever menu this device was editing before.
+  const { error, notice, item, undo, q, show, sort, cat, bulk, menu } = await searchParams;
 
   // Null means Supabase is not configured: the screen renders its demo rows
   // and keeps every control inert rather than pretending to save.
-  const [data, outlet] = await Promise.all([getMenuEditorData(), getOutletBar()]);
+  const [data, outlet] = await Promise.all([getMenuEditorData(menu), getOutletBar()]);
 
   return (
     <MenuEditorScreen
