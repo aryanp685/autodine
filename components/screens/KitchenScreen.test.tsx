@@ -126,6 +126,7 @@ describe('Kitchen board', () => {
   it('says it is a demo board rather than looking live', () => {
     const html = renderToStaticMarkup(<Kitchen />);
     expect(html).toContain('demo mode');
+    expect(html).toContain('Kitchen board');
     expect(html).toContain('Demo board · local only');
   });
 
@@ -284,7 +285,7 @@ describe('Kitchen board', () => {
     );
 
     expect(html).toContain('No open tickets');
-    expect(html).not.toContain('Kitchen · demo mode');
+    expect(html).not.toContain('Kitchen board · demo mode');
   });
 
   /* ------------------------------------------------------------ dead buttons */

@@ -1661,7 +1661,7 @@ export function Kitchen({
         <div className="overview-welcome-copy">
           <p className="overview-eyebrow">
             <span aria-hidden="true" />
-            {live ? 'Kitchen · live board' : 'Kitchen · demo mode'}
+            {live ? 'Kitchen board · live' : 'Kitchen board · demo mode'}
           </p>
           <h1>{live ? data?.restaurantName || 'Kitchen' : restaurant.name}</h1>
           <p className="overview-intro">
