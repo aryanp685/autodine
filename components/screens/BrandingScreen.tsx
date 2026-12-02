@@ -184,7 +184,7 @@ export function BrandingScreen({
                   ? data?.orderingOpen !== false
                     ? 'Open — guests order from the QR and pay at the counter.'
                     : 'Closed — guests see the menu, new orders are blocked.'
-                  : 'Preview — nothing saves until this outlet is connected.'}
+                  : 'Preview only — guests order from the QR and pay at the counter. Nothing saves yet.'}
               </dd>
             </div>
           </dl>

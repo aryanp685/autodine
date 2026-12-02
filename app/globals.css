@@ -1514,6 +1514,14 @@ select::-ms-expand { display: none; }
   html { scroll-behavior: smooth; }
 }
 
+/* The staff bar is sticky, so a control the browser scrolls to (a click, a
+   focused field, an in-page jump) would otherwise land under it and be
+   covered. The margin is the bar's height plus a breath, and it only exists
+   inside the staff surface, where that bar does. */
+[data-surface='owner'] :where(input, textarea, select, button, [tabindex], a[href^='#']) {
+  scroll-margin-top: 84px;
+}
+
 /* The serif italic accent word in a headline keeps a brass underline that
    draws itself once the line has landed. Decorative only -- the word is
    already legible before the underline exists. */

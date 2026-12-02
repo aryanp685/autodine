@@ -204,6 +204,16 @@ describe('Branding, the redesign', () => {
     const html = render(data({ tagline: '' } as Partial<BrandingScreenData>));
     expect(html).toContain('Not set yet — the menu shows your name alone.');
   });
+
+  it('still explains ordering when the outlet is only a preview', () => {
+    // In preview the line used to read "Preview — nothing saves until this
+    // outlet is connected", which named the state but never the rule an owner
+    // opens this page to check: guests order from the QR and pay at the counter.
+    const html = render(null);
+    expect(html).toContain('Preview only — guests order from the QR and pay at the counter.');
+    expect(html).toContain('Nothing saves yet');
+    expect(html).not.toContain('nothing saves until this outlet is connected');
+  });
 });
 
 describe('BrandingScreen, the storefront design section', () => {
