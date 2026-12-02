@@ -2551,9 +2551,8 @@ export function Kitchen({
  * is a rectangle, and a pill means "status" everywhere else in this product.
  */
 function kbBtn(tone: 'solid' | 'quiet' | 'danger'): string {
-  /* The advance button is the accent, not the brand green: on this board the
-     grass tone read as a foreign colour against the orange columns, and the
-     one control a cook hits fifty times a shift has to look like the board. */
+  /* The advance button is the accent, never a second colour: the one control
+     a cook hits fifty times a shift has to look like the board. */
   if (tone === 'solid') return btn('accent', 'md');
   if (tone === 'danger') return btn('danger', 'sm');
   return btn('quiet', 'sm');

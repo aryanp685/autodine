@@ -211,7 +211,7 @@ function ModeRadio({
   disabled: boolean;
 }) {
   return (
-    <label className={`flex cursor-pointer items-start gap-3 rounded-[10px] border px-3 py-2.5 transition-colors ${checked ? 'border-grass bg-[color-mix(in_oklab,var(--p-accent-wash)_45%,transparent)]' : 'border-hair bg-paper hover:border-hair-strong'} ${disabled ? 'cursor-not-allowed opacity-60' : ''}`}>
+    <label className={`flex cursor-pointer items-start gap-3 rounded-[10px] border px-3 py-2.5 transition-colors ${checked ? 'border-[var(--p-accent)] bg-[color-mix(in_oklab,var(--p-accent-wash)_45%,transparent)]' : 'border-hair bg-paper hover:border-hair-strong'} ${disabled ? 'cursor-not-allowed opacity-60' : ''}`}>
       <input type="radio" name={name} value={value} checked={checked} onChange={onChange} disabled={disabled} className="mt-1" />
       <span>
         <span className="block text-[12.5px] font-medium text-gink">{title}</span>

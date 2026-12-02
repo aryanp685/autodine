@@ -56,7 +56,7 @@ export function OrderStatusRefresh({ slug, code, token, status, awaitingConfirma
     <p className="inline-flex items-center gap-1.5 text-[11.5px] text-gink-46">
       <span
         aria-hidden="true"
-        className="size-1.5 rounded-full bg-grass [animation:gbar_260ms_ease-out_both] motion-reduce:animate-none"
+        className="size-1.5 rounded-full bg-[var(--p-accent)] [animation:gbar_260ms_ease-out_both] motion-reduce:animate-none"
       />
       Status updates on its own — no need to reload
     </p>

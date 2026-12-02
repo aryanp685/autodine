@@ -44,7 +44,7 @@ export function OperatingModePanel({
                 key={mode}
                 className={[
                   'flex cursor-pointer flex-col gap-2 rounded-[var(--p-r-block)] border p-3.5 transition-colors',
-                  selected ? 'border-grass bg-[var(--p-accent-wash)]' : 'border-hair bg-paper',
+                  selected ? 'border-[var(--p-accent)] bg-[var(--p-accent-wash)]' : 'border-hair bg-paper',
                   disabled ? 'cursor-not-allowed opacity-70' : '',
                 ].join(' ')}
               >

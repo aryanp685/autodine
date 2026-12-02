@@ -180,7 +180,7 @@ export function InvoiceNotesPanel({ notes, sources }: { notes: InvoiceNoteRow[];
                     </label>
                     <div className="flex items-center gap-2">
                       <button type="submit" disabled={pending}
-                        className="rounded-[var(--p-r-control)] bg-grass px-3 py-2 text-[11.5px] font-semibold text-cream disabled:opacity-50">
+                        className="rounded-[var(--p-r-control)] bg-[var(--p-accent)] px-3 py-2 text-[11.5px] font-semibold text-[var(--p-on-ink)] disabled:opacity-50">
                         Issue {kindLabel(open.kind).toLowerCase()}
                       </button>
                       <button type="button" onClick={() => setIssueFor(null)}
@@ -206,7 +206,7 @@ export function InvoiceNotesPanel({ notes, sources }: { notes: InvoiceNoteRow[];
                   <div className="min-w-0">
                     <p className="font-mono text-[12px] text-gink">
                       {note.documentNumber}
-                      <span className={`ml-2 rounded-full px-2 py-0.5 text-[9px] font-semibold uppercase tracking-[0.12em] ${note.status === 'issued' ? 'bg-grass/10 text-grass' : 'bg-paper-deep text-gink-46'}`}>
+                      <span className={`ml-2 rounded-full px-2 py-0.5 text-[9px] font-semibold uppercase tracking-[0.12em] ${note.status === 'issued' ? 'bg-[var(--p-live-soft)] text-[var(--p-live)]' : 'bg-paper-deep text-gink-46'}`}>
                         {note.status}
                       </span>
                     </p>
@@ -250,7 +250,7 @@ export function InvoiceNotesPanel({ notes, sources }: { notes: InvoiceNoteRow[];
                     </label>
                     <div className="flex items-center gap-2">
                       <button type="submit" disabled={pending}
-                        className="rounded-[var(--p-r-control)] bg-grass px-3 py-2 text-[11.5px] font-semibold text-cream disabled:opacity-50">
+                        className="rounded-[var(--p-r-control)] bg-[var(--p-accent)] px-3 py-2 text-[11.5px] font-semibold text-[var(--p-on-ink)] disabled:opacity-50">
                         Void note
                       </button>
                       <button type="button" onClick={() => setVoidFor(null)}

@@ -79,6 +79,7 @@ export function MenuEditorScreen({
   query,
   show,
   sort,
+  cat,
   bulkMode,
   enhanceConfigured,
 }: {
@@ -96,6 +97,8 @@ export function MenuEditorScreen({
   show?: string;
   /** `menu` | `name` | `price-asc` | `price-desc` from `?sort=`. */
   sort?: string;
+  /** A category id from `?cat=` — the table shows only that category. */
+  cat?: string;
   /** `?bulk=1` — show the bulk add panel instead of the single-dish form. */
   bulkMode?: boolean;
   /** The description writer is switched on for this deployment. */
@@ -273,10 +276,14 @@ export function MenuEditorScreen({
   });
 
   const rows = (() => {
-    const base = tableRows.filter((i) => (live ? true : i.category === 'curries'));
-    if (!live || !filtered) return inMenuOrder(base);
+    // The sample board keeps itself to one category unless the owner has asked
+    // for a different one from the rail; a chosen category always wins.
+    const base = tableRows.filter((i) => (live || cat ? true : i.category === 'curries'));
+    const narrowedByCategory = cat ? base.filter((i) => i.category === cat) : base;
+    if (!live || !filtered) return inMenuOrder(narrowedByCategory);
     const needle = q.toLowerCase();
     const narrowed = base.filter((i) => {
+      if (cat && i.category !== cat) return false;
       if (needle && !i.name.toLowerCase().includes(needle)) return false;
       if (showFilter === 'available') return Boolean(i.available);
       if (showFilter === 'soldout') return !i.available;
@@ -320,7 +327,7 @@ export function MenuEditorScreen({
             middle, categories on the left, and the dish you pick opens on the right.
           </p>
           <div className="overview-actions">
-            <BtnLink href="/dashboard/menus/import" tone="primary" size="sm">
+            <BtnLink href="/dashboard/menus/import" tone="accent" size="sm">
               Import a menu
             </BtnLink>
             <Link href="/dashboard/menus/translate" className="overview-action-secondary">
@@ -346,7 +353,7 @@ export function MenuEditorScreen({
                 : 'Sample dishes'}
           </span>
           <span className="menu-live">
-            <Dot tone={!live ? 'idle' : data?.published ? 'live' : 'alert'} />
+            <Dot tone={!live ? 'idle' : data?.published ? 'accent' : 'alert'} />
             {!live
               ? 'Preview · nothing saved'
               : data?.published
@@ -529,7 +536,18 @@ export function MenuEditorScreen({
                           key={c.id}
                           className="flex items-baseline justify-between gap-2 border-b border-hair py-1.5 last:border-b-0"
                         >
-                          <span className="text-[12.5px] text-gink">{c.name}</span>
+                          {/* The category is a filter: tapping it narrows the
+                              board to that category's dishes. Its accessible
+                              name says "category" so a screen reader does not
+                              announce a bare word that could be anything. */}
+                          <Link
+                            href={`/dashboard/menus?cat=${encodeURIComponent(c.id)}`}
+                            aria-label={`${c.name} category`}
+                            data-cat-active={cat === c.id ? 'true' : undefined}
+                            className={`rounded-[var(--p-r-chip)] text-[12.5px] no-underline outline-offset-2 hover:underline data-[cat-active=true]:font-semibold data-[cat-active=true]:text-[var(--p-accent)] ${cat && cat !== c.id ? 'text-gink-64' : 'text-gink'}`}
+                          >
+                            {c.name}
+                          </Link>
                           <span className="flex items-center gap-1 text-[11.5px] text-gink-46 tabular-nums">
                             {/* Where the category sits in the menu. The
                                 arrows are plain submits: the same no-JS form
@@ -651,16 +669,22 @@ export function MenuEditorScreen({
                 </>
               ) : (
                 <ul className="m-0 flex list-none flex-col p-0">
-                  {categories.map((c, i) => (
+                  {categories.map((c) => (
                     <li
                       key={c.id}
-                      data-category-active={i === 2 ? 'true' : undefined}
+                      data-category-active={cat === c.id ? 'true' : undefined}
                       className={[
                         'flex items-baseline justify-between gap-2 rounded-[var(--p-r-chip)] px-2 py-1.5 text-[12.5px]',
-                        i === 2 ? 'bg-gink-07 font-medium text-gink' : 'text-gink-64',
+                        cat === c.id ? 'bg-gink-07 font-medium text-gink' : 'text-gink-64',
                       ].join(' ')}
                     >
-                      <span>{c.name}</span>
+                      <Link
+                        href={`/dashboard/menus?cat=${encodeURIComponent(c.id)}`}
+                        aria-label={`${c.name} category`}
+                        className="no-underline outline-offset-2 hover:underline"
+                      >
+                        {c.name}
+                      </Link>
                       <span className="text-[11.5px] text-gink-46 tabular-nums">{c.count}</span>
                     </li>
                   ))}
@@ -894,7 +918,11 @@ export function MenuEditorScreen({
               </Empty>
             )}
 
-            {live && filtered && (
+            {/* A category filter can leave five rows or fewer, which used to
+                drop the whole filter bar — and with it the only "Show every
+                category" door out of the filter. Keep the bar whenever a
+                filter is on, whatever the row count. */}
+            {(filtered || cat) && (
               <form
                 method="get"
                 action="/dashboard/menus"
@@ -903,6 +931,7 @@ export function MenuEditorScreen({
                 className="mb-2.5 flex flex-wrap items-end gap-2"
               >
                 {selectedId && <input type="hidden" name="item" value={selectedId} />}
+                {cat && <input type="hidden" name="cat" value={cat} />}
                 <label className="block min-w-[180px] max-w-full flex-1">
                   <span className="mb-1 block text-[11.5px] font-medium text-gink-46">
                     Find a dish
@@ -950,6 +979,14 @@ export function MenuEditorScreen({
                     className={btn('quiet', 'sm')}
                   >
                     Clear
+                  </Link>
+                )}
+                {cat && (
+                  <Link
+                    href={selectedId ? `/dashboard/menus?item=${encodeURIComponent(selectedId)}` : '/dashboard/menus'}
+                    className={btn('quiet', 'sm')}
+                  >
+                    Show every category
                   </Link>
                 )}
               </form>
@@ -1065,7 +1102,9 @@ export function MenuEditorScreen({
                                     knob, no border, no pill around the label.
                                     It used to be a bordered pill containing a
                                     green track -- the only control of that
-                                    shape on the page. */}
+                                    shape on the page. The on-track is accent
+                                    now: green read as a foreign colour on the
+                                    orange board. */}
                                 <SubmitButton
                                   bare
                                   data-availability={i.available ? 'on' : 'off'}
@@ -1096,7 +1135,7 @@ export function MenuEditorScreen({
                                   aria-hidden="true"
                                   className={[
                                     'size-1.5 rounded-full',
-                                    i.available ? 'bg-grass' : 'bg-gink-28',
+                                    i.available ? 'bg-[var(--p-accent)]' : 'bg-gink-28',
                                   ].join(' ')}
                                 />
                                 {i.available ? 'Available' : 'Sold out'}
@@ -1270,7 +1309,7 @@ export function MenuEditorScreen({
                   </Field>
                 </div>
 
-                <SubmitButton tone="ghost" size="md" pendingLabel="Saving…" className="w-full" disabled={!live}>
+                <SubmitButton tone="accent" size="md" pendingLabel="Saving…" className="w-full" disabled={!live}>
                   Save draft
                 </SubmitButton>
               </form>
@@ -1544,6 +1583,7 @@ export function MenuEditorScreen({
                 <form action={publishMenuAction}>
                   <input type="hidden" name="menuId" value={data?.menuId ?? ''} />
                   <SubmitButton
+                    tone="accent"
                     pendingLabel="Publishing…"
                     className="w-full"
                     size="md"

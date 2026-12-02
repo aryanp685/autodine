@@ -57,17 +57,18 @@ export function btn(tone: BtnTone = 'solid', size: BtnSize = 'md'): string {
        had two hierarchies and neither was obvious. A filled action is the
        accent, full stop; the ink is for type and for the rail's scrim. */
     solid:
-      'bg-grass text-cream hover:bg-grass-strong active:bg-grass-strong',
+      'bg-[var(--p-accent)] text-[var(--p-on-ink)] hover:bg-[var(--p-accent-strong)] active:bg-[var(--p-accent-strong)]',
     primary:
-      'bg-grass text-cream hover:bg-grass-strong active:bg-grass-strong',
-    /* The public-site action: deep forest with a white label. The product's
-       owner screens keep the grass tone; the marketing and auth surfaces use
-       this one so the premium white palette has a single, calm action colour. */
+      'bg-[var(--p-accent)] text-[var(--p-on-ink)] hover:bg-[var(--p-accent-strong)] active:bg-[var(--p-accent-strong)]',
+    /* The public-site action: deep forest with a white label. Only the
+       marketing page uses it -- its palette is cream and forest, outside the
+       product's token layer -- so a product screen and a landing page never
+       share a fill. */
     forest:
       'bg-forest text-white hover:bg-forest-strong active:bg-forest-strong',
-    /* The owner surface's own action: the burnt-orange accent as a fill with
-       the surface's own light ink, so a primary button reads the same orange
-       as the rail's current row. Used by the Overview's main call to action. */
+    /* The same burnt-orange fill under its own name, for callers that name the
+       colour instead of the rank. It is identical to `solid` on purpose: one
+       filled action colour in the product. */
     accent:
       'bg-[var(--p-accent)] text-[var(--p-on-ink)] hover:bg-[var(--p-accent-strong)] active:bg-[var(--p-accent-strong)]',
     ghost:

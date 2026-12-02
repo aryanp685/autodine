@@ -187,7 +187,7 @@ export function InvoiceScreen({ invoice, shared = false, staffRole }: { invoice:
       : 'max-w-[80mm] p-3 text-[11.5px]';
 
   return (
-    <div className="min-h-dvh bg-paper-deep text-gink antialiased">
+    <div data-surface="owner" className="min-h-dvh bg-paper-deep text-gink antialiased">
       <style>{`@media print { @page { size: ${page.size}; margin: ${page.margin}; } }`}</style>
       <div className="sticky top-0 z-10 border-b border-hair bg-paper px-4 py-3 print:hidden">
         <div className="mx-auto flex max-w-[820px] flex-wrap items-center justify-between gap-3">

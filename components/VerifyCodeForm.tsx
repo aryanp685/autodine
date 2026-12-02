@@ -112,7 +112,7 @@ export function VerifyCodeForm({
       <button
         type="submit"
         disabled={sending || !complete}
-        className="mt-3 h-11 w-full rounded-full bg-grass text-[13.5px] font-semibold text-cream transition active:scale-[0.99] disabled:opacity-40"
+        className="g-primary mt-3 h-11 w-full rounded-full text-[13.5px] font-semibold active:scale-[0.99]"
       >
         {sending ? 'Checking…' : (cta ?? 'Open the menu')}
       </button>

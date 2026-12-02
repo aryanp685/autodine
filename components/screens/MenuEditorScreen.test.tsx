@@ -84,7 +84,14 @@ const item = (id: string, name: string, over: ItemOverride = {}): EditorItem => 
 const render = (
   d: MenuEditorData | null,
   undo?: string,
-  filters: { query?: string; show?: string; sort?: string; bulkMode?: boolean; enhanceConfigured?: boolean } = {}
+  filters: {
+    query?: string;
+    show?: string;
+    sort?: string;
+    cat?: string;
+    bulkMode?: boolean;
+    enhanceConfigured?: boolean;
+  } = {}
 ) => renderToStaticMarkup(<MenuEditorScreen data={d} undo={undo} {...filters} />);
 
 /** Nine dishes, enough that the find bar is worth showing. */
@@ -553,6 +560,37 @@ describe('MenuEditorScreen, finding a dish in a menu that grows', () => {
       })
     );
     expect(html).not.toContain('data-menu-filter');
+  });
+
+  it('keeps the way out when a category filter leaves a short table', () => {
+    // A category with four dishes drops the find bar (it is furniture over so
+    // few rows), which used to drop the "Show every category" link with it and
+    // leave the owner stuck inside the filter.
+    const html = render(
+      data({
+        categories: [
+          { id: 'c-1', name: 'Starters', itemCount: 4, sortOrder: 0 },
+          { id: 'c-2', name: 'Breads', itemCount: 6, sortOrder: 1 },
+        ],
+        items: [item('a', 'Paneer Tikka'), item('b', 'Dal Bukhara')],
+      }),
+      undefined,
+      { cat: 'c-1' }
+    );
+
+    expect(html).toContain('Show every category');
+  });
+
+  it('narrows the sample board to the category the owner picked', () => {
+    // The sample board shows one category by default; a rail click has to win
+    // over that default, or the rail looks broken in the demo. The editor
+    // panel beside the table names the selected dish too, so the check reads
+    // the table body rather than the whole page.
+    const html = render(null, undefined, { cat: 'breads' });
+    expect(html).toContain('Show every category');
+    const tbody = html.slice(html.indexOf('<tbody>'), html.indexOf('</tbody>'));
+    expect(tbody).toContain('Garlic Naan');
+    expect(tbody).not.toContain('Butter Chicken');
   });
 
   it('offers a find bar once the table is long enough to need one', () => {

@@ -236,7 +236,7 @@ export function Panel({
       <div className="relative flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 rounded-t-[calc(var(--p-r-card)-1px)] border-b border-hair bg-[color-mix(in_oklab,var(--p-accent-wash)_60%,transparent)] px-5 py-4">
         <span
           aria-hidden="true"
-          className="absolute top-1/2 left-0 h-[18px] w-[3px] -translate-y-1/2 rounded-r-full bg-grass"
+          className="absolute top-1/2 left-0 h-[18px] w-[3px] -translate-y-1/2 rounded-r-full bg-[var(--p-accent)]"
         />
         <div className="flex items-baseline gap-2.5">
           <h2 className="text-[13.5px] font-semibold tracking-[-0.014em] text-gink">{title}</h2>
@@ -761,7 +761,7 @@ export function Tag({ tone = 'neutral', children }: { tone?: PillTone; children:
     due: 'bg-[var(--p-due-soft)] text-[var(--p-due)]',
     failed: 'bg-[var(--p-due-soft)] text-[var(--p-due)]',
     neutral: 'bg-paper-deep text-gink-64',
-    ink: 'bg-grass text-cream',
+    ink: 'bg-[var(--p-accent)] text-[var(--p-on-ink)]',
   };
   return (
     <span
@@ -805,7 +805,7 @@ export function SwitchTrack({ on, className = '' }: { on: boolean; className?: s
       aria-hidden="true"
       className={[
         'relative inline-flex h-[31px] w-[51px] shrink-0 items-center rounded-full transition-colors duration-200 ease-[var(--o-ease)]',
-        on ? 'bg-grass' : 'bg-[color-mix(in_oklab,var(--p-ink)_16%,transparent)]',
+        on ? 'bg-[var(--p-accent)]' : 'bg-[color-mix(in_oklab,var(--p-ink)_16%,transparent)]',
         className,
       ].join(' ')}
     >
@@ -820,11 +820,12 @@ export function SwitchTrack({ on, className = '' }: { on: boolean; className?: s
 }
 
 /** A dot, for a status that is stated in words next to it. */
-export function Dot({ tone = 'live' }: { tone?: 'live' | 'idle' | 'alert' }) {
+export function Dot({ tone = 'live' }: { tone?: 'live' | 'idle' | 'alert' | 'accent' }) {
   const tones = {
-    live: 'bg-grass',
+    live: 'bg-[var(--p-live)]',
     idle: 'bg-gink-28',
     alert: 'bg-[var(--p-due)]',
+    accent: 'bg-[var(--p-accent)]',
   } as const;
   return <span aria-hidden="true" className={['size-1.5 shrink-0 rounded-full', tones[tone]].join(' ')} />;
 }

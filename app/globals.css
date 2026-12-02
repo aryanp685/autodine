@@ -762,6 +762,17 @@ body {
 [data-flow-root] .g-primary:active { transform: scale(0.985); }
 [data-flow-root] .g-primary:disabled { filter: grayscale(0.4); opacity: 0.5; }
 
+/* A primary action that has just been completed ("Added to your order").
+   It keeps the same fill the button wore a moment ago -- the restaurant's
+   accent, or its published brand primary -- so confirmation never flashes a
+   colour that belongs to someone else's palette. */
+[data-flow-root] .g-primary--done {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0)),
+    var(--brand-primary, var(--p-accent));
+  color: var(--brand-primary-ink, var(--p-on-ink));
+}
+
 /* ---- brand theme (opt-in, migration 20261103000100) ----------------------
    A restaurant that published a brand profile carries data-brand on its flow
    root (lib/branding/guest-theme.ts). Everything below FALLS BACK to the
@@ -1307,11 +1318,6 @@ body {
   --color-plum: #7d2b6b;
   --color-plum-strong: #631f55;
   --color-plum-soft: #f4e9f1;
-
-  /* The action colour the owner chose: a light grass green on the buttons.
-     Espresso sits on it (10:1); white does not. */
-  --color-grass: #1fd655;
-  --color-grass-strong: #17b84a;
 
   --color-brand: #207030;
   --color-brand-soft: #2c8a3f;

@@ -17,13 +17,14 @@ export default async function MenusPage({
     q?: string;
     show?: string;
     sort?: string;
+    cat?: string;
     bulk?: string;
   }>;
 }) {
   // `q`, `show` and `sort` narrow the dish table. They are read here so the
   // screen stays a server component and the filter survives a reload.
   // `bulk` swaps the single-dish form for the bulk add panel, the same way.
-  const { error, notice, item, undo, q, show, sort, bulk } = await searchParams;
+  const { error, notice, item, undo, q, show, sort, cat, bulk } = await searchParams;
 
   // Null means Supabase is not configured: the screen renders its demo rows
   // and keeps every control inert rather than pretending to save.
@@ -40,6 +41,7 @@ export default async function MenusPage({
       query={q}
       show={show}
       sort={sort}
+      cat={cat}
       bulkMode={bulk === '1'}
       enhanceConfigured={describeConfigured()}
     />

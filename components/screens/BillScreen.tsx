@@ -90,7 +90,7 @@ export function BillScreen({ bill }: { bill: BillData }) {
   const phoneReady = Boolean(toWhatsAppNumber(phone));
 
   return (
-    <div className="min-h-dvh bg-paper-deep text-gink antialiased">
+    <div data-surface="owner" className="min-h-dvh bg-paper-deep text-gink antialiased">
       {/* ---------------------------------------------------- screen toolbar
           Print chrome. `print:hidden` is the whole of the rule that keeps a
           bill a bill on paper -- see the test that pins these two nodes. */}

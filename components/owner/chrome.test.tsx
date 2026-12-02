@@ -193,7 +193,7 @@ describe('SwitchTrack', () => {
       expect(html).not.toContain('<button');
     }
 
-    expect(on).toContain('bg-grass');
+    expect(on).toContain('bg-[var(--p-accent)]');
     expect(off).toContain('left-[2px]');
     expect(on).toContain('left-[22px]');
   });
