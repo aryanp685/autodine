@@ -13,7 +13,6 @@ import {
   PageHead,
   Panel,
   SectionHead,
-  Stat,
   tableClass,
   TableWrap,
   Tag,
@@ -104,7 +103,11 @@ function share(part: number, whole: number): number {
 export function everyNth(count: number, index: number): boolean {
   if (count <= 12) return true;
   if (index === count - 1) return true;
-  return index % Math.ceil(count / 8) === 0;
+  const step = Math.ceil(count / 8);
+  // The tick before the pinned last one would butt against it on the axis, so
+  // the pair reads as one smeared date. Dropping it keeps the edge legible.
+  if (index === count - 2) return false;
+  return index % step === 0;
 }
 
 function rangeHref(key: ReportRangeKey): string {
@@ -162,7 +165,7 @@ function Bar({
       {/* A fixed floor so the columns have a common baseline, and the bar
           grows up from it. The track is invisible: a bar chart with a visible
           track at 4% reads as a value that failed. */}
-      <div className="flex h-[150px] w-full items-end justify-center">
+      <div className="flex h-[150px] w-full items-end justify-center xl:h-[196px]">
         <div
           className={[
             'w-full max-w-[30px] rounded-t-[3px] transition-[height,background-color] duration-300 motion-reduce:transition-none',
@@ -175,7 +178,7 @@ function Bar({
           style={{ height: `${height}%` }}
         />
       </div>
-      <span className="w-full truncate text-center text-[10px] text-gink-46">
+      <span className="w-max whitespace-nowrap text-center text-[10px] text-gink-46">
         {showLabel ? label : '\u00a0'}
       </span>
     </div>
@@ -248,7 +251,7 @@ function RankList({
                   style={{ width: `${share(row.revenuePaise, peak)}%` }}
                 />
               </span>
-              <span className="w-[74px] shrink-0 text-right text-[10.5px] text-gink-46 tabular-nums">
+              <span className="w-[88px] shrink-0 whitespace-nowrap text-right text-[10.5px] text-gink-46 tabular-nums">
                 <span className="text-gink-64">{pct}%</span> · {row.qty} {quantityLabel}
               </span>
             </div>
@@ -282,13 +285,13 @@ function SalesHero({
   billedPaise: number;
   bills: number;
   averageBillPaise: number;
-  buckets: ReadonlyArray<{ key: string; revenuePaise: number }>;
+  buckets: ReadonlyArray<{ key: string; label: string; revenuePaise: number }>;
   peak: number;
   rangeLabel: string;
 }) {
   const drawn = buckets.filter((b) => b.revenuePaise > 0).length;
   return (
-    <div className="relative col-span-2 overflow-hidden rounded-[var(--p-r-card)] border border-hair bg-card px-5 pt-5 pb-4 shadow-[var(--p-shadow-1)] sm:px-6 sm:pt-6 lg:col-span-1">
+    <div className="relative col-span-2 flex h-full flex-col overflow-hidden rounded-[var(--p-r-card)] border border-hair bg-card px-5 pt-5 pb-4 shadow-[var(--p-shadow-1)] sm:px-6 sm:pt-6 lg:col-span-1">
       {/* One warm hairline across the top edge and the same flat wash the old
           lead card carried: the accent is on the page's most important card
           and nowhere else on this row. */}
@@ -310,31 +313,89 @@ function SalesHero({
         {' '}· tax inclusive · {rangeLabel}
       </div>
       {drawn > 0 ? (
-        <div aria-hidden="true" className="relative mt-4 flex h-8 items-end gap-[2px]">
-          {buckets.map((bucket) => {
-            const height = peak > 0 ? Math.max(6, Math.round((bucket.revenuePaise / peak) * 100)) : 6;
-            const top = bucket.revenuePaise > 0 && bucket.revenuePaise === peak;
-            return (
-              <span
-                key={bucket.key}
-                className={[
-                  'min-w-0 flex-1 rounded-[1px]',
-                  top
-                    ? 'bg-[var(--p-accent)]'
-                    : bucket.revenuePaise > 0
-                      ? 'bg-[color-mix(in_oklab,var(--p-accent)_42%,transparent)]'
-                      : 'bg-paper-deep',
-                ].join(' ')}
-                style={{ height: `${height}%` }}
-              />
-            );
-          })}
+        <div className="relative mt-auto pt-5">
+          {/* Bars are capped and centred: seven buckets across a wide card used
+              to draw seven slabs, which read as blocks rather than a shape. */}
+          <div
+            aria-hidden="true"
+            className="flex h-9 items-end justify-center gap-1.5 border-b border-[color-mix(in_oklab,var(--p-ink)_14%,transparent)]"
+          >
+            {buckets.map((bucket) => {
+              const height = peak > 0 ? Math.max(6, Math.round((bucket.revenuePaise / peak) * 100)) : 6;
+              const top = bucket.revenuePaise > 0 && bucket.revenuePaise === peak;
+              return (
+                <span
+                  key={bucket.key}
+                  className={[
+                    'min-w-0 max-w-[26px] flex-1 rounded-t-[2px]',
+                    top
+                      ? 'bg-[var(--p-accent)]'
+                      : bucket.revenuePaise > 0
+                        ? 'bg-[color-mix(in_oklab,var(--p-accent)_42%,transparent)]'
+                        : 'bg-paper-deep',
+                  ].join(' ')}
+                  style={{ height: `${height}%` }}
+                />
+              );
+            })}
+          </div>
+          {/* The strip's two ends, named: a shape with no dates is decoration. */}
+          <div
+            aria-hidden="true"
+            className="mt-1.5 flex justify-between text-[10px] tracking-[0.04em] text-gink-46 tabular-nums"
+          >
+            <span>{buckets[0]?.label ?? ''}</span>
+            <span>{buckets[buckets.length - 1]?.label ?? ''}</span>
+          </div>
         </div>
       ) : bills === 0 ? (
-        <div className="relative mt-4 border-t border-hair pt-3 text-[11.5px] text-gink-46">
+        <div className="relative mt-auto border-t border-hair pt-3 text-[11.5px] text-gink-46">
           No trade in this range yet.
         </div>
       ) : null}
+    </div>
+  );
+}
+
+/**
+ * One of the three figures beside the Sales hero.
+ *
+ * Same anatomy as the hero -- micro label, display figure, what it counts, and
+ * a strip pinned to the bottom edge -- so the row reads as four columns of one
+ * table rather than four boxes of unequal content. The bottom strip carries
+ * the figure's relation to sales, which is the comparison the cards next to
+ * each other invite and none of them used to answer.
+ */
+function Figure({
+  label,
+  value,
+  note,
+  tone = 'plain',
+  foot,
+}: {
+  label: string;
+  value: React.ReactNode;
+  note: string;
+  tone?: 'plain' | 'due';
+  foot: React.ReactNode;
+}) {
+  return (
+    <div className="flex h-full min-h-[132px] flex-col rounded-[var(--p-r-card)] border border-hair bg-card px-4 pt-4 pb-3.5 shadow-[var(--p-shadow-1)] sm:px-5 sm:pt-5">
+      <div className="text-[10.5px] font-semibold tracking-[0.16em] text-gink-46 uppercase">
+        {label}
+      </div>
+      <div
+        className={[
+          'mt-2 text-[clamp(1.5rem,2.6vw,2.1rem)] leading-[0.95] font-semibold tracking-[-0.05em] tabular-nums',
+          tone === 'due' ? 'text-[var(--p-due)]' : 'text-gink',
+        ].join(' ')}
+      >
+        {value}
+      </div>
+      <div className="mt-2 text-[11.5px] leading-[1.45] text-gink-46">{note}</div>
+      <div className="mt-auto flex items-center justify-between gap-2 border-t border-hair pt-2.5 text-[10.5px] text-gink-46 tabular-nums">
+        {foot}
+      </div>
     </div>
   );
 }
@@ -546,6 +607,10 @@ export function ReportsScreen({
                   answer with an attachment, so a client-side navigation would
                   fetch an RSC payload the route cannot produce. `download`
                   names the file and keeps the report on screen. */}
+              <span className="hidden text-[10.5px] font-bold tracking-[0.14em] text-gink-46 uppercase sm:inline">
+                Export
+              </span>
+              <span aria-hidden="true" className="mr-1 hidden h-4 w-px bg-line sm:block" />
               <a className={btn('ghost', 'sm')} href={exportHref('summary', range, timezone)} download>
                 Summary CSV
               </a>
@@ -630,27 +695,29 @@ export function ReportsScreen({
                     </Link>
                   );
                 })}
-                <span className="ml-1 hidden text-[11.5px] text-gink-46 sm:inline">
-                  {range.label}
-                </span>
+                {/* The span is already in the page heading above; repeating it
+                    here made the bar say the same dates twice. */}
               </div>
 
               <form
-                className="flex flex-wrap items-end gap-x-2 gap-y-1.5"
+                className="grid grid-cols-[1fr_1fr_auto] items-end gap-x-2 gap-y-1.5 border-line sm:flex sm:flex-wrap xl:border-l xl:pl-4"
                 method="get"
                 action="/dashboard/reports"
               >
                 <input type="hidden" name="range" value="custom" />
                 {/* A label, not a control: "Custom" is not a destination, it is
-                    the state the two date fields below are in. */}
-                <span className="flex h-9 items-center">
+                    the state the two date fields below are in. On a phone it
+                    takes its own row, so From and To stay side by side. */}
+                <span className="flex h-9 w-full items-end sm:h-9 sm:w-auto sm:items-center">
                   {customActive ? (
                     <Tag tone="work">Custom</Tag>
                   ) : (
-                    <span className="text-[11.5px] text-gink-46">Custom</span>
+                    <span className="text-[11.5px] text-gink-46">
+                      Custom range
+                    </span>
                   )}
                 </span>
-                <label className="flex w-[134px] shrink-0 flex-col gap-1 text-[10.5px] font-medium tracking-[0.06em] text-gink-46 uppercase sm:w-[140px]">
+                <label className="flex min-w-0 flex-col gap-1 text-[10.5px] font-medium tracking-[0.06em] text-gink-46 uppercase sm:w-[140px] sm:shrink-0">
                   From
                   <input
                     type="date"
@@ -661,7 +728,7 @@ export function ReportsScreen({
                     className={inputClass}
                   />
                 </label>
-                <label className="flex w-[134px] shrink-0 flex-col gap-1 text-[10.5px] font-medium tracking-[0.06em] text-gink-46 uppercase sm:w-[140px]">
+                <label className="flex min-w-0 flex-col gap-1 text-[10.5px] font-medium tracking-[0.06em] text-gink-46 uppercase sm:w-[140px] sm:shrink-0">
                   To
                   <input
                     type="date"
@@ -682,7 +749,12 @@ export function ReportsScreen({
           {/* ------------------------------------------------------- four figures
               Billed and collected are never merged. Every card says, in small
               type, exactly what its number counts. */}
-          <section className="grid grid-cols-2 gap-3 lg:grid-cols-[1.55fr_1fr_1fr_1fr]" aria-label="Totals">
+          <section className="mt-7 grid grid-cols-2 gap-3 lg:grid-cols-[1.55fr_1fr_1fr_1fr]" aria-labelledby="report-takings">
+            <SectionHead
+              className="col-span-2 lg:col-span-4"
+              title={<span id="report-takings">Takings</span>}
+              meta={`${range.label} · what the window added up to`}
+            />
             {/* Sales leads: it is the figure an owner opens this screen for, so
                 it gets the display size, the only accent rule on the row and a
                 sparkline of the same buckets the chart below draws. Collected
@@ -697,26 +769,48 @@ export function ReportsScreen({
               peak={peak}
               rangeLabel={range.label}
             />
-            <Stat
+            <Figure
               label="Collected"
               value={<Money value={totals.collectedPaise} />}
-              meta="Money actually recorded"
+              note="Money actually recorded"
+              foot={
+                <>
+                  <span>Share of sales</span>
+                  <span className="font-semibold text-gink-64">{settledPct}%</span>
+                </>
+              }
             />
-            <Stat
+            <Figure
               label="Outstanding"
               value={<Money value={totals.unpaidPaise} />}
-              meta="Billed, not yet settled"
+              note="Billed, not yet settled"
               /* Alert, not green: this is the figure to chase. Green said
                  "this is running", which is the opposite of the meaning. */
               tone={totals.unpaidPaise > 0 ? 'due' : 'plain'}
+              foot={
+                <>
+                  <span>Share of sales</span>
+                  <span className="font-semibold text-gink-64">
+                    {Math.max(0, 100 - settledPct)}%
+                  </span>
+                </>
+              }
             />
             {/* Full width on a phone: a lone half-card on the last row reads as
                 a layout that ran out, not as a fourth figure. */}
-            <div className="col-span-2 lg:col-span-1 [&>div]:h-full">
-              <Stat
+            <div className="col-span-2 [&>div]:h-full lg:col-span-1">
+              <Figure
                 label="Average bill"
                 value={<Money value={totals.averageBillPaise} />}
-                meta={hasBills ? 'Sales ÷ bills' : 'No bills in this range'}
+                note={hasBills ? 'Sales ÷ bills' : 'No bills in this range'}
+                foot={
+                  <>
+                    <span>Across</span>
+                    <span className="font-semibold text-gink-64">
+                      {totals.bills} {billWord}
+                    </span>
+                  </>
+                }
               />
             </div>
           </section>
@@ -741,7 +835,7 @@ export function ReportsScreen({
                 aria-label={`Settlement: ${inr(paiseToRupees(totals.collectedPaise))} collected (${settledPct}%) and ${inr(
                   paiseToRupees(totals.unpaidPaise),
                 )} still to collect, of ${inr(paiseToRupees(totals.billedPaise))} billed.`}
-                className="mt-3 flex h-2.5 w-full overflow-hidden rounded-full bg-paper-deep"
+                className="mt-3.5 flex h-3 w-full overflow-hidden rounded-full bg-paper-deep shadow-[inset_0_0_0_1px_var(--p-line)]"
               >
                 <span
                   className="h-full bg-[var(--p-live)] transition-[width] duration-300 motion-reduce:transition-none"
@@ -769,36 +863,43 @@ export function ReportsScreen({
                   </span>
                 ) : null}
               </div>
-              <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-2 sm:grid-cols-3">
-                <div>
+              <dl className="mt-3.5 grid grid-cols-1 gap-x-4 gap-y-2 sm:grid-cols-3 sm:gap-x-6 sm:gap-y-0">
+                <div className="flex items-baseline justify-between gap-3 sm:block">
                   <dt className="text-[10.5px] font-medium tracking-[0.06em] text-gink-46 uppercase">
-                    At the counter <span className="text-gink-46">· {settledPct}%</span>
+                    At the counter
                   </dt>
-                  <dd className="m-0 mt-0.5 text-[13px] text-gink tabular-nums">
+                  <dd className="m-0 text-[13px] text-gink tabular-nums sm:mt-0.5">
                     <Money value={totals.collectedPaise} />
+                    <span className="ml-1.5 text-[10.5px] text-gink-46">
+                      {' '}
+                      {settledPct}%
+                    </span>
                   </dd>
                 </div>
-                <div>
+                <div className="flex items-baseline justify-between gap-3 border-t border-hair pt-2 sm:block sm:border-t-0 sm:border-l sm:pt-0 sm:pl-5">
                   <dt className="text-[10.5px] font-medium tracking-[0.06em] text-gink-46 uppercase">
-                    Still to collect{' '}
-                    {totals.unpaidPaise > 0 ? (
-                      <span className="text-gink-46">· {100 - settledPct}%</span>
-                    ) : null}
+                    Still to collect
                   </dt>
                   <dd
                     className={[
-                      'm-0 mt-0.5 text-[13px] tabular-nums',
+                      'm-0 text-[13px] tabular-nums sm:mt-0.5',
                       settled ? 'text-gink-64' : 'text-[var(--p-due)]',
                     ].join(' ')}
                   >
                     <Money value={totals.unpaidPaise} />
+                    {totals.unpaidPaise > 0 ? (
+                      <span className="ml-1.5 text-[10.5px] text-gink-46">
+                        {' '}
+                        {100 - settledPct}%
+                      </span>
+                    ) : null}
                   </dd>
                 </div>
-                <div>
+                <div className="flex items-baseline justify-between gap-3 border-t border-hair pt-2 sm:block sm:border-t-0 sm:border-l sm:pt-0 sm:pl-5">
                   <dt className="text-[10.5px] font-medium tracking-[0.06em] text-gink-46 uppercase">
                     Refunded
                   </dt>
-                  <dd className="m-0 mt-0.5 text-[13px] text-gink tabular-nums">
+                  <dd className="m-0 text-[13px] text-gink tabular-nums sm:mt-0.5">
                     <Money value={totals.refundedPaise} />
                   </dd>
                 </div>
@@ -812,7 +913,16 @@ export function ReportsScreen({
           ) : null}
 
           {/* ------------------------------------------------- chart + methods */}
-          <div className="mt-4 grid gap-4 xl:grid-cols-[1.8fr_1fr]">
+          <SectionHead
+            className="mt-7"
+            title={<span id="report-trade">Trade</span>}
+            meta={
+              range.bucket === 'hour'
+                ? 'Sales by the hour · how bills were paid'
+                : 'Sales by day · how bills were paid'
+            }
+          />
+          <div className="mt-0 grid gap-4 xl:grid-cols-[1.8fr_1fr]">
             <Panel
               title={`Sales by ${range.bucket}`}
               meta={
@@ -833,7 +943,7 @@ export function ReportsScreen({
                         a fifth of the chart. */}
                     <div
                       aria-hidden="true"
-                      className="hidden h-[150px] w-[46px] shrink-0 flex-col justify-between pb-[22px] text-right text-[10px] text-gink-46 tabular-nums sm:flex"
+                      className="hidden h-[150px] w-[46px] shrink-0 flex-col justify-between pb-[22px] text-right text-[10px] text-gink-46 tabular-nums sm:flex xl:h-[196px]"
                     >
                       <span>{inr(paiseToRupees(peak))}</span>
                       <span>{inr(paiseToRupees(Math.round(peak / 2)))}</span>
@@ -910,7 +1020,7 @@ export function ReportsScreen({
                                 style={{ width: `${share(m.recordedPaise, totals.collectedPaise)}%` }}
                               />
                             </span>
-                            <span className="w-[86px] shrink-0 text-right text-[10.5px] text-gink-46 tabular-nums">
+                            <span className="w-[104px] shrink-0 whitespace-nowrap text-right text-[10.5px] text-gink-46 tabular-nums">
                               <span className="text-gink-64">{pct}%</span> · {m.count} payment
                               {m.count === 1 ? '' : 's'}
                             </span>

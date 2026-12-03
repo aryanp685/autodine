@@ -170,6 +170,15 @@ describe('ReportsScreen, the chart axis and the outstanding card', () => {
     expect(everyNth(45, 44)).toBe(true);
   });
 
+  it('never prints the tick that would collide with the pinned last label', () => {
+    // A 30-day axis printed 28 and 29 side by side as "03 Dec04 Dec".
+    expect(everyNth(30, 28)).toBe(false);
+    expect(everyNth(45, 43)).toBe(false);
+    const printed = Array.from({ length: 30 }, (_, i) => i).filter((i) => everyNth(30, i));
+    expect(printed[printed.length - 1]).toBe(29);
+    expect(printed).not.toContain(28);
+  });
+
   it('draws every bar even when it drops the label', () => {
     const range = resolveRange('30d', TZ, NOW);
     const buckets = zeroFillBuckets(
