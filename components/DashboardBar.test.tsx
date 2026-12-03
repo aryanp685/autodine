@@ -266,11 +266,13 @@ describe('DashboardBar, the rail', () => {
     // accessibility tree by `inert` + `aria-hidden`. It must stay in the
     // document as well: `visibility: hidden` also erased the ledger's own words
     // from text extraction and print, so a fully covered page read as a page
-    // that does not exist. It moves below the fold instead.
+    // that does not exist. It parks above the viewport instead: a fixed
+    // element left just below the fold still overlapped the phone drawer's
+    // rows in element-rect checks, so -100dvh keeps it clear of every row.
     // Read from the repository root: under the jsdom environment
     // `import.meta.url` is not a file URL, so the sibling path is spelled out.
     const source = readFileSync('components/DashboardBar.tsx', 'utf8');
-    expect(source).toContain("el.style.top = '100dvh'");
+    expect(source).toContain("el.style.top = '-100dvh'");
     expect(source).not.toContain("style.visibility = 'hidden'");
   });
 });

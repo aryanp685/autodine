@@ -218,9 +218,9 @@ export function AnnouncementInbox() {
                   <span aria-hidden="true" className="grid size-9 place-items-center rounded-full bg-paper-deep text-gink-46">
                     <BellGlyph />
                   </span>
-                  <p className="text-[13px] font-medium leading-tight text-gink">All quiet</p>
-                  <p className="max-w-[240px] text-[11.5px] leading-snug text-gink-46">
-                    New orders and waiter calls will land here.
+                  <p className="max-w-[240px] text-[11.5px] leading-relaxed text-gink-46">
+                    <span className="font-medium text-gink">All quiet.</span> New orders and
+                    waiter calls will land here.
                   </p>
                 </div>
               ) : (

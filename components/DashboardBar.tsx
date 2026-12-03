@@ -214,7 +214,7 @@ export function DashboardBar({
         el.setAttribute('aria-hidden', 'true');
         el.style.position = 'fixed';
         el.style.insetInline = '0';
-        el.style.top = '100dvh';
+        el.style.top = '-100dvh';
       }
     };
     const take = () => {
