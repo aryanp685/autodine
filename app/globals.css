@@ -3336,26 +3336,8 @@ a.ledger-stat:focus-visible { outline: 2px solid var(--overview-color-38); outli
 /* ---- adding tables ------------------------------------------------------
    A disclosure, not three loose controls in the hero: the batch form is used
    when a floor grows, and the rest of the time it should take no attention. */
-.add-tables { position: relative; }
-.add-tables > summary {
-  list-style: none;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-.add-tables > summary::-webkit-details-marker { display: none; }
-.add-tables > summary::after {
-  content: '';
-  width: 6px;
-  height: 6px;
-  border-right: 1.5px solid currentColor;
-  border-bottom: 1.5px solid currentColor;
-  transform: rotate(45deg) translateY(-1px);
-  transition: transform 150ms ease;
-}
-.add-tables[open] > summary::after { transform: rotate(225deg) translateY(-1px); }
-.add-tables > summary:focus-visible { outline: 2px solid var(--p-accent); outline-offset: 2px; }
+.add-tables { display: flex; flex-direction: column; align-items: flex-start; }
+.add-tables-open { flex-basis: 100%; }
 .add-tables-form {
   /* In flow, not a popover: an absolutely positioned panel covers the hero
      copy underneath it, which reads as broken on a tablet and hides the very
@@ -3373,7 +3355,6 @@ a.ledger-stat:focus-visible { outline: 2px solid var(--overview-color-38); outli
   background: var(--p-surface);
   text-align: left;
 }
-.add-tables[open] { flex-basis: 100%; }
 .add-tables-field {
   display: grid;
   gap: 4px;

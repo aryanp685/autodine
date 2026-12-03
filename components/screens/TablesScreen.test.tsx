@@ -337,16 +337,16 @@ describe('the redesign', () => {
     expect(html).toContain('No tables yet');
   });
 
-  it('adds tables by name, seats and count, not a fixed seat list', () => {
+  it('adds tables through one trigger, not a fixed seat list', () => {
     // An owner with a new terrace adds eight named tables in one go. The old
-    // form offered 2/4/6/8/10 seats and exactly one table per press.
+    // form offered 2/4/6/8/10 seats and exactly one table per press. The batch
+    // fields live in the client panel, which opens on press; the server render
+    // carries the trigger and no fixed seat list.
     const html = renderToStaticMarkup(<TablesScreen data={data()} />);
 
-    expect(html).toContain('name="name"');
-    expect(html).toContain('name="seats"');
-    expect(html).toContain('name="count"');
     expect(html).toContain('Add tables');
     expect(html).not.toContain('<option value="10">');
+    expect(html).not.toContain('<select');
   });
 
   it('keeps the print sheet out of the print:hidden wrapper', () => {
