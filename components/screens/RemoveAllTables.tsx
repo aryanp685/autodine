@@ -23,7 +23,7 @@ export function RemoveAllTables({
   const [open, setOpen] = useState(false);
 
   return (
-    <div className="floor-danger">
+    <div className={open ? 'floor-danger floor-danger-open' : 'floor-danger'}>
       <button
         type="button"
         className="floor-danger-trigger"
@@ -38,15 +38,15 @@ export function RemoveAllTables({
             Removes all {total} tables and their printed codes. Tables with order history are
             archived instead of deleted, so old bills keep their table. This cannot be undone
             from here.
-          </p>
-          <label className="floor-danger-field">
+          </p>          <label className="floor-danger-field">
             <span>
-              Type <strong>REMOVE ALL</strong> to confirm
+              Type <strong>{total}</strong> — how many tables there are — to confirm
             </span>
             <input
               type="text"
               name="confirm"
-              placeholder="REMOVE ALL"
+              inputMode="numeric"
+              placeholder={String(total)}
               autoComplete="off"
               spellCheck={false}
               required

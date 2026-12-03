@@ -167,7 +167,7 @@ export async function getTablesScreenData(): Promise<TablesScreenData | null> {
 
   const { supabase, restaurantId, restaurantName } = staff.context;
 
-  const [tablesResult, tokensResult, ordersResult, codeResult] = await Promise.all([
+  const [withOrder, tokensResult, ordersResult, codeResult] = await Promise.all([
     supabase
       .from('dining_tables')
       .select('id, label, seats, is_active, sort_order')
@@ -188,6 +188,28 @@ export async function getTablesScreenData(): Promise<TablesScreenData | null> {
     // browser -- restaurantId here came from the caller's own membership row.
     supabase.rpc('current_verification_code', { p_restaurant_id: restaurantId }),
   ]);
+
+  /* The running order is new (migration 20261203000000). Until that migration
+     is applied to a database, asking for the column makes PostgREST reject the
+     whole query and this screen 500s — which is exactly what happened on the
+     hosted build. So a missing column falls back to the label order instead of
+     taking the page down; any other error is still a real failure. */
+  type TableRowResult = { id: string; label: string; seats: number; is_active: boolean };
+  let tablesResult: { data: TableRowResult[] | null; error: { message: string; code?: string } | null } =
+    withOrder;
+  if (tablesResult.error) {
+    const missingOrder =
+      /sort_order/i.test(tablesResult.error.message) ||
+      tablesResult.error.code === '42703' ||
+      tablesResult.error.code === 'PGRST204';
+    if (missingOrder) {
+      tablesResult = await supabase
+        .from('dining_tables')
+        .select('id, label, seats, is_active')
+        .eq('restaurant_id', restaurantId)
+        .order('label', { ascending: true });
+    }
+  }
 
   if (tablesResult.error) {
     throw new Error(`Could not load tables: ${tablesResult.error.message}`);

@@ -42,7 +42,10 @@ describe('RemoveAllTables', () => {
 
     expect(trigger?.getAttribute('aria-expanded')).toBe('true');
     const input = host.querySelector<HTMLInputElement>('input[name="confirm"]');
-    expect(input?.placeholder).toBe('REMOVE ALL');
+    // The phrase to type is the current count, not a fixed word: it changes
+    // with the floor, so it cannot be typed from memory.
+    expect(input?.placeholder).toBe('12');
+    expect(host.textContent).toContain('how many tables there are');
     expect(host.textContent).toContain('archived instead of deleted');
     expect(host.textContent).toContain('Remove all 12 tables');
   });

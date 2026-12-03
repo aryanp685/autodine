@@ -3201,11 +3201,7 @@ a.ledger-stat:focus-visible { outline: 2px solid var(--overview-color-38); outli
   cursor: default;
 }
 /* Remove every table: at the end of the board, behind a typed phrase. */
-.floor-danger {
-  margin-top: 18px;
-  border-top: 1px solid var(--p-line-soft);
-  padding-top: 10px;
-}
+.floor-danger { display: flex; flex-direction: column; align-items: flex-start; }
 .floor-danger-trigger {
   padding: 0;
   border: 0;
@@ -3222,12 +3218,14 @@ a.ledger-stat:focus-visible { outline: 2px solid var(--overview-color-38); outli
   display: grid;
   gap: 10px;
   justify-items: start;
-  max-width: 560px;
+  width: 100%;
+  max-width: 540px;
   margin-top: 10px;
   padding: 14px;
   border: 1px solid var(--p-line);
   border-radius: var(--p-r-block);
   background: var(--p-surface);
+  text-align: left;
 }
 .floor-danger-copy {
   margin: 0;
@@ -3406,6 +3404,9 @@ a.ledger-stat:focus-visible { outline: 2px solid var(--overview-color-38); outli
    when a floor grows, and the rest of the time it should take no attention. */
 .add-tables { display: flex; flex-direction: column; align-items: flex-start; }
 .add-tables-open { flex-basis: 100%; }
+/* Remove-all sits next to Add tables in the hero row and wraps with it. An
+   open panel takes the full row so neither hides the other. */
+.floor-danger-open { flex-basis: 100%; }
 .add-tables-form {
   /* In flow, not a popover: an absolutely positioned panel covers the hero
      copy underneath it, which reads as broken on a tablet and hides the very

@@ -18,7 +18,6 @@ import { btn, Card, Segmented, Tag } from '@/components/owner/chrome';
 import { SubmitButton } from '@/components/owner/SubmitButton';
 import { ConfirmSubmit } from '@/components/owner/ConfirmSubmit';
 import { TableQr } from '@/components/TableQr';
-import { RemoveAllTables } from './RemoveAllTables';
 import type { PillTone } from '@/components/owner/chrome';
 import {
   floorCounts,
@@ -30,7 +29,6 @@ import type { TableRow } from '@/lib/db/tables-screen';
 import {
   deleteTableAction,
   moveTableAction,
-  removeAllTablesAction,
   restoreQrAction,
   revokeQrAction,
   rotateQrAction,
@@ -392,10 +390,6 @@ export function FloorBoard({
         </ul>
       )}
 
-      {/* The end of the floor, where the destructive step belongs. */}
-      {live && counts.all > 0 ? (
-        <RemoveAllTables action={removeAllTablesAction} total={counts.all} />
-      ) : null}
     </>
   );
 }

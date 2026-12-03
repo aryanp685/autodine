@@ -310,7 +310,18 @@ export async function moveTableAction(formData: FormData): Promise<void> {
     .order('sort_order', { ascending: true })
     .order('label', { ascending: true });
 
-  if (readError) fail(`Could not read the floor: ${readError.message}`);
+  /* The running order needs migration 20261203000000. On a database that has
+     not had it applied, both the column and the function are missing; say so
+     in words instead of showing a PostgREST error to a restaurant owner. */
+  const missingOrder = (code?: string, message = '') =>
+    code === '42703' || code === 'PGRST202' || code === 'PGRST204' || /sort_order|reorder_dining_tables/i.test(message);
+
+  if (readError) {
+    if (missingOrder(readError.code, readError.message)) {
+      fail('Floor ordering needs the latest database update. Everything else still works.');
+    }
+    fail(`Could not read the floor: ${readError.message}`);
+  }
 
   const ids = (rows ?? []).map((row) => row.id as string);
   const at = ids.indexOf(tableId);
@@ -328,7 +339,12 @@ export async function moveTableAction(formData: FormData): Promise<void> {
     p_restaurant_id: ctx.restaurantId,
     p_table_ids: ids,
   });
-  if (error) fail(`Could not reorder the floor: ${error.message}`);
+  if (error) {
+    if (missingOrder(error.code, error.message)) {
+      fail('Floor ordering needs the latest database update. Everything else still works.');
+    }
+    fail(`Could not reorder the floor: ${error.message}`);
+  }
 
   revalidatePath(TABLES_PATH);
   redirect(`${TABLES_PATH}?notice=${encodeURIComponent('Floor order saved.')}`);
@@ -337,9 +353,11 @@ export async function moveTableAction(formData: FormData): Promise<void> {
 /**
  * Remove every table in one go.
  *
- * It is deliberately slow to reach for: the button is behind a confirm panel
- * that asks the owner to type "REMOVE ALL", and the action re-checks that
- * phrase on the server, because a form can be posted without the panel.
+ * It is deliberately slow to reach for: the button is behind a panel that asks
+ * the owner to type how many tables there are, and the action compares that
+ * number with the floor it just read — a fixed word is something a person
+ * types without reading, a number that changes with the floor is not. The
+ * check runs on the server because a form can be posted without the panel.
  *
  * Each table still goes through delete_table_safe, which archives instead of
  * deleting when the table has order history. A bulk path that hard-deleted
@@ -350,11 +368,6 @@ export async function removeAllTablesAction(formData: FormData): Promise<void> {
   const ctx = await currentRestaurant();
   if (!ctx) fail('You need to be signed in to manage tables.');
 
-  const confirm = String(formData.get('confirm') ?? '').trim();
-  if (confirm !== 'REMOVE ALL') {
-    fail('Type REMOVE ALL to confirm every table is removed.');
-  }
-
   const { data: rows, error: readError } = await ctx.supabase
     .from('dining_tables')
     .select('id')
@@ -364,6 +377,13 @@ export async function removeAllTablesAction(formData: FormData): Promise<void> {
   if (!rows || rows.length === 0) {
     revalidatePath(TABLES_PATH);
     redirect(`${TABLES_PATH}?notice=${encodeURIComponent('There are no tables to remove.')}`);
+  }
+
+  // The phrase is the current count, so it cannot be typed from memory and it
+  // is wrong the moment somebody added a table in another tab.
+  const confirm = String(formData.get('confirm') ?? '').trim();
+  if (confirm !== String(rows.length)) {
+    fail(`Type how many tables there are (${rows.length}) to confirm.`);
   }
 
   let deleted = 0;

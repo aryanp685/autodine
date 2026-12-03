@@ -121,6 +121,38 @@ describe('getTablesScreenData', () => {
     expect(data?.tables[0]?.orders).toBe(0);
   });
 
+  it('still loads the floor when the database has no sort_order column yet', async () => {
+    // The hosted build once selected sort_order before its migration was
+    // applied, and the whole screen 500'd. A missing column must fall back to
+    // the label order, not take the page down.
+    const rows: Record<string, Row[]> = {
+      dining_tables: [{ id: 't-1', label: 'T1', seats: 4, is_active: true }],
+      table_qr_codes: [],
+    };
+    const supabase = {
+      from: (table: string) => ({
+        select: (columns: string) => {
+          const missingColumn = table === 'dining_tables' && columns.includes('sort_order');
+          const result = missingColumn
+            ? { data: null, error: { code: '42703', message: 'column dining_tables.sort_order does not exist' } }
+            : { data: rows[table] ?? [], error: null };
+          const chain = {
+            order: () => chain,
+            is: () => result,
+            then: (resolve: (value: unknown) => unknown, reject?: (reason: unknown) => unknown) =>
+              Promise.resolve(result).then(resolve, reject),
+          };
+          return { eq: () => chain };
+        },
+      }),
+      rpc: () => Promise.resolve({ data: null, error: null }),
+    };
+    mocks.staff.value = staffOk(supabase);
+
+    const data = await getTablesScreenData();
+    expect(data?.tables.map((t) => t.code)).toEqual(['T1']);
+  });
+
   it('still shows the floor plan when only the verification-code read fails', async () => {
     const supabase = fakeSupabase(
       {

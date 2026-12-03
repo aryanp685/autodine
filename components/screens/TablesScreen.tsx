@@ -19,10 +19,12 @@ import {
 } from '@/components/owner/chrome';
 import { FloorBoard } from './FloorBoard';
 import { AddTablesPanel } from './AddTablesPanel';
+import { RemoveAllTables } from './RemoveAllTables';
 import { FloorStats } from './FloorStats';
 import type { TablesScreenData, TableRow } from '@/lib/db/tables-screen';
 import {
   addTableAction,
+  removeAllTablesAction,
   rotateVerificationCodeAction,
 } from '@/app/(staff)/dashboard/tables/actions';
 
@@ -125,6 +127,12 @@ export function TablesScreen({
                      name, a seat count and how many, and the action inserts the
                      whole batch in one write. */
                   <AddTablesPanel action={addTableAction} />
+                ) : null}
+                {live && tables.length > 0 ? (
+                  /* Beside Add tables, where a floor grows and shrinks, rather
+                     than at the bottom of the board: a destructive control you
+                     have to scroll to find is one you press by accident. */
+                  <RemoveAllTables action={removeAllTablesAction} total={tables.length} />
                 ) : null}
               </div>
             </div>
