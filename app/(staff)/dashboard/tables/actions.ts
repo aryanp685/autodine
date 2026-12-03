@@ -30,7 +30,7 @@
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { getStaffContextDetailed } from '@/lib/db/staff';
-import { nextTableLabel } from '@/lib/table-label';
+import { buildTableLabels } from '@/lib/table-label';
 
 const TABLES_PATH = '/dashboard/tables';
 
@@ -61,6 +61,20 @@ export async function addTableAction(formData: FormData): Promise<void> {
     fail('Seats must be a whole number between 1 and 50.');
   }
 
+  /* How many tables at once. Owners with a new terrace add eight in one go,
+     not eight trips through the form; the cap only keeps a stray "1000" from
+     turning one click into a thousand rows. */
+  const count = Number(formData.get('count') ?? 1);
+  if (!Number.isInteger(count) || count < 1 || count > 50) {
+    fail('How many tables must be a whole number between 1 and 50.');
+  }
+
+  /* Optional. Blank means the T-series, which is what most owners want; a name
+     means "Patio 1, Patio 2, …". Trimmed and length-capped so a pasted
+     paragraph cannot become a table card nobody can read. */
+  const custom = String(formData.get('name') ?? '').trim();
+  if (custom.length > 32) fail('A table name can be up to 32 characters.');
+
   const { data: existing, error: readError } = await ctx.supabase
     .from('dining_tables')
     .select('label')
@@ -68,23 +82,27 @@ export async function addTableAction(formData: FormData): Promise<void> {
 
   if (readError) fail(`Could not read tables: ${readError.message}`);
 
-  const label = nextTableLabel((existing ?? []).map((row) => row.label as string));
+  const labels = buildTableLabels(
+    (existing ?? []).map((row) => row.label as string),
+    count,
+    custom || undefined,
+  );
 
-  // No .select(): the returned row is not needed now that the QR code is
-  // created by the trigger, and asking for one only to discard it is a
-  // round trip's worth of payload for nothing.
+  // One insert for the whole batch: either every table is added or none is.
+  // A loop of single inserts could stop halfway and leave the owner unsure
+  // which of their new tables exist.
   const { error } = await ctx.supabase
     .from('dining_tables')
-    .insert({ restaurant_id: ctx.restaurantId, label, seats });
+    .insert(labels.map((label) => ({ restaurant_id: ctx.restaurantId, label, seats })));
 
-  if (error) fail(`Could not add table: ${error.message}`);
+  if (error) fail(`Could not add ${count === 1 ? 'table' : 'tables'}: ${error.message}`);
 
-  // No QR insert here. A trigger on dining_tables creates the code in the
-  // same transaction as the table, so a table cannot exist without one.
-  // Doing it as a second write from here is how four of the six tables ended
-  // up with no code at all.
   revalidatePath(TABLES_PATH);
-  redirect(`${TABLES_PATH}?notice=${encodeURIComponent(`${label} added with a new QR code.`)}`);
+  const what =
+    count === 1
+      ? `${labels[0]} added with a new QR code.`
+      : `${count} tables added (${labels[0]} to ${labels[labels.length - 1]}), each with its own QR code.`;
+  redirect(`${TABLES_PATH}?notice=${encodeURIComponent(what)}`);
 }
 
 /**

@@ -16,7 +16,6 @@ import {
   SectionHead,
   Tag,
   btn,
-  selectClass,
 } from '@/components/owner/chrome';
 import { FloorBoard } from './FloorBoard';
 import { FloorStats } from './FloorStats';
@@ -108,28 +107,44 @@ export function TablesScreen({
                     greyed control with no way to fix it is a dead end with a
                     border. */}
                 {live ? (
-                  <form action={addTableAction} className="flex items-center gap-1.5">
-                    {/* `w-[122px]!`: the kit select is `w-full`, and Tailwind
-                        emits `.w-[122px]` before `.w-full`, so the unmarked
-                        form of this override does nothing at all. */}
-                    <select
-                      className={`${selectClass} w-[122px]!`}
-                      name="seats"
-                      defaultValue="4"
-                      aria-label="Seats at the new table"
-                    >
-                      {[2, 4, 6, 8, 10].map((n) => (
-                        <option key={n} value={n}>
-                          {n} seats
-                        </option>
-                      ))}
-                    </select>
-                    {/* A form that creates rows: pressing twice on a slow
-                        network used to create two tables. */}
-                    <SubmitButton pendingLabel="Adding…" size="md">
-                      Add table
-                    </SubmitButton>
-                  </form>
+                  /* One disclosure, not three controls in the hero. The owner
+                     adds tables in batches — a new terrace is eight at once —
+                     and names them ("Patio", "AC room"), so the form carries a
+                     name, a seat count and how many, and the action inserts the
+                     whole batch in one write. */
+                  <details className="add-tables">
+                    <summary className={btn('ghost', 'md')}>Add tables</summary>
+                    <form action={addTableAction} className="add-tables-form">
+                      <label className="add-tables-field">
+                        <span>Name (optional)</span>
+                        <input
+                          type="text"
+                          name="name"
+                          maxLength={32}
+                          placeholder="Blank — next T number"
+                          autoComplete="off"
+                        />
+                      </label>
+                      <label className="add-tables-field add-tables-narrow">
+                        <span>Seats each</span>
+                        <input type="number" name="seats" min={1} max={50} defaultValue={4} />
+                      </label>
+                      <label className="add-tables-field add-tables-narrow">
+                        <span>How many</span>
+                        <input type="number" name="count" min={1} max={50} defaultValue={1} />
+                      </label>
+                      {/* A form that creates rows: pressing twice on a slow
+                          network used to create two tables. */}
+                      <SubmitButton pendingLabel="Adding…" size="md">
+                        Add
+                      </SubmitButton>
+                      <p className="add-tables-hint">
+                        A name numbers the batch — “Patio” gives Patio 1, Patio 2. Leave
+                        it blank to continue T1, T2, T3. Every new table gets its own QR
+                        code, ready to print.
+                      </p>
+                    </form>
+                  </details>
                 ) : null}
               </div>
             </div>

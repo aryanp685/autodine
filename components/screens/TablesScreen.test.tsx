@@ -337,6 +337,18 @@ describe('the redesign', () => {
     expect(html).toContain('No tables yet');
   });
 
+  it('adds tables by name, seats and count, not a fixed seat list', () => {
+    // An owner with a new terrace adds eight named tables in one go. The old
+    // form offered 2/4/6/8/10 seats and exactly one table per press.
+    const html = renderToStaticMarkup(<TablesScreen data={data()} />);
+
+    expect(html).toContain('name="name"');
+    expect(html).toContain('name="seats"');
+    expect(html).toContain('name="count"');
+    expect(html).toContain('Add tables');
+    expect(html).not.toContain('<option value="10">');
+  });
+
   it('keeps the print sheet out of the print:hidden wrapper', () => {
     // If it moves inside, the page prints blank -- and looks perfect on screen.
     const html = renderToStaticMarkup(<TablesScreen data={data()} />);
