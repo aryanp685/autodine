@@ -293,6 +293,16 @@ describe('Reports, the redesign', () => {
     expect(html).toContain('Last 7 days');
   });
 
+  it('names each window chip by its range key, not by its state', () => {
+    const html = renderToStaticMarkup(<ReportsScreen data={withBills()} />);
+    // The chips are what the address bar is driven by; a state-only value
+    // ("current"/"other") left nothing stable to address the 7-day chip with.
+    expect(html).toContain('data-range="today"');
+    expect(html).toContain('data-range="7d"');
+    expect(html).toContain('data-range="30d"');
+    expect(html).not.toContain('data-range="current"');
+  });
+
   it('draws no note boxes by hand any more', () => {
     const html = renderToStaticMarkup(<ReportsScreen data={withBills()} />);
     expect(html).not.toContain('rounded-[12px] border border-hair bg-card px-4 py-3');

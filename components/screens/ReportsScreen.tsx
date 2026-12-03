@@ -623,7 +623,7 @@ export function ReportsScreen({
                       key={tab.key}
                       href={rangeHref(tab.key)}
                       aria-current={current ? 'true' : undefined}
-                      data-range={current ? 'current' : 'other'}
+                      data-range={tab.key}
                       className={chipClass(current)}
                     >
                       {tab.label}
