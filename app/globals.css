@@ -3030,3 +3030,423 @@ a.ledger-stat:focus-visible { outline: 2px solid var(--overview-color-38); outli
   a.ledger-stat, .orders-ledger tbody tr, .invoices-ledger tbody tr, .orders-cards li { transition: none; }
   a.ledger-stat:hover { transform: none; }
 }
+
+/* =========================================================================
+   TABLES & QR — the floor board
+
+   Two objects make this screen: the code plate (the only thing a guest ever
+   reads) and the card, one per table, shaped like the tent that stands on it.
+   The card is deliberately quiet — a healthy table is a white tent with a
+   small QR and no filled button; the accent is spent only on the table that
+   wants a decision. Nothing here animates on arrival, so a blocked bundle
+   still leaves a readable board.
+   ========================================================================= */
+
+.tables-hero .overview-intro { max-width: 56ch; }
+
+.tables-clock {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 2px;
+  min-width: 148px;
+  text-align: right;
+}
+.tables-clock-label {
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--p-ink-46);
+}
+.tables-clock-value {
+  font-family: var(--font-display, inherit);
+  font-size: 34px;
+  line-height: 1.05;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--p-ink);
+}
+.tables-clock-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--p-ink-46);
+}
+
+/* ---- the toolbar ------------------------------------------------------- */
+.floor-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  margin-bottom: 8px;
+  border: 1px solid var(--p-line);
+  border-radius: var(--p-r-block);
+  background: var(--p-surface);
+  box-shadow: var(--p-shadow-1);
+}
+.floor-chip-count {
+  margin-left: 5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--p-ink-46);
+}
+/* Jumping to the board from the summary tile lands below the sticky bar, not
+   under it. */
+#floor-plan { scroll-margin-top: 92px; }
+/* The summary tile that narrows the board: same face as its neighbours, only
+   the cursor and a hover edge say it can be pressed. */
+.floor-stat-button {
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+.floor-stat-button:hover { border-color: var(--p-line-strong); }
+.floor-stat-button:focus-visible {
+  outline: 2px solid var(--p-accent);
+  outline-offset: 2px;
+}
+.floor-search { flex: 1 1 190px; max-width: 280px; }
+.floor-search-input {
+  width: 100%;
+  height: 36px;
+  padding: 0 12px;
+  font-size: 13px;
+  color: var(--p-ink);
+  background: var(--p-paper-deep);
+  border: 1px solid transparent;
+  border-radius: var(--p-r-control);
+  transition: border-color 150ms ease, background-color 150ms ease;
+}
+.floor-search-input::placeholder { color: var(--p-ink-46); }
+.floor-search-input:hover { border-color: var(--p-line-strong); }
+.floor-search-input:focus {
+  outline: none;
+  background: var(--p-surface);
+  border-color: var(--p-accent);
+}
+.floor-search-input::-webkit-search-cancel-button { display: none; }
+
+.floor-count {
+  margin: 0 0 10px 2px;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--p-ink-46);
+}
+
+/* ---- the cards --------------------------------------------------------- */
+.floor-grid {
+  display: grid;
+  grid-template-columns: repeat(1, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+@media (min-width: 640px) {
+  .floor-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (min-width: 1100px) {
+  .floor-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+.floor-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: 14px 15px 12px;
+  background: var(--p-surface);
+  border: 1px solid var(--p-line);
+  border-radius: var(--p-r-card);
+  box-shadow: var(--p-shadow-1);
+  transition: border-color 180ms ease, box-shadow 180ms ease;
+}
+.floor-card:hover { border-color: var(--p-line-strong); box-shadow: var(--p-shadow-2); }
+
+.floor-card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+.floor-card-id {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.floor-card-code {
+  font-family: var(--font-display, inherit);
+  font-size: 25px;
+  line-height: 1;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--p-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.floor-card-qr {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 68px;
+  height: 68px;
+  padding: 5px;
+  background: var(--p-surface);
+  border: 1px solid var(--p-line);
+  border-radius: var(--p-r-chip);
+  flex: none;
+}
+.floor-card-qr svg { width: 100%; height: 100%; display: block; }
+.floor-card-qr.is-off svg { opacity: 0.25; }
+.floor-card-qr-off {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--p-ink-64);
+}
+.floor-card-qr.is-empty {
+  padding: 6px;
+  font-size: 10.5px;
+  line-height: 1.25;
+  text-align: center;
+  color: var(--p-ink-46);
+  border-style: dashed;
+  background: var(--p-paper-veil);
+}
+
+.floor-card-label {
+  margin: 10px 0 0;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--p-ink-64);
+}
+
+.floor-card-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 10px 0 0;
+  padding: 9px 0 0;
+  border-top: 1px solid var(--p-line-soft);
+}
+.floor-card-facts dt {
+  font-size: 10.5px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--p-ink-46);
+}
+.floor-card-facts dd {
+  margin: 1px 0 0;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--p-ink);
+}
+
+.floor-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 12px;
+}
+.floor-card-locked {
+  margin: 12px 0 0;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--p-ink-46);
+}
+
+/* The rare, destructive steps: folded away so a row of twelve cards is not a
+   control panel, but still one tap from the card they belong to. */
+.floor-more { margin-left: auto; }
+.floor-more > summary {
+  list-style: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  user-select: none;
+}
+.floor-more > summary::-webkit-details-marker { display: none; }
+.floor-more > summary::after {
+  content: '';
+  width: 6px;
+  height: 6px;
+  margin-left: 1px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(45deg) translateY(-1px);
+  transition: transform 150ms ease;
+}
+.floor-more[open] > summary::after { transform: rotate(225deg) translateY(-1px); }
+.floor-more > summary:focus-visible { outline: 2px solid var(--p-accent); outline-offset: 2px; }
+.floor-more-panel {
+  position: absolute;
+  right: 12px;
+  bottom: 56px;
+  z-index: 5;
+  display: grid;
+  gap: 4px;
+  min-width: 148px;
+  padding: 6px;
+  background: var(--p-surface);
+  border: 1px solid var(--p-line-strong);
+  border-radius: var(--p-r-block);
+  box-shadow: var(--p-shadow-2);
+}
+.floor-more-panel form { display: block; }
+.floor-more-panel button { width: 100%; justify-content: flex-start; }
+
+/* A table that needs something gets the accent on its edge, never on its
+   QR: the code itself is still a real, working code. */
+[data-state='no-code'] .floor-card { border-color: color-mix(in oklab, var(--p-accent) 26%, var(--p-line)); }
+[data-state='disabled'] .floor-card { background: var(--p-paper-veil); }
+
+.floor-none {
+  padding: 26px 20px;
+  text-align: center;
+}
+.floor-none-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--p-ink);
+}
+.floor-none-copy {
+  margin: 6px auto 14px;
+  max-width: 46ch;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--p-ink-64);
+}
+
+/* ---- the one disclosure on the page ------------------------------------ */
+.tables-disclosure {
+  margin-top: 14px;
+  border-top: 1px solid var(--p-line-soft);
+  padding-top: 10px;
+}
+.tables-disclosure > summary {
+  list-style: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--p-ink);
+}
+.tables-disclosure > summary::-webkit-details-marker { display: none; }
+.tables-disclosure > summary::after {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-right: 1.5px solid var(--p-ink-46);
+  border-bottom: 1.5px solid var(--p-ink-46);
+  transform: rotate(45deg) translateY(-1px);
+  transition: transform 150ms ease;
+}
+.tables-disclosure[open] > summary::after { transform: rotate(225deg) translateY(-1px); }
+.tables-disclosure-body {
+  display: grid;
+  gap: 8px;
+  max-width: 74ch;
+  margin-top: 8px;
+}
+.tables-disclosure-body p {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--p-ink-64);
+}
+.tables-disclosure-body strong { color: var(--p-ink); font-weight: 600; }
+
+/* ---- the A4 sheet ------------------------------------------------------
+   Screen: a preview of the pages. Paper: the pages themselves. The table
+   tent is drawn once and printed, so it uses paper tokens and no shadow. */
+.print-sheet { background: var(--p-surface); }
+.print-grid + .print-grid { margin-top: 12px; }
+.print-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 12px 10px 10px;
+  text-align: center;
+  border: 1px dashed var(--p-line-strong);
+  border-radius: var(--p-r-block);
+  background: var(--p-surface);
+  break-inside: avoid;
+}
+.print-card-restaurant {
+  margin: 0;
+  font-size: 9.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--p-ink-46);
+}
+.print-card-code {
+  margin: 0;
+  font-family: var(--font-display, inherit);
+  font-size: 26px;
+  line-height: 1.1;
+  font-weight: 600;
+  color: var(--p-ink);
+}
+.print-card-qr {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  max-width: 156px;
+  aspect-ratio: 1;
+  margin: 2px 0;
+}
+.print-card-qr svg { width: 100%; height: 100%; display: block; }
+.print-card-qr-empty {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  font-size: 11px;
+  color: var(--p-ink-46);
+  border: 1px dashed var(--p-line-strong);
+  border-radius: var(--p-r-chip);
+}
+.print-card-copy {
+  margin: 0;
+  font-size: 10.5px;
+  line-height: 1.4;
+  color: var(--p-ink-64);
+}
+.print-card-when {
+  margin: 0;
+  font-size: 9px;
+  line-height: 1.4;
+  color: var(--p-ink-46);
+}
+
+@media (max-width: 639px) {
+  .tables-clock { align-items: flex-start; text-align: left; min-width: 0; }
+  .tables-clock-value { font-size: 28px; }
+  .floor-search { max-width: none; flex-basis: 100%; }
+  .floor-more-panel { position: static; width: 100%; margin-top: 4px; box-shadow: none; }
+  .floor-more { margin-left: 0; }
+}
+
+@media print {
+  .print-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  .print-card { border-style: solid; border-color: var(--p-line-strong); }
+}
