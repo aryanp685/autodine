@@ -95,7 +95,36 @@ export async function addTableAction(formData: FormData): Promise<void> {
     .from('dining_tables')
     .insert(labels.map((label) => ({ restaurant_id: ctx.restaurantId, label, seats })));
 
-  if (error) fail(`Could not add ${count === 1 ? 'table' : 'tables'}: ${error.message}`);
+  if (error) {
+    /* A duplicate label (unique index 20261203000100) means another add wrote
+       the same numbers between our read and our insert — a double submit or a
+       second tab. Read the floor again and retry once with fresh labels,
+       instead of telling the owner "duplicate key value". */
+    if (error.code === '23505') {
+      const { data: fresh } = await ctx.supabase
+        .from('dining_tables')
+        .select('label')
+        .eq('restaurant_id', ctx.restaurantId);
+      const retryLabels = buildTableLabels(
+        (fresh ?? []).map((row) => row.label as string),
+        count,
+        custom || undefined,
+      );
+      const retry = await ctx.supabase
+        .from('dining_tables')
+        .insert(retryLabels.map((label) => ({ restaurant_id: ctx.restaurantId, label, seats })));
+      if (retry.error) {
+        fail(`Could not add ${count === 1 ? 'table' : 'tables'}: ${retry.error.message}`);
+      }
+      revalidatePath(TABLES_PATH);
+      const retryWhat =
+        count === 1
+          ? `${retryLabels[0]} added with a new QR code.`
+          : `${count} tables added (${retryLabels[0]} to ${retryLabels[retryLabels.length - 1]}), each with its own QR code.`;
+      redirect(`${TABLES_PATH}?notice=${encodeURIComponent(retryWhat)}`);
+    }
+    fail(`Could not add ${count === 1 ? 'table' : 'tables'}: ${error.message}`);
+  }
 
   revalidatePath(TABLES_PATH);
   const what =
