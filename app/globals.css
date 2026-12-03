@@ -2342,6 +2342,52 @@ html.splash-stalled [data-splash] {
 .overview-insights [data-top-items] li:hover { background: var(--overview-color-37); }
 .dashboard-rail nav [data-nav] { transition-duration: 200ms; }
 .dashboard-rail nav [data-nav]:focus-visible, .overview-premium a:focus-visible { outline: 2px solid var(--overview-color-38); outline-offset: 3px; }
+
+/* ------------------------------------------------------- the finish pass
+   The last few percent are not more colour, they are precision: one row
+   height, one scrollbar, one pressed state, one selection wash. Every rule
+   below is an override of something already on the page, so nothing new is
+   introduced that a future screen has to keep in step with. */
+
+/* Text selects in the brand's wash, the way an app does, rather than the
+   platform's system blue. */
+[data-surface='owner'] ::selection {
+  background: color-mix(in oklab, var(--p-accent) 22%, transparent);
+  color: var(--p-ink);
+}
+
+/* Rows on a 40px beat. The current screen is lit from above the way a real
+   key is, and a press moves it a hair -- the 1px the eye needs to know the
+   tap landed before the next screen paints. */
+.dashboard-rail nav [data-nav] { min-height: 40px; letter-spacing: -0.006em; }
+.dashboard-rail nav [data-nav-active='true'] {
+  box-shadow: var(--p-shadow-1), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+}
+.dashboard-rail nav [data-nav]:active { transform: translateX(1px) scale(0.998); }
+
+/* The platform scrollbar is the one surface in the product nobody designed:
+   a 15px grey tray with arrow buttons. A thin warm one belongs to the paper
+   and never steals a row from the rail. */
+.dashboard-rail nav,
+.overview-premium,
+.overview-insights {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in oklab, var(--p-ink) 18%, transparent) transparent;
+}
+
+/* Figures line up in a column even as they change, so the eye can compare
+   two readings without re-reading either. */
+.overview-premium { font-variant-numeric: tabular-nums; }
+
+/* Every section header closes with the same hairline, so the page reads as
+   chapters rather than a stack of unrelated blocks. */
+.overview-section-heading { padding-bottom: 12px; border-bottom: 1px solid var(--overview-color-35); }
+
+/* The live dot already breathes in its own block above; only its reduced-motion
+   switch and the rail's press state are restated here. */
+@media (prefers-reduced-motion: reduce) {
+  .dashboard-rail nav [data-nav]:active { transform: none; }
+}
 @media (prefers-reduced-motion: reduce) {
   .overview-premium [aria-label='Right now'] a, .overview-insights [data-top-items] li { transition: none; }
 }
