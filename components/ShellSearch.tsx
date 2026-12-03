@@ -163,8 +163,18 @@ export function ShellSearch({
           type="search"
           placeholder="Go to…"
           aria-label="Go to a screen"
+          /* A combobox, spoken as one: the input owns the popup, and the cursor
+             moves the active option so a screen reader follows the arrow keys.
+             Without the role, aria-expanded/aria-controls were attributes a
+             plain textbox is not allowed to have. */
+          role="combobox"
+          aria-autocomplete="list"
+          aria-haspopup="listbox"
           aria-expanded={open}
           aria-controls="shell-search-results"
+          aria-activedescendant={
+            open && results[cursor] ? `shell-search-option-${results[cursor].key}` : undefined
+          }
           autoComplete="off"
           value={query}
           onFocus={() => setOpen(true)}
@@ -215,6 +225,7 @@ export function ShellSearch({
             results.map((link, index) => (
               <Link
                 key={link.key}
+                id={`shell-search-option-${link.key}`}
                 href={link.href}
                 ref={(node) => {
                   optionRefs.current[index] = node;

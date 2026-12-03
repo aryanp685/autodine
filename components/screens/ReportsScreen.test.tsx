@@ -421,9 +421,73 @@ describe('Reports, the sample window in the past', () => {
     expect(html).toContain('Expected cash drawer');
     expect(html).toContain('GST tax summary');
     expect(html).toContain('Regular 5%');
+    // The split is stated, not collapsed into one "CGST + SGST" sum: an owner
+    // filing the return needs each half on its own line.
+    expect(html).toContain('CGST ₹117');
+    expect(html).toContain('SGST ₹117');
     expect(html).toContain('Channel mix');
     expect(html).toContain('Duplicate reprints');
     expect(html).toContain('Bill register');
     expect(html).toContain('INV/26-27/000014');
+  });
+
+  it('totals the ledger from every bill, not from the rows it happens to show', () => {
+    const html = renderToStaticMarkup(
+      <ReportsScreen
+        data={live({
+          orders: [
+            {
+              id: 'o1',
+              code: 'MA-X',
+              placedAt: '2026-10-21T10:00:00Z',
+              prepStatus: 'served',
+              paymentStatus: 'paid',
+              subtotalPaise: 9_000,
+              discountPaise: 0,
+              taxPaise: 1_620,
+              totalPaise: 10_620,
+              paidPaise: 10_620,
+              refundedPaise: 0,
+              tableLabel: 'T2',
+            },
+          ],
+          totals: {
+            ...emptyPayload().totals,
+            bills: 40,
+            billedPaise: 400_000,
+            collectedPaise: 300_000,
+            unpaidPaise: 100_000,
+            averageBillPaise: 10_000,
+          },
+        })}
+      />,
+    );
+
+    // The footer names the covered set and uses the range totals: the one row
+    // above is 6.67% of the day, so a footer summing rows would read ₹106.20.
+    expect(html).toContain('Every bill in this range');
+    expect(html).toContain('1 of 40 shown as rows');
+    expect(html).toContain('₹4,000');
+    expect(html).toContain('₹1,000');
+  });
+
+  it('states each ranked row&#39;s share of the range, so a rank is not just an order', () => {
+    const html = renderToStaticMarkup(
+      <ReportsScreen
+        data={live({
+          topItems: [{ name: 'Paneer Tikka', qty: 12, revenuePaise: 60_000 }],
+          totals: {
+            ...emptyPayload().totals,
+            bills: 3,
+            billedPaise: 100_000,
+            averageBillPaise: 33_333,
+          },
+        })}
+      />,
+    );
+
+    expect(html).toContain('Paneer Tikka');
+    // ₹600 of ₹1,000 billed.
+    expect(html).toContain('60%');
   });
 });

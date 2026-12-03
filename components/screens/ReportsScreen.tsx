@@ -165,7 +165,7 @@ function Bar({
       <div className="flex h-[150px] w-full items-end justify-center">
         <div
           className={[
-            'w-full max-w-[30px] rounded-t-[3px] transition-[height,background-color] duration-300',
+            'w-full max-w-[30px] rounded-t-[3px] transition-[height,background-color] duration-300 motion-reduce:transition-none',
             empty
               ? 'bg-gink-07'
               : isPeak
@@ -194,53 +194,148 @@ function RankList({
   rows,
   peak,
   quantityLabel,
+  totalPaise,
 }: {
   rows: ReadonlyArray<{ name: string; qty: number; revenuePaise: number }>;
   peak: number;
   /** "sold" on items, "sold" on categories too -- the figure is portions. */
   quantityLabel: string;
+  /**
+   * The sales figure the rows are a part of, so each row can state its share.
+   * A rank list without one answers "what sold most" and leaves "how much of
+   * the day was that" -- the question an owner asks second -- for mental
+   * arithmetic across the whole list.
+   */
+  totalPaise: number;
 }) {
   return (
     <ol className="m-0 flex list-none flex-col p-0">
-      {rows.map((row, index) => (
-        <li
-          key={row.name}
-          className="border-b border-hair py-2.5 first:pt-0 last:border-b-0 last:pb-0"
-        >
-          <div className="flex items-baseline justify-between gap-3">
-            <span className="flex min-w-0 items-baseline gap-2">
-              <span
-                aria-hidden="true"
-                className={[
-                  'w-4 shrink-0 text-[10.5px] tabular-nums',
-                  index === 0 ? 'font-semibold text-[var(--p-accent-strong)]' : 'text-gink-28',
-                ].join(' ')}
-              >
-                {index + 1}
+      {rows.map((row, index) => {
+        const pct = Math.round(share(row.revenuePaise, totalPaise));
+        return (
+          <li
+            key={row.name}
+            className="border-b border-hair py-2.5 first:pt-0 last:border-b-0 last:pb-0"
+          >
+            <div className="flex items-baseline justify-between gap-3">
+              <span className="flex min-w-0 items-baseline gap-2">
+                <span
+                  aria-hidden="true"
+                  className={[
+                    'grid size-[18px] shrink-0 place-items-center rounded-[5px] text-[10px] tabular-nums',
+                    index === 0
+                      ? 'bg-[var(--p-accent)] font-semibold text-[var(--p-on-ink)]'
+                      : index < 3
+                        ? 'bg-[var(--p-accent-soft)] font-semibold text-[var(--p-accent-strong)]'
+                        : 'bg-paper-deep font-medium text-gink-46',
+                  ].join(' ')}
+                >
+                  {index + 1}
+                </span>
+                <span className="truncate text-[12.5px] text-gink">{row.name}</span>
               </span>
-              <span className="truncate text-[12.5px] text-gink">{row.name}</span>
-            </span>
-            <span className="shrink-0 text-[12.5px] text-gink tabular-nums">
-              <Money value={row.revenuePaise} />
-            </span>
-          </div>
-          <div className="mt-1.5 flex items-center gap-2 pl-6">
-            <span className="h-1 flex-1 overflow-hidden rounded-full bg-paper-deep">
-              <span
-                className={[
-                  'block h-full rounded-full',
-                  index === 0 ? 'bg-[var(--p-accent)]' : 'bg-[var(--p-accent)]/45',
-                ].join(' ')}
-                style={{ width: `${share(row.revenuePaise, peak)}%` }}
-              />
-            </span>
-            <span className="w-[58px] shrink-0 text-right text-[10.5px] text-gink-46 tabular-nums">
-              {row.qty} {quantityLabel}
-            </span>
-          </div>
-        </li>
-      ))}
+              <span className="shrink-0 text-[12.5px] text-gink tabular-nums">
+                <Money value={row.revenuePaise} />
+              </span>
+            </div>
+            <div className="mt-1.5 flex items-center gap-2 pl-[26px]">
+              <span className="h-1 flex-1 overflow-hidden rounded-full bg-paper-deep">
+                <span
+                  className={[
+                    'block h-full rounded-full',
+                    index === 0 ? 'bg-[var(--p-accent)]' : 'bg-[var(--p-accent)]/45',
+                  ].join(' ')}
+                  style={{ width: `${share(row.revenuePaise, peak)}%` }}
+                />
+              </span>
+              <span className="w-[74px] shrink-0 text-right text-[10.5px] text-gink-46 tabular-nums">
+                <span className="text-gink-64">{pct}%</span> · {row.qty} {quantityLabel}
+              </span>
+            </div>
+          </li>
+        );
+      })}
     </ol>
+  );
+}
+
+/**
+ * The head of the report: one figure an owner opens the screen for.
+ *
+ * The old lead card was the same object as the three beside it with a bigger
+ * number in it, which made "Sales" look like one of four equals. This is the
+ * page's focal point instead: the billed figure at display size, the count and
+ * average in one line beneath, and a hairline sparkline of the same buckets the
+ * big chart draws -- the shape of the range before you have read a word of it.
+ *
+ * The sparkline is decoration: the chart below carries the same numbers with an
+ * accessible label, so the strip stays aria-hidden rather than repeating them.
+ */
+function SalesHero({
+  billedPaise,
+  bills,
+  averageBillPaise,
+  buckets,
+  peak,
+  rangeLabel,
+}: {
+  billedPaise: number;
+  bills: number;
+  averageBillPaise: number;
+  buckets: ReadonlyArray<{ key: string; revenuePaise: number }>;
+  peak: number;
+  rangeLabel: string;
+}) {
+  const drawn = buckets.filter((b) => b.revenuePaise > 0).length;
+  return (
+    <div className="relative col-span-2 overflow-hidden rounded-[var(--p-r-card)] border border-hair bg-card px-5 pt-5 pb-4 shadow-[var(--p-shadow-1)] sm:px-6 sm:pt-6 lg:col-span-1">
+      {/* One warm hairline across the top edge and the same flat wash the old
+          lead card carried: the accent is on the page's most important card
+          and nowhere else on this row. */}
+      <span aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[var(--p-accent-wash)]" />
+      <span aria-hidden="true" className="absolute inset-x-0 top-0 h-[2px] bg-[var(--p-accent)]" />
+      <div className="relative text-[10.5px] font-semibold tracking-[0.16em] text-gink-46 uppercase">
+        Sales · billed
+      </div>
+      <div className="relative mt-2 text-[clamp(2rem,5vw,3.1rem)] leading-[0.95] font-semibold tracking-[-0.05em] text-gink tabular-nums">
+        <Money value={billedPaise} />
+      </div>
+      <div className="relative mt-2 text-[11.5px] leading-[1.45] text-gink-46">
+        {bills} bill{bills === 1 ? '' : 's'}
+        {bills > 0 ? (
+          <>
+            {' '}· average <span className="text-gink-64 tabular-nums"><Money value={averageBillPaise} /></span>
+          </>
+        ) : null}
+        {' '}· tax inclusive · {rangeLabel}
+      </div>
+      {drawn > 0 ? (
+        <div aria-hidden="true" className="relative mt-4 flex h-8 items-end gap-[2px]">
+          {buckets.map((bucket) => {
+            const height = peak > 0 ? Math.max(6, Math.round((bucket.revenuePaise / peak) * 100)) : 6;
+            const top = bucket.revenuePaise > 0 && bucket.revenuePaise === peak;
+            return (
+              <span
+                key={bucket.key}
+                className={[
+                  'min-w-0 flex-1 rounded-[1px]',
+                  top
+                    ? 'bg-[var(--p-accent)]'
+                    : bucket.revenuePaise > 0
+                      ? 'bg-[color-mix(in_oklab,var(--p-accent)_42%,transparent)]'
+                      : 'bg-paper-deep',
+                ].join(' ')}
+                style={{ height: `${height}%` }}
+              />
+            );
+          })}
+        </div>
+      ) : bills === 0 ? (
+        <div className="relative mt-4 border-t border-hair pt-3 text-[11.5px] text-gink-46">
+          No trade in this range yet.
+        </div>
+      ) : null}
+    </div>
   );
 }
 
@@ -400,6 +495,11 @@ export function ReportsScreen({
   // tells you the shape of the day but not one number on it, and the number
   // people ask for is "what was my best hour".
   const peakBucket = report.buckets.find((b) => b.revenuePaise === peak);
+  // Trade per bucket, drawn as a dashed rule across the chart. Peak tells an
+  // owner their best hour; the average tells them what every hour they did not
+  // watch actually earned -- the comparison the bars alone do not make.
+  const bucketAverage =
+    report.buckets.length > 0 ? Math.round(totals.billedPaise / report.buckets.length) : 0;
 
   // The two dates the range actually covers, in the restaurant's own timezone.
   // Filled back into the picker: a custom range used to load with two blank
@@ -584,15 +684,18 @@ export function ReportsScreen({
               type, exactly what its number counts. */}
           <section className="grid grid-cols-2 gap-3 lg:grid-cols-[1.55fr_1fr_1fr_1fr]" aria-label="Totals">
             {/* Sales leads: it is the figure an owner opens this screen for, so
-                it gets the size and the only warm wash on the row. Collected
+                it gets the display size, the only accent rule on the row and a
+                sparkline of the same buckets the chart below draws. Collected
                 and Outstanding stay the same object at the same weight -- they
                 are answers to a question asked because of this number, not
                 four equal boxes. */}
-            <Stat
-              label="Sales"
-              lead
-              value={<Money value={totals.billedPaise} />}
-              meta={`${totals.bills} bill${totals.bills === 1 ? '' : 's'} · tax inclusive`}
+            <SalesHero
+              billedPaise={totals.billedPaise}
+              bills={totals.bills}
+              averageBillPaise={totals.averageBillPaise}
+              buckets={report.buckets}
+              peak={peak}
+              rangeLabel={range.label}
             />
             <Stat
               label="Collected"
@@ -607,11 +710,15 @@ export function ReportsScreen({
                  "this is running", which is the opposite of the meaning. */
               tone={totals.unpaidPaise > 0 ? 'due' : 'plain'}
             />
-            <Stat
-              label="Average bill"
-              value={<Money value={totals.averageBillPaise} />}
-              meta={hasBills ? 'Sales ÷ bills' : 'No bills in this range'}
-            />
+            {/* Full width on a phone: a lone half-card on the last row reads as
+                a layout that ran out, not as a fourth figure. */}
+            <div className="col-span-2 lg:col-span-1 [&>div]:h-full">
+              <Stat
+                label="Average bill"
+                value={<Money value={totals.averageBillPaise} />}
+                meta={hasBills ? 'Sales ÷ bills' : 'No bills in this range'}
+              />
+            </div>
           </section>
 
           {/* ------------------------------------------------------ the settlement
@@ -637,20 +744,35 @@ export function ReportsScreen({
                 className="mt-3 flex h-2.5 w-full overflow-hidden rounded-full bg-paper-deep"
               >
                 <span
-                  className="h-full bg-[var(--p-live)] transition-[width] duration-300"
+                  className="h-full bg-[var(--p-live)] transition-[width] duration-300 motion-reduce:transition-none"
                   style={{ width: `${settledPct}%` }}
                 />
                 {totals.unpaidPaise > 0 ? (
                   <span
-                    className="h-full bg-[var(--p-due)] transition-[width] duration-300"
+                    className="h-full bg-[var(--p-due)] transition-[width] duration-300 motion-reduce:transition-none"
                     style={{ width: `${Math.max(1, 100 - settledPct)}%` }}
                   />
+                ) : null}
+              </div>
+              {/* The two ends of the bar, named in words as well as colour: a
+                  legend like this is what makes the bar readable without
+                  distinguishing green from red on a greasy screen. */}
+              <div className="mt-2 flex items-center justify-between gap-3 text-[10.5px] text-gink-46">
+                <span className="flex items-center gap-1.5">
+                  <span aria-hidden="true" className="size-[7px] rounded-full bg-[var(--p-live)]" />
+                  Collected
+                </span>
+                {totals.unpaidPaise > 0 ? (
+                  <span className="flex items-center gap-1.5">
+                    To collect
+                    <span aria-hidden="true" className="size-[7px] rounded-full bg-[var(--p-due)]" />
+                  </span>
                 ) : null}
               </div>
               <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-2 sm:grid-cols-3">
                 <div>
                   <dt className="text-[10.5px] font-medium tracking-[0.06em] text-gink-46 uppercase">
-                    At the counter
+                    At the counter <span className="text-gink-46">· {settledPct}%</span>
                   </dt>
                   <dd className="m-0 mt-0.5 text-[13px] text-gink tabular-nums">
                     <Money value={totals.collectedPaise} />
@@ -658,7 +780,10 @@ export function ReportsScreen({
                 </div>
                 <div>
                   <dt className="text-[10.5px] font-medium tracking-[0.06em] text-gink-46 uppercase">
-                    Still to collect
+                    Still to collect{' '}
+                    {totals.unpaidPaise > 0 ? (
+                      <span className="text-gink-46">· {100 - settledPct}%</span>
+                    ) : null}
                   </dt>
                   <dd
                     className={[
@@ -716,30 +841,44 @@ export function ReportsScreen({
                     </div>
                     {/* One image for a screen reader, because thirty <div> bars
                         announce as nothing at all. The detail stays in each
-                        bar's title for a mouse. */}
-                    <div
-                      role="img"
-                      aria-label={`Sales by ${range.bucket}, ${range.label}. Busiest: ${peakBucket?.label ?? ''}, ${inr(
-                        paiseToRupees(peak),
-                      )}. ${totals.bills} bill${totals.bills === 1 ? '' : 's'} in the range.`}
-                      className="flex min-w-0 flex-1 items-end gap-[3px]"
-                    >
-                      {report.buckets.map((bucket, i) => (
-                        <Bar
-                          key={bucket.key}
-                          label={bucket.label}
-                          value={bucket.revenuePaise}
-                          peak={peak}
-                          bills={bucket.bills}
-                          showLabel={everyNth(report.buckets.length, i)}
-                        />
-                      ))}
+                        bar's title for a mouse. The dashed rule is the trade
+                        per bucket; it sits over the bars, so it is inside the
+                        same aria-hidden layer as they are. */}
+                    <div className="relative min-w-0 flex-1">
+                      <span
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-x-0 z-[1] border-t border-dashed border-[var(--p-line-soft)]"
+                        style={{ bottom: `${22 + Math.round((bucketAverage / peak) * 150)}px` }}
+                      />
+                      <div
+                        role="img"
+                        aria-label={`Sales by ${range.bucket}, ${range.label}. Busiest: ${peakBucket?.label ?? ''}, ${inr(
+                          paiseToRupees(peak),
+                        )}. Average ${inr(paiseToRupees(bucketAverage))} per ${range.bucket}. ${totals.bills} bill${
+                          totals.bills === 1 ? '' : 's'
+                        } in the range.`}
+                        className="flex min-w-0 flex-1 items-end gap-[3px]"
+                      >
+                        {report.buckets.map((bucket, i) => (
+                          <Bar
+                            key={bucket.key}
+                            label={bucket.label}
+                            value={bucket.revenuePaise}
+                            peak={peak}
+                            bills={bucket.bills}
+                            showLabel={everyNth(report.buckets.length, i)}
+                          />
+                        ))}
+                      </div>
                     </div>
                   </div>
                   <p className="mt-3 border-t border-hair pt-2.5 text-[11.5px] text-gink-46 tabular-nums">
                     Billed <Money value={totals.billedPaise} /> across {totals.bills} bill
                     {totals.bills === 1 ? '' : 's'}
-                    {hasBills ? ` · average ${inr(paiseToRupees(totals.averageBillPaise))}` : ''}
+                    {hasBills ? ` · average ${inr(paiseToRupees(totals.averageBillPaise))} a bill` : ''}
+                    {report.buckets.length > 1
+                      ? ` · ${inr(paiseToRupees(bucketAverage))} a ${range.bucket} (dashed line)`
+                      : ''}
                     {totals.cancelled > 0 ? ` · ${totals.cancelled} cancelled excluded` : ''}
                   </p>
                 </div>
@@ -754,27 +893,31 @@ export function ReportsScreen({
               {report.methods.length > 0 || totals.unpaidPaise > 0 ? (
                 <>
                   <ul className="m-0 flex list-none flex-col gap-3 p-0">
-                    {report.methods.map((m) => (
-                      <li key={m.method}>
-                        <div className="flex items-baseline justify-between gap-3">
-                          <span className="text-[12.5px] text-gink">{methodLabel(m.method)}</span>
-                          <span className="text-[12.5px] text-gink tabular-nums">
-                            <Money value={m.recordedPaise} />
-                          </span>
-                        </div>
-                        <div className="mt-1.5 flex items-center gap-2">
-                          <span className="h-1 flex-1 overflow-hidden rounded-full bg-paper-deep">
-                            <span
-                              className="block h-full rounded-full bg-gink/70"
-                              style={{ width: `${share(m.recordedPaise, totals.collectedPaise)}%` }}
-                            />
-                          </span>
-                          <span className="w-[62px] shrink-0 text-right text-[10.5px] text-gink-46 tabular-nums">
-                            {m.count} payment{m.count === 1 ? '' : 's'}
-                          </span>
-                        </div>
-                      </li>
-                    ))}
+                    {report.methods.map((m) => {
+                      const pct = Math.round(share(m.recordedPaise, totals.collectedPaise));
+                      return (
+                        <li key={m.method}>
+                          <div className="flex items-baseline justify-between gap-3">
+                            <span className="text-[12.5px] text-gink">{methodLabel(m.method)}</span>
+                            <span className="text-[12.5px] text-gink tabular-nums">
+                              <Money value={m.recordedPaise} />
+                            </span>
+                          </div>
+                          <div className="mt-1.5 flex items-center gap-2">
+                            <span className="h-1 flex-1 overflow-hidden rounded-full bg-paper-deep">
+                              <span
+                                className="block h-full rounded-full bg-gink/70"
+                                style={{ width: `${share(m.recordedPaise, totals.collectedPaise)}%` }}
+                              />
+                            </span>
+                            <span className="w-[86px] shrink-0 text-right text-[10.5px] text-gink-46 tabular-nums">
+                              <span className="text-gink-64">{pct}%</span> · {m.count} payment
+                              {m.count === 1 ? '' : 's'}
+                            </span>
+                          </div>
+                        </li>
+                      );
+                    })}
                     {totals.unpaidPaise > 0 ? (
                       <li className="border-t border-hair pt-3">
                         <div className="flex items-baseline justify-between gap-3">
@@ -809,17 +952,27 @@ export function ReportsScreen({
 
           {/* ------------------------------------------------ what sold, ranked */}
           <div className="mt-4 grid gap-4 lg:grid-cols-2">
-            <Panel title="Top items" meta="By sales · portions counted apart">
+            <Panel title="Top items" meta="By sales · share of the range">
               {report.topItems.length > 0 ? (
-                <RankList rows={report.topItems} peak={itemPeak} quantityLabel="sold" />
+                <RankList
+                  rows={report.topItems}
+                  peak={itemPeak}
+                  quantityLabel="sold"
+                  totalPaise={totals.billedPaise}
+                />
               ) : (
                 <Empty>Nothing sold in this range. Items rank here once a bill exists.</Empty>
               )}
             </Panel>
 
-            <Panel title="By category" meta="From the menu, as it is today">
+            <Panel title="By category" meta="Share of the same sales">
               {report.categories.length > 0 ? (
-                <RankList rows={report.categories} peak={categoryPeak} quantityLabel="sold" />
+                <RankList
+                  rows={report.categories}
+                  peak={categoryPeak}
+                  quantityLabel="sold"
+                  totalPaise={totals.billedPaise}
+                />
               ) : (
                 <Empty>No dishes sold in this range.</Empty>
               )}
@@ -973,6 +1126,32 @@ export function ReportsScreen({
                         );
                       })}
                     </tbody>
+                    {/* The totals, not a sum of the rows above: a long day is
+                        paged, and a footer that added the visible rows would
+                        quietly under-report. These come from the same totals
+                        the four figures at the top use. */}
+                    <tfoot>
+                      <tr className="bg-paper-deep/50">
+                        <Td colSpan={5} className="text-[11.5px] font-medium text-gink-64">
+                          Every bill in this range
+                          {report.orders.length < totals.bills
+                            ? ` · ${report.orders.length} of ${totals.bills} shown as rows`
+                            : ''}
+                        </Td>
+                        <Td align="right" className="text-[12.5px] font-semibold text-gink">
+                          <Money value={totals.billedPaise} />
+                        </Td>
+                        <Td align="right" className="text-[12.5px] font-semibold">
+                          {totals.unpaidPaise > 0 ? (
+                            <span className="text-[var(--p-due)]">
+                              <Money value={totals.unpaidPaise} />
+                            </span>
+                          ) : (
+                            <span className="text-gink-46">—</span>
+                          )}
+                        </Td>
+                      </tr>
+                    </tfoot>
                   </table>
                 </TableWrap>
               ) : (
@@ -1070,7 +1249,14 @@ export function ReportsScreen({
                             </div>
                             <div className="mt-0.5 text-[11.5px] text-gink-46 tabular-nums">
                               {row.bills} bill{row.bills === 1 ? '' : 's'} · taxable{' '}
-                              {inr(paiseToRupees(row.taxablePaise))} · CGST + SGST
+                              {inr(paiseToRupees(row.taxablePaise))}
+                              {row.cgstPaise + row.sgstPaise > 0
+                                ? ` · CGST ${inr(paiseToRupees(row.cgstPaise))} · SGST ${inr(
+                                    paiseToRupees(row.sgstPaise),
+                                  )}`
+                                : row.mode === 'normal'
+                                  ? ' · no GST charged'
+                                  : ''}
                             </div>
                           </li>
                         ))}

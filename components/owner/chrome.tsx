@@ -670,7 +670,15 @@ export function Field({
 export function TableWrap({ children, className = '' }: { children: ReactNode; className?: string }) {
   return (
     <div
-      className={['-mx-4 min-w-0 max-w-full overflow-x-auto sm:mx-0', className].join(' ')}
+      /* Focusable because the narrow layout makes this a scroll region: a
+         keyboard user must be able to reach it and arrow sideways. The ring
+         only appears when it is reached by keyboard. */
+      tabIndex={0}
+      className={[
+        '-mx-4 min-w-0 max-w-full overflow-x-auto sm:mx-0',
+        'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--p-accent)]',
+        className,
+      ].join(' ')}
       style={{ minWidth: 0, maxWidth: 'calc(100vw - 0.5rem)', overflowX: 'auto', contain: 'layout paint' }}
     >
       {children}
