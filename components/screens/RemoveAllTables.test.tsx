@@ -31,7 +31,7 @@ describe('RemoveAllTables', () => {
       root.render(<RemoveAllTables action={async () => {}} total={12} />);
     });
 
-    const trigger = host.querySelector<HTMLButtonElement>('.floor-danger-trigger');
+    const trigger = host.querySelector<HTMLButtonElement>('button[aria-expanded]');
     expect(trigger?.textContent).toBe('Remove all tables');
     expect(trigger?.getAttribute('aria-expanded')).toBe('false');
     expect(host.querySelector('input[name="confirm"]')).toBeNull();

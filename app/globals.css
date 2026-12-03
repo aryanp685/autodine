@@ -3200,20 +3200,9 @@ a.ledger-stat:focus-visible { outline: 2px solid var(--overview-color-38); outli
   opacity: 0.35;
   cursor: default;
 }
-/* Remove every table: at the end of the board, behind a typed phrase. */
+/* Remove every table: a danger pill beside the other hero actions; the
+   typed-phrase panel opens full-width beneath the action row. */
 .floor-danger { display: flex; flex-direction: column; align-items: flex-start; }
-.floor-danger-trigger {
-  padding: 0;
-  border: 0;
-  background: none;
-  cursor: pointer;
-  font: inherit;
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--p-ink-46);
-}
-.floor-danger-trigger:hover { color: var(--p-due); }
-.floor-danger-trigger:focus-visible { outline: 2px solid var(--p-accent); outline-offset: 2px; }
 .floor-danger-panel {
   display: grid;
   gap: 10px;

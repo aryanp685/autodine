@@ -12,6 +12,7 @@
  */
 import { useState } from 'react';
 import { SubmitButton } from '@/components/owner/SubmitButton';
+import { btn } from '@/components/owner/kit';
 
 export function RemoveAllTables({
   action,
@@ -26,7 +27,7 @@ export function RemoveAllTables({
     <div className={open ? 'floor-danger floor-danger-open' : 'floor-danger'}>
       <button
         type="button"
-        className="floor-danger-trigger"
+        className={btn('danger', 'md')}
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
       >
