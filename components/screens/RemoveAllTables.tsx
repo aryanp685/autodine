@@ -1,0 +1,62 @@
+'use client';
+
+/**
+ * Remove every table, behind a typed phrase.
+ *
+ * Two reasons this is not a plain <details>: a closed <details> keeps its
+ * children in the DOM (hidden but measurable, and reachable by a stray Tab),
+ * and the phrase check is the only thing standing between an owner and every
+ * code on the wall. Mounting the form only while open keeps the board clean,
+ * and the server action re-checks the phrase regardless, because a form can be
+ * posted without ever being opened.
+ */
+import { useState } from 'react';
+import { SubmitButton } from '@/components/owner/SubmitButton';
+
+export function RemoveAllTables({
+  action,
+  total,
+}: {
+  action: (formData: FormData) => Promise<void>;
+  total: number;
+}) {
+  const [open, setOpen] = useState(false);
+
+  return (
+    <div className="floor-danger">
+      <button
+        type="button"
+        className="floor-danger-trigger"
+        aria-expanded={open}
+        onClick={() => setOpen((value) => !value)}
+      >
+        Remove all tables
+      </button>
+      {open ? (
+        <form action={action} className="floor-danger-panel">
+          <p className="floor-danger-copy">
+            Removes all {total} tables and their printed codes. Tables with order history are
+            archived instead of deleted, so old bills keep their table. This cannot be undone
+            from here.
+          </p>
+          <label className="floor-danger-field">
+            <span>
+              Type <strong>REMOVE ALL</strong> to confirm
+            </span>
+            <input
+              type="text"
+              name="confirm"
+              placeholder="REMOVE ALL"
+              autoComplete="off"
+              spellCheck={false}
+              required
+            />
+          </label>
+          <SubmitButton tone="danger" size="sm" pendingLabel="Removing…">
+            Remove all {total} tables
+          </SubmitButton>
+        </form>
+      ) : null}
+    </div>
+  );
+}

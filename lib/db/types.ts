@@ -195,6 +195,8 @@ export type DiningTable = {
   label: string;
   seats: number;
   is_active: boolean;
+  /** The owner's running order on the floor; see migration 20261203000000. */
+  sort_order: number;
 };
 
 export type OrderChannel = 'dine_in' | 'takeaway' | 'delivery';

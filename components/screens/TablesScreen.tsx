@@ -49,6 +49,13 @@ const displayName =
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
+/** "3 Dec 2026" — written out rather than locale-formatted so every printer,
+ *  in every CI container, stamps the same words on the same day. */
+function printStamp(now: Date = new Date()): string {
+  const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  return `${now.getDate()} ${months[now.getMonth()]} ${now.getFullYear()}`;
+}
+
 export function TablesScreen({
   data,
   outlet,
@@ -77,6 +84,10 @@ export function TablesScreen({
   const codeless = live ? tables.filter((t) => t.qr === 'no-code') : [];
   const ordersToday = tables.reduce((sum, t) => sum + t.orders, 0);
   const needsAttention = tables.length - liveCount;
+
+  /* Stamped once per render, so every page of one print run carries the same
+     date even if the press happens after midnight. */
+  const printDate = printStamp();
 
   /* Pages of six, so the printed sheet and the screen agree about what prints. */
   const pages: TableRow[][] = [];
@@ -345,51 +356,71 @@ export function TablesScreen({
           </div>
           <Card className="print-sheet px-4 py-4 print:rounded-none print:border-0 print:p-0">
             {pages.map((page, index) => (
-              <div
-                key={index}
-                data-print-grid
-                className={`print-grid grid grid-cols-2 gap-3 print:grid-cols-3 sm:grid-cols-3${
-                  index < pages.length - 1 ? ' print:break-after-page' : ''
-                }`}
-              >
-                {page.map((t) => {
-                  const scannable = t.qr === 'active' && Boolean(t.qrSvg);
-                  return (
-                    <div key={t.code} className="print-card">
-                      <p className="print-card-restaurant">{restaurantName}</p>
-                      <p className="print-card-code">{t.code}</p>
-                      <div className="print-card-qr">
+              <div key={index} className="print-page" data-print-page>
+                {/* On paper every loose sheet must say where it belongs and
+                    how old it is: two restaurants' cards sit side by side on a
+                    counter, and a stale sheet looks exactly like a fresh one. */}
+                <div className="print-page-head" aria-hidden="true">
+                  <span className="print-page-name">{restaurantName}</span>
+                  <span className="print-page-meta">
+                    Table cards · Page {index + 1} of {pages.length} · {printDate}
+                  </span>
+                </div>
+                <div
+                  data-print-grid
+                  className={`print-grid grid grid-cols-2 gap-3 print:grid-cols-3 sm:grid-cols-3${
+                    index < pages.length - 1 ? ' print:break-after-page' : ''
+                  }`}
+                >
+                  {page.map((t) => {
+                    const scannable = t.qr === 'active' && Boolean(t.qrSvg);
+                    return (
+                      <div key={t.code} className="print-card">
+                        <div className="print-card-head">
+                          <p className="print-card-restaurant">{restaurantName}</p>
+                          <p className="print-card-seats">{t.label}</p>
+                        </div>
+                        <p className="print-card-code">{t.code}</p>
+                        <div className="print-card-qr">
+                          {scannable ? (
+                            <TableQr
+                              svg={t.qrSvg as string}
+                              fallbackValue={`${restaurantName}-${t.code}`}
+                              size={150}
+                            />
+                          ) : (
+                            <span className="print-card-qr-empty">
+                              {t.qr === 'disabled'
+                                ? 'Switched off'
+                                : t.token
+                                  ? 'Code not drawn'
+                                  : 'No code'}
+                            </span>
+                          )}
+                        </div>
                         {scannable ? (
-                          <TableQr
-                            svg={t.qrSvg as string}
-                            fallbackValue={`${restaurantName}-${t.code}`}
-                            size={150}
-                          />
-                        ) : (
-                          <span className="print-card-qr-empty">
-                            {t.qr === 'disabled'
-                              ? 'Switched off'
+                          <ol className="print-card-steps">
+                            <li>Scan with your phone camera</li>
+                            <li>Type the code shown on the counter screen</li>
+                          </ol>
+                        ) : null}
+                        <p className="print-card-copy">
+                          {t.qr === 'disabled'
+                            ? 'This table is switched off. Enable it on Tables & QR before putting this card out.'
+                            : scannable
+                              ? 'No app needed. Scan, then type the code shown at the counter.'
                               : t.token
-                                ? 'Code not drawn'
-                                : 'No code'}
-                          </span>
-                        )}
+                                ? 'Regenerate this code on Tables & QR before printing.'
+                                : 'Create a code first on Tables & QR.'}
+                        </p>
+                        {/* A tent: fold here and stand it up, face out. */}
+                        <span className="print-card-fold" aria-hidden="true">
+                          fold here to stand the card up
+                        </span>
                       </div>
-                      <p className="print-card-copy">
-                        {t.qr === 'disabled'
-                          ? 'This table is switched off. Enable it on Tables & QR before putting this card out.'
-                          : scannable
-                            ? 'Scan, then enter the code on screen.'
-                            : t.token
-                              ? 'Regenerate this code on Tables & QR before printing.'
-                              : 'Create a code first on Tables & QR.'}
-                      </p>
-                      <p className="print-card-when">
-                        Printed with the {t.code} card · {t.label}
-                      </p>
-                    </div>
-                  );
-                })}
+                    );
+                  })}
+                </div>
               </div>
             ))}
           </Card>

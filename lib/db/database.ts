@@ -1091,6 +1091,18 @@ export type Database = {
         Returns: string;
       };
       /**
+       * Migration 20261203000000. The owner's running order, written 1..n.
+       *
+       * SECURITY DEFINER like the QR functions, with the same membership
+       * check plus the write gate, and a stricter rule of its own: every id
+       * must be on the named floor or the whole list is refused, so a stale
+       * page cannot reorder another restaurant's tables by mistake.
+       */
+      reorder_dining_tables: {
+        Args: { p_restaurant_id: string; p_table_ids: string[] };
+        Returns: undefined;
+      };
+      /**
        * Migration 0009. Sales aggregates for one restaurant and one range.
        *
        * Returns jsonb rather than a row set because the shape is nested:

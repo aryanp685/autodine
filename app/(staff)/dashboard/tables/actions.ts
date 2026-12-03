@@ -285,3 +285,107 @@ export async function deleteTableAction(formData: FormData): Promise<void> {
     : 'Table deleted.';
   redirect(`${TABLES_PATH}?notice=${encodeURIComponent(msg)}`);
 }
+
+/**
+ * Move a table one place earlier or later in the owner's running order.
+ *
+ * The whole order is sent to one RPC rather than the two rows being swapped
+ * here: the RPC checks that every id on the list belongs to this floor and
+ * writes positions 1..n in one statement, so two owners rearranging at once
+ * cannot interleave into a duplicate position.
+ */
+export async function moveTableAction(formData: FormData): Promise<void> {
+  const ctx = await currentRestaurant();
+  if (!ctx) fail('You need to be signed in to manage tables.');
+
+  const tableId = String(formData.get('tableId') ?? '').trim();
+  const direction = String(formData.get('direction') ?? '').trim();
+  if (!tableId) fail('Missing table.');
+  if (direction !== 'up' && direction !== 'down') fail('Missing which way to move the table.');
+
+  const { data: rows, error: readError } = await ctx.supabase
+    .from('dining_tables')
+    .select('id, sort_order, label')
+    .eq('restaurant_id', ctx.restaurantId)
+    .order('sort_order', { ascending: true })
+    .order('label', { ascending: true });
+
+  if (readError) fail(`Could not read the floor: ${readError.message}`);
+
+  const ids = (rows ?? []).map((row) => row.id as string);
+  const at = ids.indexOf(tableId);
+  if (at === -1) fail('That table is not on this floor.');
+
+  const to = direction === 'up' ? at - 1 : at + 1;
+  if (to < 0 || to >= ids.length) {
+    revalidatePath(TABLES_PATH);
+    redirect(`${TABLES_PATH}?notice=${encodeURIComponent('That table is already at the end of the floor.')}`);
+  }
+
+  [ids[at], ids[to]] = [ids[to], ids[at]];
+
+  const { error } = await ctx.supabase.rpc('reorder_dining_tables', {
+    p_restaurant_id: ctx.restaurantId,
+    p_table_ids: ids,
+  });
+  if (error) fail(`Could not reorder the floor: ${error.message}`);
+
+  revalidatePath(TABLES_PATH);
+  redirect(`${TABLES_PATH}?notice=${encodeURIComponent('Floor order saved.')}`);
+}
+
+/**
+ * Remove every table in one go.
+ *
+ * It is deliberately slow to reach for: the button is behind a confirm panel
+ * that asks the owner to type "REMOVE ALL", and the action re-checks that
+ * phrase on the server, because a form can be posted without the panel.
+ *
+ * Each table still goes through delete_table_safe, which archives instead of
+ * deleting when the table has order history. A bulk path that hard-deleted
+ * would either fail on the first historic table or silently drop orders'
+ * table references, and neither is something an owner can undo.
+ */
+export async function removeAllTablesAction(formData: FormData): Promise<void> {
+  const ctx = await currentRestaurant();
+  if (!ctx) fail('You need to be signed in to manage tables.');
+
+  const confirm = String(formData.get('confirm') ?? '').trim();
+  if (confirm !== 'REMOVE ALL') {
+    fail('Type REMOVE ALL to confirm every table is removed.');
+  }
+
+  const { data: rows, error: readError } = await ctx.supabase
+    .from('dining_tables')
+    .select('id')
+    .eq('restaurant_id', ctx.restaurantId);
+
+  if (readError) fail(`Could not read the floor: ${readError.message}`);
+  if (!rows || rows.length === 0) {
+    revalidatePath(TABLES_PATH);
+    redirect(`${TABLES_PATH}?notice=${encodeURIComponent('There are no tables to remove.')}`);
+  }
+
+  let deleted = 0;
+  let archived = 0;
+  for (const row of rows) {
+    const { data, error } = await ctx.supabase.rpc('delete_table_safe', {
+      p_table_id: row.id as string,
+    });
+    if (error) {
+      fail(
+        `Removed ${deleted + archived} of ${rows.length} tables, then stopped: ${error.message}`,
+      );
+    }
+    if (data === 'archived') archived += 1;
+    else deleted += 1;
+  }
+
+  revalidatePath(TABLES_PATH);
+  const parts = [];
+  if (deleted > 0) parts.push(`${deleted} deleted`);
+  if (archived > 0) parts.push(`${archived} archived (they have order history)`);
+  redirect(
+    `${TABLES_PATH}?notice=${encodeURIComponent(`All ${rows.length} tables removed — ${parts.join(', ')}.`)}`,
+  );
+}

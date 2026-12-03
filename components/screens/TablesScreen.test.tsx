@@ -15,6 +15,8 @@ vi.mock('@/app/(staff)/dashboard/tables/actions', () => ({
   setTableActiveAction: async () => undefined,
   restoreQrAction: async () => undefined,
   deleteTableAction: async () => undefined,
+  moveTableAction: async () => undefined,
+  removeAllTablesAction: async () => undefined,
 }));
 
 vi.mock('@/components/owner/CodeExpiry', () => ({
@@ -347,6 +349,26 @@ describe('the redesign', () => {
     expect(html).toContain('Add tables');
     expect(html).not.toContain('<option value="10">');
     expect(html).not.toContain('<select');
+  });
+
+  it('stamps every printed page with the restaurant, the page number and a fold line', () => {
+    // Two restaurants' cards sit side by side on a counter, and a stale sheet
+    // looks exactly like a fresh one; each page has to say whose it is and how
+    // many pages the run has.
+    const html = renderToStaticMarkup(<TablesScreen data={data()} />);
+
+    expect(html).toContain('Table cards · Page 1 of 1');
+    expect(html).toContain('class="print-page-name">Maddi<');
+    expect(html).toContain('fold here to stand the card up');
+  });
+
+  it('keeps the remove-all form out of the page until it is opened', () => {
+    // A hidden form is still reachable by Tab and still measurable; the
+    // dangerous control mounts only when the owner opens it.
+    const html = renderToStaticMarkup(<TablesScreen data={data()} />);
+
+    expect(html).toContain('Remove all tables');
+    expect(html).not.toContain('name="confirm"');
   });
 
   it('keeps the print sheet out of the print:hidden wrapper', () => {

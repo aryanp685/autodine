@@ -170,8 +170,12 @@ export async function getTablesScreenData(): Promise<TablesScreenData | null> {
   const [tablesResult, tokensResult, ordersResult, codeResult] = await Promise.all([
     supabase
       .from('dining_tables')
-      .select('id, label, seats, is_active')
+      .select('id, label, seats, is_active, sort_order')
       .eq('restaurant_id', restaurantId)
+      // The owner's running order first — the order the room is walked — then
+      // the label for the day before this column existed, when every sort_order
+      // is still 0 for that restaurant.
+      .order('sort_order', { ascending: true })
       .order('label', { ascending: true }),
     supabase
       .from('table_qr_codes')

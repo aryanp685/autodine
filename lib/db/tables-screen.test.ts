@@ -36,10 +36,19 @@ function fakeSupabase(rows: Record<string, Row[]>, rpc: Record<string, { data: u
   return {
     from: (table: string) => ({
       select: () => ({
-        eq: () => ({
-          is: () => respond(table),
-          order: () => respond(table),
-        }),
+        eq: () => {
+          // The floor query chains two order() calls (sort_order, then label);
+          // the stub has to return itself so the second one exists.
+          const ordered = {
+            order: () => ordered,
+            then: (resolve: (value: unknown) => unknown, reject?: (reason: unknown) => unknown) =>
+              Promise.resolve(respond(table)).then(resolve, reject),
+          };
+          return {
+            is: () => respond(table),
+            order: () => ordered,
+          };
+        },
         eq2: undefined,
       }),
     }),
@@ -136,7 +145,20 @@ describe('getTablesScreenData', () => {
       from: (_table: string) => ({
         select: () => ({
           eq: () => ({
-            order: () => ({ data: [], error: { message: 'connection reset' } }),
+            order: () => {
+              const ordered = {
+                order: () => ordered,
+                then: (
+                  resolve: (value: unknown) => unknown,
+                  reject?: (reason: unknown) => unknown,
+                ) =>
+                  Promise.resolve({ data: [], error: { message: 'connection reset' } }).then(
+                    resolve,
+                    reject,
+                  ),
+              };
+              return ordered;
+            },
             is: () => ({ data: [], error: null }),
           }),
         }),

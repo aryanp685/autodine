@@ -18,6 +18,7 @@ import { btn, Card, Segmented, Tag } from '@/components/owner/chrome';
 import { SubmitButton } from '@/components/owner/SubmitButton';
 import { ConfirmSubmit } from '@/components/owner/ConfirmSubmit';
 import { TableQr } from '@/components/TableQr';
+import { RemoveAllTables } from './RemoveAllTables';
 import type { PillTone } from '@/components/owner/chrome';
 import {
   floorCounts,
@@ -28,6 +29,8 @@ import {
 import type { TableRow } from '@/lib/db/tables-screen';
 import {
   deleteTableAction,
+  moveTableAction,
+  removeAllTablesAction,
   restoreQrAction,
   revokeQrAction,
   rotateQrAction,
@@ -175,6 +178,46 @@ export function FloorBoard({
                       <span className="floor-card-code">{t.code}</span>
                       <Tag tone={state.tone}>{state.word}</Tag>
                     </div>
+
+                    {/* The running order. Two nudge buttons rather than drag
+                        and drop: twelve cards fit one screen, and a ↑/↓ pair
+                        works with a thumb, a keyboard and a screen reader
+                        without a drop target anyone has to learn. Hidden while
+                        a filter is on, because then the card above is not the
+                        table above and a nudge would move the wrong thing. */}
+                    {manage && !filtering ? (
+                      <div className="floor-order">
+                        {/* One form per direction: React drops a button's
+                            `name` when it also carries `formAction`, so the
+                            direction has to travel as a hidden field. */}
+                        <form action={moveTableAction} aria-label={`Move ${t.code} earlier`}>
+                          <input type="hidden" name="tableId" value={t.id} />
+                          <input type="hidden" name="direction" value="up" />
+                          <SubmitButton
+                            tone="quiet"
+                            size="sm"
+                            aria-label={`Move ${t.code} earlier`}
+                            pendingLabel="…"
+                            disabled={tables[0]?.code === t.code}
+                          >
+                            ↑
+                          </SubmitButton>
+                        </form>
+                        <form action={moveTableAction} aria-label={`Move ${t.code} later`}>
+                          <input type="hidden" name="tableId" value={t.id} />
+                          <input type="hidden" name="direction" value="down" />
+                          <SubmitButton
+                            tone="quiet"
+                            size="sm"
+                            aria-label={`Move ${t.code} later`}
+                            pendingLabel="…"
+                            disabled={tables[tables.length - 1]?.code === t.code}
+                          >
+                            ↓
+                          </SubmitButton>
+                        </form>
+                      </div>
+                    ) : null}
 
                     {/* A real code, or no code in words. There used to be a
                         QR-shaped fallback here, which is how a table with
@@ -348,6 +391,11 @@ export function FloorBoard({
           })}
         </ul>
       )}
+
+      {/* The end of the floor, where the destructive step belongs. */}
+      {live && counts.all > 0 ? (
+        <RemoveAllTables action={removeAllTablesAction} total={counts.all} />
+      ) : null}
     </>
   );
 }

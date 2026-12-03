@@ -1,0 +1,49 @@
+// @vitest-environment jsdom
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { RemoveAllTables } from './RemoveAllTables';
+
+/**
+ * Removing every table is the one action on this screen nobody can undo from
+ * it. The form must not exist until it is asked for, and it must ask the owner
+ * to type the phrase rather than press a button that is already loaded.
+ */
+
+let root: Root;
+let host: HTMLDivElement;
+
+beforeEach(() => {
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  host = document.createElement('div');
+  document.body.append(host);
+  root = createRoot(host);
+});
+
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+});
+
+describe('RemoveAllTables', () => {
+  it('mounts the confirmation form only when opened, and names the count', () => {
+    act(() => {
+      root.render(<RemoveAllTables action={async () => {}} total={12} />);
+    });
+
+    const trigger = host.querySelector<HTMLButtonElement>('.floor-danger-trigger');
+    expect(trigger?.textContent).toBe('Remove all tables');
+    expect(trigger?.getAttribute('aria-expanded')).toBe('false');
+    expect(host.querySelector('input[name="confirm"]')).toBeNull();
+
+    act(() => {
+      trigger?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+
+    expect(trigger?.getAttribute('aria-expanded')).toBe('true');
+    const input = host.querySelector<HTMLInputElement>('input[name="confirm"]');
+    expect(input?.placeholder).toBe('REMOVE ALL');
+    expect(host.textContent).toContain('archived instead of deleted');
+    expect(host.textContent).toContain('Remove all 12 tables');
+  });
+});
