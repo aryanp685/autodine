@@ -315,6 +315,23 @@ describe('Reports, the sample range', () => {
     const html = renderToStaticMarkup(<ReportsScreen sampleRange={resolveRange('today', TZ, NOW)} />);
     expect(html).toContain('Database not configured.');
   });
+
+  it('points Today at its own range, not at the default window', () => {
+    // "Today" used to link to the bare URL, which resolves to seven days: the
+    // chip was a dead control that always came back showing the same week.
+    const html = renderToStaticMarkup(<ReportsScreen sampleRange={resolveRange('30d', TZ, NOW)} />);
+    expect(html).toContain('href="/dashboard/reports?range=today"');
+  });
+
+  it('shows the day-end block in the sample, derived from its own fictional bills', () => {
+    // Left empty in sample mode the page ended at the ledger, so the billing
+    // features looked missing rather than "not in this sample".
+    const html = renderToStaticMarkup(<ReportsScreen sampleRange={resolveRange('7d', TZ, NOW)} />);
+    expect(html).toContain('Day-end Z-Report closing');
+    expect(html).toContain('Expected cash drawer');
+    expect(html).toContain('Bill register');
+    expect(html).toContain('derived from the fictional bills above');
+  });
 });
 
 describe('Reports, the sample window in the past', () => {

@@ -2,31 +2,32 @@ import Link from 'next/link';
 import type { OutletBar } from '@/lib/outlets';
 import { OpsSurface } from '@/components/owner/OpsSurface';
 import { Money, PaymentPill, PrepPill } from '@/components/ui';
-import { SignInPrompt } from '@/components/SignInPrompt';
 import {
+  btn,
+  Card,
+  chipClass,
+  Empty,
+  inputClass,
+  Notice,
   OwnerPage,
   PageHead,
-  SectionHead,
-  Card,
   Panel,
+  SectionHead,
   Stat,
-  btn,
-  chipClass,
-  Tag,
-  Empty,
-  Notice,
-  TableWrap,
   tableClass,
-  Th,
+  TableWrap,
+  Tag,
   Td,
+  Th,
   Tr,
-  inputClass,
 } from '@/components/owner/chrome';
+import { SignInPrompt } from '@/components/SignInPrompt';
 import {
   demoReport,
-  type ReportView,
+  type ReportOrderRow,
   type ReportRange,
   type ReportRangeKey,
+  type ReportView,
   type ReportsScreenData,
 } from '@/lib/db/reports';
 import { dateTimeInZone, localDateKey } from '@/lib/db/time';
@@ -36,15 +37,17 @@ import { paiseToRupees } from '@/lib/money';
 /**
  * Sales report.
  *
- * The one rule this screen is built around: BILLED and COLLECTED are two
- * different numbers and are never merged into a single "revenue" figure. In a
- * QR-ordering restaurant most tables settle at the counter on the way out, so
- * on any given evening the two differ by more than half the day. Showing the
- * billed figure under the word "revenue" would tell an owner they had a record
- * day on a day nobody had paid for yet.
+ * One rule holds this screen together: BILLED and COLLECTED are two different
+ * numbers and are never merged into a single "revenue" figure. In a QR-ordering
+ * restaurant most tables settle at the counter on the way out, so on any given
+ * evening the two differ by more than half the day. Showing the billed figure
+ * under the word "revenue" would tell an owner they had a record day on a day
+ * nobody had paid for yet.
  *
- * Every block that could be misread carries its definition in small type
- * underneath. That is deliberate: the numbers are only useful if the person
+ * The page is read in the order a closing owner reads it: what did we sell,
+ * how much reached the counter, what is left to chase, what sold, then the
+ * day-end documents. Every block that could be misread carries its definition
+ * in small type underneath, because the numbers are only useful if the person
  * reading them knows exactly what was counted.
  */
 
@@ -61,8 +64,28 @@ const METHOD_LABELS: Record<string, string> = {
   online: 'Online',
 };
 
+const CHANNEL_LABELS: Record<string, string> = {
+  dine_in: 'Dine-in',
+  takeaway: 'Takeaway',
+  delivery: 'Delivery',
+};
+
+const DOCUMENT_LABELS: Record<string, string> = {
+  gst_tax_invoice: 'Tax invoice',
+  bill_of_supply: 'Bill of supply',
+  receipt: 'Receipt',
+};
+
 function methodLabel(method: string): string {
   return METHOD_LABELS[method] ?? method;
+}
+
+function channelLabel(channel: string): string {
+  return CHANNEL_LABELS[channel] ?? channel.replace(/_/g, ' ');
+}
+
+function documentLabel(type: string): string {
+  return DOCUMENT_LABELS[type] ?? type.replace(/_/g, ' ');
 }
 
 function share(part: number, whole: number): number {
@@ -85,7 +108,7 @@ export function everyNth(count: number, index: number): boolean {
 }
 
 function rangeHref(key: ReportRangeKey): string {
-  return key === 'today' ? '/dashboard/reports' : `/dashboard/reports?range=${key}`;
+  return `/dashboard/reports?range=${key}`;
 }
 
 /**
@@ -129,20 +152,25 @@ function Bar({
 }) {
   const height = peak > 0 ? Math.max(2, Math.round((value / peak) * 100)) : 2;
   const empty = value <= 0;
+  const isPeak = !empty && value === peak;
   return (
     <div
       aria-hidden="true"
-      className="group flex min-w-0 flex-1 flex-col items-center gap-1.5"
-      title={`${label} · ${bills} bill${bills === 1 ? '' : 's'}`}
+      className="group flex min-w-0 flex-1 flex-col items-center gap-2"
+      title={`${label} · ${inr(paiseToRupees(value))} · ${bills} bill${bills === 1 ? '' : 's'}`}
     >
       {/* A fixed floor so the columns have a common baseline, and the bar
           grows up from it. The track is invisible: a bar chart with a visible
           track at 4% reads as a value that failed. */}
-      <div className="flex h-[136px] w-full items-end justify-center">
+      <div className="flex h-[150px] w-full items-end justify-center">
         <div
           className={[
-            'w-full max-w-[40px] rounded-t-[3px] transition-[height,background-color] duration-300',
-            empty ? 'bg-gink-07' : 'bg-gink/85 group-hover:bg-gink',
+            'w-full max-w-[30px] rounded-t-[3px] transition-[height,background-color] duration-300',
+            empty
+              ? 'bg-gink-07'
+              : isPeak
+                ? 'bg-[var(--p-accent)] group-hover:bg-[var(--p-accent-strong)]'
+                : 'bg-gink/75 group-hover:bg-gink',
           ].join(' ')}
           style={{ height: `${height}%` }}
         />
@@ -173,22 +201,36 @@ function RankList({
   quantityLabel: string;
 }) {
   return (
-    <ul className="m-0 flex list-none flex-col p-0">
-      {rows.map((row) => (
+    <ol className="m-0 flex list-none flex-col p-0">
+      {rows.map((row, index) => (
         <li
           key={row.name}
           className="border-b border-hair py-2.5 first:pt-0 last:border-b-0 last:pb-0"
         >
           <div className="flex items-baseline justify-between gap-3">
-            <span className="truncate text-[12.5px] text-gink">{row.name}</span>
+            <span className="flex min-w-0 items-baseline gap-2">
+              <span
+                aria-hidden="true"
+                className={[
+                  'w-4 shrink-0 text-[10.5px] tabular-nums',
+                  index === 0 ? 'font-semibold text-[var(--p-accent-strong)]' : 'text-gink-28',
+                ].join(' ')}
+              >
+                {index + 1}
+              </span>
+              <span className="truncate text-[12.5px] text-gink">{row.name}</span>
+            </span>
             <span className="shrink-0 text-[12.5px] text-gink tabular-nums">
               <Money value={row.revenuePaise} />
             </span>
           </div>
-          <div className="mt-1.5 flex items-center gap-2">
+          <div className="mt-1.5 flex items-center gap-2 pl-6">
             <span className="h-1 flex-1 overflow-hidden rounded-full bg-paper-deep">
               <span
-                className="block h-full rounded-full bg-[var(--p-accent)]/70"
+                className={[
+                  'block h-full rounded-full',
+                  index === 0 ? 'bg-[var(--p-accent)]' : 'bg-[var(--p-accent)]/45',
+                ].join(' ')}
                 style={{ width: `${share(row.revenuePaise, peak)}%` }}
               />
             </span>
@@ -198,8 +240,107 @@ function RankList({
           </div>
         </li>
       ))}
-    </ul>
+    </ol>
   );
+}
+
+/** A definition row inside the closing panel: a label and its figure. */
+function ClosingRow({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex items-baseline justify-between gap-3 border-b border-hair py-1.5 last:border-b-0 last:pb-0">
+      <dt className="text-[12.5px] text-gink-64">{label}</dt>
+      <dd className="m-0 shrink-0 text-[12.5px] text-gink tabular-nums">{children}</dd>
+    </div>
+  );
+}
+
+/**
+ * The demo closing, derived from the sample report rather than typed in.
+ *
+ * The screen is a demo of the whole product, and the day-end block is the part
+ * an owner opens at closing time. Left empty in sample mode the page ended at
+ * the ledger, and the features the billing spec added looked missing rather
+ * than "not in this sample". Every figure here is arithmetic on the fictional
+ * sample bills and every one of them is under the sample-data notice.
+ */
+function sampleClosing(report: ReportView, timezone: string, range: ReportRange) {
+  const billed = report.totals.billedPaise;
+  const collected = report.totals.collectedPaise;
+  const outstanding = report.totals.unpaidPaise;
+  const cash = report.methods.find((m) => m.method === 'cash')?.recordedPaise ?? 0;
+  const upi = report.methods.find((m) => m.method === 'upi')?.recordedPaise ?? 0;
+  const card = report.methods.find((m) => m.method === 'card')?.recordedPaise ?? 0;
+  const other = Math.max(0, collected - cash - upi - card);
+  const taxable = Math.max(0, billed - report.totals.taxPaise);
+
+  return {
+    dayClosing: {
+      businessDate: localDateKey(timezone, new Date(new Date(range.toIso).getTime() - 1)),
+      timezone,
+      grossSalesPaise: billed,
+      discountPaise: report.totals.discountPaise,
+      chargesPaise: 0,
+      taxPaise: report.totals.taxPaise,
+      netBilledPaise: billed,
+      cashCollectedPaise: cash,
+      upiCollectedPaise: upi,
+      cardCollectedPaise: card,
+      otherCollectedPaise: other,
+      cashRefundedPaise: 0,
+      totalRefundedPaise: report.totals.refundedPaise,
+      // Cash in, cash out: what should be in the drawer at closing.
+      expectedCashDrawerPaise: cash,
+      issuedInvoices: report.totals.bills,
+      voidedInvoices: 0,
+      cancelledOrders: report.totals.cancelled,
+      openUnpaidOrders: report.orders.filter((o) => o.paymentStatus === 'pending').length,
+    },
+    billingSummary: {
+      gstSummary: [
+        {
+          mode: 'regular',
+          /* No rate is asserted in the sample: its fictional bills carry a
+             blanket tax, and back-solving a rate from them printed "Regular
+             22%", a profile that does not exist. Zero means "rate not
+             stated"; a live row always carries its configured 500 or 1800. */
+          rateBps: 0,
+          bills: report.totals.bills - report.totals.cancelled,
+          taxablePaise: taxable,
+          cgstPaise: Math.round(report.totals.taxPaise / 2),
+          sgstPaise: report.totals.taxPaise - Math.round(report.totals.taxPaise / 2),
+          totalPaise: billed,
+        },
+      ],
+      channels: [{ channel: 'dine_in', orders: report.totals.bills, billedPaise: billed }],
+      adjustments: {
+        discountPaise: report.totals.discountPaise,
+        complimentaryCount: 0,
+        serviceChargePaise: 0,
+        packagingChargePaise: 0,
+        deliveryChargePaise: 0,
+        roundOffPaise: 0,
+        refundedPaise: report.totals.refundedPaise,
+        voidedInvoices: 0,
+        duplicateReprints: 0,
+      },
+      billRegister: report.orders
+        .filter((order): order is ReportOrderRow => order.prepStatus !== 'cancelled')
+        .slice(0, 5)
+        .map((order, index) => ({
+          id: order.id,
+          invoiceNumber: `SAMPLE/26-27/${String(index + 1).padStart(6, '0')}`,
+          documentType: 'receipt',
+          status: order.paymentStatus === 'failed' ? 'voided' : 'issued',
+          issuedAt: order.placedAt,
+          tableLabel: order.tableLabel,
+          totalPaise: order.totalPaise,
+          taxPaise: order.taxPaise,
+          discountPaise: order.discountPaise,
+          printCount: 1,
+        })),
+    },
+    outstanding,
+  };
 }
 
 export function ReportsScreen({
@@ -271,6 +412,16 @@ export function ReportsScreen({
   const itemPeak = Math.max(0, ...report.topItems.map((i) => i.revenuePaise));
   const categoryPeak = Math.max(0, ...report.categories.map((c) => c.revenuePaise));
 
+  // The day-end block: live documents when the database has them, and the
+  // sample's own closing when the page is the labelled demo.
+  const sample = live ? null : sampleClosing(report, timezone, range);
+  const dayClosing = data?.dayClosing ?? sample?.dayClosing ?? null;
+  const billingSummary = data?.billingSummary ?? sample?.billingSummary ?? null;
+
+  const collectedShare = share(totals.collectedPaise, totals.billedPaise);
+  const settled = totals.unpaidPaise <= 0;
+  const settledPct = Math.max(0, Math.min(100, collectedShare));
+
   return (
     <OwnerPage active="reports" outlet={outlet} wide>
       <OpsSurface>
@@ -330,8 +481,7 @@ export function ReportsScreen({
       {!blocked && (
         <>
           {/* Two facts stated once, at the top, before any figure is read: the
-              numbers below are fictional, or the range is empty. Both used to
-              be said at the bottom of a page of scrolling, or not at all. */}
+              numbers below are fictional, or the range is empty. */}
           {!live ? (
             <Notice tone="due" label="Database not configured.">
               Every figure on this page is fictional sample data — the layout can be judged, and
@@ -360,10 +510,12 @@ export function ReportsScreen({
               they used to be blank, which meant the owner could read the span
               in the heading but not in the control that set it, and Apply on an
               empty form submitted nothing. */}
-          <Card className="mb-4 px-3.5 py-3">
-            <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="mr-0.5 text-[11.5px] text-gink-46">Range</span>
+          <Card className="mb-4 px-4 py-3.5" data-report-window>
+            <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+              <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                <span className="mr-0.5 text-[10.5px] font-bold tracking-[0.14em] text-gink-46 uppercase">
+                  Window
+                </span>
                 {RANGE_TABS.map((tab) => {
                   const current = range.key === tab.key;
                   return (
@@ -378,22 +530,27 @@ export function ReportsScreen({
                     </Link>
                   );
                 })}
+                <span className="ml-1 hidden text-[11.5px] text-gink-46 sm:inline">
+                  {range.label}
+                </span>
               </div>
 
               <form
-                className="flex flex-wrap items-center gap-1.5"
+                className="flex flex-wrap items-end gap-x-2 gap-y-1.5"
                 method="get"
                 action="/dashboard/reports"
               >
                 <input type="hidden" name="range" value="custom" />
                 {/* A label, not a control: "Custom" is not a destination, it is
                     the state the two date fields below are in. */}
-                {customActive ? (
-                  <Tag tone="work">Custom</Tag>
-                ) : (
-                  <span className="text-[11.5px] text-gink-46">Custom</span>
-                )}
-                <label className="flex items-center gap-1.5 text-[11.5px] text-gink-46">
+                <span className="flex h-9 items-center">
+                  {customActive ? (
+                    <Tag tone="work">Custom</Tag>
+                  ) : (
+                    <span className="text-[11.5px] text-gink-46">Custom</span>
+                  )}
+                </span>
+                <label className="flex w-[134px] shrink-0 flex-col gap-1 text-[10.5px] font-medium tracking-[0.06em] text-gink-46 uppercase sm:w-[140px]">
                   From
                   <input
                     type="date"
@@ -401,10 +558,10 @@ export function ReportsScreen({
                     required
                     aria-label="From"
                     defaultValue={fromDate}
-                    className={`${inputClass} h-9! w-[142px]! max-w-full text-[12.5px]!`}
+                    className={inputClass}
                   />
                 </label>
-                <label className="flex items-center gap-1.5 text-[11.5px] text-gink-46">
+                <label className="flex w-[134px] shrink-0 flex-col gap-1 text-[10.5px] font-medium tracking-[0.06em] text-gink-46 uppercase sm:w-[140px]">
                   To
                   <input
                     type="date"
@@ -412,7 +569,7 @@ export function ReportsScreen({
                     required
                     aria-label="To"
                     defaultValue={toDate}
-                    className={`${inputClass} h-9! w-[142px]! max-w-full text-[12.5px]!`}
+                    className={inputClass}
                   />
                 </label>
                 <button type="submit" className={btn('ghost', 'sm')}>
@@ -425,7 +582,7 @@ export function ReportsScreen({
           {/* ------------------------------------------------------- four figures
               Billed and collected are never merged. Every card says, in small
               type, exactly what its number counts. */}
-          <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <section className="grid grid-cols-2 gap-3 lg:grid-cols-[1.55fr_1fr_1fr_1fr]" aria-label="Totals">
             {/* Sales leads: it is the figure an owner opens this screen for, so
                 it gets the size and the only warm wash on the row. Collected
                 and Outstanding stay the same object at the same weight -- they
@@ -435,7 +592,7 @@ export function ReportsScreen({
               label="Sales"
               lead
               value={<Money value={totals.billedPaise} />}
-              meta={`${totals.bills} bill${totals.bills === 1 ? '' : 's'} · what was sold`}
+              meta={`${totals.bills} bill${totals.bills === 1 ? '' : 's'} · tax inclusive`}
             />
             <Stat
               label="Collected"
@@ -457,8 +614,80 @@ export function ReportsScreen({
             />
           </section>
 
+          {/* ------------------------------------------------------ the settlement
+              The one thing this screen should be remembered for: the distance
+              between what was billed and what reached the counter, as one bar
+              with the gap in words underneath. Two figures on separate cards
+              can both be read without noticing the difference between them. */}
+          {hasBills ? (
+            <Card className="mt-3 px-5 py-4" data-settlement>
+              <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                <h2 className="text-[13px] font-semibold tracking-[-0.012em] text-gink">
+                  Settlement of {totals.bills} bill{totals.bills === 1 ? '' : 's'}
+                </h2>
+                <span className="text-[12.5px] text-gink-46 tabular-nums">
+                  {settledPct}% of {inr(paiseToRupees(totals.billedPaise))} collected
+                </span>
+              </div>
+              <div
+                role="img"
+                aria-label={`Settlement: ${inr(paiseToRupees(totals.collectedPaise))} collected (${settledPct}%) and ${inr(
+                  paiseToRupees(totals.unpaidPaise),
+                )} still to collect, of ${inr(paiseToRupees(totals.billedPaise))} billed.`}
+                className="mt-3 flex h-2.5 w-full overflow-hidden rounded-full bg-paper-deep"
+              >
+                <span
+                  className="h-full bg-[var(--p-live)] transition-[width] duration-300"
+                  style={{ width: `${settledPct}%` }}
+                />
+                {totals.unpaidPaise > 0 ? (
+                  <span
+                    className="h-full bg-[var(--p-due)] transition-[width] duration-300"
+                    style={{ width: `${Math.max(1, 100 - settledPct)}%` }}
+                  />
+                ) : null}
+              </div>
+              <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-2 sm:grid-cols-3">
+                <div>
+                  <dt className="text-[10.5px] font-medium tracking-[0.06em] text-gink-46 uppercase">
+                    At the counter
+                  </dt>
+                  <dd className="m-0 mt-0.5 text-[13px] text-gink tabular-nums">
+                    <Money value={totals.collectedPaise} />
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-[10.5px] font-medium tracking-[0.06em] text-gink-46 uppercase">
+                    Still to collect
+                  </dt>
+                  <dd
+                    className={[
+                      'm-0 mt-0.5 text-[13px] tabular-nums',
+                      settled ? 'text-gink-64' : 'text-[var(--p-due)]',
+                    ].join(' ')}
+                  >
+                    <Money value={totals.unpaidPaise} />
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-[10.5px] font-medium tracking-[0.06em] text-gink-46 uppercase">
+                    Refunded
+                  </dt>
+                  <dd className="m-0 mt-0.5 text-[13px] text-gink tabular-nums">
+                    <Money value={totals.refundedPaise} />
+                  </dd>
+                </div>
+              </dl>
+              <p className="mt-2.5 text-[11.5px] leading-[1.5] text-gink-46">
+                {settled
+                  ? 'Every bill in this window is settled — the bar is the whole of the day.'
+                  : 'Tables pay at the counter on the way out, so this lags the sales figure by design. The red part is what is still owed.'}
+              </p>
+            </Card>
+          ) : null}
+
           {/* ------------------------------------------------- chart + methods */}
-          <div className="mt-4 grid gap-4 lg:grid-cols-2">
+          <div className="mt-4 grid gap-4 xl:grid-cols-[1.8fr_1fr]">
             <Panel
               title={`Sales by ${range.bucket}`}
               meta={
@@ -469,31 +698,50 @@ export function ReportsScreen({
                   ? `Peak ${inr(paiseToRupees(peak))} · ${peakBucket.label}`
                   : `Billed · ${range.label}`
               }
-              bodyClassName="px-5 py-5"
+              bodyClassName="px-4 py-4 sm:px-5 sm:py-5"
             >
               {peak > 0 ? (
-                <div className="overflow-x-auto" data-chart>
-                  {/* One image for a screen reader, because thirty <div> bars
-                      announce as nothing at all. The detail stays in each
-                      bar's title for a mouse. */}
-                  <div
-                    role="img"
-                    aria-label={`Sales by ${range.bucket}, ${range.label}. Busiest: ${peakBucket?.label ?? ''}, ${inr(
-                      paiseToRupees(peak),
-                    )}. ${totals.bills} bill${totals.bills === 1 ? '' : 's'} in the range.`}
-                    className="flex min-w-full items-end gap-1.5"
-                  >
-                    {report.buckets.map((bucket, i) => (
-                      <Bar
-                        key={bucket.key}
-                        label={bucket.label}
-                        value={bucket.revenuePaise}
-                        peak={peak}
-                        bills={bucket.bills}
-                        showLabel={everyNth(report.buckets.length, i)}
-                      />
-                    ))}
+                <div className="min-w-0">
+                  <div className="flex min-w-0 items-end gap-2">
+                    {/* The scale, drawn: three ticks against the same floor the
+                        bars stand on. Hidden on a phone, where 46px of axis is
+                        a fifth of the chart. */}
+                    <div
+                      aria-hidden="true"
+                      className="hidden h-[150px] w-[46px] shrink-0 flex-col justify-between pb-[22px] text-right text-[10px] text-gink-46 tabular-nums sm:flex"
+                    >
+                      <span>{inr(paiseToRupees(peak))}</span>
+                      <span>{inr(paiseToRupees(Math.round(peak / 2)))}</span>
+                      <span>₹0</span>
+                    </div>
+                    {/* One image for a screen reader, because thirty <div> bars
+                        announce as nothing at all. The detail stays in each
+                        bar's title for a mouse. */}
+                    <div
+                      role="img"
+                      aria-label={`Sales by ${range.bucket}, ${range.label}. Busiest: ${peakBucket?.label ?? ''}, ${inr(
+                        paiseToRupees(peak),
+                      )}. ${totals.bills} bill${totals.bills === 1 ? '' : 's'} in the range.`}
+                      className="flex min-w-0 flex-1 items-end gap-[3px]"
+                    >
+                      {report.buckets.map((bucket, i) => (
+                        <Bar
+                          key={bucket.key}
+                          label={bucket.label}
+                          value={bucket.revenuePaise}
+                          peak={peak}
+                          bills={bucket.bills}
+                          showLabel={everyNth(report.buckets.length, i)}
+                        />
+                      ))}
+                    </div>
                   </div>
+                  <p className="mt-3 border-t border-hair pt-2.5 text-[11.5px] text-gink-46 tabular-nums">
+                    Billed <Money value={totals.billedPaise} /> across {totals.bills} bill
+                    {totals.bills === 1 ? '' : 's'}
+                    {hasBills ? ` · average ${inr(paiseToRupees(totals.averageBillPaise))}` : ''}
+                    {totals.cancelled > 0 ? ` · ${totals.cancelled} cancelled excluded` : ''}
+                  </p>
                 </div>
               ) : (
                 <Empty>
@@ -505,46 +753,53 @@ export function ReportsScreen({
             <Panel title="How it was paid" meta="Recorded payments">
               {report.methods.length > 0 || totals.unpaidPaise > 0 ? (
                 <>
-                  <TableWrap>
-                    <table className={tableClass}>
-                    <thead>
-                      <tr>
-                        <Th>Method</Th>
-                        <Th align="right">Payments</Th>
-                        <Th align="right">Amount</Th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {report.methods.map((m) => (
-                        <Tr key={m.method}>
-                          <Td>{methodLabel(m.method)}</Td>
-                          <Td align="right">{m.count}</Td>
-                          <Td align="right">
+                  <ul className="m-0 flex list-none flex-col gap-3 p-0">
+                    {report.methods.map((m) => (
+                      <li key={m.method}>
+                        <div className="flex items-baseline justify-between gap-3">
+                          <span className="text-[12.5px] text-gink">{methodLabel(m.method)}</span>
+                          <span className="text-[12.5px] text-gink tabular-nums">
                             <Money value={m.recordedPaise} />
-                          </Td>
-                        </Tr>
-                      ))}
-                      {totals.unpaidPaise > 0 && (
-                        <Tr>
-                          <Td>
-                            <span className="text-gink-64">Not settled yet</span>
-                          </Td>
-                          <Td align="right">
-                            <span className="text-gink-28">—</span>
-                          </Td>
-                          <Td align="right">
+                          </span>
+                        </div>
+                        <div className="mt-1.5 flex items-center gap-2">
+                          <span className="h-1 flex-1 overflow-hidden rounded-full bg-paper-deep">
+                            <span
+                              className="block h-full rounded-full bg-gink/70"
+                              style={{ width: `${share(m.recordedPaise, totals.collectedPaise)}%` }}
+                            />
+                          </span>
+                          <span className="w-[62px] shrink-0 text-right text-[10.5px] text-gink-46 tabular-nums">
+                            {m.count} payment{m.count === 1 ? '' : 's'}
+                          </span>
+                        </div>
+                      </li>
+                    ))}
+                    {totals.unpaidPaise > 0 ? (
+                      <li className="border-t border-hair pt-3">
+                        <div className="flex items-baseline justify-between gap-3">
+                          <span className="text-[12.5px] text-gink-64">Not settled yet</span>
+                          <span className="text-[12.5px] text-[var(--p-due)] tabular-nums">
                             <Money value={totals.unpaidPaise} />
-                          </Td>
-                        </Tr>
-                      )}
-                    </tbody>
-                  </table>
-                  </TableWrap>
+                          </span>
+                        </div>
+                      </li>
+                    ) : null}
+                  </ul>
+                  <p className="mt-3 flex items-baseline justify-between gap-3 border-t border-hair pt-3 text-[12.5px] font-medium text-gink">
+                    <span>Collected</span>
+                    <span className="tabular-nums">
+                      <Money value={totals.collectedPaise} />
+                    </span>
+                  </p>
                   {totals.refundedPaise > 0 && (
-                    <p className="mt-2.5 text-[11.5px] text-gink-46">
+                    <p className="mt-1 text-[11.5px] text-gink-46">
                       Refunded in this range: <Money value={totals.refundedPaise} />
                     </p>
                   )}
+                  <p className="mt-2 text-[11.5px] leading-[1.5] text-gink-46">
+                    Recorded at the counter — card and UPI settle with your provider, cash into the drawer.
+                  </p>
                 </>
               ) : (
                 <Empty>No payments recorded in this range.</Empty>
@@ -572,7 +827,7 @@ export function ReportsScreen({
           </div>
 
           {/* --------------------------------------------------------- the ledger */}
-          <section className="mt-4" aria-labelledby="report-ledger">
+          <section className="mt-5" aria-labelledby="report-ledger">
             <SectionHead
               title={<span id="report-ledger">Order ledger</span>}
               meta={
@@ -582,12 +837,78 @@ export function ReportsScreen({
               }
             />
             <Card className="overflow-hidden">
+              {/* A seven-column ledger at 390px is a sideways scroll through
+                  blank cells, so the phone gets a two-line row per bill; the
+                  table starts at lg, where every column fits. */}
               {report.orders.length > 0 ? (
-                <TableWrap>
+                <ul className="m-0 flex list-none flex-col divide-y divide-hair p-0 lg:hidden">
+                  {report.orders.map((order) => {
+                    const outstanding = Math.max(0, order.totalPaise - order.paidPaise);
+                    const cancelled = order.prepStatus === 'cancelled';
+                    return (
+                      <li key={order.id} className="px-4 py-3">
+                        <div className="flex items-baseline justify-between gap-3">
+                          <span className="flex min-w-0 items-baseline gap-2">
+                            <span className="font-mono text-[11.5px] text-gink-46">{order.code}</span>
+                            <span className="truncate text-[12.5px] text-gink">
+                              {order.tableLabel ?? 'Takeaway'}
+                            </span>
+                          </span>
+                          <span
+                            className={[
+                              'shrink-0 text-[13px] tabular-nums',
+                              cancelled ? 'text-gink-46 line-through' : 'text-gink',
+                            ].join(' ')}
+                          >
+                            <Money value={order.totalPaise} />
+                          </span>
+                        </div>
+                        <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11.5px] text-gink-46">
+                          <span className="tabular-nums">
+                            {dateTimeInZone(timezone, order.placedAt)}
+                          </span>
+                          <span aria-hidden="true">·</span>
+                          {cancelled ? (
+                            <Tag tone="failed">Cancelled</Tag>
+                          ) : (
+                            <PrepPill
+                              state={
+                                order.prepStatus === 'preparing' ||
+                                order.prepStatus === 'ready' ||
+                                order.prepStatus === 'served'
+                                  ? order.prepStatus
+                                  : 'new'
+                              }
+                            />
+                          )}
+                          <PaymentPill
+                            state={
+                              order.paymentStatus === 'pending'
+                                ? 'pending'
+                                : order.paymentStatus === 'failed'
+                                  ? 'failed'
+                                  : 'paid'
+                            }
+                          />
+                          {outstanding > 0 && !cancelled ? (
+                            <span className="ml-auto text-[var(--p-due)] tabular-nums">
+                              <Money value={outstanding} /> due
+                            </span>
+                          ) : null}
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : null}
+
+              {report.orders.length > 0 ? (
+                <TableWrap className="hidden lg:block">
                   <table className={tableClass} data-report-ledger>
                     <thead>
                       <tr>
                         <Th>Time</Th>
+                        <Th>Order</Th>
                         <Th>Table</Th>
                         <Th>Kitchen</Th>
                         <Th>Payment</Th>
@@ -605,6 +926,9 @@ export function ReportsScreen({
                               <span className="text-[12.5px] text-gink-64 tabular-nums">
                                 {dateTimeInZone(timezone, order.placedAt)}
                               </span>
+                            </Td>
+                            <Td>
+                              <span className="font-mono text-[12.5px] text-gink-64">{order.code}</span>
                             </Td>
                             <Td>{order.tableLabel ?? 'Takeaway'}</Td>
                             <Td>
@@ -633,11 +957,11 @@ export function ReportsScreen({
                                 }
                               />
                             </Td>
-                            <Td align="right">
+                            <Td align="right" className={cancelled ? 'text-gink-46 line-through' : ''}>
                               <Money value={order.totalPaise} />
                             </Td>
                             <Td align="right">
-                              {outstanding > 0 ? (
+                              {outstanding > 0 && !cancelled ? (
                                 <span className="text-[var(--p-due)]">
                                   <Money value={outstanding} />
                                 </span>
@@ -660,189 +984,226 @@ export function ReportsScreen({
           </section>
 
           {/* ------------------------------------ Billing v2: GST, Z-Report & Register */}
-          {data?.dayClosing ? (
-            <section className="mt-4" aria-labelledby="report-z-closing">
+          {dayClosing || billingSummary ? (
+            <section className="mt-5" aria-labelledby="report-closing">
               <SectionHead
-                title={<span id="report-z-closing">Day-end Z-Report closing</span>}
-                meta={data.dayClosing.businessDate}
+                title={<span id="report-closing">Day-end &amp; GST</span>}
+                meta={
+                  dayClosing
+                    ? `Closing for ${dayClosing.businessDate} · Billing Spec v2.0`
+                    : 'Issued documents in this range'
+                }
+                action={
+                  !live ? (
+                    <span className="text-[11.5px] text-gink-46">Sample · derived from the fictional bills above</span>
+                  ) : undefined
+                }
               />
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                <Card className="px-4 py-3.5">
-                  <div className="text-[11.5px] font-medium text-gink-46">Expected cash drawer</div>
-                  <div className="mt-1 text-[18px] font-semibold text-gink tabular-nums">
-                    <Money value={data.dayClosing.expectedCashDrawerPaise} />
-                  </div>
-                  <div className="mt-0.5 text-[11.5px] text-gink-46">
-                    Cash <Money value={data.dayClosing.cashCollectedPaise} /> − refunds{' '}
-                    <Money value={data.dayClosing.cashRefundedPaise} />
-                  </div>
-                </Card>
-                <Card className="px-4 py-3.5">
-                  <div className="text-[11.5px] font-medium text-gink-46">UPI &amp; Card</div>
-                  <div className="mt-1 text-[18px] font-semibold text-gink tabular-nums">
-                    <Money value={data.dayClosing.upiCollectedPaise + data.dayClosing.cardCollectedPaise} />
-                  </div>
-                  <div className="mt-0.5 text-[11.5px] text-gink-46">
-                    UPI <Money value={data.dayClosing.upiCollectedPaise} /> · Card{' '}
-                    <Money value={data.dayClosing.cardCollectedPaise} />
-                  </div>
-                </Card>
-                <Card className="px-4 py-3.5">
-                  <div className="text-[11.5px] font-medium text-gink-46">Invoices</div>
-                  <div className="mt-1 text-[18px] font-semibold text-gink tabular-nums">
-                    {data.dayClosing.issuedInvoices} issued
-                  </div>
-                  <div className="mt-0.5 text-[11.5px] text-gink-46">
-                    {data.dayClosing.voidedInvoices} voided · {data.dayClosing.cancelledOrders} cancelled
-                  </div>
-                </Card>
-                <Card className="px-4 py-3.5">
-                  <div className="text-[11.5px] font-medium text-gink-46">Open unpaid today</div>
-                  <div className="mt-1 text-[18px] font-semibold text-gink tabular-nums">
-                    {data.dayClosing.openUnpaidOrders}
-                  </div>
-                  <div className="mt-0.5 text-[11.5px] text-gink-46">
-                    Net billed <Money value={data.dayClosing.netBilledPaise} />
-                  </div>
-                </Card>
+
+              <div className="grid gap-4 xl:grid-cols-3">
+                {dayClosing ? (
+                  <Panel
+                    title="Day-end Z-Report closing"
+                    meta={dayClosing.businessDate}
+                    bodyClassName="px-5 py-4"
+                  >
+                    <div className="rounded-[var(--p-r-block)] border border-hair bg-[var(--p-paper-veil)] px-4 py-3">
+                      <div className="text-[10.5px] font-bold tracking-[0.14em] text-gink-46 uppercase">
+                        Expected cash drawer
+                      </div>
+                      <div className="mt-1 text-[22px] leading-none font-semibold text-gink tabular-nums">
+                        <Money value={dayClosing.expectedCashDrawerPaise} />
+                      </div>
+                      <div className="mt-1 text-[11.5px] text-gink-46">
+                        Cash <Money value={dayClosing.cashCollectedPaise} /> − refunds{' '}
+                        <Money value={dayClosing.cashRefundedPaise} />
+                      </div>
+                    </div>
+                    <dl className="mt-3">
+                      <ClosingRow label="Net billed">
+                        <Money value={dayClosing.netBilledPaise} />
+                      </ClosingRow>
+                      <ClosingRow label="Tax">
+                        <Money value={dayClosing.taxPaise} />
+                      </ClosingRow>
+                      <ClosingRow label="UPI">
+                        <Money value={dayClosing.upiCollectedPaise} />
+                      </ClosingRow>
+                      <ClosingRow label="Card">
+                        <Money value={dayClosing.cardCollectedPaise} />
+                      </ClosingRow>
+                      <ClosingRow label="Other">
+                        <Money value={dayClosing.otherCollectedPaise} />
+                      </ClosingRow>
+                      <ClosingRow label="Refunds">
+                        <Money value={dayClosing.totalRefundedPaise} />
+                      </ClosingRow>
+                      <ClosingRow label="Invoices">
+                        {dayClosing.issuedInvoices} issued · {dayClosing.voidedInvoices} voided
+                      </ClosingRow>
+                      <ClosingRow label="Open unpaid">
+                        {dayClosing.openUnpaidOrders}
+                      </ClosingRow>
+                    </dl>
+                  </Panel>
+                ) : null}
+
+                {billingSummary ? (
+                  <Panel title="GST tax summary" meta="By mode &amp; rate" bodyClassName="px-5 py-4">
+                    {billingSummary.gstSummary.length > 0 ? (
+                      <ul className="m-0 flex list-none flex-col gap-3 p-0">
+                        {billingSummary.gstSummary.map((row) => (
+                          <li key={`${row.mode}-${row.rateBps}`}>
+                            <div className="flex items-baseline justify-between gap-3">
+                              <span className="text-[12.5px] text-gink">
+                                {row.mode === 'regular'
+                                  ? row.rateBps > 0
+                                    ? `Regular ${(row.rateBps / 100).toFixed(0)}%`
+                                    : 'Regular GST'
+                                  : row.mode === 'composition'
+                                    ? 'Composition · Bill of Supply'
+                                    : 'Normal · No GST'}
+                              </span>
+                              <span className="shrink-0 text-[12.5px] text-gink tabular-nums">
+                                <Money value={row.cgstPaise + row.sgstPaise} />
+                              </span>
+                            </div>
+                            <div className="mt-0.5 text-[11.5px] text-gink-46 tabular-nums">
+                              {row.bills} bill{row.bills === 1 ? '' : 's'} · taxable{' '}
+                              {inr(paiseToRupees(row.taxablePaise))} · CGST + SGST
+                            </div>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <Empty>No issued invoices in this range.</Empty>
+                    )}
+                    <p className="mt-3 text-[11.5px] leading-[1.5] text-gink-46">
+                      What the bills charged at issue. GST is extracted once at document level and is
+                      not recalculated afterwards; this is not a filing-ready return.
+                    </p>
+                  </Panel>
+                ) : null}
+
+                {billingSummary ? (
+                  <Panel title="Channel mix" meta="Dine-in · Takeaway · Delivery" bodyClassName="px-5 py-4">
+                    {billingSummary.channels.length > 0 ? (
+                      <ul className="m-0 flex list-none flex-col gap-3 p-0">
+                        {billingSummary.channels.map((ch) => {
+                          const whole = billingSummary.channels.reduce((sum, row) => sum + row.billedPaise, 0);
+                          return (
+                            <li key={ch.channel}>
+                              <div className="flex items-baseline justify-between gap-3">
+                                <span className="text-[12.5px] text-gink">{channelLabel(ch.channel)}</span>
+                                <span className="text-[12.5px] text-gink tabular-nums">
+                                  <Money value={ch.billedPaise} />
+                                </span>
+                              </div>
+                              <div className="mt-1.5 flex items-center gap-2">
+                                <span className="h-1 flex-1 overflow-hidden rounded-full bg-paper-deep">
+                                  <span
+                                    className="block h-full rounded-full bg-[var(--p-accent)]/60"
+                                    style={{ width: `${share(ch.billedPaise, whole)}%` }}
+                                  />
+                                </span>
+                                <span className="w-[62px] shrink-0 text-right text-[10.5px] text-gink-46 tabular-nums">
+                                  {ch.orders} order{ch.orders === 1 ? '' : 's'}
+                                </span>
+                              </div>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    ) : (
+                      <Empty>No channel orders in this range.</Empty>
+                    )}
+                    <dl className="mt-3 border-t border-hair pt-2.5">
+                      <ClosingRow label="Discounts">
+                        <Money value={billingSummary.adjustments.discountPaise} />
+                      </ClosingRow>
+                      <ClosingRow label="Charges">
+                        <Money
+                          value={
+                            billingSummary.adjustments.serviceChargePaise +
+                            billingSummary.adjustments.packagingChargePaise +
+                            billingSummary.adjustments.deliveryChargePaise
+                          }
+                        />
+                      </ClosingRow>
+                      <ClosingRow label="Complimentary">
+                        {billingSummary.adjustments.complimentaryCount}
+                      </ClosingRow>
+                      <ClosingRow label="Refunds">
+                        <Money value={billingSummary.adjustments.refundedPaise} />
+                      </ClosingRow>
+                      <ClosingRow label="Duplicate reprints">
+                        {billingSummary.adjustments.duplicateReprints}
+                      </ClosingRow>
+                    </dl>
+                  </Panel>
+                ) : null}
               </div>
-            </section>
-          ) : null}
 
-          {data?.billingSummary ? (
-            <div className="mt-4 grid gap-4 lg:grid-cols-2">
-              <Panel title="GST tax summary" meta="By mode & rate">
-                {data.billingSummary.gstSummary.length > 0 ? (
-                  <TableWrap>
-                  <table className={tableClass}>
-                    <thead>
-                      <tr>
-                        <Th>Mode / Rate</Th>
-                        <Th align="right">Bills</Th>
-                        <Th align="right">Taxable</Th>
-                        <Th align="right">CGST + SGST</Th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {data.billingSummary.gstSummary.map((row) => (
-                        <Tr key={`${row.mode}-${row.rateBps}`}>
-                          <Td>
-                            {row.mode === 'regular'
-                              ? `Regular ${(row.rateBps / 100).toFixed(0)}%`
-                              : row.mode === 'composition'
-                                ? 'Composition (Bill of Supply)'
-                                : 'Normal (No GST)'}
-                          </Td>
-                          <Td align="right">{row.bills}</Td>
-                          <Td align="right">
-                            <Money value={row.taxablePaise} />
-                          </Td>
-                          <Td align="right">
-                            <Money value={row.cgstPaise + row.sgstPaise} />
-                          </Td>
-                        </Tr>
-                      ))}
-                    </tbody>
-                  </table>
-                  </TableWrap>
-                ) : (
-                  <Empty>No issued invoices in this range.</Empty>
-                )}
-              </Panel>
-
-              <Panel title="Channel mix &amp; audit" meta="Dine-in · Takeaway · Delivery">
-                {data.billingSummary.channels.length > 0 ? (
-                  <TableWrap>
-                  <table className={tableClass}>
-                    <thead>
-                      <tr>
-                        <Th>Channel</Th>
-                        <Th align="right">Orders</Th>
-                        <Th align="right">Billed</Th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {data.billingSummary.channels.map((ch) => (
-                        <Tr key={ch.channel}>
-                          <Td>
-                            {ch.channel === 'dine_in'
-                              ? 'Dine-in'
-                              : ch.channel === 'takeaway'
-                                ? 'Takeaway'
-                                : 'Delivery'}
-                          </Td>
-                          <Td align="right">{ch.orders}</Td>
-                          <Td align="right">
-                            <Money value={ch.billedPaise} />
-                          </Td>
-                        </Tr>
-                      ))}
-                    </tbody>
-                  </table>
-                  </TableWrap>
-                ) : (
-                  <Empty>No channel orders in this range.</Empty>
-                )}
-                <p className="mt-3 text-[11.5px] leading-[1.5] text-gink-64">
-                  Discounts <Money value={data.billingSummary.adjustments.discountPaise} /> · Charges{' '}
-                  <Money
-                    value={
-                      data.billingSummary.adjustments.serviceChargePaise +
-                      data.billingSummary.adjustments.packagingChargePaise +
-                      data.billingSummary.adjustments.deliveryChargePaise
-                    }
-                  />{' '}
-                  · Complimentary {data.billingSummary.adjustments.complimentaryCount} · Refunds{' '}
-                  <Money value={data.billingSummary.adjustments.refundedPaise} /> · Duplicate reprints{' '}
-                  {data.billingSummary.adjustments.duplicateReprints}
-                </p>
-              </Panel>
-            </div>
-          ) : null}
-
-          {data?.billingSummary && data.billingSummary.billRegister.length > 0 ? (
-            <section className="mt-4" aria-labelledby="report-bill-register">
-              <SectionHead title={<span id="report-bill-register">Bill register</span>} meta="Issued & voided invoices" />
-              <Card className="overflow-hidden">
-                <TableWrap>
-                  <table className={tableClass}>
-                    <thead>
-                      <tr>
-                        <Th>Invoice no.</Th>
-                        <Th>Table / Channel</Th>
-                        <Th>Status</Th>
-                        <Th align="right">Tax</Th>
-                        <Th align="right">Total</Th>
-                        <Th align="right">Prints</Th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {data.billingSummary.billRegister.map((inv) => (
-                        <Tr key={inv.id}>
-                          <Td>
-                            <Link href={`/invoice/${inv.id}`} className="font-mono font-medium text-gink underline decoration-hair-strong underline-offset-2">
-                              {inv.invoiceNumber}
-                            </Link>
-                          </Td>
-                          <Td>{inv.tableLabel ?? 'Counter'}</Td>
-                          <Td>
-                            <Tag tone={inv.status === 'voided' ? 'failed' : 'live'}>{inv.status}</Tag>
-                          </Td>
-                          <Td align="right">
-                            <Money value={inv.taxPaise} />
-                          </Td>
-                          <Td align="right">
-                            <Money value={inv.totalPaise} />
-                          </Td>
-                          <Td align="right" className="tabular-nums">
-                            {inv.printCount}
-                          </Td>
-                        </Tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </TableWrap>
-              </Card>
+              {billingSummary && billingSummary.billRegister.length > 0 ? (
+                <>
+                  <div className="mt-4">
+                    <SectionHead title="Bill register" meta="Issued &amp; voided documents" />
+                  </div>
+                  <Card className="overflow-hidden">
+                    <TableWrap>
+                      <table className={tableClass}>
+                        <thead>
+                          <tr>
+                            <Th>Invoice no.</Th>
+                            <Th>Type</Th>
+                            <Th>Table / channel</Th>
+                            <Th>Status</Th>
+                            <Th align="right">Tax</Th>
+                            <Th align="right">Total</Th>
+                            <Th align="right">Prints</Th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {billingSummary.billRegister.map((inv) => (
+                            <Tr key={inv.id}>
+                              <Td>
+                                {live ? (
+                                  <Link
+                                    href={`/invoice/${inv.id}`}
+                                    className="font-mono font-medium text-gink underline decoration-hair-strong underline-offset-2"
+                                  >
+                                    {inv.invoiceNumber}
+                                  </Link>
+                                ) : (
+                                  <span className="font-mono font-medium text-gink">{inv.invoiceNumber}</span>
+                                )}
+                              </Td>
+                              <Td>
+                                <span className="text-[12.5px] text-gink-64">{documentLabel(inv.documentType)}</span>
+                              </Td>
+                              <Td>{inv.tableLabel ?? 'Counter'}</Td>
+                              <Td>
+                                <Tag tone={inv.status === 'voided' ? 'failed' : 'live'}>
+                                  {inv.status === 'voided' ? 'Voided' : 'Issued'}
+                                </Tag>
+                              </Td>
+                              <Td align="right">
+                                <Money value={inv.taxPaise} />
+                              </Td>
+                              <Td align="right">
+                                <Money value={inv.totalPaise} />
+                              </Td>
+                              <Td align="right" className="tabular-nums">
+                                {inv.printCount}
+                              </Td>
+                            </Tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </TableWrap>
+                  </Card>
+                </>
+              ) : null}
             </section>
           ) : null}
 

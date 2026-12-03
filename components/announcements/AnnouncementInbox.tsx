@@ -214,11 +214,11 @@ export function AnnouncementInbox() {
 
             <div hidden={view !== 'inbox'} className="max-h-[56vh] overflow-auto overscroll-contain">
               {notifications.length === 0 ? (
-                <div className="flex flex-col items-center gap-1.5 px-6 py-12 text-center">
+                <div className="flex flex-col items-center gap-3 px-6 py-12 text-center">
                   <span aria-hidden="true" className="grid size-9 place-items-center rounded-full bg-paper-deep text-gink-46">
                     <BellGlyph />
                   </span>
-                  <p className="text-[13px] font-medium text-gink">All quiet</p>
+                  <p className="text-[13px] font-medium leading-tight text-gink">All quiet</p>
                   <p className="max-w-[240px] text-[11.5px] leading-snug text-gink-46">
                     New orders and waiter calls will land here.
                   </p>
