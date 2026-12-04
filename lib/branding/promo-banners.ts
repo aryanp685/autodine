@@ -128,10 +128,14 @@ export function isMissingPromoBannersColumn(
   error: { code?: string; message?: string } | null | undefined,
 ): boolean {
   if (!error) return false;
-  const code = error.code ?? '';
-  if (code !== '42703' && code !== 'PGRST204') return false;
-  return !error.message || /promo_banners/i.test(error.message);
+  const message = error.message ?? '';
+  if (!/promo_banners/i.test(message)) return false;
+  return MISSING_COLUMN_MESSAGE.test(message);
 }
+
+/** Wordings PostgreSQL and PostgREST use when a column is not in the schema. */
+const MISSING_COLUMN_MESSAGE =
+  /column[^\n]*does not exist|could not find the[^\n]*column|undefined[_ ]column/i;
 
 /** Sanitise optional caption fields from an owner upload form. */
 export function normalizePromoCaption(input: {
