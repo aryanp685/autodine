@@ -26,6 +26,37 @@ export const restaurant = {
   timezone: 'Asia/Kolkata',
 };
 
+/**
+ * Sample promo banners used strictly in local demo mode (when Supabase is not
+ * configured). Live restaurants show ONLY banners uploaded by the owner.
+ */
+export const demoPromoBanners = [
+  {
+    id: 'demo-slide-1',
+    imageUrl: '/img/dishes/hyderabadi-chicken-biryani.jpg',
+    title: 'Royal Taste, Right Here!',
+    subtitle: 'Good Food. Great Mood.',
+  },
+  {
+    id: 'demo-slide-2',
+    imageUrl: '/img/dishes/paneer-tikka.jpg',
+    title: 'Live Tandoor Specials',
+    subtitle: 'Smoky skewers straight off the charcoal',
+  },
+  {
+    id: 'demo-slide-3',
+    imageUrl: '/img/dishes/butter-chicken.jpg',
+    title: 'Chef’s Signatures',
+    subtitle: 'Rich gravies paired with warm garlic naan',
+  },
+  {
+    id: 'demo-slide-4',
+    imageUrl: '/img/restaurant-interior-light.jpg',
+    title: 'Freshly Cooked to Order',
+    subtitle: 'Order straight from your table anytime',
+  },
+] as const;
+
 export type ModifierGroup = {
   id: string;
   name: string;

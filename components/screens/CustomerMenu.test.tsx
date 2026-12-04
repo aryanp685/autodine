@@ -865,3 +865,40 @@ describe('verified-table waiter calls', () => {
     expect(noTable).not.toContain('data-call-waiter');
   });
 });
+
+describe('sliding promo banner carousel', () => {
+  it('hides the carousel on live restaurants with zero uploaded banners', () => {
+    const html = renderToStaticMarkup(<CustomerMenu data={data(null)} />);
+    expect(html).not.toContain('data-promo-carousel');
+  });
+
+  it('renders uploaded custom promo banners on live restaurants', () => {
+    const base = data(null);
+    const html = renderToStaticMarkup(
+      <CustomerMenu
+        data={{
+          ...base,
+          restaurant: {
+            ...base.restaurant,
+            promoBanners: [
+              { id: 'b1', imageUrl: '/img/dishes/paneer-tikka.jpg', title: 'Weekend Thali' },
+              { id: 'b2', imageUrl: '/img/dishes/butter-chicken.jpg' },
+              { id: 'b3', imageUrl: '/img/dishes/garlic-naan.jpg', subtitle: 'Hot off the clay oven' },
+            ],
+          },
+        }}
+      />,
+    );
+    expect(html).toContain('data-promo-carousel=""');
+    expect(html).toContain('data-slide-count="3"');
+    expect(html).toContain('Weekend Thali');
+    expect(html).toContain('Hot off the clay oven');
+  });
+
+  it('shows the 4 sample sliding banners in local demo mode only', () => {
+    const html = renderToStaticMarkup(<CustomerMenu />);
+    expect(html).toContain('data-promo-carousel=""');
+    expect(html).toContain('data-slide-count="4"');
+  });
+});
+

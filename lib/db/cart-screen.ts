@@ -15,12 +15,15 @@ import { isSupabaseConfigured } from '@/lib/supabase/env';
 import type { MenuItemPrice } from '@/lib/cart-pricing';
 import type { GstQuote } from '@/lib/pricing';
 import { readPublicGstQuote, readPublicRestaurant } from '@/lib/db/public-restaurant';
+import { publicAssetUrl } from '@/lib/storage/assets';
 
 const ADDON_PRICING_READ_ERROR = 'Could not load add-on pricing. Please try again.';
 
 export type CartScreenData = {
   slug: string;
   restaurantName: string;
+  restaurantLogoUrl?: string | null;
+  restaurantTagline?: string | null;
   /**
    * The approved GST mode and its rate, as the order RPC will charge them.
    * Never a demo fallback: off mode carries the restaurant's explicit rate,
@@ -200,6 +203,8 @@ export async function getCartScreenData(slug?: string): Promise<CartScreenData |
   return {
     slug: restaurant.slug as string,
     restaurantName: (restaurant.name as string) ?? 'Your table',
+    restaurantLogoUrl: publicAssetUrl((restaurant as { logo_path?: string | null }).logo_path),
+    restaurantTagline: (restaurant as { tagline?: string | null }).tagline ?? null,
     gst,
     brandState: {
       brandThemeEnabled: restaurant.brand_theme_enabled === true,

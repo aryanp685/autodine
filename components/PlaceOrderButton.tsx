@@ -49,10 +49,10 @@ export function PlaceOrderButton({
       form={form}
       data-place-order={variant}
       className={[
-        'inline-flex items-center justify-center gap-2 font-semibold transition active:scale-[0.99] disabled:opacity-50',
+        'inline-flex items-center justify-center gap-2 font-bold transition active:scale-[0.985] disabled:opacity-50',
         variant === 'dock'
-          ? 'g-primary h-12 flex-1 rounded-full px-5 text-[13px]'
-          : 'g-primary mt-4 h-12 w-full rounded-full px-5 text-[13.5px]',
+          ? 'g-primary min-h-12 min-w-0 flex-1 rounded-full px-3.5 py-2 text-center text-[11px] leading-tight sm:px-5 sm:text-[12.5px]'
+          : 'g-primary min-h-[54px] w-full rounded-full px-5 py-3 text-center text-[12.5px] leading-tight sm:text-[13.5px]',
       ].join(' ')}
       disabled={!canOrder || pending}
       aria-busy={pending || undefined}
@@ -60,10 +60,24 @@ export function PlaceOrderButton({
       {pending ? (
         <span
           aria-hidden="true"
-          className="size-3.5 animate-spin rounded-full border-2 border-current border-t-transparent opacity-80"
+          className="size-4 shrink-0 animate-spin rounded-full border-2 border-current border-t-transparent opacity-85"
         />
-      ) : null}
-      {label}
+      ) : (
+        <svg
+          viewBox="0 0 24 24"
+          width="18"
+          height="18"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.9"
+          className="hidden shrink-0 min-[360px]:inline-block"
+          aria-hidden="true"
+        >
+          <path d="M6 3.5h12v17l-2.5-1.5-2 1.5-1.5-1.5-1.5 1.5-2-1.5L6 20.5z" strokeLinejoin="round" />
+          <path d="M9 9h6M9 13h3.5M14.5 13.5l1.2 1.2 2.3-2.3" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      )}
+      <span>{label}</span>
     </button>
   );
 }

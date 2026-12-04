@@ -23,6 +23,7 @@ import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { isSupabaseConfigured } from '@/lib/supabase/env';
 import { readPublicRestaurant } from '@/lib/db/public-restaurant';
 import { isOrderToken } from '@/lib/db/order-status';
+import { publicAssetUrl } from '@/lib/storage/assets';
 
 /**
  * How long after placing an order a guest may still change or cancel it.
@@ -52,6 +53,8 @@ export type OrderScreenData = {
   id: string;
   code: string;
   restaurantName: string;
+  restaurantLogoUrl?: string | null;
+  restaurantTagline?: string | null;
   /** Published brand state; absent = the product's own guest style. */
   brandState?: { brandThemeEnabled?: boolean | null; brandTheme?: unknown | null } | null;
   /**
@@ -189,6 +192,11 @@ export async function getOrderScreenData(
     id,
     code: text(order.code),
     restaurantName: text(restaurantResult.data?.name as unknown) || 'Your table',
+    restaurantLogoUrl: publicAssetUrl(
+      text((restaurantResult.data as Record<string, unknown> | null)?.logo_path) || null,
+    ),
+    restaurantTagline:
+      text((restaurantResult.data as Record<string, unknown> | null)?.tagline) || null,
     brandState: {
       brandThemeEnabled: (restaurantResult.data as Record<string, unknown> | null)?.brand_theme_enabled === true,
       brandTheme: (restaurantResult.data as Record<string, unknown> | null)?.brand_theme ?? null,

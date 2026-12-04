@@ -152,22 +152,22 @@ export function MenuIdentity({
   const paperCard = (
         <motion.div
           data-venue-card=""
-          className="g-card mx-auto w-full max-w-[720px] p-3.5"
+          className="g-card mx-auto w-full max-w-[720px] p-3"
           initial={motionOn ? { opacity: 0, y: 16 } : false}
           animate={motionOn ? { opacity: 1, y: 0 } : undefined}
           transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
         >
-          <div className="flex items-center gap-3.5">
+          <div className="flex items-center gap-3">
             <motion.div
-              className="grid size-12 shrink-0 place-items-center rounded-full bg-white/75 shadow-[inset_0_1px_0_rgba(255,255,255,0.9)] ring-1 ring-[var(--p-accent)]/25"
+              className="grid size-11 shrink-0 place-items-center rounded-full bg-white/75 shadow-[inset_0_1px_0_rgba(255,255,255,0.9)] ring-1 ring-[var(--p-accent)]/25"
               initial={motionOn ? { opacity: 0, scale: 0.8 } : false}
               animate={motionOn ? { opacity: 1, scale: 1 } : undefined}
               transition={{ duration: 0.5, delay: 0.12, ease: [0.22, 1, 0.36, 1] }}
             >
               {logoUrl ? (
-                <Image src={logoUrl} alt="" width={48} height={48} className="size-12 rounded-full object-cover" />
+                <Image src={logoUrl} alt="" width={44} height={44} className="size-11 rounded-full object-cover" />
               ) : (
-                <span aria-hidden="true" className="text-[15px] font-semibold tracking-[0.02em] text-[var(--p-accent)]">
+                <span aria-hidden="true" className="text-[14px] font-semibold tracking-[0.02em] text-[var(--p-accent)]">
                   {monogram}
                 </span>
               )}
@@ -175,7 +175,7 @@ export function MenuIdentity({
 
             <div className="min-w-0 flex-1">
               <motion.h1
-                className="truncate text-[22px] leading-tight font-semibold tracking-[-0.025em] text-gink"
+                className="truncate text-[20px] leading-tight font-semibold tracking-[-0.025em] text-gink"
                 initial={motionOn ? lineIn(0.16).initial : false}
                 animate={motionOn ? lineIn(0.16).animate : undefined}
                 transition={lineIn(0.16).transition}
@@ -184,7 +184,7 @@ export function MenuIdentity({
               </motion.h1>
               {line && (
                 <motion.div
-                  className="mt-1 truncate text-[10.5px] font-medium tracking-[0.11em] text-gink-46 uppercase"
+                  className="mt-0.5 truncate text-[10.5px] font-medium tracking-[0.09em] text-gink-46 uppercase"
                   initial={motionOn ? lineIn(0.26).initial : false}
                   animate={motionOn ? lineIn(0.26).animate : undefined}
                   transition={lineIn(0.26).transition}
@@ -202,7 +202,7 @@ export function MenuIdentity({
   if (bannerUrl && headerStyle !== 'plain') {
     return (
       <header className="relative" ref={headerRef}>
-        <div className="relative h-[188px] w-full overflow-hidden rounded-b-[22px] bg-gink-12">
+        <div className="relative h-[156px] w-full overflow-hidden rounded-b-[20px] bg-gink-12">
           {/* Sized by the frame, not by the intrinsic image: a portrait phone
               photo used as a banner would otherwise be taller than the menu.
               The picture sits 4% taller than the frame on both ends so the
@@ -288,10 +288,7 @@ export function MenuIdentity({
      the brand mark, so a restaurant with no photograph still gets something
      that looks drawn for it. */
   return (
-    /* The restaurant, as a card. It is the first thing on the screen and the
-       only place the guest is told where they are -- so it gets the flow's
-       panel treatment rather than floating loose on the wash. */
-    <header className="px-4 pt-4 pb-1">{paperCard}</header>
+    <header className="px-4 pt-3">{paperCard}</header>
   );
 }
 

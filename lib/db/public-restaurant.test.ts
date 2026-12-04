@@ -27,6 +27,7 @@ const ROW = {
   brand_theme: null,
   brand_profile_id: null,
   google_review_url: null,
+  promo_banners: null,
 };
 
 /** Columns that exist on the tenant row and must never reach a guest page. */

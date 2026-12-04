@@ -1,11 +1,13 @@
 'use client';
 
+import Image from 'next/image';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import { useRouter } from 'next/navigation';
 import {
   categories as demoCategories,
+  demoPromoBanners,
   items as demoItems,
   restaurant as demoRestaurant,
   type Item,
@@ -17,6 +19,8 @@ import type {
   DisplayRestaurant,
 } from '@/lib/db/adapt';
 import { DishPhoto } from '@/components/DishPhoto';
+import { CategoryIcon } from '@/components/GuestDecor';
+import { PromoBannerCarousel } from '@/components/PromoBannerCarousel';
 import {
   LANGUAGE_LABELS,
   hasFreshTranslation,
@@ -320,169 +324,238 @@ export function CustomerMenu({
   /* One decision for the whole flow: the restaurant's published brand theme,
      or the product's own style when it has none (lib/branding/guest-theme.ts). */
   const brand = guestBrandStyle(data?.restaurant);
+  /* Live restaurants show ONLY custom banners uploaded by their owner.
+     Demo mode (no database / no `data` prop) previews the 4-slide sample set. */
+  const promoSlides = data ? (data.restaurant.promoBanners ?? []) : demoPromoBanners;
+  const [drawerOpen, setDrawerOpen] = useState(false);
+
+  /* Featured "Our Special Picks" 2-up visual cards on the home All view:
+     only available dishes with a real photograph so we never show blank boxes. */
+  const photoAvailable = items.filter((i) => i.available && Boolean(i.img));
+  const badgedPicks = photoAvailable.filter((i) => Boolean(i.badge));
+  const specialPicks = (
+    badgedPicks.length >= 2 ? badgedPicks : photoAvailable.length >= 4 ? photoAvailable : []
+  ).slice(0, 4);
+
+  const fullListRef = useRef<HTMLDivElement | null>(null);
 
   return (
     <GuestFlow
       step="menu"
-      /* The accent paints the whole flow, so it is applied once at the root. */
       style={brand.style}
       brandAttrs={brand.attrs}
       venue={restaurant.name}
+      logoUrl={data?.restaurant.logoUrl}
       table={table?.label ?? null}
+      headerRight={
+        <button
+          type="button"
+          onClick={() => setDrawerOpen((open) => !open)}
+          aria-expanded={drawerOpen}
+          aria-label={drawerOpen ? 'Close menu drawer' : 'Browse categories'}
+          className="grid size-9 place-items-center rounded-full text-gink transition hover:bg-gink-07 active:scale-95"
+        >
+          {drawerOpen ? (
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+              <path d="M6 6l12 12M18 6L6 18" strokeLinecap="round" />
+            </svg>
+          ) : (
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+              <path d="M4 7h16M4 12h16M4 17h16" strokeLinecap="round" />
+            </svg>
+          )}
+        </button>
+      }
       dock={
-        /* The cart is the dock: it is the one action on a menu, and it has to
-           stay under the thumb while a guest scrolls past thirty dishes. It is
-           a single bar rather than two controls because there is one decision
-           on this screen -- look, or go and pay -- and the number is the reason
-           to go. */
         barCount > 0 ? (
-          /* The bar rises into place the first time an item lands in it, and
-             settles gently when the count changes underneath -- no keyframe
-             re-runs, no key remount. `once` keeps the reflow quiet: a bar that
-             jumps every time a dish is added fights the number it is showing. */
           <motion.div
             key="cart-bar"
-            initial={motionOn ? { y: 22, opacity: 0 } : false}
+            className="w-full"
+            initial={motionOn ? { y: 20, opacity: 0 } : false}
             animate={motionOn ? { y: 0, opacity: 1 } : undefined}
             transition={{ type: 'spring', stiffness: 360, damping: 30 }}
           >
-            <Link
-              href={cartHref}
-              className="g-primary flex items-center gap-3 rounded-[16px] px-4 py-3"
-            >
-              <span aria-live="polite" role="status" className="text-[13px] font-medium">
-                <motion.strong
+            <div className="g-card flex w-full items-center gap-3 rounded-[22px] px-3.5 py-2">
+              <div className="relative grid size-9 shrink-0 place-items-center text-gink">
+                <svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" strokeWidth="1.9" aria-hidden="true">
+                  <path d="M3.5 5h2.2l2.4 9.5h8.9L19.6 8H6.8" strokeLinecap="round" strokeLinejoin="round" />
+                  <circle cx="9.6" cy="18.3" r="1.4" fill="currentColor" stroke="none" />
+                  <circle cx="16.4" cy="18.3" r="1.4" fill="currentColor" stroke="none" />
+                </svg>
+                <motion.span
                   key={barCount}
-                  className="tnum inline-block font-semibold"
-                  initial={motionOn ? { scale: 1.28 } : false}
+                  initial={motionOn ? { scale: 1.3 } : false}
                   animate={motionOn ? { scale: 1 } : undefined}
-                  transition={{ type: 'spring', stiffness: 500, damping: 18 }}
+                  transition={{ type: 'spring', stiffness: 520, damping: 18 }}
+                  className="g-accent-bg tnum absolute -top-0.5 -right-0.5 grid h-[17px] min-w-[17px] place-items-center rounded-full px-1 text-[10px] leading-none font-bold"
                 >
                   {barCount}
-                </motion.strong>{' '}
-                item
-                {barCount === 1 ? '' : 's'} · <span className="tnum">{inr(paiseToRupees(barSubtotal))}</span> before
-                taxes
+                </motion.span>
+              </div>
+              <span aria-live="polite" role="status" className="min-w-0 flex-1 truncate text-[14px] text-gink-80">
+                <strong className="tnum font-semibold text-gink">{barCount}</strong>{' '}
+                item{barCount === 1 ? '' : 's'}
+                <span className="mx-1.5 text-gink-46">•</span>
+                <strong className="tnum text-[15px] font-bold text-gink">
+                  {inr(paiseToRupees(barSubtotal))}
+                </strong>
               </span>
-              <span className="ml-auto flex items-center gap-1.5 text-[13px] font-semibold tracking-[0.01em]">
-                Review order
-                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-                  <path d="M9 5l7 7-7 7" strokeLinecap="round" strokeLinejoin="round" />
+              <Link
+                href={cartHref}
+                className="g-primary inline-flex shrink-0 items-center gap-1.5 rounded-full px-4 py-2.5 text-[13.5px] font-semibold sm:px-5"
+              >
+                View Cart
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
+                  <path d="M5 12h14M13 6l6 6-6 6" strokeLinecap="round" strokeLinejoin="round" />
                 </svg>
-              </span>
-            </Link>
+              </Link>
+            </div>
           </motion.div>
         ) : null
       }
       tabs={<GuestTabs slug={slug} active="menu" />}
     >
-      {/* The venue header. Its banner/paper state is decided by whether the
-          restaurant has uploaded one -- see components/MenuIdentity.tsx. The
-          badge that used to live here said "The menu" to everyone, which told
-          a guest nothing they did not already know from holding a menu. */}
-      <MenuIdentity
-        name={restaurant.name}
-        tagline={restaurant.tagline}
-        address={restaurant.address}
-        /* Branding comes only from the DATABASE shape. The demo fallback has
-           no branding fields at all, and reading them off the union would be
-           a type error that says exactly the right thing: there is nothing to
-           show until a real restaurant has uploaded something. */
-        logoUrl={data?.restaurant.logoUrl}
-        bannerUrl={data?.restaurant.bannerUrl}
-        headerStyle={brand.theme?.layout.header}
-        tableLabel={table?.label ?? null}
-        /* The live menu gets the motion; the owner's branding preview keeps
-           this still so it can be judged as a still. */
-        animate
-      />
-      {canCallWaiter && table ? (
-        <div className="px-5">
-          <CallWaiterButton />
+      {drawerOpen ? (
+        <div
+          className="mx-3.5 mt-1.5 mb-2 rounded-[22px] border border-hair bg-[var(--g-panel-solid)] p-4 shadow-g2"
+          role="region"
+          aria-label="Quick menu navigation"
+        >
+          <div className="flex items-center justify-between gap-2 border-b border-hair pb-2.5">
+            <div className="min-w-0">
+              <p className="g-serif truncate text-[16px] font-bold text-gink">{restaurant.name}</p>
+              {restaurant.tagline ? (
+                <p className="truncate text-[11.5px] text-gink-46">{restaurant.tagline}</p>
+              ) : null}
+            </div>
+            <button
+              type="button"
+              onClick={() => setDrawerOpen(false)}
+              className="g-quiet rounded-full px-2.5 py-1 text-[11.5px] font-semibold"
+            >
+              Done
+            </button>
+          </div>
+          <div className="mt-3 flex flex-col gap-1">
+            <button
+              type="button"
+              onClick={() => {
+                setCat('all');
+                setQuery('');
+                setDrawerOpen(false);
+              }}
+              className="flex items-center justify-between rounded-xl px-2.5 py-2 text-left text-[13.5px] font-medium text-gink transition hover:bg-gink-07"
+            >
+              <span>All dishes</span>
+              <span className="tnum text-[12px] text-gink-46">{items.length}</span>
+            </button>
+            {categories.map((c) => {
+              const count = items.filter((i) => i.category === c.id).length;
+              return (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => {
+                    setCat(c.id);
+                    setQuery('');
+                    setDrawerOpen(false);
+                    fullListRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                  }}
+                  className="flex items-center justify-between rounded-xl px-2.5 py-2 text-left text-[13.5px] font-medium text-gink transition hover:bg-gink-07"
+                >
+                  <span className="flex items-center gap-2">
+                    <CategoryIcon name={c.name} />
+                    {c.name}
+                  </span>
+                  <span className="tnum text-[12px] text-gink-46">{count}</span>
+                </button>
+              );
+            })}
+          </div>
         </div>
       ) : null}
 
-      {/* The language switcher — offered only when there is a translation to
-          switch to. It remaps names and descriptions in the guest's browser;
-          the menu data, the prices and the cart never change. */}
-      {data && hasTranslations && (
-        <nav aria-label="Language" className="mt-3 flex items-center gap-1.5">
-          {(['en', 'hi', 'mr', 'gu', 'ta', 'te'] as GuestLanguage[]).map((code) => (
-            <Link
-              key={code}
-              href={langHref(code)}
-              aria-current={language === code ? 'true' : undefined}
-              className={`rounded-full border px-2.5 py-1 text-[12.5px] transition-colors duration-150 ${
-                language === code
-                  ? 'border-[var(--p-accent)] font-medium text-gink'
-                  : 'border-hair text-gink-46 hover:text-gink'
-              }`}
-            >
-              {LANGUAGE_LABELS[code]}
-            </Link>
-          ))}
-        </nav>
+      {promoSlides.length > 0 ? (
+        <>
+          <h1 className="sr-only">{restaurant.name}</h1>
+          <PromoBannerCarousel
+            slides={promoSlides}
+            venueName={restaurant.name}
+            venueTagline={restaurant.tagline}
+            className="px-3.5 pt-2"
+          />
+        </>
+      ) : (
+        <MenuIdentity
+          name={restaurant.name}
+          tagline={restaurant.tagline}
+          address={restaurant.address}
+          logoUrl={data?.restaurant.logoUrl}
+          bannerUrl={data?.restaurant.bannerUrl}
+          headerStyle={brand.theme?.layout.header}
+          tableLabel={table?.label ?? null}
+          animate
+        />
       )}
 
-      {/*
-        THE OWNER'S ANNOUNCEMENT.
+      {(canCallWaiter && table) || (data && hasTranslations) ? (
+        <div className="mt-2.5 flex flex-wrap items-center gap-2 px-3.5">
+          {canCallWaiter && table ? <CallWaiterButton /> : null}
+          {data && hasTranslations ? (
+            <nav
+              aria-label="Language"
+              className="scrollbar-none flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto py-0.5"
+            >
+              {(['en', 'hi', 'mr', 'gu', 'ta', 'te'] as GuestLanguage[]).map((code) => (
+                <Link
+                  key={code}
+                  href={langHref(code)}
+                  aria-current={language === code ? 'true' : undefined}
+                  className={`shrink-0 rounded-full border px-2.5 py-1 text-[12px] transition-colors duration-150 ${
+                    language === code
+                      ? 'g-accent-soft border-transparent font-semibold'
+                      : 'border-hair bg-card text-gink-64 hover:text-gink'
+                  }`}
+                >
+                  {LANGUAGE_LABELS[code]}
+                </Link>
+              ))}
+            </nav>
+          ) : null}
+        </div>
+      ) : null}
 
-        One line, above the dishes and before any operational notice, because
-        it is the owner talking about the day — an early close, a festival
-        special. `status` for the same reason as the throttle note: the menu is
-        fine, this is news, not an alert.
-      */}
       {announcement ? (
         <div
           role="status"
           data-announcement=""
-          className="mx-3 mt-3 rounded-[16px] border border-hair bg-card px-4 py-3"
+          className="g-card mx-3.5 mt-2.5 flex items-baseline gap-2 rounded-[16px] px-3.5 py-2.5 text-[13px] leading-[1.45] text-gink"
         >
-          <p className="text-[10.5px] font-semibold tracking-[0.12em] text-gink-46 uppercase">
+          <span className="g-accent-text shrink-0 text-[10px] font-bold tracking-[0.09em] uppercase">
             Announcement
-          </p>
-          <p className="mt-1 text-[13.5px] leading-[1.5] text-gink">{announcement}</p>
+          </span>
+          <span className="min-w-0 flex-1">{announcement}</span>
         </div>
       ) : null}
 
-      {/*
-        TURNED AWAY AT THE DOOR, SAID PLAINLY.
-
-        The banner sits directly under the venue, before a single dish, because
-        the guest needs to know before they build a cart that ordering is paused
-        — not after they have tapped twelve dishes and pressed Place order.
-
-        It is a `status` region, not an alert: the menu is still usable, nothing
-        has failed, and a screen reader should read it in passing rather than
-        interrupt. The wording comes from the server and never claims an order
-        exists, because none does.
-      */}
       {throttleNotice ? (
         <div
           role="status"
           data-throttle-note=""
-          className="mx-3 mt-3 rounded-[16px] border border-hair bg-card px-4 py-3"
+          className="g-card mx-3.5 mt-2.5 rounded-[16px] px-3.5 py-2.5"
         >
-          <p className="text-[10.5px] font-semibold tracking-[0.12em] text-gink-46 uppercase">
+          <p className="text-[10.5px] font-semibold tracking-[0.1em] text-gink-46 uppercase">
             Table check paused
           </p>
-          <p className="mt-1 text-[13.5px] leading-[1.5] text-gink">{throttleNotice}</p>
+          <p className="mt-1 text-[13px] leading-[1.45] text-gink">{throttleNotice}</p>
         </div>
       ) : null}
 
-      {/*
-        Which menu this is. Hidden for the ordinary one-menu restaurant, so
-        nothing changes for them; shown the moment there is a second published
-        menu, because a guest looking at Breakfast has no other way to reach
-        Dinner. Plain links, not buttons: the menu is part of the address, so a
-        guest can share or bookmark what they were looking at, and the back
-        button does what it says.
-      */}
       {menus.length > 1 && (
         <nav
           aria-label="Menus"
           data-rail=""
-          className="scrollbar-none -mx-1 mt-4 flex gap-2 overflow-x-auto px-5 pb-1"
+          className="scrollbar-none mt-3 flex gap-1.5 overflow-x-auto px-3.5"
         >
           {menus.map((option) => {
             const params = new URLSearchParams({ s: slug ?? '' });
@@ -503,33 +576,29 @@ export function CustomerMenu({
         </nav>
       )}
 
-      {/* Sticky, because a guest scrolls forty dishes and then decides to look
-          for one: a search box that has scrolled away is a search box that does
-          not exist. It sits directly under the flow bar and the two share the
-          same hairline so they read as one piece of chrome. */}
-      <div className="sticky top-16 z-20 mt-3 px-3">
-        <div data-flow-chrome="rail" className="rounded-[20px] px-2 pt-2 pb-1.5">
-          {/* Search sits above the courses because it questions all of them. It
-              is a real input, not a decorative one: typing filters the list
-              below in the same frame, with no round trip -- the menu is already
-              here. */}
+      {/* Search pill + icon category rail inside one sticky surface */}
+      <div className="sticky top-[68px] z-20 mt-3 px-3.5">
+        <div
+          data-flow-chrome="rail"
+          className="rounded-[24px] px-2 pt-2 pb-2"
+        >
           <div className="g-field" role="search">
             <svg
-              className="shrink-0 text-gink-46"
+              className="shrink-0 text-gink-64"
               viewBox="0 0 24 24"
-              width="17"
-              height="17"
+              width="18"
+              height="18"
               fill="none"
               stroke="currentColor"
-              strokeWidth="1.7"
+              strokeWidth="1.9"
               aria-hidden="true"
             >
-              <circle cx="11" cy="11" r="6.2" />
-              <path d="M15.6 15.6 20 20" strokeLinecap="round" />
+              <circle cx="11" cy="11" r="6.5" />
+              <path d="M16 16l4.2 4.2" strokeLinecap="round" />
             </svg>
             <input
               type="search"
-              className="w-full bg-transparent focus:outline-none"
+              className="min-w-0 w-full bg-transparent text-[14px] focus:outline-none"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               placeholder="Search dishes"
@@ -539,202 +608,355 @@ export function CustomerMenu({
             {searching && (
               <button
                 type="button"
-                className="shrink-0 rounded-full px-1.5 text-[12px] font-semibold text-[var(--p-accent)]"
+                className="g-accent-text shrink-0 rounded-full px-1.5 text-[12px] font-semibold"
                 onClick={() => setQuery('')}
               >
                 Clear
               </button>
             )}
           </div>
-        </div>
 
-        {/* The course rail steps aside while a search runs: it no longer
-            filters anything, and a row of chips that does nothing is worse
-            than no row. */}
-        {!searching && (
-          <nav
-            aria-label="Courses"
-            data-rail=""
-            className="scrollbar-none flex gap-1.5 overflow-x-auto px-4 pb-2.5"
-          >
-            <button
-              type="button"
-              aria-pressed={cat === 'all'}
-              onClick={() => setCat('all')}
-              className="g-chip shrink-0"
+          {!searching && (
+            <nav
+              aria-label="Courses"
+              data-rail=""
+              className="scrollbar-none mt-2.5 flex gap-2 overflow-x-auto px-0.5 pb-0.5"
             >
-              All
-            </button>
-            {categories.map((c) => (
               <button
-                key={c.id}
                 type="button"
-                aria-pressed={cat === c.id}
-                onClick={() => setCat(c.id)}
+                aria-pressed={cat === 'all'}
+                onClick={() => setCat('all')}
                 className="g-chip shrink-0"
               >
-                {c.name}
+                <CategoryIcon name="all" active={cat === 'all'} />
+                All
               </button>
-            ))}
-          </nav>
-        )}
+              {categories.map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  aria-pressed={cat === c.id}
+                  onClick={() => setCat(c.id)}
+                  className="g-chip shrink-0"
+                >
+                  <CategoryIcon name={c.name} active={cat === c.id} />
+                  {c.name}
+                </button>
+              ))}
+            </nav>
+          )}
+        </div>
       </div>
 
-      <div className="px-4 pt-5 pb-8">
-        {/* What is below, named and counted. The rail above says which course
-            is selected; this says it again where the dishes start, so a guest
-            who scrolled past the rail still knows what they are reading. The
-            count is the filtered list's own length -- never a typed number. */}
+      {/* Our Special Picks — lush 2-up photo highlight cards matching reference */}
+      {!searching && cat === 'all' && specialPicks.length >= 2 ? (
+        <section aria-label="Our Special Picks" className="px-3.5 pt-5">
+          <div className="mb-3 flex items-end justify-between gap-3">
+            <div className="flex items-start gap-2.5 min-w-0">
+              <span
+                aria-hidden="true"
+                className="mt-1 h-8 w-[3px] shrink-0 rounded-full"
+                style={{ backgroundColor: 'var(--brand-primary, var(--g-cta))' }}
+              />
+              <div className="min-w-0">
+                <h2 className="g-serif truncate text-[21px] leading-tight font-bold tracking-[-0.02em] text-gink">
+                  Our Special Picks
+                </h2>
+                <p className="mt-0.5 truncate text-[12px] text-gink-64">
+                  Chef&rsquo;s recommendations for you
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() =>
+                fullListRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+              }
+              className="g-accent-text inline-flex shrink-0 items-center gap-1 pb-0.5 text-[12.5px] font-semibold"
+            >
+              View All
+              <span aria-hidden="true">→</span>
+            </button>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            {specialPicks.slice(0, 2).map((pick, idx) => {
+              const customizable = needsChoice(pick);
+              const qtyInCart = plainQty(pick.id);
+              const tagLabel = pick.badge || (idx === 0 ? "Chef's Choice" : 'Most Loved');
+              return (
+                <article
+                  key={`pick-${pick.id}`}
+                  className="group relative h-[168px] overflow-hidden rounded-[20px] bg-[#1b2019] shadow-g1 ring-1 ring-black/10 sm:h-[196px]"
+                >
+                  <Image
+                    src={pick.img!}
+                    alt={pick.name}
+                    fill
+                    sizes="(max-width: 760px) 50vw, 340px"
+                    className="object-cover transition-transform duration-500 ease-out group-hover:scale-[1.06]"
+                  />
+                  <div
+                    aria-hidden="true"
+                    className="absolute inset-0"
+                    style={{
+                      background:
+                        'linear-gradient(125deg, rgba(16, 20, 15, 0.88) 0%, rgba(16, 20, 15, 0.45) 56%, rgba(16, 20, 15, 0.12) 100%)',
+                    }}
+                  />
+                  <div
+                    aria-hidden="true"
+                    className="absolute inset-x-0 bottom-0 h-20"
+                    style={{
+                      background:
+                        'linear-gradient(0deg, rgba(12, 14, 11, 0.82) 0%, rgba(12, 14, 11, 0) 100%)',
+                    }}
+                  />
+
+                  <span
+                    className="absolute top-2.5 left-2.5 inline-flex max-w-[calc(100%-20px)] items-center gap-1 truncate rounded-full px-2.5 py-0.5 text-[10px] font-bold shadow-xs"
+                    style={{
+                      backgroundColor: 'var(--g-gold)',
+                      color: 'var(--g-gold-ink)',
+                    }}
+                  >
+                    <span aria-hidden="true">{idx === 0 ? '★' : '♥'}</span>
+                    <span className="truncate">{tagLabel}</span>
+                  </span>
+
+                  <div className="absolute inset-x-3 bottom-3 flex items-end justify-between gap-2">
+                    <div className="min-w-0 flex-1">
+                      <h3 className="line-clamp-2 text-[14.5px] leading-tight font-bold text-white sm:text-[16px]">
+                        {customizable ? (
+                          <Link href={itemHref(pick.id)} className="hover:underline underline-offset-2">
+                            {pick.name}
+                          </Link>
+                        ) : (
+                          pick.name
+                        )}
+                      </h3>
+                      <p className="tnum mt-1.5 text-[16px] leading-none font-bold text-white sm:text-[18px]">
+                        {inr(fromPrice(pick))}
+                      </p>
+                    </div>
+
+                    {customizable ? (
+                      <Link
+                        href={itemHref(pick.id)}
+                        aria-label={`Quick customize ${pick.name}`}
+                        className="grid size-9 shrink-0 place-items-center rounded-full bg-white text-[20px] leading-none font-semibold text-gink shadow-md transition active:scale-90"
+                      >
+                        +
+                      </Link>
+                    ) : qtyInCart > 0 ? (
+                      <div className="flex shrink-0 items-center gap-1 rounded-full bg-white px-1.5 py-1 text-gink shadow-md">
+                        <button
+                          type="button"
+                          onClick={() => cart.setQty(pick.id, qtyInCart - 1)}
+                          aria-label={`Quick decrease ${pick.name}`}
+                          className="grid size-6 place-items-center rounded-full text-[15px] font-bold hover:bg-black/5"
+                        >
+                          −
+                        </button>
+                        <span className="tnum min-w-3.5 text-center text-[12px] font-bold">
+                          {qtyInCart}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => addToCart(pick.id)}
+                          aria-label={`Quick increase ${pick.name}`}
+                          className="grid size-6 place-items-center rounded-full text-[15px] font-bold hover:bg-black/5"
+                        >
+                          +
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => addToCart(pick.id)}
+                        aria-label={`Quick add ${pick.name}`}
+                        className="grid size-9 shrink-0 place-items-center rounded-full bg-white text-[20px] leading-none font-semibold text-gink shadow-md transition hover:scale-105 active:scale-90"
+                      >
+                        +
+                      </button>
+                    )}
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        </section>
+      ) : null}
+
+      <div ref={fullListRef} className="scroll-mt-36 px-3.5 pt-5 pb-8">
         <div className="mb-3 flex items-baseline justify-between gap-3">
-          <h2 className="g-eyebrow truncate">
-            {searching
-              ? `Results for “${query.trim()}”`
-              : categories.find((c) => c.id === cat)?.name ?? 'The full menu'}
-          </h2>
-          <span className="tnum shrink-0 text-[12px] text-gink-46">
+          <div className="flex items-center gap-2 min-w-0">
+            <span
+              aria-hidden="true"
+              className="h-4 w-[3px] shrink-0 rounded-full"
+              style={{ backgroundColor: 'var(--brand-primary, var(--g-cta))' }}
+            />
+            <h2 className="g-serif truncate text-[19px] font-bold tracking-[-0.015em] text-gink">
+              {searching
+                ? `Results for “${query.trim()}”`
+                : categories.find((c) => c.id === cat)?.name ?? 'Full Menu'}
+            </h2>
+          </div>
+          <span className="tnum shrink-0 text-[12px] font-medium text-gink-46">
             {list.length} {list.length === 1 ? 'dish' : 'dishes'}
           </span>
         </div>
 
         {list.length === 0 &&
           (searching ? (
-            /* A search that finds nothing says what to do, and keeps the query
-               visible so the guest can see what they typed. */
-            <div className="g-card px-4 py-6 text-center">
-              <p className="text-[14px] text-gink-64">No dish on this menu matches “{query.trim()}”.</p>
+            <div className="g-card px-4 py-7 text-center">
+              <p className="text-[14px] text-gink-64">No dishes match “{query.trim()}”.</p>
               <button
                 type="button"
-                className="g-quiet mt-3 rounded-full px-3.5 py-1.5 text-[12.5px] font-semibold"
+                className="g-outline-cta mt-3 rounded-full px-4 py-1.5 text-[12.5px] font-semibold"
                 onClick={() => setQuery('')}
               >
-                Show the whole menu
+                Clear search
               </button>
             </div>
           ) : (
-            <p className="g-card px-4 py-6 text-center text-[14px] text-gink-64">
-              Nothing in this course is available right now. Try another, or ask the counter.
+            <p className="g-card px-4 py-7 text-center text-[14px] text-gink-64">
+              No dishes available here right now.
             </p>
           ))}
 
-        <div className="flex flex-col gap-2.5">
-          {list.map((i, index) => (
-            /* THE APP ROW
-             *
-             * Words on the left, picture on the right, and the one decision --
-             * Add, a quantity, or Sold out -- directly under the picture. That
-             * is the shape every food app uses, and it is not decoration: the
-             * photo and the button are the same target area, so a thumb that
-             * lands on the dish lands on the way to order it.
-             *
-             * The button used to sit at the bottom of the text column, which
-             * put it half a card away from the picture, under a description of
-             * varying length -- so no two cards were the same height and the
-             * Add row wandered down the page. */
-            <motion.article
-              key={i.id}
-              {...(motionOn ? rowIn(index) : {})}
-              className={[
-                'group g-card g-card--tappable flex gap-3 p-3',
-                i.available ? '' : 'opacity-60',
-              ].join(' ')}
-            >
-              <div className="flex min-w-0 flex-1 flex-col">
-                <div className="flex items-center gap-1.5">
-                  <VegMark veg={i.veg} />
-                  <JainMark jain={i.jain} />
-                  <AllergenBadge allergens={i.allergens} />
+        <div className="flex flex-col gap-3">
+          {list.map((i, index) => {
+            const customizable = i.available && needsChoice(i);
+            const qtyInCart = plainQty(i.id);
+            const hasMetaRow =
+              i.veg !== null || Boolean(i.jain) || Boolean(i.allergens?.length) || Boolean(i.badge && i.available);
+
+            return (
+              <motion.article
+                key={i.id}
+                {...(motionOn ? rowIn(index) : {})}
+                className={[
+                  'group g-card g-card--tappable flex items-center gap-3.5 p-3',
+                  i.available ? '' : 'opacity-60',
+                ].join(' ')}
+              >
+                <div className="flex min-w-0 flex-1 flex-col">
+                  {hasMetaRow ? (
+                    <div className="mb-1 flex flex-wrap items-center gap-1.5">
+                      <VegMark veg={i.veg} />
+                      <JainMark jain={i.jain} />
+                      <AllergenBadge allergens={i.allergens} />
+                      {i.badge && i.available ? (
+                        <span className="g-badge shrink-0 px-2 py-0.5 text-[10px]">{i.badge}</span>
+                      ) : null}
+                    </div>
+                  ) : null}
+
                   <h3
                     className={[
-                      'truncate text-[15.5px] font-semibold tracking-[-0.01em] text-gink',
+                      'text-[15.5px] leading-snug font-bold tracking-[-0.01em] text-gink',
                       i.available ? '' : 'line-through decoration-gink-28',
                     ].join(' ')}
                   >
-                    {i.name}
+                    {customizable ? (
+                      <Link href={itemHref(i.id)} className="hover:underline underline-offset-2">
+                        {i.name}
+                      </Link>
+                    ) : (
+                      i.name
+                    )}
                   </h3>
-                  {i.badge && i.available && (
-                    <span className="g-badge shrink-0 px-2 py-0.5">{i.badge}</span>
-                  )}
-                </div>
 
-                <div className="mt-1 flex items-baseline gap-1.5">
-                  {(i.variants ?? []).length > 0 && (
-                    <span className="text-[10.5px] font-medium tracking-[0.05em] text-gink-46 uppercase">
-                      from
-                    </span>
-                  )}
-                  <span className="tnum text-[15px] font-semibold text-gink">{inr(fromPrice(i))}</span>
-                </div>
+                  {i.desc ? (
+                    <p className="mt-0.5 line-clamp-2 text-[12.5px] leading-[1.42] text-gink-64">{i.desc}</p>
+                  ) : null}
 
-                <p className="mt-1 line-clamp-2 text-[13px] leading-[1.45] text-gink-64">{i.desc}</p>
-              </div>
-
-              {/* The picture column owns the action. Equal width on every row,
-                  so a long description cannot push one card's button below its
-                  neighbour's. The crop is rounded at the window, not the
-                  image, so the hover zoom breathes inside its frame the way a
-                  food site's does. */}
-              <div className="flex w-[92px] shrink-0 flex-col items-stretch gap-1.5">
-                <div className="overflow-hidden rounded-[14px]">
-                  <DishPhoto
-                    src={i.img}
-                    name={i.name}
-                    size={92}
-                    priority={index === 0}
-                    className="w-full transition-transform duration-500 ease-out group-hover:scale-[1.08]"
-                  />
-                </div>
-
-                {i.available ? (
-                  needsChoice(i) ? (
-                    <Link
-                      href={itemHref(i.id)}
-                      className="g-primary inline-flex items-center justify-center rounded-full px-3 py-1.5 text-[12px] font-semibold transition-transform duration-150 active:scale-[0.94]"
-                    >
-                      Choose
-                    </Link>
-                  ) : plainQty(i.id) > 0 ? (
-                    <div className="g-quiet flex items-center justify-between rounded-full px-1">
-                      <button
-                        type="button"
-                        onClick={() => cart.setQty(i.id, plainQty(i.id) - 1)}
-                        aria-label={`One fewer ${i.name}`}
-                        className="relative grid size-7 place-items-center rounded-full before:absolute before:-inset-2 before:rounded-full before:content-[''] text-[15px] text-gink-80 transition hover:bg-gink-07 active:scale-[0.92]"
-                      >
-                        −
-                      </button>
-                      <span
-                        className="tnum min-w-4 text-center text-[13px] font-semibold text-gink"
-                        aria-live="polite"
-                      >
-                        {plainQty(i.id)}
+                  <div className="mt-2 flex items-baseline gap-1.5">
+                    {(i.variants ?? []).length > 0 && (
+                      <span className="text-[10.5px] font-medium tracking-[0.04em] text-gink-46 uppercase">
+                        from
                       </span>
+                    )}
+                    <span className="g-forest-text tnum text-[15.5px] font-bold">{inr(fromPrice(i))}</span>
+                  </div>
+                </div>
+
+                <div className="flex w-[96px] shrink-0 flex-col items-stretch gap-1.5">
+                  <div className="overflow-hidden rounded-[16px]">
+                    {customizable ? (
+                      <Link href={itemHref(i.id)} aria-label={`Customize ${i.name}`} className="block">
+                        <DishPhoto
+                          src={i.img}
+                          name={i.name}
+                          size={96}
+                          priority={index === 0}
+                          className="w-full transition-transform duration-500 ease-out group-hover:scale-[1.06]"
+                        />
+                      </Link>
+                    ) : (
+                      <DishPhoto
+                        src={i.img}
+                        name={i.name}
+                        size={96}
+                        priority={index === 0}
+                        className="w-full transition-transform duration-500 ease-out group-hover:scale-[1.06]"
+                      />
+                    )}
+                  </div>
+
+                  {i.available ? (
+                    needsChoice(i) ? (
+                      <Link
+                        href={itemHref(i.id)}
+                        className="g-primary inline-flex items-center justify-center rounded-full px-3 py-1.5 text-[12px] font-semibold transition-transform duration-150 active:scale-[0.94]"
+                      >
+                        Choose
+                      </Link>
+                    ) : qtyInCart > 0 ? (
+                      <div className="flex items-center justify-between rounded-full border border-hair-strong bg-[var(--g-panel-solid)] px-1 shadow-xs">
+                        <button
+                          type="button"
+                          onClick={() => cart.setQty(i.id, qtyInCart - 1)}
+                          aria-label={`One fewer ${i.name}`}
+                          className="relative grid size-7 place-items-center rounded-full before:absolute before:-inset-2 before:rounded-full before:content-[''] text-[15px] font-semibold text-gink transition hover:bg-gink-07 active:scale-[0.92]"
+                        >
+                          −
+                        </button>
+                        <span
+                          className="tnum min-w-4 text-center text-[13px] font-bold text-gink"
+                          aria-live="polite"
+                        >
+                          {qtyInCart}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => addToCart(i.id)}
+                          aria-label={`One more ${i.name}`}
+                          className="relative grid size-7 place-items-center rounded-full before:absolute before:-inset-2 before:rounded-full before:content-[''] text-[15px] font-semibold text-gink transition hover:bg-gink-07 active:scale-[0.92]"
+                        >
+                          +
+                        </button>
+                      </div>
+                    ) : (
                       <button
                         type="button"
                         onClick={() => addToCart(i.id)}
-                        aria-label={`One more ${i.name}`}
-                        className="relative grid size-7 place-items-center rounded-full before:absolute before:-inset-2 before:rounded-full before:content-[''] text-[15px] text-gink-80 transition hover:bg-gink-07 active:scale-[0.92]"
+                        aria-label={`Add ${i.name}`}
+                        className="g-primary inline-flex items-center justify-center rounded-full px-3 py-1.5 text-[12px] font-semibold transition-transform duration-150 active:scale-[0.94]"
                       >
-                        +
+                        Add
                       </button>
-                    </div>
+                    )
                   ) : (
-                    <button
-                      type="button"
-                      onClick={() => addToCart(i.id)}
-                      aria-label={`Add ${i.name}`}
-                      className="g-primary inline-flex items-center justify-center rounded-full px-3 py-1.5 text-[12px] font-semibold transition-transform duration-150 active:scale-[0.94]"
-                    >
-                      Add
-                    </button>
-                  )
-                ) : (
-                  <span className="text-center text-[10.5px] font-medium tracking-[0.03em] text-gink-46 uppercase">
-                    Sold out
-                  </span>
-                )}
-              </div>
-            </motion.article>
-          ))}
+                    <span className="py-1 text-center text-[10.5px] font-semibold tracking-[0.04em] text-gink-46 uppercase">
+                      Sold out
+                    </span>
+                  )}
+                </div>
+              </motion.article>
+            );
+          })}
         </div>
       </div>
     </GuestFlow>
@@ -1063,37 +1285,64 @@ export function ItemSheet({
           aria-modal="true"
           aria-label={item.name}
         >
-          {/* The grab handle. A phone sheet without one does not read as a
-              sheet, and the guest looks for a close button that is 20px from
-              their thumb. */}
-          <div className="sticky top-0 z-10 flex justify-center pt-2.5 pb-1" style={{ backgroundColor: 'var(--g-panel-solid)' }}>
-            <span aria-hidden="true" className="h-1 w-9 rounded-full bg-gink-28" />
-          </div>
-
-          <div className="px-5 pt-2">
-            <div className="flex items-start gap-3">
-              <div className="min-w-0 flex-1">
-                {/* "Customize" over a dish with no portions and no add-ons is a
-                    heading for a decision that does not exist. */}
-                <p className="text-[10.5px] font-semibold tracking-[0.12em] text-[var(--p-accent)] uppercase">
-                  {variants.length > 0 || groups.length > 0 ? 'Customize' : 'Add to order'}
-                </p>
-                <h2 className="mt-1 text-[23px] leading-tight font-semibold tracking-[-0.02em]">{item.name}</h2>
-                <div className="mt-1 flex items-center gap-1.5">
-                  <JainMark jain={item.jain} />
-                  <AllergenBadge allergens={item.allergens} />
-                </div>
+          {item.img ? (
+            <div className="relative h-[180px] w-full overflow-hidden bg-gink-12">
+              <Image
+                src={item.img}
+                alt={item.name}
+                fill
+                priority
+                sizes="(max-width: 560px) 100vw, 560px"
+                className="object-cover"
+              />
+              <div
+                aria-hidden="true"
+                className="absolute inset-x-0 top-0 h-16 bg-linear-to-b from-[rgb(12_11_9/0.4)] to-transparent"
+              />
+              <div className="absolute inset-x-0 top-2.5 flex items-center justify-center">
+                <span aria-hidden="true" className="h-1 w-9 rounded-full bg-white/80" />
               </div>
               <Link
                 href={backHref}
                 aria-label="Close"
-                className="g-quiet -mr-1.5 grid size-9 shrink-0 place-items-center rounded-full text-[18px]"
+                className="absolute top-3 right-3 grid size-9 place-items-center rounded-full bg-[rgb(12_11_9/0.55)] text-[18px] text-white backdrop-blur-xs transition hover:bg-[rgb(12_11_9/0.72)]"
               >
                 ×
               </Link>
             </div>
+          ) : (
+            <div className="sticky top-0 z-10 flex justify-center pt-2.5 pb-1" style={{ backgroundColor: 'var(--g-panel-solid)' }}>
+              <span aria-hidden="true" className="h-1 w-9 rounded-full bg-gink-28" />
+            </div>
+          )}
 
-            <p className="mt-2 text-[13.5px] leading-[1.5] text-gink-64">{item.desc}</p>
+          <div className={item.img ? 'px-5 pt-4' : 'px-5 pt-2'}>
+            <div className="flex items-start gap-3">
+              <div className="min-w-0 flex-1">
+                <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
+                  <VegMark veg={item.veg} />
+                  <JainMark jain={item.jain} />
+                  <AllergenBadge allergens={item.allergens} />
+                </div>
+                <h2 className="text-[22px] leading-tight font-semibold tracking-[-0.02em] text-gink">{item.name}</h2>
+                <p className="tnum mt-1 text-[15px] font-semibold text-gink">
+                  {inr(chosenVariant?.price ?? item.price)}
+                </p>
+              </div>
+              {!item.img ? (
+                <Link
+                  href={backHref}
+                  aria-label="Close"
+                  className="g-quiet -mr-1.5 grid size-9 shrink-0 place-items-center rounded-full text-[18px]"
+                >
+                  ×
+                </Link>
+              ) : null}
+            </div>
+
+            {item.desc ? (
+              <p className="mt-2 text-[13.5px] leading-[1.5] text-gink-64">{item.desc}</p>
+            ) : null}
 
             {variants.length > 0 && (
               <section className="mt-5">

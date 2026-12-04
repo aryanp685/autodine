@@ -113,8 +113,8 @@ export function StaffShell({
               <PageMotion>{children}</PageMotion>
             </main>
           </div>
-          {/* Global toasts: visible on every staff page, even when Sound is OFF */}
-          <AnnouncementToasts />
+          {/* Global top banners: visible on every staff page, even when Sound is OFF */}
+          <AnnouncementToasts offsetSidebar={!paperView} />
         </div>
       </GlobalAnnouncementProvider>
     </StaffShellContext.Provider>

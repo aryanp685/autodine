@@ -55,12 +55,15 @@ const read = (p) => {
 // and the google review invite projection (20261124040000),
 // and the 2026-11-28 subscription batch: the temporary one-rupee Starter price
 // (20261128120000), the cancellation flow (20261128130000) and the coupon-use
-// release trigger (20261128150000), and the attempt-refund function that ends
-// the sign-in brake charging successful logins (20261128160000).
+// release trigger (20261128150000), the attempt-refund function that ends
+// the sign-in brake charging successful logins (20261128160000), table sort
+// order & unique labels (20261203000000, 20261203000100), draft brand publish
+// preservation (20261204000000), guest menu promo banners (20261204010000), and
+// waiter-call re-ring / stale auto-close reliability (20261204020000).
 const migDir = join(root, 'supabase/migrations');
 const migFiles = readdirSync(migDir).filter((f) => f.endsWith('.sql')).sort();
 const versions = migFiles.map((f) => f.slice(0, 14));
-check('migration_count_125', migFiles.length === 125, `found ${migFiles.length}`);
+check('migration_count_130', migFiles.length === 130, `found ${migFiles.length}`);
 check('migration_versions_unique', new Set(versions).size === versions.length);
 check('migration_versions_14_digit', versions.every((v) => /^[0-9]{14}$/.test(v)));
 
@@ -74,7 +77,7 @@ for (const f of GST_B) check(`gst_irp_present:${f.slice(0,14)}`, migFiles.includ
 const manifest = existsSync(join(root, 'docs/migration-manifest-2026-11-14.md')) ? read('docs/migration-manifest-2026-11-14.md') : '';
 const manifestVersions = new Set([...manifest.matchAll(/`([0-9]{14})`/g)].map((m) => m[1]));
 const actualVersions = new Set(versions);
-check('manifest_tracks_all_125', actualVersions.size === manifestVersions.size && [...actualVersions].every((v) => manifestVersions.has(v)),
+check('manifest_tracks_all_130', actualVersions.size === manifestVersions.size && [...actualVersions].every((v) => manifestVersions.has(v)),
   `manifest ${manifestVersions.size} versions vs actual ${actualVersions.size}`);
 
 check('manifest_marks_gst_irp_unauthorized', manifest.includes('NOT AUTHORIZED') && manifest.includes('GST/IRP'));

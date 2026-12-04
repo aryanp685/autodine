@@ -42,6 +42,7 @@ export const PUBLIC_RESTAURANT_COLUMNS = [
   'brand_theme',
   'brand_profile_id',
   'google_review_url',
+  'promo_banners',
 ] as const;
 
 export type PublicRestaurantColumn = (typeof PUBLIC_RESTAURANT_COLUMNS)[number];
