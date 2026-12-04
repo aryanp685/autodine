@@ -1,4 +1,4 @@
-# Production migration manifest — 2026-11-14 (all 104 files accounted for; updated 2026-11-19)
+# Production migration manifest — 2026-11-14 (all 133 files accounted for; updated 2026-12-04)
 
 **Generated from `supabase/migrations/` on branch `arena/9b120325-autodine`;
 extended 2026-11-16 on `arena/2670dd12-autodine`; extended 2026-11-19 on
@@ -159,6 +159,9 @@ without separate written authorization each.
 | `20261204000000` | `publish_keeps_unanswered_brand_fields` | Updates `publish_menu_brand_pair` to preserve existing live `logo_path`, `banner_path`, and `brand_theme` when a brand draft leaves those fields unanswered. | Added on main 2026-12-04; hosted application to be confirmed against the project. |
 | `20261204010000` | `promo_banners` | Adds `restaurants.promo_banners jsonb not null default '[]'::jsonb` (max 4 slides), updates `public_restaurant_profile(text)` projection, and grants `SELECT (promo_banners)` on `public.restaurants` to `authenticated`. | Added 2026-12-04 (PR #213); applied to hosted production `bdbaqpevwmgdvghszjno` (hosted version 20261204111031). |
 | `20261204020000` | `waiter_call_reliability` | Adds `ring_count` and `last_called_at` to `public.table_waiter_calls` and updates `public.call_waiter(text, uuid)` to auto-resolve open calls older than 15 minutes (or from expired/revoked QR sessions) and re-ring active open calls after the 30-second cooldown (`'recalled'`). | Added 2026-12-04; pending explicit owner authorization for hosted production apply. |
+| `20261204030000` | `kitchen_cancelled_read_index` | Adds the partial index `(restaurant_id, updated_at)` on `public.orders` where `prep_status = 'cancelled'`, which the kitchen board's cancelled-ticket read scans on every refresh. Read path only; no table or policy change. | Added 2026-12-04; pending explicit owner authorization for hosted production apply. |
+| `20261204040000` | `notification_outbox` | Adds `public.notification_outbox` plus the service-role-only claim/finish/begin/enqueue functions, so invitation email survives a deploy or timeout instead of dying with the request. Additive; no existing table is altered. | Added 2026-12-04; pending explicit owner authorization for hosted production apply. |
+| `20261204050000` | `order_replay_flag` | `place_public_order` and `place_public_order_attempt` return an explicit `replayed` boolean, so a guest-token retry is distinguishable from a fresh placement without comparing cookies. Idempotency and replay protection are unchanged. | Added 2026-12-04; pending explicit owner authorization for hosted production apply. |
 
 ## Owner-operation (never applied automatically — separate on purpose)
 
