@@ -402,7 +402,7 @@ describe('BrandingScreen, your storefronts', () => {
 describe('BrandingScreen — sliding menu banners', () => {
   it('shows the upload form up to 4 slides and hides it when all 4 slots are full', () => {
     const emptyHtml = render(data({ promoBanners: [] }));
-    expect(emptyHtml).toContain('Sliding menu banners');
+    expect(emptyHtml).toContain('Promo carousel');
     expect(emptyHtml).toContain('0 / 4');
     expect(emptyHtml).toContain('data-promo-banner-pick=""');
     expect(emptyHtml).toContain('Add slide');

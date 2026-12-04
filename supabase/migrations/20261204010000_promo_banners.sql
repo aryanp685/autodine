@@ -89,5 +89,10 @@ comment on function public.public_restaurant_profile(text) is
 revoke all on function public.public_restaurant_profile(text) from public, anon, authenticated;
 grant execute on function public.public_restaurant_profile(text) to anon, authenticated, service_role;
 
+-- Columns added after the 20261114000100 allow-list stay closed by default
+-- until granted. Without this, authenticated staff reads (dashboard branding
+-- and any `select *` on public.restaurants) fail with 42501 permission denied.
+grant select (promo_banners) on table public.restaurants to authenticated;
+
 -- Columns added after migration 20261114000100 stay closed until explicitly granted.
 grant select (promo_banners) on table public.restaurants to authenticated;

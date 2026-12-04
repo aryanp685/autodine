@@ -57,7 +57,9 @@ function Totals({ subtotalPaise, taxablePaise, taxPaise, totalPaise, taxRateBps,
         </>
       )}
       <div className="mt-2.5 flex items-baseline justify-between border-t border-hair pt-3">
-        <dt className="g-serif text-[18px] font-bold text-gink">Total Payable</dt>
+        <dt className="g-serif text-[18px] font-bold text-gink">
+          <span>Total</span> <span className="text-[14.5px] font-semibold text-gink-64">payable</span>
+        </dt>
         <dd className="g-forest-text tnum text-[26px] leading-none font-bold">{inr(paiseToRupees(totalPaise))}</dd>
       </div>
       {regular && (
@@ -396,9 +398,16 @@ export function Cart({
                     </div>
 
                     <div className="mt-2.5 flex items-center justify-between gap-2">
-                      <span className="g-forest-text tnum text-[17px] font-bold">
-                        {inr(paiseToRupees(l.lineTotalPaise))}
-                      </span>
+                      <div className="flex min-w-0 flex-wrap items-baseline gap-x-1.5">
+                        <span className="g-forest-text tnum text-[17px] font-bold">
+                          {inr(paiseToRupees(l.lineTotalPaise))}
+                        </span>
+                        {l.qty > 1 ? (
+                          <span className="tnum text-[11.5px] font-normal text-gink-46">
+                            {inr(paiseToRupees(l.unitPricePaise))} each
+                          </span>
+                        ) : null}
+                      </div>
 
                       <div className="flex items-center overflow-hidden rounded-full border border-hair-strong bg-[var(--g-panel-solid)] shadow-xs">
                         <button

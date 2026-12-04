@@ -385,7 +385,7 @@ export function BrandingScreen({
       {/* --------------------------------------------------- sliding banners */}
       <section aria-labelledby="branding-promo-banners" className="mt-6">
         <Panel
-          title={<span id="branding-promo-banners">Sliding menu banners</span>}
+          title={<span id="branding-promo-banners">Promo carousel</span>}
           meta={`${promoBanners.length} / ${MAX_PROMO_BANNERS}`}
           bodyClassName="px-4 py-4 sm:px-5"
         >
