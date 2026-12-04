@@ -95,6 +95,7 @@ export function FloorBoard({
   return (
     <>
       <div className="floor-toolbar">
+        <p className="floor-filter-label">Filter the floor</p>
         <Segmented<FloorFilterKey>
           label="Filter the floor"
           value={filter}
