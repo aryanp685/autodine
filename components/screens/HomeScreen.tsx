@@ -930,7 +930,7 @@ function Close() {
         />
         <CornerGarden className="bottom-4 left-4 hidden opacity-35 lg:block" tone="text-forest" flip />
 
-        <div className="mx-auto max-w-[1260px] px-4 py-18 text-center sm:px-6 sm:py-24 lg:px-8 lg:py-26">
+        <div className="mx-auto max-w-[1260px] px-4 pb-18 pt-14 text-center sm:px-6 sm:pb-20 sm:pt-18 lg:px-8 lg:pb-20 lg:pt-20">
           <h2 id="close-heading" data-reveal className="display mx-auto max-w-[20ch] text-[clamp(2rem,7vw,3.6rem)] leading-[1.06] text-[#172B23]">
             Give your next service a <em className="font-normal italic text-[#E87516]">clearer flow.</em>
           </h2>
@@ -952,7 +952,7 @@ function Close() {
       </div>
 
       <div className="mx-auto max-w-[1260px] px-4 sm:px-6 lg:px-8">
-        <div className="flex flex-col gap-6 border-t border-[#E2D5C0]/80 py-9 sm:py-10 md:flex-row md:items-center md:justify-between">
+        <div className="flex flex-col gap-7 border-t border-[#E2D5C0]/80 py-7 sm:py-8 md:flex-row md:items-start md:justify-between md:gap-10">
           <div className="min-w-0">
             <BrandLockup variant="stacked" height={64} className="sm:hidden" />
             <BrandLockup variant="stacked" height={80} className="hidden sm:block" />
@@ -964,23 +964,57 @@ function Close() {
             </p>
           </div>
 
-          <nav aria-label="Footer" className="grid grid-cols-2 gap-x-6 gap-y-1 text-[13px] text-mute sm:flex sm:flex-wrap sm:gap-x-7 sm:gap-y-3 sm:text-[12.5px]">
-            <Link href="/pricing#questions" className={FOOTER_LINK}>How billing works</Link>
-            <Link href="/pricing" className={FOOTER_LINK}>Pricing</Link>
-            <Link href="/login" prefetch={false} className={FOOTER_LINK}>Sign in</Link>
-            <AuthHandoffLink href="/signup" className={FOOTER_LINK}>Create account</AuthHandoffLink>
-            <Link href="/privacy" className={FOOTER_LINK}>Privacy</Link>
-            <Link href="/terms" className={FOOTER_LINK}>Terms</Link>
+          <nav
+            aria-label="Footer"
+            className="grid grid-cols-2 gap-x-8 gap-y-5 text-[13px] text-mute sm:grid-cols-3 sm:gap-x-10 sm:text-[12.5px] lg:gap-x-14"
+          >
+            <div>
+              <p className="m-0 text-[11px] font-semibold uppercase tracking-[0.09em] text-[#172B23]/65 sm:mb-2">
+                Product
+              </p>
+              <ul className="m-0 flex list-none flex-col p-0 sm:gap-1">
+                <li>
+                  <Link href="/pricing#questions" className={FOOTER_LINK}>How billing works</Link>
+                </li>
+                <li>
+                  <Link href="/pricing" className={FOOTER_LINK}>Pricing</Link>
+                </li>
+              </ul>
+            </div>
+
+            <div>
+              <p className="m-0 text-[11px] font-semibold uppercase tracking-[0.09em] text-[#172B23]/65 sm:mb-2">
+                Account
+              </p>
+              <ul className="m-0 flex list-none flex-col p-0 sm:gap-1">
+                <li>
+                  <Link href="/login" prefetch={false} className={FOOTER_LINK}>Sign in</Link>
+                </li>
+                <li>
+                  <AuthHandoffLink href="/signup" className={FOOTER_LINK}>Create account</AuthHandoffLink>
+                </li>
+              </ul>
+            </div>
+
+            <div className="col-span-2 sm:col-span-1">
+              <p className="m-0 text-[11px] font-semibold uppercase tracking-[0.09em] text-[#172B23]/65 sm:mb-2">
+                Legal
+              </p>
+              <ul className="m-0 grid list-none grid-cols-2 gap-x-8 p-0 sm:flex sm:flex-col sm:gap-1">
+                <li>
+                  <Link href="/privacy" className={FOOTER_LINK}>Privacy</Link>
+                </li>
+                <li>
+                  <Link href="/terms" className={FOOTER_LINK}>Terms</Link>
+                </li>
+              </ul>
+            </div>
           </nav>
         </div>
-      </div>
-      <div className="overflow-hidden px-4 pb-2 pt-3 sm:px-6 sm:pt-4" aria-hidden="true">
-        <p
-          className="display select-none bg-gradient-to-b from-[#172B23]/16 via-[#172B23]/6 to-transparent bg-clip-text text-center text-[clamp(3rem,14.5vw,11.5rem)] font-bold leading-[0.86] tracking-[-0.045em] text-transparent [mask-image:linear-gradient(to_bottom,black_38%,transparent_100%)]"
-          data-reveal
-        >
-          AutoDine
-        </p>
+
+        <div className="border-t border-[#E2D5C0]/65 py-4 sm:py-5">
+          <p className="m-0 text-[12px] text-mute-dim">© 2026 AutoDine</p>
+        </div>
       </div>
     </footer>
   );
