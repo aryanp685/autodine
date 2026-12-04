@@ -266,3 +266,138 @@ describe('a receipt', () => {
     expect(RECEIPT_DISCLAIMER).toMatch(/no tax registration number/i);
   });
 });
+
+describe('the plate and the plan cards', () => {
+  it('draws the trial as a span of days, matching the server count', () => {
+    // 1 Nov to 22 Nov is 21 days; the server says 12 of them are left. The rule
+    // must show that, not a decorative bar of an invented length.
+    expect(ownerHtml).toContain('role="progressbar"');
+    expect(ownerHtml).toContain('aria-valuenow="12"');
+    expect(ownerHtml).toContain('aria-valuemax="21"');
+    expect(ownerHtml).toContain('12 of 21 days left');
+  });
+
+  it('lists what each plan switches on, from the approved entitlement map', () => {
+    // Professional and Business import menus; Starter does not.
+    expect(ownerHtml).toContain('Menu editor and publishing');
+    expect(ownerHtml.match(/Menu import from a photo or paste/g)).toHaveLength(2);
+  });
+
+  it('marks the current plan and the recommended one, and still lets the owner compare', () => {
+    const paid = renderToStaticMarkup(
+      <SubscriptionScreen
+        data={data({
+          state: {
+            ...data().state!,
+            plan: 'starter',
+            planLabel: 'Starter',
+            status: 'active',
+            pricePaise: 100,
+            trial: { startedAt: null, endsAt: null, daysRemaining: 0, running: false },
+            period: {
+              startedAt: '2026-11-01T00:00:00Z',
+              expiresAt: '2026-12-01T00:00:00Z',
+              endsAt: null,
+            },
+          },
+        })}
+        outlet={null}
+      />,
+    );
+
+    expect(paid).toContain('Current');
+    expect(paid).toContain('Recommended');
+    expect(paid).toContain('On this plan');
+    expect(paid).toContain('Switch to Professional');
+    expect(paid).not.toContain('role="progressbar"');
+  });
+});
+
+describe('a paid account with no payment provider', () => {
+  it('does not claim a trial is running just because it cannot take a payment', () => {
+    const paid = renderToStaticMarkup(
+      <SubscriptionScreen
+        data={data({
+          state: {
+            ...data().state!,
+            plan: 'professional',
+            planLabel: 'Professional',
+            status: 'active',
+            trial: { startedAt: null, endsAt: null, daysRemaining: 0, running: false },
+            period: {
+              startedAt: '2026-11-01T00:00:00Z',
+              expiresAt: '2026-12-01T00:00:00Z',
+              endsAt: null,
+            },
+          },
+        })}
+        outlet={null}
+      />,
+    );
+
+    expect(paid).not.toContain(PROVIDER_UNAVAILABLE_MESSAGE);
+    expect(paid).toContain('a plan cannot be changed or paid for from this page');
+  });
+});
+
+describe('the account facts beside the plate', () => {
+  it('speaks a payment status in words, not the database enum', () => {
+    const withPayments = renderToStaticMarkup(
+      <SubscriptionScreen
+        data={data({
+          payments: [
+            {
+              id: 'p1',
+              amountPaise: 199900,
+              planLabel: 'Professional',
+              plan: 'professional',
+              currency: 'INR',
+              provider: 'cashfree',
+              paidAt: '2026-11-01T09:12:00Z',
+              periodStart: '2026-11-01T00:00:00Z',
+              periodEnd: '2026-12-01T00:00:00Z',
+              failureReason: null,
+              status: 'succeeded',
+              receiptId: 'r1',
+              receipt: 'AD-0001',
+            },
+            {
+              id: 'p2',
+              amountPaise: 199900,
+              planLabel: 'Professional',
+              plan: 'professional',
+              currency: 'INR',
+              provider: 'cashfree',
+              paidAt: '2026-10-01T09:12:00Z',
+              periodStart: null,
+              periodEnd: null,
+              failureReason: 'The bank declined the charge.',
+              status: 'failed',
+              receiptId: null,
+              receipt: null,
+            },
+          ],
+        })}
+        outlet={null}
+      />,
+    );
+    expect(withPayments).toContain('>Paid<');
+    expect(withPayments).toContain('>Failed<');
+    expect(withPayments).not.toContain('succeeded');
+  });
+
+  it('gauges outlet usage against the plan limit, and links to where outlets are added', () => {
+    expect(ownerHtml).toContain('role="meter"');
+    expect(ownerHtml).toContain('aria-valuenow="1"');
+    expect(ownerHtml).toContain('aria-valuemax="5"');
+    expect(ownerHtml).toContain('4 more can be added on this plan');
+    expect(ownerHtml).toContain('href="/dashboard/settings"');
+  });
+
+  it('offers in-page navigation to every part of the page it actually renders', () => {
+    for (const id of ['overview', 'plans', 'payments', 'history', 'ending']) {
+      expect(ownerHtml).toContain(`href="#${id}"`);
+      expect(ownerHtml).toContain(`id="${id}"`);
+    }
+  });
+});
