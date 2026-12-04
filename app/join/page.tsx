@@ -40,6 +40,17 @@ export default async function JoinIndexPage({
       eyebrow="Team invitation"
       title="Paste your invitation code"
       lede="Four groups of four characters from your owner's invite link."
+      notes={[
+        <span key="single-use">
+          <strong>The code is single use.</strong> It stops working once somebody joins with it, or
+          when it expires.
+        </span>,
+        <span key="ask-owner">
+          <strong>No code to hand?</strong> Ask the owner. Every restaurant can create a fresh link
+          from Settings → People in a few seconds.
+        </span>,
+      ]}
+      notesTitle="How this works"
     >
       {error ? (
         <div
