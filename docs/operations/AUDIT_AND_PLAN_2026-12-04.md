@@ -351,10 +351,18 @@ Fixes, all in the app rather than in the tests:
 Checks run on this tree:
 
 ```
-npx vitest run CheckoutScreen OrderPlacedScreen AnnouncementInbox FloorBoard TablesScreen
-                                all suites passed
+npx vitest run                  275 files passed | 15 skipped, 0 failed
 npx tsc --noEmit                exit 0
+npx eslint (4 changed sources)  exit 0
+npm run build                   compiled in 4.9s, 30 static pages, 0 errors
 ```
+
+One §9 figure is now measured rather than assumed: the production build ships
+**2.71 MB of JavaScript across `.next/static/chunks`, 0.81 MB gzipped**, the
+largest single chunk being 444 kB (raw). That is the whole-client budget, not a
+per-route first load — a per-route figure needs the production server up, and
+`next start` in this hermetic workspace answers 500 from middleware because the
+demo build expects `next dev`. Not verified: per-route first-load JS, LCP and INP.
 
 Not verified: the five integration tests were not re-run against a live database
 here. The disposable stack this session had already been half-prepared by the
