@@ -4,6 +4,7 @@ import { PLANS, capabilitiesFor } from '@/lib/plans';
 import { inr } from '@/lib/demo-data';
 import { SiteMotion } from '@/components/SiteMotion';
 import { SectionRail } from '@/components/marketing/SectionRail';
+import { SITE_CONTACT } from '@/lib/site-contact';
 import { HomeNav } from '@/components/HomeNav';
 import { BrandLockup } from '@/components/BrandMark';
 import { HeroMenuDemo } from '@/components/marketing/HeroMenuDemo';
@@ -956,9 +957,9 @@ function Close() {
             <BrandLockup variant="stacked" height={64} className="sm:hidden" />
             <BrandLockup variant="stacked" height={80} className="hidden sm:block" />
             <p className="mt-3 max-w-[44ch] text-[12px] leading-relaxed text-mute-dim">
-              AutoDine — operated by Aryan Prashant Patil ·{' '}
-              <a href="mailto:iamjarvis9896@gmail.com" className="break-all rounded-sm underline decoration-[#C9B79C] underline-offset-2 transition-colors hover:text-brass-strong focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brass sm:break-normal">
-                iamjarvis9896@gmail.com
+              {SITE_CONTACT.line} ·{' '}
+              <a href={`mailto:${SITE_CONTACT.email}`} className="break-all rounded-sm underline decoration-[#C9B79C] underline-offset-2 transition-colors hover:text-brass-strong focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brass sm:break-normal">
+                {SITE_CONTACT.email}
               </a>
             </p>
           </div>
