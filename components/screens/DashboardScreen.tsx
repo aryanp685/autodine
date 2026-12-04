@@ -80,6 +80,7 @@ export function Dashboard({
 }) {
   const live = Boolean(data);
   const blocked = data?.blocked;
+  const canCollect = Boolean(data?.canMarkPaid);
   const stats = data?.stats;
 
   const venueName = live ? (data?.restaurantName ?? '') : restaurant.name;
@@ -973,6 +974,18 @@ export function Dashboard({
                   payment: paymentState(o.paymentStatus),
                   prep: prepState(o.prepStatus),
                   totalPaise: o.totalPaise,
+                  /* A blocked account can read its day but must not reach the
+                     counter or a bill it cannot settle; both links stay off.
+                     Collect also needs the till role: opening the counter on a
+                     ticket the reader may not take money for is a dead end. */
+                  ...(blocked
+                    ? {}
+                    : {
+                        href: `/bill/${o.id}`,
+                        ...(canCollect && paymentState(o.paymentStatus) === 'pending'
+                          ? { collectHref: `/cashier?order=${encodeURIComponent(o.id)}` }
+                          : {}),
+                      }),
                 }))}
               />
             ) : (
@@ -1024,6 +1037,10 @@ function OrderTable({
     payment: 'paid' | 'pending' | 'failed';
     prep: 'new' | 'preparing' | 'ready' | 'served';
     totalPaise: number;
+    /** The ticket itself, when this row is a real order the reader may open. */
+    href?: string;
+    /** Counter settlement for a ticket that is still owed, when allowed. */
+    collectHref?: string;
   }>;
 }) {
   return (
@@ -1048,7 +1065,20 @@ function OrderTable({
           {rows.map((o) => (
             <Tr key={o.key}>
               <Td className="tnum max-sm:px-2.5 font-medium whitespace-nowrap">
-                {o.code}
+                {o.href ? (
+                  /* The code is the door to the ticket, the way a bill number is
+                     on paper: an owner reading "is 41 settled?" taps the number
+                     rather than hunting for the row's destination. */
+                  <Link
+                    href={o.href}
+                    className="text-gink underline decoration-transparent decoration-1 underline-offset-[3px] transition-colors duration-150 hover:decoration-current focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--p-accent)]"
+                  >
+                    {o.code}
+                    <span className="sr-only"> — open this bill</span>
+                  </Link>
+                ) : (
+                  o.code
+                )}
                 <span className="mt-0.5 block text-[11.5px] font-normal text-gink-46 sm:hidden">
                   {o.table}
                 </span>
@@ -1063,6 +1093,18 @@ function OrderTable({
               </Td>
               <Td align="right" className="max-sm:px-2.5">
                 <Money value={o.totalPaise} strong />
+                {o.collectHref ? (
+                  /* The one action a counter bill wants is next to the figure it
+                     settles: the amount owed and the way to take it, in the
+                     same cell, so a phone reader never scrolls sideways for it. */
+                  <Link
+                    href={o.collectHref}
+                    className="-my-2 flex min-h-10 flex-col items-end justify-center py-2 text-[11.5px] font-semibold text-[var(--p-accent-strong)] no-underline transition-colors duration-150 hover:text-gink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--p-accent)]"
+                  >
+                    <span aria-hidden="true">Collect →</span>
+                    <span className="sr-only">Collect payment for {o.code}</span>
+                  </Link>
+                ) : null}
               </Td>
             </Tr>
           ))}

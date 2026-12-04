@@ -146,7 +146,7 @@ export function AnnouncementInbox() {
         aria-label={`Notifications${unreadCount > 0 ? `, ${unreadCount} unread` : ''}`}
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
-        className="relative grid size-9 shrink-0 place-items-center rounded-full border border-hair bg-card text-gink-64 transition-[background-color,color,box-shadow,transform] duration-150 ease-[var(--o-ease)] hover:-translate-y-px hover:bg-paper-deep hover:text-gink hover:shadow-[var(--p-shadow-1)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--p-accent)] active:translate-y-0"
+        className="relative grid size-11 shrink-0 place-items-center rounded-full border border-hair bg-card text-gink-64 transition-[background-color,color,box-shadow,transform] duration-150 ease-[var(--o-ease)] hover:-translate-y-px hover:bg-paper-deep hover:text-gink hover:shadow-[var(--p-shadow-1)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--p-accent)] active:translate-y-0 sm:size-9"
       >
         <BellGlyph />
         {unreadCount > 0 && (
