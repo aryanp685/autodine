@@ -217,8 +217,11 @@ function DesktopHeroPhoneAndStand() {
       className="pointer-events-none relative hidden h-[396px] select-none lg:block"
     >
       {/* Handwritten white callout + curved arrow pointing to table tent */}
-      <div className="absolute right-0 top-[34px] z-20 flex w-[114px] flex-col items-center xl:right-1 xl:top-[42px]">
-        <p className="-rotate-[4deg] text-center text-[13.5px] font-semibold leading-[1.22] tracking-[-0.01em] text-white [text-shadow:0_2px_10px_rgba(18,12,6,0.78)] xl:text-[15px]">
+      <div
+        data-how-desktop-callout
+        className="absolute right-0 top-[20px] z-20 flex w-[110px] flex-col items-center xl:right-0 xl:top-[32px] xl:w-[116px]"
+      >
+        <p className="-rotate-[4deg] text-center text-[13px] font-semibold leading-[1.22] tracking-[-0.01em] text-white [text-shadow:0_2px_10px_rgba(18,12,6,0.78)] xl:text-[15px]">
           Scan the QR
           <br />
           on your table
@@ -226,7 +229,7 @@ function DesktopHeroPhoneAndStand() {
         <svg
           viewBox="0 0 68 50"
           fill="none"
-          className="-ml-10 mt-1 h-10 w-12 text-white drop-shadow-[0_2px_6px_rgba(18,12,6,0.58)] xl:h-11 xl:w-14"
+          className="-ml-10 mt-1 h-9 w-11 text-white drop-shadow-[0_2px_6px_rgba(18,12,6,0.58)] xl:h-11 xl:w-14"
         >
           <path
             d="M52 4C48 25 32 37 11 39"
@@ -245,13 +248,16 @@ function DesktopHeroPhoneAndStand() {
       </div>
 
       {/* Contact shadow under phone */}
-      <div className="absolute bottom-[28px] left-[12px] h-7 w-[198px] rounded-full bg-[#1C1006]/45 blur-md xl:left-[48px] xl:w-[218px]" />
+      <div className="absolute bottom-[28px] left-[2px] h-7 w-[190px] rounded-full bg-[#1C1006]/45 blur-md xl:left-[28px] xl:w-[216px]" />
 
       {/* Contact shadow under QR tent stand */}
-      <div className="absolute bottom-[40px] left-[216px] h-7 w-[166px] rounded-full bg-[#1C1006]/42 blur-md xl:left-[284px] xl:w-[182px]" />
+      <div className="absolute bottom-[40px] left-[222px] h-7 w-[164px] rounded-full bg-[#1C1006]/42 blur-md xl:left-[284px] xl:w-[182px]" />
 
       {/* Upright slightly tilted metallic smartphone — aligns directly above Card 03 */}
-      <div className="absolute bottom-[6px] left-[16px] z-10 w-[192px] origin-bottom rotate-[5deg] rounded-[28px] bg-gradient-to-b from-[#49433E] via-[#1C1A18] to-[#322C27] p-[5px] shadow-[0_26px_46px_-14px_rgba(22,12,4,0.68),-4px_0_0_rgba(255,255,255,0.22)_inset] xl:left-[56px] xl:w-[216px] xl:rounded-[30px]">
+      <div
+        data-how-desktop-phone
+        className="absolute bottom-[10px] left-[4px] z-10 w-[186px] origin-bottom rotate-[3.5deg] rounded-[28px] bg-gradient-to-b from-[#49433E] via-[#1C1A18] to-[#322C27] p-[5px] shadow-[0_26px_46px_-14px_rgba(22,12,4,0.68),-4px_0_0_rgba(255,255,255,0.22)_inset] xl:left-[32px] xl:w-[212px] xl:rounded-[30px]"
+      >
         {/* Inner metallic rim */}
         <div className="overflow-hidden rounded-[25px] bg-[#FFFDF9] px-2.5 pb-5 pt-2.5 shadow-[0_0_0_1px_rgba(0,0,0,0.08)]">
           {/* Dynamic speaker pill */}
@@ -338,7 +344,7 @@ function DesktopHeroPhoneAndStand() {
                 <br />
                 Masala
               </p>
-              <div className="mt-1 flex items-center justify-between">
+              <div data-how-price-row className="mt-1 flex items-center justify-between">
                 <span className="text-[8px] font-extrabold tabular-nums text-[#18221C]">₹280</span>
                 <span className="grid size-3.5 place-items-center rounded-full bg-[#F4ECE0] text-[9px] font-bold leading-none text-[#18221C]">
                   +
@@ -373,8 +379,11 @@ function DesktopHeroPhoneAndStand() {
       </div>
 
       {/* Freestanding white acrylic folded QR table tent stand — aligns directly above Card 04 */}
-      <div className="absolute bottom-[44px] left-[220px] z-10 flex items-end [transform:perspective(780px)_rotateY(-11deg)_rotate(3deg)] xl:left-[288px]">
-        <div className="relative flex h-[230px] w-[142px] flex-col items-center justify-between overflow-hidden rounded-[5px] border border-[#E5D7C1] bg-gradient-to-br from-[#FFFDF9] via-[#FBF5EA] to-[#ECE0CC] px-3 py-3.5 shadow-[0_22px_34px_-14px_rgba(24,14,4,0.58),2px_0_0_rgba(255,255,255,0.8)_inset] xl:h-[250px] xl:w-[156px] xl:px-3.5 xl:py-4">
+      <div
+        data-how-desktop-stand
+        className="absolute bottom-[44px] left-[226px] z-10 flex items-end [transform:perspective(780px)_rotateY(-10deg)_rotate(2.5deg)] xl:left-[288px]"
+      >
+        <div className="relative flex h-[228px] w-[140px] flex-col items-center justify-between overflow-hidden rounded-[5px] border border-[#E5D7C1] bg-gradient-to-br from-[#FFFDF9] via-[#FBF5EA] to-[#ECE0CC] px-3 py-3.5 shadow-[0_22px_34px_-14px_rgba(24,14,4,0.58),2px_0_0_rgba(255,255,255,0.8)_inset] xl:h-[248px] xl:w-[156px] xl:px-3.5 xl:py-4">
           {/* Top crown + restaurant name */}
           <div className="flex flex-col items-center text-center">
             <CrownSvg className="h-5 w-7" />
@@ -392,7 +401,10 @@ function DesktopHeroPhoneAndStand() {
           </div>
 
           {/* Bottom table label */}
-          <p className="relative z-10 text-[10.5px] font-semibold tracking-[0.01em] text-[#28241E] xl:text-[11px]">
+          <p
+            data-how-table-label
+            className="relative z-10 text-[10.5px] font-semibold tracking-[0.01em] text-[#28241E] xl:text-[11px]"
+          >
             Table T1
           </p>
 
@@ -445,7 +457,10 @@ function MobileHeroPhoneShowcase() {
         />
 
         {/* Tilted phone matching mobile vertical reference */}
-        <div className="absolute bottom-[-22px] left-[28px] z-10 w-[160px] origin-bottom rotate-[6deg] rounded-[24px] bg-gradient-to-b from-[#49433E] via-[#1B1917] to-[#2F2924] p-[4px] shadow-[0_18px_36px_-12px_rgba(26,15,6,0.58)] sm:bottom-[-28px] sm:left-[20px] sm:w-[172px] sm:rounded-[27px] sm:p-[4.5px] md:bottom-[-24px] md:left-[28px] md:w-[198px] md:rounded-[29px] md:p-[5px]">
+        <div
+          data-how-mobile-phone
+          className="absolute bottom-[-22px] left-[24px] z-10 w-[154px] origin-bottom rotate-[4.5deg] rounded-[24px] bg-gradient-to-b from-[#49433E] via-[#1B1917] to-[#2F2924] p-[4px] shadow-[0_18px_36px_-12px_rgba(26,15,6,0.58)] sm:bottom-[-28px] sm:left-[16px] sm:w-[166px] sm:rounded-[27px] sm:p-[4.5px] md:bottom-[-24px] md:left-[24px] md:w-[192px] md:rounded-[29px] md:p-[5px]"
+        >
           <div className="overflow-hidden rounded-[20px] bg-[#FFFDF9] px-2 pb-5 pt-1.5 sm:rounded-[22px] sm:px-2.5 sm:pt-2 md:rounded-[24px]">
             {/* Status bar */}
             <div className="flex items-center justify-between px-1 text-[6px] font-bold text-[#1A1A18] sm:text-[7px]">
@@ -566,7 +581,10 @@ function MobileHeroPhoneShowcase() {
         </div>
 
         {/* Floating white Scan & Order QR card + curved white arrow */}
-        <div className="absolute right-4 top-[56px] z-20 flex flex-col items-center sm:right-3 sm:top-[76px] md:right-6 md:top-[84px]">
+        <div
+          data-how-mobile-qr
+          className="absolute right-4 top-[56px] z-20 flex flex-col items-center sm:right-3 sm:top-[76px] md:right-5 md:top-[84px]"
+        >
           <div className="rotate-[4deg] rounded-[12px] bg-white p-2 text-center shadow-[0_12px_26px_-8px_rgba(32,18,6,0.4)] md:rounded-[14px] md:p-2.5">
             <CrispQrSvg className="size-[52px] sm:size-[54px] md:size-[64px]" />
             <p className="mt-1 text-[6.5px] font-bold tracking-[0.01em] text-[#1D1B18] md:text-[7.5px]">
