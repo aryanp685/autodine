@@ -198,14 +198,10 @@ describe('TablesScreen', () => {
     expect(html).toContain('cannot be managed');
   });
 
-  it('keeps the card explanation on screen and out of the print sheet', () => {
+  it('renders the print sheet without extra card explanation filler', () => {
     const html = renderToStaticMarkup(<TablesScreen data={data()} />);
 
-    // The copy used to live in an aside next to the print sheet; the sheet is
-    // print-only, so the explanation was the only part of that row people saw.
-    expect(html).toContain('data-table-notes');
-    expect(html).toContain('What a card carries');
-    expect(html).toContain('256 bits of randomness');
+    expect(html).not.toContain('data-table-notes');
     expect(html).toContain('data-print-sheet');
   });
 
@@ -429,6 +425,6 @@ describe('the redesign', () => {
     const html = renderToStaticMarkup(<TablesScreen data={data()} />);
     // It used to be titled in the section head AND on the sheet itself.
     expect(html).not.toContain('Print sheet — 6 per A4 page');
-    expect(html).toContain('A4 page · six cards each');
+    expect(html).toContain('1 A4 page');
   });
 });

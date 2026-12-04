@@ -15,7 +15,6 @@ import {
   OwnerPage,
   SectionHead,
   Tag,
-  btn,
 } from '@/components/owner/chrome';
 import { FloorBoard } from './FloorBoard';
 import { AddTablesPanel } from './AddTablesPanel';
@@ -109,13 +108,10 @@ export function TablesScreen({
                 Tables &amp; QR
               </p>
               <h1>{restaurantName}</h1>
-              <p className="overview-intro">
-                {live
-                  ? `${plural(tables.length, 'table', 'tables')} on the floor, each with its own card. Read the code from the panel below; regenerating a code stops the printed card at once.`
-                  : 'Sample floor plan — fictional tables showing the states a real floor can be in. No code is drawn here, and nothing can be managed until a database is connected.'}
-              </p>
               <div className="overview-actions">
-                <PrintButton className={btn('ghost', 'md')}>Print QR sheet</PrintButton>
+                <PrintButton className="staff-action-forest cursor-pointer">
+                  Print QR sheet
+                </PrintButton>
                 {/* Without a database this submit could only fail, so the
                     whole form is absent rather than present-and-disabled: a
                     greyed control with no way to fix it is a dead end with a
@@ -185,8 +181,7 @@ export function TablesScreen({
 
           {!live && !data?.blocked ? (
             <Notice tone="plain" label="Sample floor plan.">
-              These {tables.length} tables are fictional and cannot be managed. Connect Supabase to
-              print and control the real floor.
+              No code is drawn here — tables cannot be managed without a database.
             </Notice>
           ) : null}
 
@@ -206,11 +201,6 @@ export function TablesScreen({
                     </h2>
                     <Tag tone="neutral">Changes every {minutes}</Tag>
                   </div>
-                  <p className="mt-2 max-w-[54ch] text-[12.5px] leading-[1.55] text-gink-64">
-                    This is what a guest types after scanning a table&apos;s QR — and it is only
-                    asked for at checkout, so they can read the menu first. It changes every{' '}
-                    {minutes} by itself; there is nothing to remember and nothing to reset.
-                  </p>
                   {/* The one thing that makes the code reachable without staff
                       reading it out: a full-size board for a tablet or TV. */}
                   <div className="mt-3.5 flex flex-wrap items-center gap-2">
@@ -291,60 +281,6 @@ export function TablesScreen({
             )}
           </section>
 
-          {/* ---------------------------------------------------------- notes
-              How a scan works, and what it cannot do — the second is the one a
-              restaurant only discovers the hard way, so it stays on the page,
-              folded into the same disclosure instead of two competing cards. */}
-          <section aria-labelledby="card-anatomy" className="mt-7" data-table-notes>
-            <SectionHead title={<span id="card-anatomy">What a card carries</span>} />
-            <Card className="px-5 py-4">
-              <p className="m-0 max-w-[70ch] text-[12.5px] leading-[1.55] text-gink-64">
-                {live
-                  ? 'These are real QR codes. Each encodes a URL containing 256 bits of randomness, bound to one table. There is no restaurant name in it to guess at and no expiry on the card itself.'
-                  : 'On a connected floor each card carries a real QR code: a URL with 256 bits of randomness, bound to one table, with no restaurant name to guess at and no expiry on the card itself. Nothing is drawn on this sample floor.'}
-              </p>
-              <ul className="mt-3 grid list-none gap-x-6 gap-y-2 p-0 text-[12.5px] leading-[1.5] text-gink-64 lg:grid-cols-2">
-                {[
-                  'Every table is given a code when it is created — a table cannot exist without one.',
-                  `A card alone is not enough: the guest also types the six-digit code showing inside the restaurant, which changes every ${minutes}.`,
-                  'A verified scan creates a session that expires in under an hour; the card keeps working.',
-                  'Regenerating a table code invalidates the previous one immediately, and ends any session created from it.',
-                  'Ordering can be disabled per table without touching the menu.',
-                  '“Print QR sheet” prints every table on the floor, six cards to an A4 page — nothing is silently left out.',
-                ].map((line) => (
-                  <li key={line} className="flex gap-2">
-                    <span
-                      aria-hidden="true"
-                      className="mt-[7px] size-1 shrink-0 rounded-full bg-[var(--p-accent)]"
-                    />
-                    <span>{line}</span>
-                  </li>
-                ))}
-              </ul>
-
-              <details className="tables-disclosure" open>
-                <summary>How a scan works, and what it cannot do</summary>
-                <div className="tables-disclosure-body">
-                  <p>
-                    The card on the table carries an unguessable token, not a link to the
-                    restaurant. Scanning it opens a short form that asks for the six-digit code
-                    above, and only then is a session created — bound to that one table, and
-                    expiring in under an hour. Each restaurant gets its own cards and its own code:
-                    one restaurant&apos;s card will not scan into another.
-                  </p>
-                  <p>
-                    <strong>Honest limitation.</strong> Somebody in the room can read the code out
-                    to somebody outside on the phone. A shared code is a deterrent, not proof of
-                    presence — no design that a seated guest has to be able to use can be proof.
-                    What it does buy is that the leak has to be live and human, that it dies within{' '}
-                    {minutes}, and that the session it produced can be ended by revoking the
-                    table&apos;s card here. Twenty wrong codes inside one window also replace the
-                    code automatically, so guessing is not a way through.
-                  </p>
-                </div>
-              </details>
-            </Card>
-          </section>
         </div>
 
         {/* -------------------------------------------------------- print sheet
@@ -355,12 +291,8 @@ export function TablesScreen({
           <div className="print:hidden">
             <SectionHead
               title={<span id="print-sheet">Print sheet</span>}
-              meta={`${plural(pages.length, 'A4 page', 'A4 pages')} · six cards each`}
+              meta={plural(pages.length, 'A4 page', 'A4 pages')}
             />
-            <Notice tone="due" label="Print a fresh sheet after regenerating." className="mb-3">
-              The old cards look identical and will simply stop working, which is the intended
-              behaviour but is not obvious to a guest holding one.
-            </Notice>
           </div>
           <Card className="print-sheet px-4 py-4 print:rounded-none print:border-0 print:p-0">
             {pages.map((page, index) => (

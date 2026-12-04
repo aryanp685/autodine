@@ -46,10 +46,6 @@ export function DesignChooser({
       className="mt-4 rounded-[14px] border border-hair bg-paper px-4 py-4 sm:px-5"
     >
       <h2 className="m-0 text-[13px] font-semibold text-gink">Choose your design</h2>
-      <p className="mt-1 mb-0 max-w-[62ch] text-[12.5px] leading-[1.5] text-gink-46">
-        Two styles built from your menu&apos;s own brand — your name, your colours, your dishes. This
-        is what guests see after scanning. You can change it later in Branding.
-      </p>
 
       <div className="mt-3 grid min-w-0 gap-3 sm:grid-cols-2">
         {designs.map((design) => {

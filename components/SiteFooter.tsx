@@ -62,9 +62,9 @@ export function SiteFooter({
 }: Props = {}) {
   const contact = [address, phone].filter(Boolean).join(' · ');
   return (
-    <footer className="bg-ink text-cream">
-      <div className="mx-auto w-full max-w-[1180px] px-5 pt-16 pb-10 sm:px-8">
-        <div className="grid gap-10 md:grid-cols-[1.6fr_1fr_1fr_1.2fr]">
+    <footer className="bg-[linear-gradient(180deg,#FBF8F2_0%,#F6EFE3_32%,#EFE5D4_100%)] text-cream">
+      <div className="mx-auto w-full max-w-[1180px] px-5 pt-20 pb-10 sm:px-8">
+        <div className="grid gap-10 border-t border-[#E6DAC6]/80 pt-12 md:grid-cols-[1.6fr_1fr_1fr_1.2fr]">
           <div>
             <div className="text-cream">
               <BrandLockup variant="stacked" height={78} />
@@ -83,7 +83,7 @@ export function SiteFooter({
               <ul className="mt-3 flex flex-col gap-2 text-[13px] text-mute">
                 {col.items.map((item) => (
                   <li key={item.label}>
-                    <Link href={item.href} className="transition-colors hover:text-cream">
+                    <Link href={item.href} className="transition-colors hover:text-[#C95D0A]">
                       {item.label}
                     </Link>
                   </li>
@@ -98,7 +98,7 @@ export function SiteFooter({
           </div>
         </div>
 
-        <div className="mt-14 flex flex-wrap items-center justify-between gap-2 border-t border-cream/[0.12] pt-5 text-[11px] tracking-[0.02em] text-mute-dim">
+        <div className="mt-14 flex flex-wrap items-center justify-between gap-2 border-t border-[#E4D7C2] pt-5 text-[11px] tracking-[0.02em] text-mute-dim">
           <span>{fineLeft}</span>
           <span>{fineRight}</span>
         </div>
@@ -107,7 +107,7 @@ export function SiteFooter({
             heading: it is the last mark on the page, not another title. */}
         <div
           aria-hidden="true"
-          className="mt-8 text-[clamp(46px,11vw,132px)] leading-[0.8] font-semibold tracking-[-0.045em] text-cream/[0.055] select-none"
+          className="mt-8 text-[clamp(46px,11vw,132px)] leading-[0.8] font-semibold tracking-[-0.045em] text-[#172B23]/[0.06] select-none"
         >
           AutoDine
         </div>

@@ -3,7 +3,6 @@ import { LoginSubmit } from '@/components/LoginSubmit';
 import { AuthShell } from '@/components/AuthShell';
 import { AuthField } from '@/components/auth/AuthField';
 import { signInAction } from '@/app/auth/actions';
-import { TRIAL_DAYS } from '@/lib/trial';
 
 /**
  * Sign in.
@@ -67,22 +66,10 @@ export function LoginScreen({ error, notice, next }: { error?: string; notice?: 
           </Link>
         </aside>
       }
-      notesTitle="Before you sign in"
       eyebrow="Welcome back"
       title={<>Sign in to your <span className="font-bold text-[var(--auth-accent-ink)]">restaurant</span></>}
       lede="Use the email address you signed up with."
       action={{ prompt: 'New to AutoDine?', label: 'Create an account', href: '/signup' }}
-      notes={[
-        <span key="live">
-          <strong>Ordering, the kitchen board and the counter are live.</strong> Every outlet, order and menu row stays exactly where you left it.
-        </span>,
-        <span key="plans">
-          <strong>New accounts start with {TRIAL_DAYS} trial days.</strong> Pick a plan whenever you are ready — checkout is secure, through Cashfree.
-        </span>,
-        <span key="payments">
-          <strong>Guest bills are settled your way.</strong> AutoDine records counter payments; subscription billing runs through Cashfree.
-        </span>,
-      ]}
     >
       {notice ? (
         <div

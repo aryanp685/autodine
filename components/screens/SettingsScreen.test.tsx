@@ -270,9 +270,9 @@ describe('Settings, where the save result lands', () => {
     expect(html).not.toContain('sticky top-14');
   });
 
-  it('puts the QR aside beside the forms from a laptop, not only from 1280', () => {
+  it('puts the QR aside beside the forms from a laptop width (1280px+ alongside the 244px rail)', () => {
     const html = renderToStaticMarkup(<SettingsScreen data={data()} />);
-    expect(html).toContain('lg:grid-cols-[minmax(0,1fr)_318px]');
+    expect(html).toContain('xl:grid-cols-[minmax(0,1fr)_318px]');
   });
 });
 
@@ -308,10 +308,10 @@ describe('Settings, the redesign', () => {
 
     // The menu cell, the tax cell, the printer cell and the team cell.
     expect(html).toContain('1 of 1 live');
-    expect(html).toContain('A bill adds');
+    expect(html).toContain('Tax');
     expect(html).toContain('18%');
-    expect(html).toContain('In the browser');
-    expect(html).toContain('Team could not be read');
+    expect(html).toContain('Browser');
+    expect(html).toContain('Team');
   });
 
   it('turns the menu fact into a warning when nothing is published', () => {
@@ -320,7 +320,7 @@ describe('Settings, the redesign', () => {
     );
 
     expect(html).toContain('Nothing live');
-    expect(html).toContain('opens an empty page');
+    expect(html).toContain('data-tone="due"');
     expect(html).not.toContain('1 of 1 live');
   });
 

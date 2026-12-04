@@ -169,7 +169,7 @@ describe('DashboardBar, the rail', () => {
     // scrim and closed the drawer without opening anything.
     expect(out).toContain('inset-x-0 inset-y-0 max-h-none');
     expect(out).not.toContain('max-h-[80dvh]');
-    expect(out).toContain('md:translate-y-0');
+    expect(out).toContain('lg:translate-y-0');
   });
 
   it('moves focus into the drawer before hiding the page behind it', async () => {
@@ -184,7 +184,7 @@ describe('DashboardBar, the rail', () => {
     (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
     window.matchMedia = ((query: string) => ({
-      matches: query.includes('767px'),
+      matches: query.includes('1023px'),
       media: query,
       onchange: null,
       addEventListener: () => {},

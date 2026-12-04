@@ -1,4 +1,4 @@
-import { Panel, Field, Tag, Notice, inputClass } from '@/components/owner/chrome';
+import { Panel, Field, Tag, inputClass } from '@/components/owner/chrome';
 import { SubmitButton } from '@/components/owner/SubmitButton';
 import { saveOperatingModeAction } from '@/app/(staff)/dashboard/settings/actions';
 import {
@@ -43,22 +43,22 @@ export function OperatingModePanel({
               <label
                 key={mode}
                 className={[
-                  'flex cursor-pointer flex-col gap-2 rounded-[var(--p-r-block)] border p-3.5 transition-colors',
+                  'flex min-w-0 cursor-pointer flex-col gap-2 rounded-[var(--p-r-block)] border p-3.5 transition-colors',
                   selected ? 'border-[var(--p-accent)] bg-[var(--p-accent-wash)]' : 'border-hair bg-paper',
                   disabled ? 'cursor-not-allowed opacity-70' : '',
                 ].join(' ')}
               >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="flex min-w-0 items-center gap-2">
                     <input
                       type="radio"
                       name="operatingMode"
                       value={mode}
                       defaultChecked={selected}
                       disabled={disabled}
-                      className="mt-0.5 accent-[var(--p-accent)]"
+                      className="mt-0.5 shrink-0 accent-[var(--p-accent)]"
                     />
-                    <span className="text-[13.5px] font-semibold text-gink">
+                    <span className="min-w-0 text-[13.5px] font-semibold text-gink">
                       {meta.code} · {meta.title}
                     </span>
                   </div>
@@ -79,17 +79,10 @@ export function OperatingModePanel({
           })}
         </div>
 
-        <Notice tone="plain" label="Zero-disruption switch">
-          Both modes share the same menus, tables, QR codes, and kitchen board. Start in Mode A
-          alongside your current billing software, and switch to Mode B anytime without rebuilding
-          your setup.
-        </Notice>
-
         <div className="grid gap-3.5 sm:grid-cols-2">
           <Field
             label="Existing POS software (for Mode A)"
             htmlFor="settings-pos-name"
-            hint="Shown on KOT handoff slips and the staff bar so cashiers know where bills are punched."
           >
             <input
               id="settings-pos-name"
@@ -112,7 +105,6 @@ export function OperatingModePanel({
           <Field
             label="KOT handoff webhook URL (optional, https://)"
             htmlFor="settings-pos-webhook"
-            hint="When set, staff can push KOTs directly to your POS bridge via signed JSON POST."
           >
             <input
               id="settings-pos-webhook"

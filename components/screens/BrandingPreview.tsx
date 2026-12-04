@@ -76,14 +76,14 @@ export function BrandingPreview({
       className="min-h-dvh bg-paper-deep text-gink antialiased"
     >
       <header className="sticky top-0 z-10 border-b border-hair bg-paper/92 backdrop-blur-xl">
-        <div className="mx-auto flex w-full max-w-[760px] flex-wrap items-center gap-2.5 px-5 py-3">
-          <Link href={backHref} className={`${btn('quiet', 'sm')} -ml-2`}>
+        <div className="mx-auto flex w-full max-w-[760px] flex-wrap items-center gap-2 px-3 py-2.5 sm:gap-2.5 sm:px-5 sm:py-3">
+          <Link href={backHref} className={`${btn('quiet', 'sm')} -ml-1 sm:-ml-2`}>
             ← Branding
           </Link>
           <span className="inline-flex h-6 items-center rounded-full bg-gink px-2.5 text-[10.5px] font-semibold tracking-[0.06em] text-onink uppercase">
             Preview
           </span>
-          <span className="text-[11.5px] text-gink-46">
+          <span className="hidden text-[11.5px] text-gink-46 sm:inline">
             Guests see this after scanning. The table badge is a sample.
           </span>
           <span className="ml-auto flex items-center gap-1.5">
@@ -103,7 +103,7 @@ export function BrandingPreview({
         </div>
       </header>
 
-      <div className="mx-auto flex w-full max-w-[760px] justify-center px-5 py-7">
+      <div className="mx-auto flex w-full max-w-[760px] justify-center px-2.5 py-4 sm:px-5 sm:py-7">
         {/* The phone (or the desktop column). Mobile is the same width as the
             editor preview, so switching between the two does not reflow the
             header; desktop is the wide guest column at its max width. */}

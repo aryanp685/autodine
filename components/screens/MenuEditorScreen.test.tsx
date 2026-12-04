@@ -905,7 +905,7 @@ describe('MenuEditorScreen masthead', () => {
     // crowded() has nine dishes on one category, two of them unavailable.
     expect(html).toContain('2 sold out today');
     expect(html).toContain('9 dishes');
-    expect(html).toContain('every dish filed');
+    expect(html).toContain('Categories');
   });
 
   it('says a preview saves nothing instead of claiming the menu is live', () => {

@@ -42,9 +42,9 @@ describe('sign in', () => {
     // beside a stack of aside cards.
     expect(html).not.toContain('pg__bar');
     expect(html).not.toContain('pg__asideCard');
-    // One shell, one card, and the notes under it as a list.
+    // One shell, one card, focused without extra guidance copy.
     expect(html).toContain('data-auth-shell');
-    expect(html).toContain('Before you sign in');
+    expect(html).not.toContain('Before you sign in');
     expect(html).toContain('Restaurant workspace overview');
     expect(html).toContain('autoComplete="current-password"');
   });
@@ -54,10 +54,8 @@ describe('sign in', () => {
     expect(html).toContain('Reset your password');
   });
 
-  it('keeps saying what is live, without a card competing with the form', () => {
-    expect(html).toContain('Ordering, the kitchen board and the counter are live');
-    expect(html).toContain('New accounts start with 21 trial days');
-    expect(html).toContain('through Cashfree');
+  it('keeps sign-in concise without extra preview promises', () => {
+    expect(html).toContain('Sign in to your');
     expect(html).not.toContain('Plans are not on sale');
     expect(html).not.toContain('preview');
   });
@@ -86,7 +84,7 @@ describe('sign up', () => {
 
   it('enforces the same password length as the reset form', () => {
     expect(html).toContain('minLength="10"');
-    expect(html).toContain('Minimum 10 characters');
+    expect(html).toContain('At least 10 characters');
   });
 
   it('carries the setup journey onto a phone, where the forest panel is gone', () => {
@@ -106,12 +104,10 @@ describe('sign up', () => {
   });
 
   it('promises nothing that is not connected', () => {
-    expect(html).toContain('A 21-day trial starts');
+    expect(html).toContain('21-day free trial. No card required.');
     expect(html).not.toContain('seven-day trial');
     expect(html).not.toContain('no trial is being enforced');
-    expect(html).toContain('through Cashfree');
     expect(html).not.toContain('preview');
-    expect(html).toContain('No card is required and nothing is charged by this form');
     expect(html).toContain('data-auth-card');
     expect(html).toContain('bg-forest');
     expect(html).toContain('text-white');

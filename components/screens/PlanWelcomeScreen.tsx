@@ -128,7 +128,7 @@ export function PlanWelcomeScreen({
               </span>
             </div>
 
-            <h1 className="ov-display mt-4 text-[clamp(1.75rem,3.2vw,2.5rem)] leading-[1.1] font-normal text-[var(--p-ink)]">
+            <h1 className="ov-display mt-4 text-[clamp(1.75rem,3.2vw,2.5rem)] leading-[1.1] font-semibold text-[var(--p-ink)]">
               {activated ? `You're on ${plan.name}.` : 'Almost there.'}
             </h1>
 

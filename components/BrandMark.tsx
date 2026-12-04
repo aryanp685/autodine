@@ -25,11 +25,12 @@
  * for, so it scales without stretching and reserves its space before it loads.
  */
 
-export type LockupVariant = 'horizontal' | 'stacked' | 'icon';
+export type LockupVariant = 'horizontal' | 'stacked' | 'stacked-light' | 'icon';
 
 const LOGOS: Record<LockupVariant, { src: string; width: number; height: number }> = {
   horizontal: { src: '/brand/autodine-horizontal.png', width: 480, height: 109 },
   stacked: { src: '/brand/autodine-stacked.png', width: 260, height: 197 },
+  'stacked-light': { src: '/brand/autodine-stacked-on-orange.png', width: 260, height: 197 },
   icon: { src: '/brand/autodine-icon.png', width: 320, height: 259 },
 };
 

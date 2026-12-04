@@ -4,6 +4,7 @@ import { Money, PaymentPill, PrepPill } from '@/components/ui';
 import { SignInPrompt } from '@/components/SignInPrompt';
 import { AutoRefresh } from '@/components/owner/AutoRefresh';
 import { OpsSurface } from '@/components/owner/OpsSurface';
+import { KpiIcon, KpiWave } from '@/components/owner/KpiGlyph';
 import { demoReport, resolveRange } from '@/lib/db/reports';
 import type { OrderLedgerRow, OrdersLedgerScreenData } from '@/lib/db/orders-ledger';
 import { dateTimeInZone } from '@/lib/db/time';
@@ -262,10 +263,6 @@ export function OrdersScreen({
               Orders · {live ? data?.range.label : 'Sample ledger'}
             </p>
             <h1>Order ledger</h1>
-            <p className="overview-intro">
-              Every ticket in the window, what the kitchen did with it, and what is still to
-              collect.
-            </p>
             {live ? (
               <div className="overview-actions">
                 <Link href="/dashboard/orders?status=open" className="overview-action-primary">
@@ -340,9 +337,14 @@ export function OrdersScreen({
             aria-label="In service"
             aria-describedby="orders-stat-open-note"
           >
-            <span className="ledger-stat-label">In service</span>
-            <strong className="ledger-stat-value tnum">{openCount}</strong>
-            <span className="ledger-stat-note">open orders</span>
+            <div className="staff-kpi-row">
+              <KpiIcon name="receipt" tone="forest" />
+              <div className="staff-kpi-body">
+                <span className="ledger-stat-label">In service</span>
+                <strong className="ledger-stat-value tnum">{openCount}</strong>
+              </div>
+            </div>
+            <KpiWave tone="green" variant="a" id="ord-wave-open" />
             <span id="orders-stat-open-note" className="sr-only">
               {openCount} open orders
             </span>
@@ -350,39 +352,63 @@ export function OrdersScreen({
           <Link
             href={href(rangeKey, 'delayed', query, dates)}
             className="ledger-stat"
+            data-tone={delayedCount > 0 ? 'due' : undefined}
             aria-label="Needs attention"
             aria-describedby="orders-stat-delayed-note"
           >
-            <span className="ledger-stat-label">Needs attention</span>
-            <strong className="ledger-stat-value tnum">{delayedCount}</strong>
-            <span className="ledger-stat-note">
-              {delayedCount > 0 ? 'delayed or unacknowledged' : 'nothing stalled'}
-            </span>
+            <div className="staff-kpi-row">
+              <KpiIcon name="alert" tone={delayedCount > 0 ? 'due' : 'orange'} />
+              <div className="staff-kpi-body">
+                <span className="ledger-stat-label">Needs attention</span>
+                <strong className="ledger-stat-value tnum">{delayedCount}</strong>
+                {delayedCount > 0 ? (
+                  <span className="ledger-stat-note">delayed</span>
+                ) : null}
+              </div>
+            </div>
+            <KpiWave tone="orange" variant="b" id="ord-wave-delayed" />
             <span id="orders-stat-delayed-note" className="sr-only">
               {delayedCount} delayed or unacknowledged
             </span>
           </Link>
           {canViewFinance ? (
-            <div className="ledger-stat ledger-stat--money">
-              <span className="ledger-stat-label">To collect</span>
-              <strong className="ledger-stat-value tnum">
-                <Money value={outstandingPaise} />
-              </strong>
-              <span className="ledger-stat-note">
-                {unsettledCount} bill{unsettledCount === 1 ? '' : 's'} not settled
-              </span>
+            <div
+              className="ledger-stat ledger-stat--money"
+              data-tone={outstandingPaise > 0 ? 'accent' : 'calm'}
+            >
+              <div className="staff-kpi-row">
+                <KpiIcon name="wallet" tone="pine" />
+                <div className="staff-kpi-body">
+                  <span className="ledger-stat-label">To collect</span>
+                  <strong className="ledger-stat-value tnum">
+                    <Money value={outstandingPaise} />
+                  </strong>
+                  {unsettledCount > 0 ? (
+                    <span className="ledger-stat-note">
+                      {unsettledCount} unpaid
+                    </span>
+                  ) : null}
+                </div>
+              </div>
+              <KpiWave tone="green" variant="c" id="ord-wave-collect" />
             </div>
           ) : null}
           {canViewFinance ? (
             <Link
               href={href(rangeKey, 'settled', query, dates)}
               className="ledger-stat"
+              data-tone="calm"
               aria-label="Paid at counter"
               aria-describedby="orders-stat-settled-note"
             >
-              <span className="ledger-stat-label">Paid at counter</span>
-              <strong className="ledger-stat-value tnum">{settledCount}</strong>
-              <span className="ledger-stat-note">settled at the counter</span>
+              <div className="staff-kpi-row">
+                <KpiIcon name="check" tone="orange" />
+                <div className="staff-kpi-body">
+                  <span className="ledger-stat-label">Paid at counter</span>
+                  <strong className="ledger-stat-value tnum">{settledCount}</strong>
+                </div>
+              </div>
+              <KpiWave tone="orange" variant="d" id="ord-wave-settled" />
               <span id="orders-stat-settled-note" className="sr-only">
                 {settledCount} settled at the counter
               </span>
@@ -394,9 +420,14 @@ export function OrdersScreen({
               aria-label="Cancelled"
               aria-describedby="orders-stat-cancelled-note"
             >
-              <span className="ledger-stat-label">Cancelled</span>
-              <strong className="ledger-stat-value tnum">{cancelledCount}</strong>
-              <span className="ledger-stat-note">kept for the record</span>
+              <div className="staff-kpi-row">
+                <KpiIcon name="eyeOff" tone="pine" />
+                <div className="staff-kpi-body">
+                  <span className="ledger-stat-label">Cancelled</span>
+                  <strong className="ledger-stat-value tnum">{cancelledCount}</strong>
+                </div>
+              </div>
+              <KpiWave tone="orange" variant="d" id="ord-wave-cancelled" />
               <span id="orders-stat-cancelled-note" className="sr-only">
                 {cancelledCount} cancelled
               </span>
@@ -496,7 +527,7 @@ export function OrdersScreen({
             <form
               method="get"
               action="/dashboard/orders"
-              className="ml-auto flex flex-wrap items-end gap-2"
+              className="flex w-full items-center gap-2 sm:ml-auto sm:w-auto sm:flex-wrap sm:items-end"
             >
               {rangeKey !== 'today' && <input type="hidden" name="range" value={rangeKey} />}
               {rangeKey === 'custom' && customFrom ? (
@@ -512,9 +543,9 @@ export function OrdersScreen({
                 defaultValue={query}
                 placeholder="Table or reference"
                 aria-label="Find an order by table or reference"
-                className={fieldSm('w-[180px] max-w-full')}
+                className={fieldSm('min-w-0 flex-1 sm:w-[180px] sm:flex-none')}
               />
-              <button type="submit" className={btn('ghost', 'sm')}>
+              <button type="submit" className={`${btn('ghost', 'sm')} shrink-0`}>
                 Search
               </button>
             </form>

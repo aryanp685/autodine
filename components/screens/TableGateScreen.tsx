@@ -29,18 +29,15 @@ export type TableGateReason = 'none' | 'stale' | 'unavailable';
 const COPY: Record<TableGateReason, { title: string; detail: string }> = {
   none: {
     title: 'Open this menu from your table',
-    detail:
-      'Scan the QR code on your table to see the menu and order. The menu opens straight away — the six-digit code from inside the restaurant is only asked for when you place the order.',
+    detail: 'Scan the QR code on your table to see the menu and order.',
   },
   stale: {
     title: 'Your table session has ended',
-    detail:
-      'Sessions last about an hour so a table cannot be ordered from after the guests have left. Scan the QR code on your table again — the menu opens straight away, and the current code is asked for when you place an order.',
+    detail: 'Scan the QR code on your table again to keep ordering.',
   },
   unavailable: {
     title: 'We could not check your table',
-    detail:
-      'Something on our side did not answer. Please try again in a moment, or order with staff — the kitchen is still open.',
+    detail: 'Please try again in a moment, or order with staff.',
   },
 };
 

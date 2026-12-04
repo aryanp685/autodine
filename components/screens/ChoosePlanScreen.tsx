@@ -20,8 +20,6 @@ import { AuthPendingBar } from '@/components/auth/AuthPendingBar';
 import { BrandMark } from '@/components/BrandMark';
 import { BILLING, PLANS } from '@/lib/plans';
 
-const PERIOD_NOTE = 'Billed monthly, paid securely at checkout.';
-
 export function ChoosePlanScreen({
   restaurantName,
   plan,
@@ -59,25 +57,10 @@ export function ChoosePlanScreen({
       title={ended ? 'Your 21 free days are complete' : 'Choose how you want to continue'}
       lede={
         ended
-          ? 'Everything you built during the trial is saved. Choose a plan to open the doors again — your menu, tables and orders are exactly as you left them.'
-          : `Pick the plan you want after the ${BILLING.trialDays}-day trial. You keep everything until the last free day either way.`
+          ? 'Your menu, tables and orders are saved. Pick a plan to continue.'
+          : `Pick a plan for after your ${BILLING.trialDays}-day trial.`
       }
       action={undefined}
-      notesTitle="How billing works"
-      notes={[
-        <>
-          The free trial runs <strong>{BILLING.trialDays} days</strong> with every feature on — no
-          card needed, nothing to cancel.
-        </>,
-        <>
-          After it, choose <strong>Starter</strong>, <strong>Professional</strong> or{' '}
-          <strong>Business</strong>. {PERIOD_NOTE}
-        </>,
-        <>
-          If you stop here, the account pauses: <strong>nothing is deleted</strong>, and signing
-          back in with a plan brings it all back.
-        </>,
-      ]}
     >
       <ul className="m-0 flex list-none flex-col gap-3 p-0" data-choose-plans>
         {PLANS.map((p) => {

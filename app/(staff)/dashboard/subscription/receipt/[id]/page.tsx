@@ -2,7 +2,8 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
-import { OwnerPage, PageHead, SectionHead } from '@/components/owner/chrome';
+import { OwnerPage, PageHead } from '@/components/owner/chrome';
+import { OpsSurface } from '@/components/owner/OpsSurface';
 import { PrintButton } from '@/components/PrintButton';
 import { formatBillMoney } from '@/lib/bill';
 import { RECEIPT_DISCLAIMER } from '@/lib/billing/catalog';
@@ -50,14 +51,15 @@ export default async function SubscriptionReceiptPage({
 
   return (
     <OwnerPage active="subscription">
+      <OpsSurface>
       <PageHead
         kicker="Account · receipt"
         title={receipt.receiptNumber}
         meta={RECEIPT_DISCLAIMER}
-        actions={<PrintButton className="text-[12.5px]">Print receipt</PrintButton>}
+        actions={<PrintButton className="staff-action-forest cursor-pointer">Print receipt</PrintButton>}
       />
 
-      <section className="rounded-[14px] border border-hair bg-card p-6" aria-label="Receipt">
+      <section className="rounded-[var(--p-r-card)] border border-hair bg-card p-6 shadow-[var(--p-shadow-1)]" aria-label="Receipt">
         <div className="flex flex-wrap items-start justify-between gap-6">
           <div>
             <p className="text-[10.5px] font-semibold tracking-[0.18em] text-gink-46 uppercase">AutoDine</p>
@@ -123,19 +125,15 @@ export default async function SubscriptionReceiptPage({
         <p className="mt-6 max-w-[70ch] text-[12.5px] leading-[1.6] text-gink-46">{RECEIPT_DISCLAIMER}</p>
       </section>
 
-      <section className="mt-6" aria-label="Back to subscription">
-        <SectionHead title="This receipt" />
-        <p className="text-[12.5px] leading-[1.6] text-gink-64">
-          Receipts are immutable: this one cannot be edited or deleted, and a refund or a correction
-          is recorded as its own payment.{' '}
-          <Link
-            className="underline decoration-hair-strong underline-offset-2"
-            href="/dashboard/subscription"
-          >
-            Back to subscription
-          </Link>
-        </p>
-      </section>
+      <div className="mt-6">
+        <Link
+          className="text-[12.5px] text-gink-64 underline decoration-hair-strong underline-offset-2 hover:text-gink"
+          href="/dashboard/subscription"
+        >
+          ← Back to subscription
+        </Link>
+      </div>
+      </OpsSurface>
     </OwnerPage>
   );
 }

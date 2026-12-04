@@ -156,19 +156,13 @@ export function PrintingDevicesPanel({ printers, canEdit, live, restaurantName }
   return (
     <div className="flex flex-col gap-4">
       <Panel
-        title="This billing terminal (Windows Print Bridge)"
-        meta="Optional — Browser Print / Save PDF always works without installing anything"
+        title="Windows Print Bridge"
+        meta="Optional"
         bodyClassName="px-5 py-5"
       >
         <div className="flex flex-col gap-4">
-          <p className="m-0 text-[12.5px] leading-[1.55] text-gink-64">
-            Install the optional <strong>AutoDine Print Bridge</strong> on your Windows counter PC for
-            one-click and automatic thermal bill printing (USB or LAN). Pairing stays scoped to this
-            browser and requires your bridge pairing token.
-          </p>
-
           <div className="grid gap-3.5 sm:grid-cols-3">
-            <Field label="Bridge URL" htmlFor="bridge-url" hint="Must stay http://127.0.0.1:19800 on HTTPS.">
+            <Field label="Bridge URL" htmlFor="bridge-url">
               <input
                 id="bridge-url"
                 type="url"
@@ -181,7 +175,6 @@ export function PrintingDevicesPanel({ printers, canEdit, live, restaurantName }
             <Field
               label="Pairing token"
               htmlFor="bridge-token"
-              hint="Printed by install.bat on Windows."
             >
               <input
                 id="bridge-token"
@@ -195,7 +188,6 @@ export function PrintingDevicesPanel({ printers, canEdit, live, restaurantName }
             <Field
               label="Terminal printer override"
               htmlFor="bridge-terminal-printer"
-              hint="Optional printer name on this PC."
             >
               {discovered.length > 0 ? (
                 <select
@@ -323,7 +315,7 @@ export function PrintingDevicesPanel({ printers, canEdit, live, restaurantName }
         )}
 
         <form action={savePrinterAction} className="flex flex-col gap-4 border-t border-hair pt-4">
-          <div className="grid gap-3.5 sm:grid-cols-3">
+          <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
             <Field label="Printer name" htmlFor="printer-name" hint="For example: Counter 80mm">
               <input
                 id="printer-name"

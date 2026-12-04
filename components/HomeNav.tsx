@@ -98,7 +98,7 @@ export function HomeNav({
         'sticky top-0 z-50 transition-[background-color,border-color,box-shadow,backdrop-filter] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]',
         onHeroTop
           ? 'border-b border-transparent bg-transparent'
-          : 'border-b border-[#EAE1D2]/90 bg-[#FAF5EC]/95 shadow-[0_10px_30px_-24px_rgba(32,24,14,0.35)] backdrop-blur-xl',
+          : 'border-b border-[#ECE2D4]/90 bg-[#FBF8F2]/95 shadow-[0_10px_30px_-24px_rgba(32,24,14,0.22)] backdrop-blur-xl',
       ].join(' ')}
       data-scrolled={scrolled ? '' : undefined}
     >
@@ -132,15 +132,15 @@ export function HomeNav({
                     className={[
                       'group relative inline-flex h-10 items-center gap-1 whitespace-nowrap px-2 text-[12.5px] font-semibold transition-colors duration-200 lg:px-3.5 lg:text-[13.5px]',
                       current
-                        ? 'text-[#112E26]'
-                        : 'text-[#182B25]/85 hover:text-[#112E26]',
+                        ? 'text-[#172B23]'
+                        : 'text-[#172B23]/80 hover:text-[#172B23]',
                     ].join(' ')}
                   >
                     {link.label}
                     <span
                       aria-hidden="true"
                       className={[
-                        'absolute inset-x-2 bottom-1 h-[2.5px] origin-left rounded-full bg-[#FF6B1A] transition-transform duration-300 ease-[cubic-bezier(0.22,0.61,0.36,1)] lg:inset-x-3.5',
+                        'absolute inset-x-2 bottom-1 h-[2.5px] origin-left rounded-full bg-[#E87516] transition-transform duration-300 ease-[cubic-bezier(0.22,0.61,0.36,1)] lg:inset-x-3.5',
                         current ? 'scale-x-100' : 'scale-x-0 group-hover:scale-x-100 group-focus-visible:scale-x-100',
                       ].join(' ')}
                     />
@@ -159,8 +159,8 @@ export function HomeNav({
               className={[
                 'hidden h-9 items-center justify-center whitespace-nowrap rounded-full px-3.5 text-[12.5px] font-semibold transition-all duration-200 md:inline-flex lg:h-10 lg:px-5 lg:text-[13.5px]',
                 onHeroTop
-                  ? 'border border-[#16382E]/18 bg-[#FAF5EC]/80 text-[#122D25] backdrop-blur-sm hover:border-[#16382E]/35 hover:bg-[#FAF5EC] lg:border-white/35 lg:bg-[#5c7260]/50 lg:text-white lg:shadow-[0_6px_16px_-10px_rgba(12,34,26,0.55)] lg:backdrop-blur-md lg:hover:border-white/55 lg:hover:bg-[#495f4d]/65'
-                  : 'border border-transparent bg-transparent text-[#162822] hover:bg-[#EFE7D8]/70 hover:text-[#10241E]',
+                  ? 'border border-[#E2D5C2] bg-[#FBF8F2]/90 text-[#172B23] backdrop-blur-sm hover:border-[#D4C2AA] hover:bg-white'
+                  : 'border border-transparent bg-transparent text-[#172B23] hover:bg-[#F2E9DB] hover:text-[#172B23]',
               ].join(' ')}
             >
               Sign in
@@ -170,7 +170,7 @@ export function HomeNav({
             <AuthHandoffLink
               href={cta.href}
               prefetch={false}
-              className="group inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-[#C2410C] px-3.5 text-[12.5px] font-semibold text-white shadow-[0_8px_18px_-6px_rgba(194,65,12,0.55)] transition-[background-color,transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:bg-[#A33F0E] hover:shadow-[0_12px_22px_-6px_rgba(163,63,14,0.55)] active:translate-y-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#C2410C] motion-reduce:transition-none motion-reduce:hover:translate-y-0 sm:h-10 sm:gap-2 sm:px-4 sm:text-[13px] lg:h-[42px] lg:px-6 lg:text-[13.5px]"
+              className="group inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-[#E87516] px-3.5 text-[12.5px] font-semibold text-white shadow-[0_8px_18px_-6px_rgba(232,117,22,0.48)] transition-[background-color,transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:bg-[#D1640C] hover:shadow-[0_12px_22px_-6px_rgba(209,100,12,0.52)] active:translate-y-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#E87516] motion-reduce:transition-none motion-reduce:hover:translate-y-0 sm:h-10 sm:gap-2 sm:px-4 sm:text-[13px] lg:h-[42px] lg:px-6 lg:text-[13.5px]"
             >
               {cta.label}
               <span
@@ -190,8 +190,8 @@ export function HomeNav({
             className={[
               'grid size-10 shrink-0 place-items-center rounded-full border transition-colors duration-200 md:hidden',
               onHeroTop
-                ? 'border-[#16382E]/20 bg-[#FAF5EC]/85 text-[#122D25] backdrop-blur-sm hover:bg-[#FAF5EC]'
-                : 'border-[#16382E]/18 bg-[#FAF5EC]/70 text-[#122D25] hover:bg-[#EFE7D8]/80',
+                ? 'border-[#E2D5C2] bg-[#FBF8F2]/90 text-[#172B23] backdrop-blur-sm hover:bg-white'
+                : 'border-[#E2D5C2] bg-white/80 text-[#172B23] hover:bg-[#F2E9DB]',
             ].join(' ')}
           >
             <span aria-hidden="true" className="relative block h-[11px] w-4">
@@ -223,7 +223,7 @@ export function HomeNav({
           <motion.nav
             id="home-nav-menu"
             aria-label="Primary (mobile)"
-            className="mx-3 mb-3 overflow-hidden rounded-[24px] border border-ink-line bg-[#FAF5EC]/98 px-2 py-2 shadow-[0_24px_50px_-30px_rgba(28,27,24,0.45)] backdrop-blur-xl sm:mx-5 md:hidden"
+            className="mx-3 mb-3 overflow-hidden rounded-[24px] border border-[#ECE2D4] bg-[#FBF8F2]/98 px-2 py-2 shadow-[0_24px_50px_-30px_rgba(28,27,24,0.28)] backdrop-blur-xl sm:mx-5 md:hidden"
             initial={reduce ? false : { height: 0, opacity: 0, y: -6 }}
             animate={{ height: 'auto', opacity: 1, y: 0 }}
             exit={reduce ? undefined : { height: 0, opacity: 0, y: -6 }}
@@ -241,8 +241,8 @@ export function HomeNav({
                       className={[
                         'flex items-baseline justify-between rounded-2xl px-4 py-3 text-[15px] font-medium transition-colors duration-200',
                         current
-                          ? 'bg-[#EEF2E6] font-semibold text-[#0F3524]'
-                          : 'text-[#162822] hover:bg-forest-soft/50',
+                          ? 'bg-[#FFF1E3] font-semibold text-[#172B23]'
+                          : 'text-[#172B23] hover:bg-[#F3EBE0]/80',
                       ].join(' ')}
                     >
                       {link.label}
@@ -250,7 +250,7 @@ export function HomeNav({
                         aria-hidden="true"
                         className={[
                           'font-display text-[11px] italic',
-                          current ? 'text-[#E85B13]' : 'text-mute-dim',
+                          current ? 'text-[#C95D0A]' : 'text-mute-dim',
                         ].join(' ')}
                       >
                         0{index + 1}
@@ -259,13 +259,13 @@ export function HomeNav({
                   </li>
                 );
               })}
-              <li className="mt-1 border-t border-ink-line/80 pt-1">
+              <li className="mt-1 border-t border-[#ECE2D4] pt-1">
                 {signIn ? (
                   <Link
                     href="/login"
                     prefetch={false}
                     onClick={() => setOpen(false)}
-                    className="block rounded-2xl px-4 py-3 text-[15px] font-medium text-[#162822] transition-colors duration-200 hover:bg-forest-soft/50"
+                    className="block rounded-2xl px-4 py-3 text-[15px] font-medium text-[#172B23] transition-colors duration-200 hover:bg-[#F3EBE0]/80"
                   >
                     Sign in
                   </Link>
@@ -277,8 +277,8 @@ export function HomeNav({
                     onClick={() => setOpen(false)}
                     className={
                       signIn
-                        ? 'mt-0.5 block rounded-2xl px-4 py-3 text-[15px] font-semibold text-[#E85B13]'
-                        : 'block rounded-2xl px-4 py-3 text-[15px] font-semibold text-[#E85B13]'
+                        ? 'mt-0.5 block rounded-2xl px-4 py-3 text-[15px] font-semibold text-[#C95D0A]'
+                        : 'block rounded-2xl px-4 py-3 text-[15px] font-semibold text-[#C95D0A]'
                     }
                   >
                     {cta.label} →

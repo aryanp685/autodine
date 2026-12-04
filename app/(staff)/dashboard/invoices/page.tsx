@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { InvoiceHistoryScreen } from '@/components/screens/InvoiceHistoryScreen';
 import { OpsSurface } from '@/components/owner/OpsSurface';
+import { StaffIcon } from '@/components/owner/KpiGlyph';
 import { EinvoiceReconciliationPanel } from '@/components/screens/EinvoiceReconciliationPanel';
 import { InvoiceNotesPanel, type NoteSourceDocument } from '@/components/screens/InvoiceNotesPanel';
 import { getInvoiceHistory } from '@/lib/db/invoice-history';
@@ -23,18 +24,15 @@ export default async function InvoiceHistoryPage() {
         ? 'Connect the restaurant database to view saved invoice history.'
         : 'Sign in with an authorized restaurant account to view invoice history.';
     return (
-      <main data-surface="owner" className="min-h-dvh bg-[var(--p-paper-deep)] p-4 text-gink sm:p-6">
+      <main data-surface="owner" className="min-h-dvh bg-paper text-gink">
         <OpsSurface tone="welcome">
           <header className="overview-welcome invoices-hero">
             <div className="overview-welcome-copy">
               <p className="overview-eyebrow"><span aria-hidden="true" /> Billing · locked</p>
               <h1>Invoice history</h1>
-              <p className="overview-intro">
-                Every receipt AutoDine issued, what it was worth, and where the payment landed.
-              </p>
               <div className="overview-actions">
                 <Link href="/dashboard" className="overview-action-primary">
-                  Back to overview <span aria-hidden="true">↗</span>
+                  Back to overview <span aria-hidden="true">→</span>
                 </Link>
                 <Link href="/dashboard/settings" className="overview-action-secondary">
                   Open settings <span aria-hidden="true">→</span>
@@ -44,11 +42,12 @@ export default async function InvoiceHistoryPage() {
             <div className="overview-clock">
               <span className="overview-clock-label">Status</span>
               <strong>Not connected</strong>
-              <span>receipts stay hidden until the database answers</span>
             </div>
           </header>
           <section className="ledger-empty" aria-label="Invoice history unavailable">
-            <span className="ledger-empty-mark" aria-hidden="true">✦</span>
+            <span className="ledger-empty-mark" aria-hidden="true">
+              <StaffIcon name="receipt" size={22} />
+            </span>
             <h2>Invoice history unavailable</h2>
             <p>{message}</p>
           </section>
