@@ -82,6 +82,7 @@ export function demoMenu(slug: string): RestaurantMenu {
     // around, so the sample data should exercise it rather than a photograph.
     logo_path: null,
     banner_path: null,
+    promo_banners: [],
     accent: 'forest',
     updated_at: '2026-10-19T00:00:00Z',
     created_at: '1970-01-01T00:00:00Z',

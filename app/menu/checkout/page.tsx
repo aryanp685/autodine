@@ -76,6 +76,8 @@ export default async function CheckoutPage({
         brandState={data?.brandState}
         slug={s}
         restaurantName={data?.restaurantName ?? (isSupabaseConfigured ? undefined : demoRestaurant.name)}
+        restaurantLogoUrl={data?.restaurantLogoUrl}
+        restaurantTagline={data?.restaurantTagline ?? (isSupabaseConfigured ? undefined : demoRestaurant.tagline)}
         tableLabel={access.status === 'verified' ? access.tableLabel : null}
         taxRateBps={data?.gst.rateBps ?? undefined}
         gstMode={data?.gst.mode}

@@ -112,7 +112,7 @@ export function GuestOrderEditor({
 
   return (
     <>
-      <div className="flex flex-col gap-2.5">
+      <div className="divide-y divide-hair">
         {lines.map((l, index) => {
           const now = qty[l.id] ?? l.qty;
           const removed = canEdit && now === 0;
@@ -120,16 +120,16 @@ export function GuestOrderEditor({
           return (
             <motion.div
               key={l.id}
-              initial={motionOn ? { opacity: 0, y: 14 } : false}
+              initial={motionOn ? { opacity: 0, y: 10 } : false}
               animate={motionOn ? { opacity: 1, y: 0 } : undefined}
               transition={{
-                duration: 0.45,
-                delay: Math.min(index * 0.06, 0.3),
+                duration: 0.4,
+                delay: Math.min(index * 0.05, 0.25),
                 ease: [0.22, 1, 0.36, 1],
               }}
               className={[
-                'g-card flex items-center gap-3 p-3',
-                removed ? 'g-void' : '',
+                'flex items-center gap-3 py-3',
+                removed ? 'opacity-50' : '',
               ].join(' ')}
             >
               <div className="flex min-w-0 flex-1 flex-col">
@@ -137,52 +137,51 @@ export function GuestOrderEditor({
                   <VegMark veg={l.isVeg} />
                   <strong
                     className={[
-                      'truncate text-[14.5px] font-semibold text-gink',
+                      'truncate text-[14.5px] font-bold text-gink',
                       removed ? 'line-through decoration-gink-28' : '',
                     ].join(' ')}
                   >
                     {l.name}
                   </strong>
-                  {l.variantName ? <em className="text-[12.5px] text-gink-46 not-italic"> · {l.variantName}</em> : null}
+                  {l.variantName ? <em className="shrink-0 text-[12px] text-gink-46 not-italic"> · {l.variantName}</em> : null}
                 </div>
                 {l.addons.length > 0 ? (
-                  <div className="mt-0.5 text-[12px] leading-[1.45] text-gink-64">+ {l.addons.join(', ')}</div>
+                  <div className="mt-0.5 text-[12px] leading-[1.4] text-gink-64">+ {l.addons.join(', ')}</div>
                 ) : null}
-                <div className="tnum mt-0.5 text-[12.5px] text-gink-46">
-                  {inr(paiseToRupees(l.unitPricePaise))} each
-                  {removed ? ' · will be removed' : ''}
+                <div className="tnum mt-0.5 text-[13px] font-semibold text-gink-80">
+                  {inr(paiseToRupees(l.unitPricePaise))}
+                  {!canEdit ? <span className="ml-1.5 font-normal text-gink-46">× {l.qty}</span> : null}
+                  {removed ? ' · removing' : ''}
                 </div>
               </div>
 
               {canEdit ? (
-                <div className="g-quiet flex shrink-0 items-center rounded-full">
+                <div className="flex shrink-0 items-center overflow-hidden rounded-full border border-hair-strong bg-[var(--g-panel-solid)] shadow-xs">
                   <button
                     type="button"
                     onClick={() => step(l, -1)}
                     disabled={pending || now === 0}
                     aria-label={`One fewer ${l.name}`}
-                    className="relative grid size-7 place-items-center rounded-full before:absolute before:-inset-2 before:rounded-full before:content-[''] text-[14px] text-gink-80 transition hover:bg-gink-07 disabled:opacity-30"
+                    className="relative grid size-7 place-items-center text-[14px] text-gink-80 transition hover:bg-gink-07 disabled:opacity-30"
                   >
                     −
                   </button>
-                  <span className="tnum min-w-5 text-center text-[12.5px] font-semibold text-gink">{now}</span>
+                  <span className="tnum min-w-5 text-center text-[12.5px] font-bold text-gink">{now}</span>
                   <button
                     type="button"
                     onClick={() => step(l, +1)}
                     disabled={pending || now >= 99}
                     aria-label={`One more ${l.name}`}
-                    className="relative grid size-7 place-items-center rounded-full before:absolute before:-inset-2 before:rounded-full before:content-[''] text-[14px] text-gink-80 transition hover:bg-gink-07 disabled:opacity-30"
+                    className="relative grid size-7 place-items-center text-[14px] text-gink-80 transition hover:bg-gink-07 disabled:opacity-30"
                   >
                     +
                   </button>
                 </div>
-              ) : (
-                <span className="tnum shrink-0 text-[13px] font-semibold text-gink-64">{l.qty}</span>
-              )}
+              ) : null}
 
               <motion.span
                 key={now}
-                className="tnum w-16 shrink-0 text-right text-[13.5px] font-semibold text-gink"
+                className="g-forest-text tnum min-w-14 shrink-0 text-right text-[14.5px] font-bold"
                 initial={motionOn ? { scale: 1.12 } : false}
                 animate={motionOn ? { scale: 1 } : undefined}
                 transition={{ type: 'spring', stiffness: 520, damping: 20 }}
@@ -196,26 +195,24 @@ export function GuestOrderEditor({
 
       <div aria-live="polite">
         {error ? (
-          <p role="alert" className="mt-2 text-[12.5px] leading-[1.5] text-[var(--alert)]">
+          <p role="alert" className="mt-2 text-[12.5px] leading-[1.45] text-[var(--alert)]">
             {error}
           </p>
         ) : null}
-        {notice ? <p className="mt-2 text-[12.5px] leading-[1.5] text-gink-64">{notice}</p> : null}
+        {notice ? <p className="mt-2 text-[12.5px] leading-[1.45] text-gink-64">{notice}</p> : null}
       </div>
 
       {canEdit ? (
-        <div className="mt-3">
+        <div className="mt-2.5">
           {dirty ? (
-            <p className="text-[12px] leading-[1.55] text-gink-64">
-              New subtotal {inr(paiseToRupees(nextSubtotal))}
-              {nextSubtotal !== subtotalPaise ? ` (was ${inr(paiseToRupees(subtotalPaise))})` : ''}
-              . Taxes and the total are recalculated when you save.
-              {remaining === 0 ? ' At least one dish has to stay on the order.' : ''}
+            <p className="text-[12px] leading-[1.45] text-gink-64">
+              Updated subtotal {inr(paiseToRupees(nextSubtotal))}
+              {nextSubtotal !== subtotalPaise ? ` (was ${inr(paiseToRupees(subtotalPaise))})` : ''}.
+              {remaining === 0 ? ' Keep at least one dish.' : ''}
             </p>
           ) : (
-            <p className="text-[12px] leading-[1.55] text-gink-46">
-              You can change quantities or cancel for ten minutes, until the kitchen starts on
-              the order.
+            <p className="text-[11.5px] text-gink-46">
+              Editable for 10 min until cooking starts.
             </p>
           )}
 

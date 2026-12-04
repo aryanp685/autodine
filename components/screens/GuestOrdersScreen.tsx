@@ -72,14 +72,9 @@ export function GuestOrdersScreen({
       back={{ href: menuHref, label: 'Back to the menu' }}
       tabs={<GuestTabs slug={slug} active="orders" />}
     >
-      <header className="px-4 pt-6 pb-4">
+      <header className="px-4 pt-5 pb-3">
         <p className="g-eyebrow">Your order</p>
-        <h1 className="g-display mt-1.5">On this device</h1>
-        <p className="g-lede mt-1.5">
-          {state === 'found'
-            ? 'The last order placed from this phone, with the kitchen’s live status.'
-            : 'Orders are tied to the phone that placed them. This one has none yet.'}
-        </p>
+        <h1 className="g-title mt-1 text-[24px]">On this device</h1>
       </header>
 
       <div className="px-4 pb-8">
@@ -156,8 +151,8 @@ export function GuestOrdersScreen({
               Order something else
             </Link>
 
-            <p className="mt-3 text-[11.5px] leading-[1.55] text-gink-46">
-              Only the most recent order is kept here, and only on this phone.{' '}
+            <div className="mt-3 flex items-center justify-between gap-2 text-[11.5px] text-gink-46">
+              <span>Latest order on this phone</span>
               <button
                 type="button"
                 className="font-semibold text-[var(--p-accent)] underline underline-offset-2"
@@ -168,9 +163,8 @@ export function GuestOrdersScreen({
                 }}
               >
                 Forget it
-              </button>{' '}
-              to clear it. Staff can always find it by the code at the counter.
-            </p>
+              </button>
+            </div>
           </div>
         )}
       </div>

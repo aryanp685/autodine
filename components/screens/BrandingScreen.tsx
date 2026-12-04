@@ -2,15 +2,20 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { SignInPrompt } from '@/components/SignInPrompt';
 import { MenuIdentity } from '@/components/MenuIdentity';
+import { PromoBannerCarousel } from '@/components/PromoBannerCarousel';
 import { StorefrontDesignPicker } from '@/components/StorefrontDesignPicker';
 import type { OutletBar } from '@/lib/outlets';
 import type { BrandingScreenData } from '@/lib/db/branding-screen';
+import { MAX_PROMO_BANNERS, PROMO_SUBTITLE_MAX, PROMO_TITLE_MAX } from '@/lib/branding/promo-banners';
 import { guestBrandStyle } from '@/lib/branding/guest-theme';
 import {
+  movePromoBannerAction,
   removeBannerAction,
   removeLogoAction,
+  removePromoBannerAction,
   uploadBannerAction,
   uploadLogoAction,
+  uploadPromoBannerAction,
 } from '@/app/(staff)/dashboard/branding/actions';
 import {
   updateAnnouncementAction,
@@ -125,6 +130,8 @@ export function BrandingScreen({
   const currentDesign = data?.designs.find((d) => d.id === data.currentDesignId) ?? null;
   const designLabel = currentDesign?.name ?? 'Your own';
   const storefrontCount = Math.max(data?.storefronts.length ?? 0, live ? 1 : 0);
+  const promoBanners = data?.promoBanners ?? [];
+  const promoDisabled = disabled || Boolean(data?.promoBannersUnavailable);
 
   return (
     <OwnerPage active="branding" outlet={outlet}>
@@ -375,6 +382,163 @@ export function BrandingScreen({
         </Panel>
       </div>
 
+      {/* --------------------------------------------------- sliding banners */}
+      <section aria-labelledby="branding-promo-banners" className="mt-6">
+        <Panel
+          title={<span id="branding-promo-banners">Promo carousel</span>}
+          meta={`${promoBanners.length} / ${MAX_PROMO_BANNERS}`}
+          bodyClassName="px-4 py-4 sm:px-5"
+        >
+          <p className="m-0 text-[12.5px] leading-[1.55] text-gink-46">
+            Add up to {MAX_PROMO_BANNERS} custom banners (offers, combos, specials). They
+            auto-slide at the top of the guest menu right after QR scan.
+          </p>
+
+          {data?.promoBannersUnavailable ? (
+            <Notice tone="plain" label="Migration pending" className="mt-3 mb-0">
+              Run migration <span className="font-mono text-[11.5px]">20261204010000_promo_banners.sql</span> to
+              enable saving sliding banners on this database.
+            </Notice>
+          ) : null}
+
+          {promoBanners.length > 0 ? (
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              {promoBanners.map((slide, i) => (
+                <div
+                  key={slide.id}
+                  data-promo-admin-slide={slide.id}
+                  className="overflow-hidden rounded-[var(--p-r-control)] border border-hair bg-paper-deep"
+                >
+                  <div className="relative aspect-[16/7] w-full overflow-hidden bg-paper-deep">
+                    <Image
+                      src={slide.imageUrl}
+                      alt={slide.title ?? `Slide ${i + 1}`}
+                      fill
+                      sizes="(max-width: 900px) 100vw, 420px"
+                      className="object-cover"
+                    />
+                  </div>
+                  <div className="flex items-center justify-between gap-2 border-t border-hair bg-card px-3 py-2">
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-[12.5px] font-medium text-gink">
+                        {slide.title || `Banner ${i + 1}`}
+                      </div>
+                      {slide.subtitle ? (
+                        <div className="truncate text-[11.5px] text-gink-46">{slide.subtitle}</div>
+                      ) : null}
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1">
+                      {promoBanners.length > 1 ? (
+                        <>
+                          <form action={movePromoBannerAction}>
+                            <input type="hidden" name="slideId" value={slide.id} />
+                            <input type="hidden" name="dir" value="prev" />
+                            <button
+                              type="submit"
+                              disabled={promoDisabled || i === 0}
+                              aria-label={`Move slide ${i + 1} earlier`}
+                              className={btn('ghost', 'sm')}
+                            >
+                              ←
+                            </button>
+                          </form>
+                          <form action={movePromoBannerAction}>
+                            <input type="hidden" name="slideId" value={slide.id} />
+                            <input type="hidden" name="dir" value="next" />
+                            <button
+                              type="submit"
+                              disabled={promoDisabled || i === promoBanners.length - 1}
+                              aria-label={`Move slide ${i + 1} later`}
+                              className={btn('ghost', 'sm')}
+                            >
+                              →
+                            </button>
+                          </form>
+                        </>
+                      ) : null}
+                      <form action={removePromoBannerAction}>
+                        <input type="hidden" name="slideId" value={slide.id} />
+                        <SubmitButton
+                          tone="quiet"
+                          size="sm"
+                          pendingLabel="Removing…"
+                          className="hover:text-[var(--p-due)]"
+                          disabled={promoDisabled}
+                        >
+                          Remove
+                        </SubmitButton>
+                      </form>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : null}
+
+          {promoBanners.length < MAX_PROMO_BANNERS ? (
+            <form
+              action={uploadPromoBannerAction}
+              className="mt-4 grid gap-3 rounded-[var(--p-r-control)] border border-hair bg-paper-deep p-3.5"
+            >
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field
+                  label="Banner image"
+                  htmlFor="promo-banner-file"
+                  hint="JPG, PNG or WebP · wide (16:7) · up to 4 MB"
+                >
+                  <input
+                    id="promo-banner-file"
+                    name="promoBanner"
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    data-promo-banner-pick=""
+                    disabled={promoDisabled}
+                    className={inputClass}
+                  />
+                </Field>
+                <div className="grid gap-2.5">
+                  <Field
+                    label="Title (optional)"
+                    htmlFor="promo-banner-title"
+                    hint="Leave blank if your image already has text."
+                  >
+                    <input
+                      id="promo-banner-title"
+                      name="title"
+                      type="text"
+                      maxLength={PROMO_TITLE_MAX}
+                      placeholder="e.g. Weekend Thali Special"
+                      disabled={promoDisabled}
+                      className={inputClass}
+                    />
+                  </Field>
+                  <Field label="Subtitle (optional)" htmlFor="promo-banner-subtitle">
+                    <input
+                      id="promo-banner-subtitle"
+                      name="subtitle"
+                      type="text"
+                      maxLength={PROMO_SUBTITLE_MAX}
+                      placeholder="e.g. Freshly cooked · Ask at your table"
+                      disabled={promoDisabled}
+                      className={inputClass}
+                    />
+                  </Field>
+                </div>
+              </div>
+              <div>
+                <SubmitButton tone="solid" pendingLabel="Adding…" disabled={promoDisabled}>
+                  Add slide
+                </SubmitButton>
+              </div>
+            </form>
+          ) : (
+            <p className="mt-3 mb-0 text-[11.5px] text-gink-46">
+              All {MAX_PROMO_BANNERS} banner slots are full. Remove a slide to add a new one.
+            </p>
+          )}
+        </Panel>
+      </section>
+
       {/* -------------------------------------------------------------- preview */}
       <section aria-labelledby="branding-preview" className="mt-6">
         <SectionHead
@@ -407,6 +571,11 @@ export function BrandingScreen({
               bannerUrl={data?.bannerUrl}
               tableLabel="Table 7"
             />
+            {promoBanners.length > 0 ? (
+              <div className="px-3 pt-2.5">
+                <PromoBannerCarousel slides={promoBanners} autoPlay={false} compact />
+              </div>
+            ) : null}
 
             {/*
              * Inert on purpose, and marked as such.

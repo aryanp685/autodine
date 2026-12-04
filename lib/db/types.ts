@@ -40,6 +40,8 @@ export type Restaurant = {
    */
   logo_path: string | null;
   banner_path: string | null;
+  /** Migration 20261204010000. Up to 4 custom auto-sliding guest menu banners. */
+  promo_banners?: unknown | null;
   /** Key into the curated palette in lib/branding/palette.ts. */
   accent: string;
   /**

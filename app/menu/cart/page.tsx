@@ -56,6 +56,8 @@ export default async function CartPage({
         slug={s}
         brandState={data?.brandState}
         restaurantName={data?.restaurantName ?? (isSupabaseConfigured ? undefined : demoRestaurant.name)}
+        restaurantLogoUrl={data?.restaurantLogoUrl}
+        restaurantTagline={data?.restaurantTagline ?? (isSupabaseConfigured ? undefined : demoRestaurant.tagline)}
         // Only a verified session names a table. Demo mode can carry one from
         // the sample cookie; a real database read decides it above.
         tableLabel={

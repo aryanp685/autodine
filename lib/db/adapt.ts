@@ -17,6 +17,7 @@
 
 import { paiseToRupees } from '@/lib/money';
 import { publicAssetUrl } from '@/lib/storage/assets';
+import { resolvePromoBanners, type PromoBannerSlide } from '@/lib/branding/promo-banners';
 import type { TranslationMap } from '@/lib/i18n/translations';
 import type { Category, ItemVariant, MenuItem, Restaurant, RestaurantMenu } from './types';
 
@@ -106,6 +107,8 @@ export type DisplayRestaurant = {
    */
   logoUrl?: string;
   bannerUrl?: string;
+  /** Up to 4 custom auto-sliding banner slides uploaded by the restaurant. */
+  promoBanners?: PromoBannerSlide[];
   accent?: string;
   /**
    * Migration 20261103000100 (brand studio). The published brand theme and
@@ -218,6 +221,9 @@ export function toDisplayRestaurant(r: Restaurant): DisplayRestaurant {
     // state that renders neither.
     ...(publicAssetUrl(r.logo_path) ? { logoUrl: publicAssetUrl(r.logo_path)! } : {}),
     ...(publicAssetUrl(r.banner_path) ? { bannerUrl: publicAssetUrl(r.banner_path)! } : {}),
+    ...(resolvePromoBanners(r.promo_banners, r.id).length > 0
+      ? { promoBanners: resolvePromoBanners(r.promo_banners, r.id) }
+      : {}),
     accent: r.accent || undefined,
     ...(r.brand_theme_enabled ? { brandThemeEnabled: true, brandTheme: r.brand_theme ?? null } : {}),
   };

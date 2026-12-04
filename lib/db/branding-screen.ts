@@ -13,6 +13,11 @@
 
 import { getStaffContextDetailed } from '@/lib/db/staff';
 import { publicAssetUrl } from '@/lib/storage/assets';
+import {
+  isMissingPromoBannersColumn,
+  resolvePromoBanners,
+  type PromoBannerSlide,
+} from '@/lib/branding/promo-banners';
 import { designCandidates, currentDesignIdOf, type DesignCandidate, type DesignId } from '@/lib/branding/designs';
 import { parseTheme } from '@/lib/branding/theme';
 import { qrSvg, siteOrigin } from '@/lib/qr';
@@ -46,6 +51,10 @@ export type BrandingScreenData = {
   /** The stored path, needed to delete the object when replacing it. */
   logoPath: string | null;
   bannerPath: string | null;
+  /** Up to 4 custom auto-sliding promo banners shown on the guest menu. */
+  promoBanners?: PromoBannerSlide[];
+  /** True only when the database has not run the promo_banners migration yet. */
+  promoBannersUnavailable?: boolean;
   /** A few real dishes, so the preview shows this restaurant's own menu. */
   sampleDishes: {
     id: string;
@@ -104,6 +113,7 @@ export async function getBrandingScreenData(): Promise<BrandingScreenData | null
       bannerUrl: null,
       logoPath: null,
       bannerPath: null,
+      promoBanners: [],
       sampleDishes: [],
       designs: [],
       currentDesignId: null,
@@ -118,10 +128,10 @@ export async function getBrandingScreenData(): Promise<BrandingScreenData | null
 
   const { supabase, restaurantId, role, slug, restaurantName, tagline } = staff.context;
 
-  const [restaurant, menus, dishes, history, dishCategories, draft] = await Promise.all([
+  const [restaurantRead, menus, dishes, history, dishCategories, draft] = await Promise.all([
     supabase
       .from('restaurants')
-      .select('logo_path, banner_path, brand_theme_enabled, brand_theme, is_active, announcement_text, announcement_on')
+      .select('logo_path, banner_path, promo_banners, brand_theme_enabled, brand_theme, is_active, announcement_text, announcement_on')
       .eq('id', restaurantId)
       .maybeSingle(),
     supabase.from('menus').select('id, is_published').eq('restaurant_id', restaurantId),
@@ -151,6 +161,17 @@ export async function getBrandingScreenData(): Promise<BrandingScreenData | null
       .maybeSingle(),
   ]);
 
+  let restaurant = restaurantRead;
+  let promoBannersUnavailable = false;
+  if (isMissingPromoBannersColumn(restaurantRead.error)) {
+    promoBannersUnavailable = true;
+    restaurant = await supabase
+      .from('restaurants')
+      .select('logo_path, banner_path, brand_theme_enabled, brand_theme, is_active, announcement_text, announcement_on')
+      .eq('id', restaurantId)
+      .maybeSingle();
+  }
+
   for (const [label, result] of [
     ['restaurant branding', restaurant],
     ['published menus', menus],
@@ -165,6 +186,7 @@ export async function getBrandingScreenData(): Promise<BrandingScreenData | null
   const row = (restaurant.data ?? {}) as {
     logo_path?: string | null;
     banner_path?: string | null;
+    promo_banners?: unknown;
     brand_theme_enabled?: boolean | null;
     brand_theme?: unknown | null;
     is_active?: boolean | null;
@@ -237,6 +259,8 @@ export async function getBrandingScreenData(): Promise<BrandingScreenData | null
     bannerPath: row.banner_path ?? null,
     logoUrl: publicAssetUrl(row.logo_path),
     bannerUrl: publicAssetUrl(row.banner_path),
+    promoBanners: promoBannersUnavailable ? [] : resolvePromoBanners(row.promo_banners, restaurantId),
+    ...(promoBannersUnavailable ? { promoBannersUnavailable: true } : {}),
     sampleDishes: (dishes.data ?? []).map((d) => ({
       id: String(d.id),
       name: String(d.name),
