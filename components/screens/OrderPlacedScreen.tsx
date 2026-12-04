@@ -497,7 +497,7 @@ export function OrderPlacedScreen({
           <div className="mb-2 flex items-center justify-between gap-2">
             <h2 className="g-serif flex items-center gap-2 text-[18px] font-bold text-gink">
               <UtensilsIcon className="size-5" />
-              Order Summary
+              Bill
             </h2>
             <span
               className="rounded-full px-3 py-1 text-[12px] font-semibold text-gink-80"
@@ -538,9 +538,8 @@ export function OrderPlacedScreen({
           </dl>
 
           {cancelled ? (
-            <p className="mt-2.5 text-[11.5px] leading-[1.45] text-gink-46">
-              <strong className="font-semibold text-gink">This order was cancelled.</strong> Nothing
-              is being cooked and nothing is owed.
+            <p className="mt-2.5 text-[11.5px] font-semibold leading-[1.45] text-gink">
+              This order was cancelled, so nothing is being cooked and nothing is owed.
             </p>
           ) : data.paymentStatus === 'pending' ? (
             <p className="mt-2.5 text-[11.5px] leading-[1.45] text-gink-46">

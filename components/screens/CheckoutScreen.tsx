@@ -278,15 +278,15 @@ export function Checkout({
               )}
             </dl>
 
-            <div
+            <dl
               className="flex items-baseline justify-between border-t border-hair px-5 py-3.5"
               style={{ backgroundColor: 'var(--g-total-band)' }}
             >
-              <span className="g-serif text-[20px] font-bold text-gink">Total</span>
-              <span className="g-forest-text tnum text-[26px] leading-none font-bold">
+              <dt className="g-serif text-[20px] font-bold text-gink">Total payable</dt>
+              <dd className="g-forest-text tnum text-[26px] leading-none font-bold">
                 {inr(paiseToRupees(totalPaise))}
-              </span>
-            </div>
+              </dd>
+            </dl>
 
             {regular || composition ? (
               <p

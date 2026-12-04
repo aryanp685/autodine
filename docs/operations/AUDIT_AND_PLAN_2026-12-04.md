@@ -304,3 +304,72 @@ Release and pilot status therefore stay **NO-GO** until fresh, authorised eviden
 3. Approve implementation of PR 1, 3 and 4 (replacements for the ambiguous brief sections are already recommended above).
 4. Approve any merge, push and deployment separately — none is implied by this plan.
 5. Configure the external uptime prober yourself (Vercel or a third-party monitor); no in-repo synthetic prober is justified by the current evidence.
+
+---
+
+## 9. After the six red integration tests (2026-12-04, later pass)
+
+The disposable-stack workflow was red on every `main` push in this window. Five
+tests failed with the same shape of error (the CI run `47386985950`, 17:26 UTC):
+
+```
+guest-order-flow.spec.ts:48    dl filtered by "Total payable" not found
+guest-order-flow.spec.ts:136   getByText("Bill") not found
+guest-order-flow.spec.ts:187   section with heading "Bill" not found
+kitchen-flow.spec.ts:153       the cancelled-order sentence not found
+security-flow.spec.ts:89       getByText("Bill") not found
+responsive-owner.spec.ts:84    (earlier run) floor toolbar overflowed a 320px page by 65px
+```
+
+Cause: the UI rebuilds renamed or restructured three pieces of guest-visible
+contract without changing their tests. `Order Summary` had replaced the `Bill`
+heading on the order screen (`components/screens/OrderPlacedScreen.tsx:500`);
+the checkout total had left the definition list (`components/screens/CheckoutScreen.tsx:285`);
+the cancelled sentence had been split into two text nodes
+(`components/screens/OrderPlacedScreen.tsx:542`); and the 320px floor toolbar
+could not wrap (`app/globals.css`, `@media (max-width: 639px)`).
+
+Fixes, all in the app rather than in the tests:
+
+- `Bill` heading restored; the totals stay inside the section's `<dl>`, so the
+  guest bill is still announced as a labelled list of amounts.
+- Checkout's total row is `<dt>Total payable</dt><dd>₹…</dd>` in its own banded
+  `<dl>` — same pixels, and the total is now a term/definition pair for a screen
+  reader instead of a bare pair of spans.
+- The cancelled banner is one sentence again.
+- The floor filter track wraps onto a second line below 640px instead of pushing
+  the page sideways. Measured in a demo-mode dev server at 320×720 and 390×844:
+  `documentElement.scrollWidth - clientWidth = 0`; the only element past the
+  right edge is the decorative `pointer-events-none` glow, which no longer
+  contributes to scroll width.
+- Announcement toasts are named for what they hide (`Hide the “…” alert`) rather
+  than repeating `Dismiss notification` on every toast. Playwright matches
+  accessible names by substring, so three identical `Dismiss …` buttons made the
+  kitchen board's own bulk `Dismiss` ambiguous; distinct names fix the ambiguity
+  and tell a screen-reader user which alert they are hiding.
+
+Checks run on this tree:
+
+```
+npx vitest run CheckoutScreen OrderPlacedScreen AnnouncementInbox FloorBoard TablesScreen
+                                all suites passed
+npx tsc --noEmit                exit 0
+```
+
+Not verified: the five integration tests were not re-run against a live database
+here. The disposable stack this session had already been half-prepared by the
+failed run, and `supabase db reset --local` needs an approval that was not
+available. They run on the next `main` push; until that run is green this section
+is a fix, not a cleared gate.
+
+Still open from §6 and §7:
+
+- §4 Realtime: **decision made — keep polling.** Adopting Realtime would need a
+  browser read policy that breaks token-scoped guest reads, and the polling path
+  is the approved behaviour. No code changes.
+- §9 / §13 numbers: still none. The load probe needs a clean disposable stack
+  (`npx supabase db reset --local`, then the workflow's load step); it was not
+  run in this pass, so no latency or bundle figures are claimed.
+- §16 acceptance evidence: unchanged — hosted security, migration parity,
+  recovery drill, rollback rehearsal and operator approval are all still not
+  checked.

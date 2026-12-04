@@ -3714,6 +3714,9 @@ a.ledger-stat:focus-visible { outline: 2px solid var(--overview-color-38); outli
 @media (max-width: 639px) {
   .tables-clock { align-items: flex-start; text-align: left; min-width: 0; }
   .tables-clock-value { font-size: 28px; }
+  /* Four filter chips with counts do not fit one 320px row: on a narrow phone
+     the track wraps onto a second line instead of pushing the page sideways. */
+  .floor-toolbar > [role='group'] { height: auto; max-width: 100%; flex-wrap: wrap; }
   .floor-search { max-width: none; flex-basis: 100%; }
   .floor-more-panel { position: static; width: 100%; margin-top: 4px; box-shadow: none; }
   .floor-more { margin-left: 0; }
