@@ -59,7 +59,14 @@ export function QrChip({ value, size = 96 }: { value: string; size?: number }) {
       viewBox={`0 0 ${n} ${n}`}
       role="img"
       aria-label={`QR placeholder for ${value}`}
-      style={{ background: '#fff', padding: 4, borderRadius: 6, display: 'block' }}
+      style={{
+        background: '#fff',
+        padding: 4,
+        borderRadius: 6,
+        display: 'block',
+        maxWidth: '100%',
+        height: 'auto',
+      }}
     >
       <path d={parts.join('')} fill="currentColor" />
     </svg>

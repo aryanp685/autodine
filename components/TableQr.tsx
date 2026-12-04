@@ -39,8 +39,10 @@ export function TableQr({
 
   return (
     <span
-      className="block [&>svg]:block [&>svg]:size-full"
-      style={{ width: size, height: size }}
+      className="block max-w-full [&>svg]:block [&>svg]:size-full"
+      // The card decides the width and `size` only caps it: a fixed 150px
+      // inside a 320px print card pushed the page 7px sideways.
+      style={{ width: '100%', maxWidth: size, aspectRatio: '1' }}
       // Generated server-side by lib/qr.ts; see the note above.
       dangerouslySetInnerHTML={{ __html: svg }}
     />

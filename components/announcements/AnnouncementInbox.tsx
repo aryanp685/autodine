@@ -640,7 +640,6 @@ function AnnouncementToastsInner({
                   <button
                     type="button"
                     onClick={() => hideToast(n.id)}
-                    aria-label="Dismiss notification"
                     className="inline-flex min-h-9 items-center justify-center rounded-full border border-hair-strong bg-card px-3.5 py-1.5 text-[12.5px] font-medium text-gink-64 transition-colors hover:bg-paper-deep hover:text-gink"
                   >
                     Hide
@@ -707,7 +706,7 @@ function AnnouncementToastsInner({
                 type="button"
                 onClick={() => hideToast(n.id)}
                 className="grid size-8 shrink-0 place-items-center rounded-full border border-hair bg-card text-[17px] leading-none text-gink-64 transition-colors hover:bg-paper-deep hover:text-gink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--p-accent)]"
-                aria-label="Dismiss notification"
+                aria-label={n.title ? `Hide the “${n.title}” alert` : 'Hide this alert'}
               >
                 ×
               </button>
