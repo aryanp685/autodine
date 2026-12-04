@@ -26,9 +26,9 @@ import {
   Tr,
   Dot,
 } from '@/components/owner/chrome';
-import { BrandMark } from '@/components/BrandMark';
 import { SubmitButton } from '@/components/owner/SubmitButton';
 import { OpsSurface } from '@/components/owner/OpsSurface';
+import { KpiIcon, KpiWave } from '@/components/owner/KpiGlyph';
 import { ConfirmSubmit } from '@/components/owner/ConfirmSubmit';
 import {
   addAddonAction,
@@ -390,23 +390,14 @@ export function MenuEditorScreen({
             Menu · {menuState}
           </p>
           <h1>{menuName}</h1>
-          <p className="overview-intro">
-            Everything a guest can order, in the order they read it. Dishes sit in the
-            middle, categories on the left, and the dish you pick opens on the right.
-          </p>
           <div className="overview-actions">
-            <BtnLink href="/dashboard/menus/import" tone="accent" size="sm">
-              Import a menu
+            <BtnLink href="/dashboard/menus/import" tone="accent" size="md">
+              Import a menu <span aria-hidden="true">→</span>
             </BtnLink>
-            <Link href="/dashboard/menus/translate" className="overview-action-secondary">
-              Translate menu
+            <Link href="/dashboard/menus/translate" className="staff-action-forest">
+              Translate menu <span aria-hidden="true">→</span>
             </Link>
           </div>
-          <p className="menu-brand">
-            <BrandMark size={16} />
-            <span>AutoDine Menus</span>
-            {!live ? <em>· sample board</em> : null}
-          </p>
         </div>
         <div className="overview-clock menu-clock">
           <span className="overview-clock-label">On the menu</span>
@@ -433,42 +424,59 @@ export function MenuEditorScreen({
         </div>
       </header>
 
-      <h2 className="menu-board-label">Menu at a glance</h2>
       <section aria-label="Menu at a glance" className="ledger-stats menu-stats">
         <div className="ledger-stat menu-stat">
-          <span className="ledger-stat-label">Dishes</span>
-          <strong className="ledger-stat-value tnum">{itemCount}</strong>
-          <span className="ledger-stat-note">
-            {shownCategoryName ? `in ${shownCategoryName}` : `on ${menuName}`}
-          </span>
+          <div className="staff-kpi-row">
+            <KpiIcon name="utensils" tone="forest" />
+            <div className="staff-kpi-body">
+              <span className="ledger-stat-label">Dishes</span>
+              <strong className="ledger-stat-value tnum">{itemCount}</strong>
+              {shownCategoryName ? (
+                <span className="ledger-stat-note">in {shownCategoryName}</span>
+              ) : null}
+            </div>
+          </div>
+          <KpiWave tone="green" variant="a" id="menu-wave-dishes" />
         </div>
         <div className="ledger-stat menu-stat">
-          <span className="ledger-stat-label">Categories</span>
-          <strong className="ledger-stat-value tnum">{categoryCount}</strong>
-          <span className="ledger-stat-note">
-            {live
-              ? uncategorised > 0
-                ? `${uncategorised} without a category`
-                : 'every dish filed'
-              : 'sample categories'}
-          </span>
+          <div className="staff-kpi-row">
+            <KpiIcon name="layers" tone="orange" />
+            <div className="staff-kpi-body">
+              <span className="ledger-stat-label">Categories</span>
+              <strong className="ledger-stat-value tnum">{categoryCount}</strong>
+              {live && uncategorised > 0 ? (
+                <span className="ledger-stat-note">{uncategorised} uncategorised</span>
+              ) : null}
+            </div>
+          </div>
+          <KpiWave tone="orange" variant="b" id="menu-wave-cats" />
         </div>
         <div
           className="ledger-stat menu-stat"
           data-tone={soldOutCount > 0 ? 'accent' : undefined}
         >
-          <span className="ledger-stat-label">Sold out</span>
-          <strong className="ledger-stat-value tnum">{soldOutCount}</strong>
-          <span className="ledger-stat-note">hidden from guests today</span>
+          <div className="staff-kpi-row">
+            <KpiIcon name="eyeOff" tone={soldOutCount > 0 ? 'due' : 'pine'} />
+            <div className="staff-kpi-body">
+              <span className="ledger-stat-label">Sold out</span>
+              <strong className="ledger-stat-value tnum">{soldOutCount}</strong>
+            </div>
+          </div>
+          <KpiWave tone="green" variant="c" id="menu-wave-soldout" />
         </div>
-        <div className="ledger-stat ledger-stat--money menu-stat">
-          <span className="ledger-stat-label">
-            {live ? 'Published menus' : 'Menus in sample'}
-          </span>
-          <strong className="ledger-stat-value tnum">
-            {publishedMenus}/{menuCount}
-          </strong>
-          <span className="ledger-stat-note">live across this outlet</span>
+        <div className="ledger-stat ledger-stat--money menu-stat" data-tone="calm">
+          <div className="staff-kpi-row">
+            <KpiIcon name="book" tone="orange" />
+            <div className="staff-kpi-body">
+              <span className="ledger-stat-label">
+                {live ? 'Published menus' : 'Menus'}
+              </span>
+              <strong className="ledger-stat-value tnum">
+                {publishedMenus}/{menuCount}
+              </strong>
+            </div>
+          </div>
+          <KpiWave tone="orange" variant="d" id="menu-wave-pub" />
         </div>
       </section>
 
@@ -578,7 +586,7 @@ export function MenuEditorScreen({
       )}
 
       {!blocked && (
-        <div className="menu-columns grid min-w-0 max-w-full gap-6 overflow-x-clip xl:grid-cols-[212px_minmax(0,1fr)_344px] xl:items-start">
+        <div className="menu-columns grid min-w-0 max-w-full gap-6 overflow-x-clip md:grid-cols-[200px_minmax(0,1fr)] md:items-start xl:grid-cols-[212px_minmax(0,1fr)_344px]">
           {/* ------------------------------------------------- categories rail */}
           <aside aria-labelledby="menu-categories" className="menu-col menu-col--rail">
             <SectionHead title={<span id="menu-categories">Categories</span>} />
@@ -766,11 +774,6 @@ export function MenuEditorScreen({
                 </ul>
               )}
             </Card>
-
-            <p className="mt-3 text-[11.5px] leading-[1.5] text-gink-46">
-              Paste the text of an existing menu, check every dish and price, and it arrives as a
-              draft. Nothing goes live until you publish it.
-            </p>
           </aside>
 
           {/* ------------------------------------------------------- item table */}
@@ -827,11 +830,7 @@ export function MenuEditorScreen({
                       </SubmitButton>
                     </form>
                   </div>
-                ) : (
-                  <span className="text-[11.5px] text-gink-46">
-                    Connect the database to add, edit and publish.
-                  </span>
-                )
+                ) : null
               }
             />
 
@@ -1320,7 +1319,7 @@ export function MenuEditorScreen({
           {/* ---------------------------------------------------- dish editor */}
           <aside
             aria-labelledby="menu-editor"
-            className="menu-col menu-col--detail min-w-0"
+            className="menu-col menu-col--detail min-w-0 md:col-span-2 xl:col-span-1"
             key={selected.id}
           >
             <SectionHead

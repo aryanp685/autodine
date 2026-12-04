@@ -17,6 +17,14 @@ export function TablesStep(props: OnboardingStepProps) {
       {...props}
       title="Your tables"
       lede="Give every table a name and a QR card. That card is the whole guest journey — scan, order, pay at the counter."
+      icon={
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <rect x="4" y="4" width="6" height="6" rx="1" />
+          <rect x="14" y="4" width="6" height="6" rx="1" />
+          <rect x="4" y="14" width="6" height="6" rx="1" />
+          <path d="M14 14h2v2h-2zM18 14h2v2h-2zM14 18h2v2h-2zM18 18h2v2h-2z" />
+        </svg>
+      }
       points={[
         {
           title: 'Name each table',

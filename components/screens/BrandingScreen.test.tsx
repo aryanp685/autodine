@@ -199,22 +199,18 @@ describe('Branding, the redesign', () => {
     expect(html).toContain('Tagline');
     expect(html).toContain('North Indian, since 1998');
     expect(html).toContain('Ordering');
-    expect(html).toContain('guests order from the QR and pay at the counter.');
+    expect(html).toContain('Open');
     expect(html).not.toContain('Guests can order');
   });
 
-  it('says what a missing tagline means instead of leaving a gap', () => {
+  it('says when a tagline is not set instead of leaving a gap', () => {
     const html = render(data({ tagline: '' } as Partial<BrandingScreenData>));
-    expect(html).toContain('Not set yet — the menu shows your name alone.');
+    expect(html).toContain('Not set');
   });
 
-  it('still explains ordering when the outlet is only a preview', () => {
-    // In preview the line used to read "Preview — nothing saves until this
-    // outlet is connected", which named the state but never the rule an owner
-    // opens this page to check: guests order from the QR and pay at the counter.
+  it('marks ordering as preview only when the outlet is not connected', () => {
     const html = render(null);
-    expect(html).toContain('Preview only — guests order from the QR and pay at the counter.');
-    expect(html).toContain('Nothing saves yet');
+    expect(html).toContain('Preview only');
     expect(html).not.toContain('nothing saves until this outlet is connected');
   });
 });

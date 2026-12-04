@@ -37,9 +37,9 @@ import {
 } from '@/components/owner/chrome';
 import { SubmitButton } from '@/components/owner/SubmitButton';
 import { OpsSurface } from '@/components/owner/OpsSurface';
+import { KpiIcon, KpiWave } from '@/components/owner/KpiGlyph';
 import { ImagePick } from '@/components/owner/ImagePick';
 import { CopyButton } from '@/components/CopyButton';
-import { BrandMark } from '@/components/BrandMark';
 
 /**
  * Menu branding.
@@ -143,10 +143,6 @@ export function BrandingScreen({
             {live ? 'Branding · guest storefront' : 'Branding · preview'}
           </p>
           <h1>{name}</h1>
-          <p className="overview-intro">
-            Your mark, banner and design are the first two seconds of the guest menu. Set them
-            here once — every storefront of this restaurant wears them.
-          </p>
           <div className="overview-actions">
             {guestMenuHref ? (
               <a
@@ -164,34 +160,23 @@ export function BrandingScreen({
               </BtnLink>
             ) : null}
           </div>
-          <p className="counter-brand">
-            <BrandMark size={16} />
-            <span>AutoDine · Menu branding</span>
-            {!live ? <em>· nothing can save</em> : null}
-          </p>
         </div>
-        {/* Each line under the address says what it is. A bare tagline sitting
-            under a URL reads as leftover placeholder text, and a capped
-            "GUESTS CAN ORDER" hides the part the owner actually needs: that
-            payment stays at the counter. */}
         <div className="overview-clock branding-clock">
           <span className="overview-clock-label">The storefront</span>
           <strong className="tnum">{`/menu?s=${data?.slug || 'your-address'}`}</strong>
           <dl className="branding-facts">
             <div>
               <dt>Tagline</dt>
-              <dd>
-                {data?.tagline ? data.tagline : 'Not set yet — the menu shows your name alone.'}
-              </dd>
+              <dd>{data?.tagline ? data.tagline : 'Not set'}</dd>
             </div>
             <div>
               <dt>Ordering</dt>
               <dd>
                 {live
                   ? data?.orderingOpen !== false
-                    ? 'Open — guests order from the QR and pay at the counter.'
-                    : 'Closed — guests see the menu, new orders are blocked.'
-                  : 'Preview only — guests order from the QR and pay at the counter. Nothing saves yet.'}
+                    ? 'Open'
+                    : 'Closed'
+                  : 'Preview only'}
               </dd>
             </div>
           </dl>
@@ -204,34 +189,44 @@ export function BrandingScreen({
             className="ledger-stat counter-stat"
             data-tone={data?.orderingOpen ? 'calm' : 'accent'}
           >
-            <span className="ledger-stat-label">Ordering</span>
-            <strong className="ledger-stat-value">{data?.orderingOpen ? 'Open' : 'Closed'}</strong>
-            <span className="ledger-stat-note">
-              {data?.orderingOpen
-                ? 'guests can order right now'
-                : 'guests see a closed note'}
-            </span>
+            <div className="staff-kpi-row">
+              <KpiIcon name="store" tone={data?.orderingOpen ? 'forest' : 'orange'} />
+              <div className="staff-kpi-body">
+                <span className="ledger-stat-label">Ordering</span>
+                <strong className="ledger-stat-value">{data?.orderingOpen ? 'Open' : 'Closed'}</strong>
+              </div>
+            </div>
+            <KpiWave tone="green" variant="a" id="br-wave-order" />
           </div>
           <div className="ledger-stat counter-stat" data-tone="ink">
-            <span className="ledger-stat-label">Logo</span>
-            <strong className="ledger-stat-value">{data?.logoUrl ? 'Set' : 'Not set'}</strong>
-            <span className="ledger-stat-note">
-              {data?.logoUrl ? 'beside your name on the menu' : 'your initials show for now'}
-            </span>
+            <div className="staff-kpi-row">
+              <KpiIcon name="sparkles" tone="orange" />
+              <div className="staff-kpi-body">
+                <span className="ledger-stat-label">Logo</span>
+                <strong className="ledger-stat-value">{data?.logoUrl ? 'Set' : 'Not set'}</strong>
+              </div>
+            </div>
+            <KpiWave tone="orange" variant="b" id="br-wave-logo" />
           </div>
           <div className="ledger-stat counter-stat" data-tone="money">
-            <span className="ledger-stat-label">Banner</span>
-            <strong className="ledger-stat-value">{data?.bannerUrl ? 'Set' : 'Paper header'}</strong>
-            <span className="ledger-stat-note">
-              {data?.bannerUrl ? 'the wide photo at the top' : 'optional — paper works too'}
-            </span>
+            <div className="staff-kpi-row">
+              <KpiIcon name="image" tone="pine" />
+              <div className="staff-kpi-body">
+                <span className="ledger-stat-label">Banner</span>
+                <strong className="ledger-stat-value">{data?.bannerUrl ? 'Set' : 'Paper header'}</strong>
+              </div>
+            </div>
+            <KpiWave tone="green" variant="c" id="br-wave-banner" />
           </div>
           <div className="ledger-stat counter-stat" data-tone="calm">
-            <span className="ledger-stat-label">Design · {storefrontCount}</span>
-            <strong className="ledger-stat-value">{designLabel}</strong>
-            <span className="ledger-stat-note">
-              {storefrontCount === 1 ? 'one storefront wearing it' : 'storefronts wearing it'}
-            </span>
+            <div className="staff-kpi-row">
+              <KpiIcon name="palette" tone="orange" />
+              <div className="staff-kpi-body">
+                <span className="ledger-stat-label">Design · {storefrontCount}</span>
+                <strong className="ledger-stat-value">{designLabel}</strong>
+              </div>
+            </div>
+            <KpiWave tone="orange" variant="d" id="br-wave-design" />
           </div>
         </section>
       ) : null}
@@ -249,8 +244,7 @@ export function BrandingScreen({
 
       {!live ? (
         <Notice tone="due" label="The database is not connected.">
-          There is no restaurant to brand, so these controls cannot save. Nothing here is sample
-          data.
+          Controls disabled in preview.
         </Notice>
       ) : null}
 
@@ -290,10 +284,6 @@ export function BrandingScreen({
                 </span>
               )}
             </div>
-            <p className="m-0 max-w-[34ch] text-[12.5px] leading-[1.55] text-gink-46">
-              In a circle beside your name on the guest menu. Square works best.
-              {!data?.logoUrl ? ' Until one is uploaded, your initials show.' : ''}
-            </p>
           </div>
 
           <div className="mt-auto flex flex-wrap items-start gap-2 pt-4">
@@ -344,14 +334,10 @@ export function BrandingScreen({
                 aria-hidden="true"
                 className="grid size-full place-items-center px-4 text-center text-[11.5px] leading-[1.4] text-gink-46"
               >
-                No banner — the header uses your paper background instead
+                No banner
               </span>
             )}
           </div>
-
-          <p className="mt-2.5 max-w-[46ch] text-[12.5px] leading-[1.55] text-gink-46">
-            A wide photo across the top. Optional — skip it and the header uses paper.
-          </p>
 
           <div className="mt-auto flex flex-wrap items-start gap-2 pt-4">
             <ImagePick
@@ -493,7 +479,7 @@ export function BrandingScreen({
                     accept="image/jpeg,image/png,image/webp"
                     data-promo-banner-pick=""
                     disabled={promoDisabled}
-                    className={inputClass}
+                    className={`${inputClass} py-1.5! text-[12.5px]! file:mr-2.5 file:rounded-full file:border-0 file:bg-paper-deep file:px-3 file:py-1 file:text-[11.5px] file:font-semibold file:text-gink`}
                   />
                 </Field>
                 <div className="grid gap-2.5">
@@ -543,7 +529,6 @@ export function BrandingScreen({
       <section aria-labelledby="branding-preview" className="mt-6">
         <SectionHead
           title={<span id="branding-preview">Preview</span>}
-          meta="The real header, with your data — not a mock-up"
           action={
             live ? (
               <BtnLink href="/dashboard/branding/preview" tone="ghost" size="sm">
@@ -642,7 +627,6 @@ export function BrandingScreen({
         <section aria-labelledby="branding-design" className="mt-6">
           <SectionHead
             title={<span id="branding-design">Storefront design</span>}
-            meta="Two looks, your own colours"
           />
           <div className="mt-3">
             <StorefrontDesignPicker
@@ -671,14 +655,7 @@ export function BrandingScreen({
       <section aria-labelledby="branding-storefront" className="mt-6">
           <SectionHead
             title={<span id="branding-storefront">Storefront settings</span>}
-            meta={live ? 'What guests read before they order' : 'Preview — nothing saves yet'}
           />
-          {!live ? (
-            <Notice tone="plain" label="Not connected" className="mb-3">
-              These controls show where each setting lives. They stay disabled until a restaurant
-              is connected, so a preview can never write over real data.
-            </Notice>
-          ) : null}
           <div className="mt-3 grid gap-3 lg:grid-cols-2">
             <Panel
               title="Guest announcement"

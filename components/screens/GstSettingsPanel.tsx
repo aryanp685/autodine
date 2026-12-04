@@ -113,10 +113,10 @@ export function GstSettingsPanel({
 
         {mode !== 'off' ? (
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="GSTIN" htmlFor="gst-gstin" hint="15 characters. The format, checksum and state code are verified here and again in the database; registration validity is not checked against the GST portal." className="sm:col-span-1">
+            <Field label="GSTIN" htmlFor="gst-gstin" className="sm:col-span-1">
               <input id="gst-gstin" name="gstin" className={`${inputClass} uppercase tabular-nums`} defaultValue={gst.gstin} maxLength={15} autoComplete="off" spellCheck={false} disabled={formDisabled} required />
             </Field>
-            <Field label="Registration type" htmlFor="gst-regtype" hint="Exactly as registered on the GST portal. A composition GSTIN cannot issue tax invoices; a regular GSTIN cannot issue composition bills.">
+            <Field label="Registration type" htmlFor="gst-regtype">
               <select id="gst-regtype" name="registrationType" className={inputClass} defaultValue={gst.registrationType} disabled={formDisabled}>
                 <option value="regular">Regular</option>
                 <option value="composition">Composition</option>
@@ -131,16 +131,16 @@ export function GstSettingsPanel({
             <Field label="Address on the registration" htmlFor="gst-address" className="sm:col-span-2">
               <input id="gst-address" name="address" className={inputClass} defaultValue={gst.address} autoComplete="off" disabled={formDisabled} required />
             </Field>
-            <Field label="Preceding-FY turnover (₹, optional)" htmlFor="gst-turnover" hint="Aggregate annual turnover of the preceding financial year, in rupees. Above ₹5 crore, B2B tax invoices become e-invoice applicable (IRP). Leave empty if unknown — B2B issuance then fails closed rather than guess.">
+            <Field label="Preceding-FY turnover (₹, optional)" htmlFor="gst-turnover">
               <input id="gst-turnover" name="precedingFyTurnoverRupees" className={`${inputClass} tabular-nums`} defaultValue={gst.precedingFyTurnoverRupees} inputMode="numeric" autoComplete="off" placeholder="e.g. 4000000" disabled={formDisabled} />
             </Field>
-            <Field label="e-Invoice city (optional)" htmlFor="gst-einvoice-location" hint="City/district/taluka exactly as on the GST registration — printed on IRP payloads as the seller location. Never guessed from the address block; unset means e-invoice issuance fails closed.">
+            <Field label="e-Invoice city (optional)" htmlFor="gst-einvoice-location">
               <input id="gst-einvoice-location" name="einvoiceLocation" className={inputClass} defaultValue={gst.einvoiceLocation} autoComplete="address-level2" placeholder="e.g. Nagpur" disabled={formDisabled} />
             </Field>
-            <Field label="e-Invoice PIN code (optional)" htmlFor="gst-einvoice-pincode" hint="6-digit PIN of the registered outlet. Unset means e-invoice issuance fails closed.">
+            <Field label="e-Invoice PIN code (optional)" htmlFor="gst-einvoice-pincode">
               <input id="gst-einvoice-pincode" name="einvoicePincode" className={`${inputClass} tabular-nums`} defaultValue={gst.einvoicePincode} inputMode="numeric" maxLength={6} autoComplete="postal-code" placeholder="e.g. 440001" disabled={formDisabled} />
             </Field>
-            <Field label="e-Invoice HSN/SAC (optional)" htmlFor="gst-einvoice-hsn" hint="Default HSN/SAC for restaurant services on this outlet's documents (996331 unless your adviser says otherwise). Unset means e-invoice issuance fails closed.">
+            <Field label="e-Invoice HSN/SAC (optional)" htmlFor="gst-einvoice-hsn">
               <input id="gst-einvoice-hsn" name="einvoiceHsnSac" className={`${inputClass} tabular-nums`} defaultValue={gst.einvoiceHsnSac} inputMode="numeric" maxLength={8} autoComplete="off" placeholder="e.g. 996331" disabled={formDisabled} />
             </Field>
           </div>

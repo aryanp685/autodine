@@ -98,35 +98,22 @@ export function PageHead({
   actions?: ReactNode;
 }) {
   return (
-    <header className="mb-7 flex flex-col gap-5 sm:mb-8 sm:flex-row sm:items-end sm:justify-between">
-      <div className="min-w-0">
+    <header className="overview-welcome staff-page-head mb-5 flex flex-col gap-5 sm:mb-6 sm:flex-row sm:items-end sm:justify-between">
+      <div className="overview-welcome-copy min-w-0">
         {kicker ? (
-          /* The same masthead as the Overview and the ledgers: an orange dot
-             and a tracked-out label. Every staff screen opens this way, so a
-             kicker never reads as the first line of the sentence below it. */
-          <p className="flex items-center gap-2 text-[10.5px] font-bold tracking-[0.18em] text-[var(--p-ink-64)] uppercase">
-            <span aria-hidden="true" className="h-[7px] w-[7px] rounded-full bg-[var(--p-accent)]" />
+          <p className="overview-eyebrow">
+            <span aria-hidden="true" />
             {kicker}
           </p>
         ) : null}
-        {/* The one display size on a staff screen, in the display face the
-             Overview and the welcome card use. Tracking stays at -0.03em, the
-             serif's optical fit at this size. */}
-        <h1 className="mt-3.5 font-display text-[clamp(2rem,3.2vw,2.9rem)] leading-[1.05] font-semibold tracking-[-0.03em] text-balance text-gink">
-          {title}
-        </h1>
-        {meta ? (
-          <p className="mt-3 max-w-[64ch] text-[13.5px] leading-[1.65] text-gink-64">{meta}</p>
-        ) : null}
+        <h1 className="text-balance">{title}</h1>
+        {meta ? <p className="overview-intro">{meta}</p> : null}
       </div>
       {actions ? (
-        <div className="flex flex-wrap items-center gap-2 sm:shrink-0 sm:pb-1">{actions}</div>
+        <div className="relative z-10 flex flex-wrap items-center gap-2 sm:shrink-0 sm:pb-0.5">
+          {actions}
+        </div>
       ) : null}
-      {/* A rule under the masthead, fading out to the right. It is the cheapest
-          way to make a page feel composed: the header gets an edge, the content
-          begins below it, and the eye is told where one ends and the other
-          starts without a second box being drawn. */}
-      <div aria-hidden="true" className="o-rule mt-6" />
     </header>
   );
 }
@@ -702,7 +689,7 @@ export function Th({
     <th
       scope="col"
       className={[
-        'border-b border-hair-strong bg-[rgba(29,29,31,0.025)] px-4 py-2.5 text-[10.5px] font-semibold tracking-[0.11em] whitespace-nowrap text-gink-46 uppercase',
+        'border-b border-hair-strong bg-[var(--staff-table-head,rgba(29,29,31,0.025))] px-4 py-3 text-[11.5px] font-semibold tracking-[0.01em] whitespace-nowrap text-gink-64',
         align === 'right' ? 'text-right' : 'text-left',
         className,
       ].join(' ')}

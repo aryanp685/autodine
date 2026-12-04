@@ -17,6 +17,7 @@ import { generateAttemptUuid } from '@/lib/order-recovery';
 import type { OutletBar } from '@/lib/outlets';
 import { Card, Notice, OwnerPage, btn } from '@/components/owner/chrome';
 import { OpsSurface } from '@/components/owner/OpsSurface';
+import { KpiIcon, KpiWave } from '@/components/owner/KpiGlyph';
 
 /**
  * The menu import journey, in four words the owner can follow: add the menu,
@@ -299,7 +300,7 @@ export function MenuImportScreen({
       {/* The masthead on the same tokens as Overview, Orders, Kitchen and the
           menu board, with the menu-to-storefront showcase beside it. The
           showcase is a demonstration on design-system tokens — flat paper. */}
-      <div className="grid gap-x-8 gap-y-6 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.8fr)] lg:items-center">
+      <div className="grid gap-x-8 gap-y-6 xl:grid-cols-[minmax(0,1.05fr)_minmax(0,0.85fr)] xl:items-center">
         <div className="min-w-0">
           <header className="overview-welcome menu-hero import-hero">
             <div className="overview-welcome-copy">
@@ -310,11 +311,6 @@ export function MenuImportScreen({
               <h1>
                 Import a menu<span className="import-hero-dot">.</span>
               </h1>
-              <p className="overview-intro">
-                Read a photo of your printed card, or paste its text. Every dish and price lands in
-                a draft you check first — the live menu stays exactly as it is until you publish a
-                draft from the editor.
-              </p>
               <div className="overview-actions">
                 <Link href="/dashboard/menus" className="import-back">
                   <svg aria-hidden="true" viewBox="0 0 12 12" fill="none">
@@ -334,17 +330,13 @@ export function MenuImportScreen({
                   </a>
                 ) : null}
               </div>
-              <p className="menu-brand">
-                AutoDine <em>·</em> Menu import{' '}
-                {activeSource ? `· read from ${activeSource === 'photo' ? 'a photo' : 'a paste'}` : '· photo or text'}
-              </p>
             </div>
           </header>
 
           {/* The journey so far, from real state only: publish stays dashed
               because it happens on the menu draft, in the editor. */}
           {!blocked && (
-            <ol className="m-0 flex list-none flex-wrap items-center gap-1.5 p-0" data-import-steps>
+            <ol className="m-0 grid list-none grid-cols-2 gap-2 p-0 sm:flex sm:flex-wrap sm:items-center sm:gap-1.5" data-import-steps>
               {STEPS.map((step, index) => {
                 /* Read off real state: a draft makes step 1 done, the design
                    pick closes step 2 and 3, and publishing stays dashed
@@ -366,19 +358,19 @@ export function MenuImportScreen({
                             ? 'done'
                             : 'todo';
                 return (
-                  <li key={step.label} className="flex min-w-0 items-center gap-1.5">
+                  <li key={step.label} className="flex min-w-0 items-center gap-1">
                     <span
                       data-step={state}
                       aria-current={state === 'active' ? 'step' : undefined}
                       className={[
-                        'flex min-w-0 items-center gap-2 rounded-[10px] border px-2.5 py-1.5',
+                        'flex w-full min-w-0 items-center gap-1.5 rounded-full border px-2.5 py-1.5 shadow-[var(--p-shadow-1)] sm:w-auto',
                         state === 'active'
                           ? 'border-[var(--p-accent)] bg-[var(--p-accent)] font-semibold text-onink'
                           : state === 'done'
-                            ? 'border-gink bg-gink text-onink'
+                            ? 'border-[var(--p-live)] bg-[var(--p-live)] text-onink'
                             : state === 'todo'
                               ? 'border-hair bg-card text-gink'
-                              : 'border-dashed border-hair text-gink-28',
+                              : 'border-dashed border-hair bg-card text-gink-28 shadow-none',
                       ].join(' ')}
                     >
                       <span
@@ -433,52 +425,63 @@ export function MenuImportScreen({
           )}
         </div>
 
-        <ImportShowcase />
+        <div className="import-showcase-frame min-w-0">
+          <ImportShowcase />
+        </div>
       </div>
 
       {blocked && <SignInPrompt reason={blocked} screen="menu import" />}
 
       {!blocked && (
-        <section aria-label="Import at a glance" className="ledger-stats counter-stats">
+        <section aria-label="Import at a glance" className="ledger-stats counter-stats mt-5">
           <div className="ledger-stat counter-stat" data-tone={photoDraft ? 'accent' : 'ink'}>
-            <span className="ledger-stat-label">Source</span>
-            <strong className="ledger-stat-value">
-              {activeSource === 'photo' ? 'Photo' : activeSource === 'text' ? 'Paste' : 'Not read'}
-            </strong>
-            <span className="ledger-stat-note">
-              {activeSource
-                ? activeSource === 'photo'
-                  ? 'read from the card you uploaded'
-                  : 'read from the text you pasted'
-                : 'a photo or a paste starts it'}
-            </span>
+            <div className="staff-kpi-row">
+              <KpiIcon name="upload" tone="forest" />
+              <div className="staff-kpi-body">
+                <span className="ledger-stat-label">Source</span>
+                <strong className="ledger-stat-value">
+                  {activeSource === 'photo' ? 'Photo' : activeSource === 'text' ? 'Paste' : 'Not read'}
+                </strong>
+              </div>
+            </div>
+            <KpiWave tone="green" variant="a" id="imp-wave-src" />
           </div>
           <div className="ledger-stat counter-stat" data-tone="ink">
-            <span className="ledger-stat-label">Dishes read</span>
-            <strong className="ledger-stat-value">{photoDraft ? saveCount : '—'}</strong>
-            <span className="ledger-stat-note">
-              {photoDraft ? `across ${categoryCount} categor${categoryCount === 1 ? 'y' : 'ies'}` : 'nothing read yet'}
-            </span>
+            <div className="staff-kpi-row">
+              <KpiIcon name="list" tone="orange" />
+              <div className="staff-kpi-body">
+                <span className="ledger-stat-label">Dishes read</span>
+                <strong className="ledger-stat-value">{photoDraft ? saveCount : '—'}</strong>
+                {photoDraft ? (
+                  <span className="ledger-stat-note">
+                    {categoryCount} categor{categoryCount === 1 ? 'y' : 'ies'}
+                  </span>
+                ) : null}
+              </div>
+            </div>
+            <KpiWave tone="orange" variant="b" id="imp-wave-dishes" />
           </div>
           <div className="ledger-stat counter-stat" data-tone={unpricedCount > 0 ? 'due' : 'calm'}>
-            <span className="ledger-stat-label">Prices</span>
-            <strong className="ledger-stat-value">
-              {!photoDraft ? '—' : unpricedCount > 0 ? `${unpricedCount} to fix` : 'All priced'}
-            </strong>
-            <span className="ledger-stat-note">
-              {!photoDraft
-                ? 'checked before saving'
-                : unpricedCount > 0
-                  ? 'a dish without a price blocks the save'
-                  : 'every dish has a printed price'}
-            </span>
+            <div className="staff-kpi-row">
+              <KpiIcon name="check" tone={unpricedCount > 0 ? 'due' : 'pine'} />
+              <div className="staff-kpi-body">
+                <span className="ledger-stat-label">Prices</span>
+                <strong className="ledger-stat-value">
+                  {!photoDraft ? '—' : unpricedCount > 0 ? `${unpricedCount} to fix` : 'All priced'}
+                </strong>
+              </div>
+            </div>
+            <KpiWave tone="green" variant="c" id="imp-wave-prices" />
           </div>
           <div className="ledger-stat counter-stat" data-tone={designPick ? 'accent' : 'ink'}>
-            <span className="ledger-stat-label">Design</span>
-            <strong className="ledger-stat-value">{chosenDesign ? chosenDesign.name : 'Not picked'}</strong>
-            <span className="ledger-stat-note">
-              {chosenDesign ? 'the storefront will wear it' : 'optional — the read style is kept'}
-            </span>
+            <div className="staff-kpi-row">
+              <KpiIcon name="palette" tone="orange" />
+              <div className="staff-kpi-body">
+                <span className="ledger-stat-label">Design</span>
+                <strong className="ledger-stat-value">{chosenDesign ? chosenDesign.name : 'Not picked'}</strong>
+              </div>
+            </div>
+            <KpiWave tone="orange" variant="d" id="imp-wave-design" />
           </div>
         </section>
       )}
@@ -487,11 +490,9 @@ export function MenuImportScreen({
         <section className="import-block" aria-labelledby="import-source-head">
           <div className="import-block-head">
             <h2 id="import-source-head">Add your menu</h2>
-            <p className="import-block-note">
-              Use one or both — the draft you save comes from{' '}
-              {activeSource === 'photo' ? 'the photo' : activeSource === 'text' ? 'the paste' : 'whichever you read'}.
-              {spareDraft ? ' The other read is kept, not thrown away.' : ''}
-            </p>
+            {spareDraft ? (
+              <p className="import-block-note">The other read is kept, not thrown away.</p>
+            ) : null}
           </div>
 
           <div className="import-sources" data-active-source={activeSource ?? 'none'}>
@@ -621,7 +622,7 @@ export function MenuImportScreen({
           the actions instead of in their way. */}
       <section
         aria-label="What the import does"
-        className="mt-6 grid gap-x-6 gap-y-4 border-t border-hair pt-4 sm:grid-cols-2 lg:grid-cols-4"
+        className="mt-6 grid gap-x-6 gap-y-4 border-t border-hair pt-4 sm:grid-cols-2 xl:grid-cols-4"
       >
         {BENEFITS.map((benefit) => (
           <div key={benefit.title} className="flex min-w-0 items-start gap-2.5">
@@ -632,8 +633,8 @@ export function MenuImportScreen({
               {benefit.icon}
             </span>
             <div className="min-w-0">
-              <p className="m-0 truncate text-[13px] font-semibold text-gink">{benefit.title}</p>
-              <p className="m-0 truncate text-[11.5px] text-gink-46">{benefit.sub}</p>
+              <p className="m-0 text-[13px] leading-[1.3] font-semibold text-gink">{benefit.title}</p>
+              <p className="m-0 mt-0.5 text-[11.5px] leading-[1.4] text-gink-46">{benefit.sub}</p>
             </div>
           </div>
         ))}

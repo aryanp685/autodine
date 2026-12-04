@@ -27,7 +27,7 @@ describe('TableGateScreen', () => {
     const html = renderToStaticMarkup(<TableGateScreen reason="stale" />);
 
     expect(html).toContain('Your table session has ended');
-    expect(html).toContain('about an hour');
+    expect(html).toContain('Scan the QR code on your table again');
   });
 
   it('offers one tap back to the code form when the card is known', () => {

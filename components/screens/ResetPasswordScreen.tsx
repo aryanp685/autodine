@@ -46,29 +46,14 @@ export function ResetPasswordScreen({ email, error }: { email: string | null; er
         visual={<RecoveryVisual expired />}
         eyebrow="Account recovery"
         title="This reset link has expired"
-        lede="The link works once and only for an hour, and it only opens in the browser that asked for it. Nothing has changed on your account."
+        lede="Request a new link from this browser."
         action={{ prompt: 'Changed your mind?', label: 'Sign in', href: '/login' }}
-        notesTitle="Why links expire"
-        notes={[
-          <span key="expiry">
-            <strong>A link is a password in a mailbox.</strong> A short life and a single use keep
-            an old email from being a way back into the account months later.
-          </span>,
-          <span key="device">
-            <strong>A link asked for on another device will not open here.</strong> Ask for a new
-            one from this browser.
-          </span>,
-        ]}
       >
         {alert}
 
         <Link className={`${authButtonClass} w-full`} href="/forgot-password">
           Send a new reset link
         </Link>
-
-        <p className="mt-3 text-center text-[11.5px] leading-[1.5] text-gink-46">
-          If you are already signed in, sign out first and ask for the link from this browser.
-        </p>
       </AuthShell>
     );
   }
@@ -80,20 +65,11 @@ export function ResetPasswordScreen({ email, error }: { email: string | null; er
       title="Choose a new password"
       lede={
         <>
-          Setting the password for <strong className="break-all font-medium text-gink">{email}</strong>. This
-          also signs out every other device that was signed in to the account.
+          For <strong className="break-all font-medium text-gink">{email}</strong>. This signs out
+          every other device.
         </>
       }
       action={{ prompt: 'Changed your mind?', label: 'Sign in', href: '/login' }}
-      notesTitle="Before you save"
-      notes={[
-        <span key="sessions">
-          <strong>Other sessions will end.</strong> If this account is used on a counter or kitchen device, let your team know before saving.
-        </span>,
-        <span key="unique">
-          <strong>Use a unique password.</strong> Choose a long passphrase or a password-manager-generated password that you do not use for another account.
-        </span>,
-      ]}
     >
       {alert}
 

@@ -215,7 +215,6 @@ export function PeoplePanel({
       {/* ------------------------------------------------------- invite someone */}
       <Panel
         title="Invite someone"
-        meta="One role, one link, one use"
         bodyClassName="px-5 py-5"
       >
         <form action={createInviteAction} className="flex flex-col gap-3.5">

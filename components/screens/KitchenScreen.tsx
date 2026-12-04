@@ -40,6 +40,7 @@ import {
 } from '@/app/(staff)/kitchen/actions';
 import { HeldTableStrip } from '@/components/owner/HeldTableStrip';
 import { OpsSurface } from '@/components/owner/OpsSurface';
+import { KpiIcon, KpiWave } from '@/components/owner/KpiGlyph';
 import { cancelStaffOrderAction } from '@/app/orders/actions';
 import { SignInPrompt } from '@/components/SignInPrompt';
 import {
@@ -1304,8 +1305,8 @@ export function Kitchen({
     if (!gestureDone) {
       return {
         tone: 'quiet',
-        title: 'Tap once anywhere on this board.',
-        body: 'Browsers block sound until the page has been touched. One tap now means the first order of the day is not the one that gets swallowed.',
+        title: 'Tap anywhere to enable sound.',
+        body: '',
       };
     }
 
@@ -1664,11 +1665,6 @@ export function Kitchen({
             {live ? 'Kitchen board · live' : 'Kitchen board · demo mode'}
           </p>
           <h1>{live ? data?.restaurantName || 'Kitchen' : restaurant.name}</h1>
-          <p className="overview-intro">
-            {live
-              ? 'Tickets and waiter calls refresh every three seconds.'
-              : 'A rehearsal board: nothing here reaches a kitchen.'}
-          </p>
           <div className="overview-actions">
             {/* All live board data comes from role-scoped server reads; the
                 source tables are not published as Realtime row streams. */}
@@ -1696,24 +1692,44 @@ export function Kitchen({
           data-stage="new"
           data-live={boardCounts.waiting > 0 ? 'true' : undefined}
         >
-          <span className="ledger-stat-label">Waiting to start</span>
-          <strong className="ledger-stat-value tnum">{boardCounts.waiting}</strong>
-          <span className="ledger-stat-note">tickets just landed</span>
+          <div className="staff-kpi-row">
+            <KpiIcon name="clock" tone="orange" />
+            <div className="staff-kpi-body">
+              <span className="ledger-stat-label">Waiting to start</span>
+              <strong className="ledger-stat-value tnum">{boardCounts.waiting}</strong>
+            </div>
+          </div>
+          <KpiWave tone="orange" variant="a" id="kds-wave-new" />
         </div>
         <div className="ledger-stat kitchen-stat" data-stage="preparing">
-          <span className="ledger-stat-label">On the range</span>
-          <strong className="ledger-stat-value tnum">{boardCounts.cooking}</strong>
-          <span className="ledger-stat-note">being cooked now</span>
+          <div className="staff-kpi-row">
+            <KpiIcon name="flame" tone="pine" />
+            <div className="staff-kpi-body">
+              <span className="ledger-stat-label">On the range</span>
+              <strong className="ledger-stat-value tnum">{boardCounts.cooking}</strong>
+            </div>
+          </div>
+          <KpiWave tone="green" variant="b" id="kds-wave-prep" />
         </div>
         <div className="ledger-stat kitchen-stat" data-stage="ready">
-          <span className="ledger-stat-label">Ready to serve</span>
-          <strong className="ledger-stat-value tnum">{boardCounts.ready}</strong>
-          <span className="ledger-stat-note">waiting on a runner</span>
+          <div className="staff-kpi-row">
+            <KpiIcon name="bell" tone="forest" />
+            <div className="staff-kpi-body">
+              <span className="ledger-stat-label">Ready to serve</span>
+              <strong className="ledger-stat-value tnum">{boardCounts.ready}</strong>
+            </div>
+          </div>
+          <KpiWave tone="green" variant="c" id="kds-wave-ready" />
         </div>
         <div className="ledger-stat kitchen-stat" data-stage="served">
-          <span className="ledger-stat-label">Gone out</span>
-          <strong className="ledger-stat-value tnum">{boardCounts.served}</strong>
-          <span className="ledger-stat-note">served this service</span>
+          <div className="staff-kpi-row">
+            <KpiIcon name="check" tone="orange" />
+            <div className="staff-kpi-body">
+              <span className="ledger-stat-label">Gone out</span>
+              <strong className="ledger-stat-value tnum">{boardCounts.served}</strong>
+            </div>
+          </div>
+          <KpiWave tone="orange" variant="d" id="kds-wave-served" />
         </div>
       </section>
 
@@ -1739,17 +1755,6 @@ export function Kitchen({
             legible thing on the screen. */}
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-hair px-4 py-2.5">
           <h2 className="text-[13.5px] font-semibold tracking-[-0.014em] text-gink">Sound</h2>
-          <span className="min-w-0 text-[11.5px] text-gink-46">
-            {announceLang === 'en'
-              ? 'Orders are read out in English, one sentence at a time.'
-              : announceLang === 'hinglish'
-                ? 'Hindi order structure with English dish names and notes — Hinglish.'
-                : 'Orders are read out in Hindi, one sentence at a time.'}
-          </span>
-          {/* One right-hand cluster, one auto margin. Tags and the disclosure
-              button used to carry an `ml-auto` each, so on a wide desk the two
-              of them and the sentence above fought for the same edge and the
-              line and the last tag were measured on top of each other. */}
           <span className="ml-auto flex flex-wrap items-center gap-1.5">
             <Tag tone={voiceState === 'ready' ? 'live' : 'due'}>
               {announceLang === 'en'
@@ -1921,8 +1926,7 @@ export function Kitchen({
             className="mb-0"
             label={<strong className="text-[12.5px] font-semibold text-gink">Sample board.</strong>}
           >
-            These tickets are fictional. A tap moves one here and nowhere else — connect the database
-            to run a real service.
+            Preview tickets — local only.
           </Notice>
         )}
 
@@ -2178,7 +2182,7 @@ export function Kitchen({
           tap it. */}
       <Segmented
         label="Ticket columns"
-        className="mt-3 lg:hidden"
+        className="mt-3 md:hidden"
         fill
         value={mobileCol}
         onChange={(next) => setMobileCol(next as typeof mobileCol)}
@@ -2199,18 +2203,19 @@ export function Kitchen({
           column they were working in. */}
       {moved && <TicketMovedNote ref={movedRef} text={moved} />}
 
-      <div className="mt-3 grid gap-3 lg:grid-cols-3">
+      <div className="mt-3 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
         {cols.map((c) => (
           <section
             key={c.key}
             aria-label={c.title}
             className={[
               'min-w-0',
-              /* On a phone only the chosen column is shown. Above 900px all
-                 three are, side by side, because a cook reads the queue by
-                 shape rather than by tapping. */
-              mobileCol === c.key ? 'block' : 'hidden lg:block',
-            ].join(' ')}
+              /* On a phone only the chosen column is shown. Tablet shows New and
+                 Preparing side by side with Ready / Served spanning beneath; wide
+                 screens (>=1280px) put all three side by side. */
+              mobileCol === c.key ? 'block' : 'hidden md:block',
+              c.key !== 'new' && c.key !== 'preparing' ? 'md:col-span-2 xl:col-span-1' : '',
+            ].filter(Boolean).join(' ')}
           >
             {/* A column is a stage, so its head says which stage in colour as
                 well as in words: copper is waiting to start, ink is in hand,
@@ -2248,7 +2253,14 @@ export function Kitchen({
               </span>
             </div>
 
-            <div className="grid gap-2">
+            <div
+              className={[
+                'grid gap-2',
+                c.key !== 'new' && c.key !== 'preparing' ? 'md:grid-cols-2 xl:grid-cols-1' : '',
+              ]
+                .filter(Boolean)
+                .join(' ')}
+            >
               {c.orders.map((o) => (
                 <article
                   key={o.key}
@@ -2280,9 +2292,9 @@ export function Kitchen({
                             : 'bg-gink-28',
                     ].join(' ')}
                   />
-                  <div className="flex items-center gap-2">
-                    <span className="tnum text-[15px] font-semibold tracking-[-0.01em] text-gink">{o.code}</span>
-                    <span className="rounded-[var(--p-r-chip)] bg-paper-deep px-1.5 py-0.5 text-[11.5px] font-semibold tracking-[0.04em] text-gink-80">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
+                    <span className="tnum shrink-0 whitespace-nowrap text-[15px] font-semibold tracking-[-0.01em] text-gink">{o.code}</span>
+                    <span className="shrink-0 whitespace-nowrap rounded-[var(--p-r-chip)] bg-paper-deep px-1.5 py-0.5 text-[11.5px] font-semibold tracking-[0.04em] text-gink-80">
                       {o.table}
                     </span>
                     {/* The stage in words. The 3px edge names the column it is
@@ -2293,7 +2305,7 @@ export function Kitchen({
                     <span
                       data-stage-label={o.state}
                       className={[
-                        'rounded-[var(--p-r-chip)] px-1.5 py-0.5 text-[10.5px] font-semibold uppercase tracking-[0.06em]',
+                        'shrink-0 whitespace-nowrap rounded-[var(--p-r-chip)] px-1.5 py-0.5 text-[10.5px] font-semibold uppercase tracking-[0.06em]',
                         o.state === 'new'
                           ? 'bg-[var(--p-accent-soft)] text-[var(--p-accent-strong)]'
                           : o.state === 'preparing'
@@ -2316,7 +2328,7 @@ export function Kitchen({
                         inside the geometry every other status uses. */}
                     <span
                       className={[
-                        'tnum ml-auto rounded-full px-2.5 py-[3px] text-[11.5px] font-semibold tracking-[0.01em]',
+                        'tnum ml-auto shrink-0 whitespace-nowrap rounded-full px-2.5 py-[3px] text-[11.5px] font-semibold tracking-[0.01em]',
                         o.ageMin >= LATE_AFTER_MIN
                           ? 'bg-due-soft text-[var(--p-due)]'
                           : o.ageMin >= WARN_AFTER_MIN

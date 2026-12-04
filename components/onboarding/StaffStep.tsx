@@ -16,6 +16,14 @@ export function StaffStep(props: OnboardingStepProps) {
       {...props}
       title="Your team"
       lede="Invite your manager, cashier and kitchen, each with only the access their job needs."
+      icon={
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <circle cx="9" cy="8.5" r="3" />
+          <path d="M3.5 19a5.5 5.5 0 0 1 11 0" />
+          <circle cx="16.5" cy="9.5" r="2.2" />
+          <path d="M15.5 14.5a4.5 4.5 0 0 1 5 4.5" />
+        </svg>
+      }
       points={[
         {
           title: 'Roles decide what can change',

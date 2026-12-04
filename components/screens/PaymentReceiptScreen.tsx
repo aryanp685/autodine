@@ -47,17 +47,17 @@ export function PaymentReceiptScreen({ receipt }: { receipt: PaymentReceiptData 
       : 'max-w-[80mm] p-3 text-[11.5px]';
 
   return (
-    <div className="min-h-dvh bg-paper-deep text-gink antialiased">
+    <div data-surface="owner" className="min-h-dvh bg-paper text-gink antialiased">
       <style>{`@media print { @page { size: ${page.size}; margin: ${page.margin}; } }`}</style>
-      <div className="sticky top-0 z-10 border-b border-hair bg-paper px-4 py-3 print:hidden">
+      <div className="dashboard-topbar sticky top-0 z-10 border-b border-hair px-4 py-3 print:hidden">
         <div className="mx-auto flex max-w-[820px] flex-wrap items-center justify-between gap-3">
-          <Link href={`/invoice/${receipt.invoiceId}`} className={`${btn('quiet', 'sm')} -ml-2`}>
+          <Link href={`/invoice/${receipt.invoiceId}`} className={`${btn('ghost', 'sm')}`}>
             ← Invoice
           </Link>
           <div className="flex flex-wrap items-center gap-2">
             <label className="flex items-center gap-2 text-[11.5px] text-gink-64">
               Layout
-              <select aria-label="Payment receipt print layout" value={layout} onChange={(e) => setLayout(e.target.value as Layout)} className="rounded border border-hair bg-card px-2 py-1.5 text-gink">
+              <select aria-label="Payment receipt print layout" value={layout} onChange={(e) => setLayout(e.target.value as Layout)} className="rounded-[var(--p-r-control)] border border-hair-strong bg-card px-2.5 py-1.5 text-gink">
                 <option value="a4">A4</option>
                 <option value="58mm">58 mm</option>
                 <option value="80mm">80 mm</option>
@@ -70,9 +70,9 @@ export function PaymentReceiptScreen({ receipt }: { receipt: PaymentReceiptData 
       </div>
 
       <main className="mx-auto w-full max-w-[820px] px-4 py-6 sm:px-6 print:max-w-none print:p-0">
-        <article data-payment-receipt className={`mx-auto rounded-[14px] border border-hair bg-card shadow-[0_10px_36px_rgba(30,31,24,.06)] print:rounded-none print:border-0 print:p-0 print:shadow-none ${layoutClass}`}>
+        <article data-payment-receipt className={`mx-auto rounded-[var(--p-r-card)] border border-hair bg-card shadow-[var(--p-shadow-1)] print:rounded-none print:border-0 print:p-0 print:shadow-none ${layoutClass}`}>
           <header className="border-b border-hair pb-4 text-center">
-            <h1 className="text-[20px] font-semibold tracking-[-0.02em]">{receipt.seller.name}</h1>
+            <h1 className="ov-display text-[22px] font-bold tracking-[-0.02em] text-gink">{receipt.seller.name}</h1>
             <p className="mt-1 text-[12.5px] text-gink-64">{receipt.seller.address}</p>
             {receipt.seller.phone ? <p className="mt-0.5 text-[11.5px] text-gink-64">Phone {receipt.seller.phone}</p> : null}
             <p className="mt-4 text-[12.5px] font-semibold tracking-[0.1em] uppercase">Payment receipt</p>

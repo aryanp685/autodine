@@ -25,7 +25,7 @@ export function ImportShowcase() {
       <div className="flex min-w-0 items-center justify-center gap-3 sm:gap-4">
         {/* The paper menu. Hidden on the smallest screens, where the phone
             alone says the same thing without crowding the upload card. */}
-        <div className="hidden min-w-0 flex-1 flex-col sm:flex">
+        <div className="hidden min-w-[164px] max-w-[240px] flex-1 flex-col sm:flex">
           <div className="rounded-[14px] border border-hair bg-ink-card p-3">
             <p className="m-0 text-center text-[11.5px] font-semibold tracking-[0.22em] text-gink">
               MENU
@@ -110,12 +110,12 @@ export function ImportShowcase() {
                 </div>
               </div>
             </div>
-            <div className="mt-2 flex gap-1">
+            <div className="mt-2 flex flex-wrap gap-1">
               {SAMPLE_CHIPS.map((chip, index) => (
                 <span
                   key={chip}
                   className={[
-                    'rounded-full px-2 py-0.5 text-[10px]',
+                    'rounded-full px-1.5 py-0.5 text-[10px] whitespace-nowrap',
                     index === 0 ? 'bg-accent font-semibold text-onink' : 'border border-hair text-gink-46',
                   ].join(' ')}
                 >

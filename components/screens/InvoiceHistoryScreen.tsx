@@ -13,6 +13,7 @@ import {
   tableClass,
 } from '@/components/owner/chrome';
 import { OpsSurface } from '@/components/owner/OpsSurface';
+import { KpiIcon, KpiWave, StaffIcon } from '@/components/owner/KpiGlyph';
 import type { InvoiceHistoryRow } from '@/lib/db/invoice-history';
 import { formatBillMoney } from '@/lib/bill';
 import type { OutletBar } from '@/lib/outlets';
@@ -56,10 +57,6 @@ export function InvoiceHistoryScreen({ rows, outlet, einvoiceFollowUps }: { rows
         <div className="overview-welcome-copy">
           <p className="overview-eyebrow"><span aria-hidden="true" /> Billing · closed table sessions</p>
           <h1>Invoice history</h1>
-          <p className="overview-intro">
-            The latest 100 closed sessions for this restaurant. Receipt snapshots are immutable; a
-            missing receipt means issuance did not complete.
-          </p>
           <div className="overview-actions">
             <Link href="/dashboard/orders" className="overview-action-primary">
               Order ledger <span aria-hidden="true">↗</span>
@@ -98,36 +95,66 @@ export function InvoiceHistoryScreen({ rows, outlet, einvoiceFollowUps }: { rows
       {rows.length > 0 ? (
         <section aria-label="Receipts at a glance" className="ledger-stats">
           <div className="ledger-stat">
-            <span className="ledger-stat-label">Receipts issued</span>
-            <strong className="ledger-stat-value">{totals.issued}</strong>
-            <span className="ledger-stat-note">
-              of {totals.closed} closed session{totals.closed === 1 ? '' : 's'}
-            </span>
+            <div className="staff-kpi-row">
+              <KpiIcon name="receipt" tone="forest" />
+              <div className="staff-kpi-body">
+                <span className="ledger-stat-label">Receipts issued</span>
+                <strong className="ledger-stat-value">{totals.issued}</strong>
+                <span className="ledger-stat-note">
+                  of {totals.closed} closed session{totals.closed === 1 ? '' : 's'}
+                </span>
+              </div>
+            </div>
+            <KpiWave tone="green" variant="a" id="inv-wave-issued" />
           </div>
           <div className="ledger-stat">
-            <span className="ledger-stat-label">Issued value</span>
-            <strong className="ledger-stat-value">
-              {totals.valueKnown ? formatBillMoney(totals.value) : '—'}
-            </strong>
-            <span className="ledger-stat-note">
-              {totals.valueKnown ? 'across issued receipts' : 'no readable totals yet'}
-            </span>
+            <div className="staff-kpi-row">
+              <KpiIcon name="wallet" tone="orange" />
+              <div className="staff-kpi-body">
+                <span className="ledger-stat-label">Issued value</span>
+                <strong className="ledger-stat-value">
+                  {totals.valueKnown ? formatBillMoney(totals.value) : '—'}
+                </strong>
+                <span className="ledger-stat-note">
+                  {totals.valueKnown ? 'across issued receipts' : 'no readable totals yet'}
+                </span>
+              </div>
+            </div>
+            <KpiWave tone="orange" variant="b" id="inv-wave-value" />
           </div>
-          <div className="ledger-stat">
-            <span className="ledger-stat-label">Settled</span>
-            <strong className="ledger-stat-value">{totals.paid}</strong>
-            <span className="ledger-stat-note">
-              {totals.unpaid > 0 ? `${totals.unpaid} still unpaid` : 'marked paid in the snapshot'}
-            </span>
+          <div className="ledger-stat" data-tone="calm">
+            <div className="staff-kpi-row">
+              <KpiIcon name="check" tone="pine" />
+              <div className="staff-kpi-body">
+                <span className="ledger-stat-label">Settled</span>
+                <strong className="ledger-stat-value">{totals.paid}</strong>
+                <span className="ledger-stat-note">
+                  {totals.unpaid > 0 ? `${totals.unpaid} still unpaid` : 'marked paid in the snapshot'}
+                </span>
+              </div>
+            </div>
+            <KpiWave tone="green" variant="c" id="inv-wave-paid" />
           </div>
-          <div className="ledger-stat">
-            <span className="ledger-stat-label">Needs a look</span>
-            <strong className="ledger-stat-value">{totals.voided + totals.missing}</strong>
-            <span className="ledger-stat-note">
-              {totals.voided > 0 || totals.missing > 0
-                ? [totals.voided > 0 ? `${totals.voided} voided` : null, totals.missing > 0 ? `${totals.missing} not issued` : null].filter(Boolean).join(' · ')
-                : 'every session has a receipt'}
-            </span>
+          <div
+            className="ledger-stat"
+            data-tone={totals.voided + totals.missing > 0 ? 'due' : undefined}
+          >
+            <div className="staff-kpi-row">
+              <KpiIcon
+                name="alert"
+                tone={totals.voided + totals.missing > 0 ? 'due' : 'orange'}
+              />
+              <div className="staff-kpi-body">
+                <span className="ledger-stat-label">Needs a look</span>
+                <strong className="ledger-stat-value">{totals.voided + totals.missing}</strong>
+                <span className="ledger-stat-note">
+                  {totals.voided > 0 || totals.missing > 0
+                    ? [totals.voided > 0 ? `${totals.voided} voided` : null, totals.missing > 0 ? `${totals.missing} not issued` : null].filter(Boolean).join(' · ')
+                    : 'every session has a receipt'}
+                </span>
+              </div>
+            </div>
+            <KpiWave tone="orange" variant="d" id="inv-wave-look" />
           </div>
         </section>
       ) : null}
@@ -136,13 +163,11 @@ export function InvoiceHistoryScreen({ rows, outlet, einvoiceFollowUps }: { rows
 
       {!rows.length ? (
         <section className="ledger-empty" aria-label="No closed sessions">
-          <span className="ledger-empty-mark" aria-hidden="true">✦</span>
+          <span className="ledger-empty-mark" aria-hidden="true">
+            <StaffIcon name="receipt" size={22} />
+          </span>
           <h2>No closed table sessions yet</h2>
-          <p>
-            Closed sittings and their receipts will appear here. Open a table session and settle it
-            at the counter to issue the first one.
-          </p>
-          <Link href="/cashier" className={btn('ghost', 'sm')}>
+          <Link href="/cashier" className="staff-action-forest">
             Open counter billing <span aria-hidden="true">→</span>
           </Link>
         </section>
@@ -153,6 +178,65 @@ export function InvoiceHistoryScreen({ rows, outlet, einvoiceFollowUps }: { rows
           className="invoices-ledger"
           bodyClassName=""
         >
+          <ul className="divide-y divide-hair sm:hidden">
+            {rows.map((row) => {
+              const receiptLabel = row.invoice ? row.invoice.number : 'Not issued';
+              const voided = row.invoice?.status === 'voided';
+              return (
+                <li
+                  key={row.sessionId}
+                  className={['flex flex-col gap-2 px-4 py-3', voided ? 'opacity-60' : '']
+                    .filter(Boolean)
+                    .join(' ')}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <span
+                        className={[
+                          'block truncate text-[13px] font-semibold text-gink',
+                          voided ? 'line-through decoration-hair-strong' : '',
+                        ]
+                          .filter(Boolean)
+                          .join(' ')}
+                      >
+                        {row.invoice ? (
+                          <Link
+                            className="underline decoration-hair-strong underline-offset-2 hover:text-gink"
+                            href={`/invoice/${row.invoice.id}`}
+                          >
+                            {receiptLabel}
+                          </Link>
+                        ) : (
+                          receiptLabel
+                        )}
+                      </span>
+                      <span className="mt-0.5 block text-[11.5px] text-gink-64">
+                        {row.tableLabel ? `Table ${row.tableLabel}` : 'Table'} · {when(row.closedAt)}
+                      </span>
+                    </div>
+                    {row.invoice ? (
+                      row.invoice.paymentStatus ? (
+                        <Tag tone={row.invoice.paymentStatus === 'paid' ? 'live' : 'due'}>
+                          <span className="capitalize">{row.invoice.paymentStatus}</span>
+                        </Tag>
+                      ) : (
+                        <Tag tone="neutral">Unverified</Tag>
+                      )
+                    ) : (
+                      <Tag tone="neutral">No receipt</Tag>
+                    )}
+                  </div>
+                  <div className="flex items-baseline justify-between gap-3 border-t border-hair/60 pt-2 text-[11.5px] text-gink-46 tabular-nums">
+                    <span className="font-mono">{row.sessionId.slice(0, 8).toUpperCase()}</span>
+                    <span className="text-[13.5px] font-semibold text-gink">
+                      {row.invoice?.totalPaise == null ? '—' : formatBillMoney(row.invoice.totalPaise)}
+                    </span>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+          <div className="hidden sm:block">
           <TableWrap>
             <table className={tableClass}>
               <thead>
@@ -170,6 +254,7 @@ export function InvoiceHistoryScreen({ rows, outlet, einvoiceFollowUps }: { rows
               </tbody>
             </table>
           </TableWrap>
+          </div>
         </Panel>
       )}
       </OpsSurface>

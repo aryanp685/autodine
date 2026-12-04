@@ -33,17 +33,16 @@ import {
   splitBillAction,
 } from '@/app/(staff)/cashier/actions';
 import { CloseSessionButton } from '@/components/owner/CloseSessionButton';
+import { KpiIcon, KpiWave } from '@/components/owner/KpiGlyph';
 import { paiseToRupees } from '@/lib/money';
 import { cancelStaffOrderAction } from '@/app/orders/actions';
 import { SignInPrompt } from '@/components/SignInPrompt';
-import { BrandMark } from '@/components/BrandMark';
 import { useInStaffShell } from '@/components/owner/StaffShell';
 import {
   PageHead,
   SectionHead,
   Card,
   Panel,
-  BtnLink,
   btn,
   Dot,
   Tag,
@@ -759,7 +758,13 @@ export function Cashier({
    * number.
    */
   const content = (
-    <div className="mx-auto w-full max-w-[1180px] px-5 pt-6 pb-20 sm:px-7 lg:pt-9">
+    <div
+      className={
+        inShell
+          ? 'w-full min-w-0'
+          : 'mx-auto w-full max-w-[1180px] px-4 pt-5 pb-20 sm:px-7 sm:pt-7 lg:px-8 lg:pt-9'
+      }
+    >
           {blocked ? (
             <PageHead
               kicker={
@@ -780,10 +785,6 @@ export function Cashier({
                     {live ? 'Counter · open' : 'Counter · rehearsal'}
                   </p>
                   <h1>{live ? data?.restaurantName || 'This restaurant' : restaurant.name}</h1>
-                  <p className="overview-intro">
-                    Pick a waiting ticket, take the money, hand the bill over. The queue clears
-                    table by table as each one settles.
-                  </p>
                   <div className="overview-actions">
                     {live && (data?.menuItems?.length ?? 0) > 0 ? (
                       <button
@@ -795,15 +796,10 @@ export function Cashier({
                         {showNewOrder ? 'Close counter entry' : '+ New counter order'}
                       </button>
                     ) : null}
-                    <BtnLink href="/dashboard/orders" tone="ghost" size="sm">
-                      The ledger
-                    </BtnLink>
+                    <Link href="/dashboard/orders" className="staff-action-forest">
+                      The ledger <span aria-hidden="true">→</span>
+                    </Link>
                   </div>
-                  <p className="counter-brand">
-                    <BrandMark size={16} />
-                    <span>AutoDine POS</span>
-                    {!live ? <em>· sample tickets</em> : null}
-                  </p>
                 </div>
                 <div className="overview-clock counter-clock">
                   <span className="overview-clock-label">At the counter</span>
@@ -822,34 +818,50 @@ export function Cashier({
                   data-tone="accent"
                   data-live={visible.length > 0 ? 'true' : undefined}
                 >
-                  <span className="ledger-stat-label">Awaiting payment</span>
-                  <strong className="ledger-stat-value tnum">{visible.length}</strong>
-                  <span className="ledger-stat-note">
-                    {visible.length === 1 ? 'ticket in the queue' : 'tickets in the queue'}
-                  </span>
+                  <div className="staff-kpi-row">
+                    <KpiIcon name="clock" tone="orange" />
+                    <div className="staff-kpi-body">
+                      <span className="ledger-stat-label">Awaiting payment</span>
+                      <strong className="ledger-stat-value tnum">{visible.length}</strong>
+                    </div>
+                  </div>
+                  <KpiWave tone="orange" variant="a" id="pos-wave-wait" />
                 </div>
                 <div className="ledger-stat ledger-stat--money counter-stat" data-tone="money">
-                  <span className="ledger-stat-label">To collect</span>
-                  <strong className="ledger-stat-value tnum">{inr(outstanding)}</strong>
-                  <span className="ledger-stat-note">still owed at the till</span>
+                  <div className="staff-kpi-row">
+                    <KpiIcon name="wallet" tone="forest" />
+                    <div className="staff-kpi-body">
+                      <span className="ledger-stat-label">To collect</span>
+                      <strong className="ledger-stat-value tnum">{inr(outstanding)}</strong>
+                    </div>
+                  </div>
+                  <KpiWave tone="green" variant="b" id="pos-wave-due" />
                 </div>
                 <div className="ledger-stat counter-stat" data-tone="ink">
-                  <span className="ledger-stat-label">Partly paid</span>
-                  <strong className="ledger-stat-value tnum">
-                    {visible.filter((row) => row.paid > 0).length}
-                  </strong>
-                  <span className="ledger-stat-note">part of the bill already in</span>
+                  <div className="staff-kpi-row">
+                    <KpiIcon name="split" tone="pine" />
+                    <div className="staff-kpi-body">
+                      <span className="ledger-stat-label">Partly paid</span>
+                      <strong className="ledger-stat-value tnum">
+                        {visible.filter((row) => row.paid > 0).length}
+                      </strong>
+                    </div>
+                  </div>
+                  <KpiWave tone="green" variant="c" id="pos-wave-part" />
                 </div>
                 <div className="ledger-stat counter-stat" data-tone="calm">
-                  <span className="ledger-stat-label">
-                    {live ? 'Settled sittings' : 'Settled in preview'}
-                  </span>
-                  <strong className="ledger-stat-value tnum">
-                    {live ? (data?.settledSessions?.length ?? 0) : demoDone.length}
-                  </strong>
-                  <span className="ledger-stat-note">
-                    {live ? 'closed and ready to invoice' : 'nothing persists here'}
-                  </span>
+                  <div className="staff-kpi-row">
+                    <KpiIcon name="check" tone="orange" />
+                    <div className="staff-kpi-body">
+                      <span className="ledger-stat-label">
+                        {live ? 'Settled sittings' : 'Settled'}
+                      </span>
+                      <strong className="ledger-stat-value tnum">
+                        {live ? (data?.settledSessions?.length ?? 0) : demoDone.length}
+                      </strong>
+                    </div>
+                  </div>
+                  <KpiWave tone="orange" variant="d" id="pos-wave-done" />
                 </div>
               </section>
             </>
@@ -1890,7 +1902,7 @@ export function Cashier({
   return (
     <div data-surface="owner" className="min-h-dvh bg-paper text-gink antialiased">
       {nav}
-      <div className="md:pl-[244px]">{content}</div>
+      <div className="lg:pl-[244px]">{content}</div>
     </div>
   );
 }

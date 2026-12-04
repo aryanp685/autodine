@@ -197,7 +197,7 @@ export function DashboardBar({
     const bar = document.querySelector<HTMLElement>('[data-bar-scrolled]');
     const targets = [main, bar].filter(Boolean) as HTMLElement[];
     if (!targets.length || typeof window.matchMedia !== 'function') return;
-    const mq = window.matchMedia('(max-width: 767px)');
+    const mq = window.matchMedia('(max-width: 1023px)');
     if (!mq.matches) return;
 
     const put = () => {
@@ -265,7 +265,7 @@ export function DashboardBar({
         tabIndex={-1}
         onClick={() => setOpen(false)}
         className={[
-          'fixed inset-0 z-40 bg-paper transition-opacity duration-200 ease-[var(--o-ease)] md:hidden',
+          'fixed inset-0 z-40 bg-paper transition-opacity duration-200 ease-[var(--o-ease)] sm:bg-[color-mix(in_oklab,var(--p-ink)_36%,transparent)] lg:hidden',
           open ? 'opacity-100' : 'pointer-events-none opacity-0',
         ].join(' ')}
       />
@@ -276,33 +276,23 @@ export function DashboardBar({
         aria-label="Restaurant"
         data-rail-open={open ? 'true' : 'false'}
         className={[
-          /* Phone: a sheet from the bottom edge, because the thumb is there.
-             Tablet and laptop: a fixed rail that is part of the layout and
-             never moves -- a staff tablet is a counter device, and hiding its
-             destinations behind a drawer made every screen a two-tap trip. */
+          /* Phone (<640px): full-screen sheet rising from the bottom edge.
+             Tablet portrait (640-1023px): sleek 280px left-anchored slide-in drawer
+             so portrait tablets keep the entire screen width for tables and ledgers.
+             Tablet landscape & desktop (1024px+): persistent fixed 244px orange rail. */
           'dashboard-rail fixed z-50 flex flex-col bg-rail text-rail-ink',
-          /* Two shadows, both doing a job: an outer one to lift the sheet off
-             the page, and an inner lit edge on the rail's right side so the
-             sand column has a boundary against the paper instead of ending in
-             a hard seam. On a phone the same edge reads as the top lip of the
-             sheet, which is where a bottom sheet catches light. */
-          'shadow-[var(--p-shadow-3)] md:shadow-none',
-          /* Full width as well as full height: without `inset-x-0` a fixed
-             flex column is only as wide as its widest row, so a thumb aimed
-             at the menu landed on the scrim beside it -- the drawer closed and
-             no screen opened. */
+          'shadow-[var(--p-shadow-3)] lg:shadow-none',
+          /* Full width as well as full height on phone so taps never leak past the rail. */
           'inset-x-0 inset-y-0 max-h-none rounded-none border-t-0 border-rail-line pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]',
           'transition-transform duration-[280ms] ease-[var(--o-ease)] will-change-transform',
-          /* Closed on a phone means out of the document's sight as well as off
-             the screen: a sheet parked below the fold still counts as content
-             over the page (assistive checks, focus). Laptop keeps it in layout. */
-          open ? '' : 'max-md:invisible',
-          open ? 'translate-y-0' : 'translate-y-full',
-          'md:inset-y-0 md:right-auto md:left-0 md:h-dvh md:w-[244px] md:max-h-none md:translate-y-0 md:rounded-none md:border-t-0 md:border-r md:pt-0 md:pb-0',
+          open ? '' : 'max-lg:invisible',
+          open ? 'translate-y-0 sm:translate-x-0' : 'translate-y-full sm:translate-y-0 sm:-translate-x-full',
+          'sm:right-auto sm:left-0 sm:w-[280px] sm:border-r',
+          'lg:inset-y-0 lg:right-auto lg:left-0 lg:h-dvh lg:w-[244px] lg:max-h-none lg:translate-x-0 lg:translate-y-0 lg:rounded-none lg:border-t-0 lg:border-r lg:pt-0 lg:pb-0',
         ].join(' ')}
       >
         {/* Brand header: centered stacked AutoDine logo in white & warm peach on the orange rail. */}
-        <div className="dash-rail-brand relative flex shrink-0 items-center justify-center px-4 pt-4 pb-3 md:px-5">
+        <div className="dash-rail-brand relative flex shrink-0 items-center justify-center px-4 pt-4 pb-3 lg:px-5">
           <Link
             href="/"
             aria-label="AutoDine"
@@ -320,7 +310,7 @@ export function DashboardBar({
             ref={closeButtonRef}
             type="button"
             onClick={() => setOpen(false)}
-            className="absolute top-3.5 right-3.5 grid size-8 place-items-center rounded-[var(--p-r-chip)] text-[18px] leading-none text-rail-ink-64 transition-colors duration-150 hover:bg-[var(--p-rail-hover)] hover:text-rail-ink focus-visible:outline-white md:hidden"
+            className="absolute top-3.5 right-3.5 grid size-8 place-items-center rounded-[var(--p-r-chip)] text-[18px] leading-none text-rail-ink-64 transition-colors duration-150 hover:bg-[var(--p-rail-hover)] hover:text-rail-ink focus-visible:outline-white lg:hidden"
           >
             <span aria-hidden="true">×</span>
             <span className="sr-only">Close navigation</span>
@@ -418,7 +408,7 @@ export function DashboardBar({
       <header
         data-bar-scrolled={scrolled ? 'true' : 'false'}
         className={[
-          'dashboard-topbar sticky top-0 z-30 border-b md:pl-[244px]',
+          'dashboard-topbar sticky top-0 z-30 border-b lg:pl-[244px]',
           'transition-shadow duration-200 ease-[var(--o-ease)]',
           scrolled ? 'shadow-[var(--p-shadow-1)]' : 'shadow-none',
         ].join(' ')}
@@ -431,7 +421,7 @@ export function DashboardBar({
             aria-controls="app-rail"
             aria-label="Open menu"
             onClick={() => setOpen(true)}
-            className="flex shrink-0 items-center gap-1.5 rounded-full bg-[color-mix(in_oklab,var(--p-ink)_7%,transparent)] py-2 pr-3.5 pl-3 text-[12.5px] font-medium text-gink transition-colors duration-150 ease-[var(--o-ease)] hover:bg-[color-mix(in_oklab,var(--p-ink)_11%,transparent)] md:hidden"
+            className="flex shrink-0 items-center gap-1.5 rounded-full bg-[color-mix(in_oklab,var(--p-ink)_7%,transparent)] py-2 pr-3.5 pl-3 text-[12.5px] font-medium text-gink transition-colors duration-150 ease-[var(--o-ease)] hover:bg-[color-mix(in_oklab,var(--p-ink)_11%,transparent)] lg:hidden"
           >
             <span aria-hidden="true" className="flex flex-col gap-[3px]">
               <i className="block h-px w-3.5 bg-current" />
@@ -511,9 +501,21 @@ export function DashboardBar({
                   <Link
                     href={activeLink.href}
                     aria-current="page"
-                    className="min-w-0 truncate text-[13.5px] font-semibold tracking-[-0.02em] text-gink transition-colors duration-150 hover:text-gink-62 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--p-accent)]"
+                    className={
+                      activeOutlet
+                        ? 'min-w-0 truncate text-[13.5px] font-semibold tracking-[-0.02em] text-gink transition-colors duration-150 hover:text-gink-62 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--p-accent)]'
+                        : 'dash-venue-pill inline-flex min-w-0 max-w-[240px] items-center gap-2 rounded-full px-3.5 py-2 text-[13px] font-semibold tracking-[-0.015em] text-gink transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--p-accent)]'
+                    }
                   >
-                    {activeLink.label}
+                    {!activeOutlet ? (
+                      <span
+                        aria-hidden="true"
+                        className="grid size-[16px] shrink-0 place-items-center text-[var(--dash-orange)] [&_svg]:size-[15px]"
+                      >
+                        {ICONS[activeLink.key]}
+                      </span>
+                    ) : null}
+                    <span className="truncate">{activeLink.label}</span>
                   </Link>
                 ) : (
                   <span className="truncate text-[13.5px] font-semibold tracking-[-0.02em] text-gink">

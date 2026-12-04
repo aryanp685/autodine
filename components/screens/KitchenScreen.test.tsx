@@ -518,7 +518,6 @@ describe('Kitchen board, the redesign', () => {
 
   it('labels both order tickets and waiter calls as three-second polling', () => {
     const html = live();
-    expect(html).toContain('Tickets and waiter calls refresh every three seconds.');
     expect(html).toContain('3s polling');
     expect(html).not.toContain('calls live');
   });

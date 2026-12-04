@@ -17,6 +17,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import type { ComponentType } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 
 import type { OnboardingProgress, OnboardingStep } from '@/lib/onboarding';
 import type { OnboardingStepProps } from './types';
@@ -63,11 +64,9 @@ export type OnboardingWizardProps = {
 export function OnboardingWizard({ steps, currentIndex, progress }: OnboardingWizardProps) {
   const last = steps.length - 1;
   const [active, setActive] = useState(currentIndex);
+  const [direction, setDirection] = useState<1 | -1>(1);
+  const reduceMotion = useReducedMotion();
 
-  // The URL is still the record: the server renders the first step, and each
-  // move rewrites `?step=` with history.pushState so a reload or a shared link
-  // lands on the same card. Switching locally avoids a server round-trip for a
-  // change the client can draw immediately.
   useEffect(() => {
     setActive(currentIndex);
   }, [currentIndex]);
@@ -91,9 +90,11 @@ export function OnboardingWizard({ steps, currentIndex, progress }: OnboardingWi
 
   const goTo = useCallback(
     (index: number) => {
-      setActive(Math.max(0, Math.min(index, last)));
+      const clamped = Math.max(0, Math.min(index, last));
+      setDirection(clamped >= active ? 1 : -1);
+      setActive(clamped);
     },
-    [last],
+    [active, last],
   );
 
   const stepIndex = Math.max(0, Math.min(active, last));
@@ -101,6 +102,7 @@ export function OnboardingWizard({ steps, currentIndex, progress }: OnboardingWi
   const setupSteps = steps.filter((step) => !MOMENT_STEPS.has(step.component));
   const setupIndex = setupSteps.findIndex((step) => step.id === current.id);
   const isSetupStep = setupIndex >= 0;
+  const currentProgressKey = PROGRESS_KEYS[current.id];
 
   const stepProps: OnboardingStepProps = {
     title: current.title,
@@ -111,58 +113,84 @@ export function OnboardingWizard({ steps, currentIndex, progress }: OnboardingWi
       }
       goTo(stepIndex + 1);
     },
+    onBack: stepIndex > 0 ? () => goTo(stepIndex - 1) : undefined,
     canSkip: current.canSkip,
     onSkip: current.canSkip ? () => goTo(stepIndex + 1) : undefined,
     isLast: stepIndex === last,
     stepNumber: isSetupStep ? setupIndex + 1 : undefined,
     stepTotal: isSetupStep ? setupSteps.length : undefined,
+    isComplete: currentProgressKey ? progress?.[currentProgressKey] === true : undefined,
   };
 
   const ActiveStep = STEP_COMPONENTS[current.component];
+  const completedCount = setupSteps.filter((step) => progress?.[PROGRESS_KEYS[step.id]] === true).length;
 
   return (
-    <div className="mx-auto w-full max-w-2xl">
+    <div className="mx-auto w-full max-w-[680px]">
       {isSetupStep ? (
         <header className="mb-5 sm:mb-7">
-          <div className="flex items-end justify-between gap-4">
+          <div className="flex flex-wrap items-end justify-between gap-3">
             <div className="min-w-0">
-              <p className="text-[10.5px] font-semibold uppercase tracking-[0.18em] text-[var(--p-accent-strong)]">
+              <p className="inline-flex items-center gap-2 rounded-full border border-[var(--p-accent-line)] bg-[var(--p-accent-soft)] px-3 py-1 text-[10.5px] font-bold uppercase tracking-[0.14em] text-[var(--p-accent-deep)]">
+                <span aria-hidden="true" className="size-1.5 rounded-full bg-[var(--p-accent)]" />
                 First run
               </p>
-              <h1 className="mt-1.5 font-display text-[clamp(1.5rem,4.6vw,1.9rem)] leading-[1.1] font-semibold tracking-[-0.03em] text-gink">
+              <h1 className="ob-display mt-2.5 text-[clamp(1.5rem,4.6vw,1.95rem)] leading-[1.1] font-semibold text-gink">
                 Set up your restaurant
               </h1>
             </div>
+            <p className="text-[12.5px] font-medium tabular-nums text-gink-46">
+              {completedCount > 0
+                ? `${completedCount} of ${setupSteps.length} ready`
+                : `Step ${setupIndex + 1} of ${setupSteps.length}`}
+            </p>
           </div>
 
-          <ol className="mt-4 flex gap-1.5" aria-label="Setup progress">
+          <ol className="mt-5 grid grid-cols-4 gap-2 sm:gap-2.5" aria-label="Setup progress">
             {setupSteps.map((step, index) => {
+              const targetIdx = steps.findIndex((s) => s.id === step.id);
               const done = progress?.[PROGRESS_KEYS[step.id]] === true;
-              const state = done || index < setupIndex ? 'complete' : index === setupIndex ? 'current' : 'upcoming';
+              const isCurrent = index === setupIndex;
+              const isPast = index < setupIndex;
+              const state = isCurrent ? 'current' : done || isPast ? 'complete' : 'upcoming';
+
               return (
-                <li key={step.id} className="min-w-0 flex-1" aria-current={state === 'current' ? 'step' : undefined}>
-                  <span
-                    className={
-                      state === 'complete'
-                        ? 'block h-1.5 rounded-full bg-[var(--p-accent)]'
-                        : state === 'current'
-                          ? 'block h-1.5 rounded-full bg-[color-mix(in_oklab,var(--p-accent)_55%,transparent)]'
-                          : 'block h-1.5 rounded-full bg-[var(--p-ink-07)]'
-                    }
-                  />
-                  <span
-                    className={
-                      'mt-2 hidden truncate text-[11.5px] sm:block ' +
-                      (state === 'current' ? 'font-semibold text-gink' : 'text-gink-46')
-                    }
+                <li key={step.id} className="min-w-0" aria-current={isCurrent ? 'step' : undefined}>
+                  <button
+                    type="button"
+                    onClick={() => goTo(targetIdx)}
+                    className="group block w-full rounded-lg text-left focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--p-accent)]"
                   >
-                    {step.title}
-                    {done ? (
-                      <span className="ml-1.5 text-[var(--p-accent-strong)]" aria-label="already set up">
-                        ✓
-                      </span>
-                    ) : null}
-                  </span>
+                    <span
+                      className={
+                        state === 'current'
+                          ? 'block h-2 rounded-full bg-[var(--p-accent)] transition-colors duration-200'
+                          : state === 'complete'
+                            ? 'block h-2 rounded-full bg-[var(--p-accent)] opacity-70 transition-opacity duration-200 group-hover:opacity-100'
+                            : 'block h-2 rounded-full bg-[var(--p-line)] transition-colors duration-200 group-hover:bg-[var(--p-line-strong)]'
+                      }
+                    />
+                    <span
+                      className={
+                        'mt-2 flex items-center gap-1.5 text-[11.5px] transition-colors duration-150 ' +
+                        (isCurrent
+                          ? 'font-semibold text-[var(--p-accent-deep)]'
+                          : state === 'complete'
+                            ? 'font-medium text-gink-64 group-hover:text-gink'
+                            : 'text-gink-46 group-hover:text-gink-64')
+                      }
+                    >
+                      <span className="truncate">{step.title}</span>
+                      {done ? (
+                        <span
+                          className="shrink-0 text-[10.5px] font-bold text-[var(--p-accent)]"
+                          aria-label="already set up"
+                        >
+                          ✓
+                        </span>
+                      ) : null}
+                    </span>
+                  </button>
                 </li>
               );
             })}
@@ -170,13 +198,27 @@ export function OnboardingWizard({ steps, currentIndex, progress }: OnboardingWi
         </header>
       ) : null}
 
-      {ActiveStep ? (
-        <ActiveStep {...stepProps} />
-      ) : (
-        <section className="rounded-[22px] border border-hair bg-card p-6 text-[13px] text-gink-64 shadow-[var(--p-shadow-1)]">
-          This step has no screen yet.
-        </section>
-      )}
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.div
+          key={current.id}
+          initial={reduceMotion ? false : { opacity: 0, x: direction * 14 }}
+          animate={{ opacity: 1, x: 0 }}
+          exit={reduceMotion ? { opacity: 0 } : { opacity: 0, x: direction * -14 }}
+          transition={
+            reduceMotion
+              ? { duration: 0.01 }
+              : { duration: 0.22, ease: [0.22, 1, 0.36, 1] }
+          }
+        >
+          {ActiveStep ? (
+            <ActiveStep {...stepProps} />
+          ) : (
+            <section className="rounded-[24px] border border-[var(--p-line)] bg-[var(--p-card)] p-6 text-[13px] text-gink-64 shadow-[var(--p-shadow-1)]">
+              This step has no screen yet.
+            </section>
+          )}
+        </motion.div>
+      </AnimatePresence>
     </div>
   );
 }

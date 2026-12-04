@@ -4,6 +4,7 @@ import { CopyButton } from '@/components/CopyButton';
 import { MenuQrActions } from '@/components/MenuQrActions';
 import { PrintButton } from '@/components/PrintButton';
 import { SubmitButton } from '@/components/owner/SubmitButton';
+import { KpiIcon, KpiWave, type KpiIconName, type KpiTone } from '@/components/owner/KpiGlyph';
 import type { ReactNode } from 'react';
 import type { OutletBar } from '@/lib/outlets';
 import {
@@ -142,20 +143,20 @@ function PageSection({
   n: string;
   id: string;
   title: string;
-  meta: string;
+  meta?: string;
   children: ReactNode;
 }) {
   return (
     <section className="scroll-mt-24">
       <div className="mb-3.5 flex flex-wrap items-center gap-x-3 gap-y-1">
-        <span className="tnum text-[10.5px] font-semibold tracking-[0.14em] text-[var(--p-accent)]">
+        <span className="staff-step-num">
           {n}
         </span>
-        <h2 id={id} className="text-[15px] font-semibold tracking-[-0.025em] text-gink">
+        <h2 id={id} className="text-[15px] font-bold tracking-[-0.02em] text-gink">
           {title}
         </h2>
         <span aria-hidden="true" className="hidden h-px min-w-6 flex-1 bg-hair sm:block" />
-        <span className="text-[12.5px] text-gink-46">{meta}</span>
+        {meta ? <span className="text-[12.5px] text-gink-46">{meta}</span> : null}
       </div>
       {children}
     </section>
@@ -202,24 +203,40 @@ function BriefCell({
   value,
   note,
   tone = 'plain',
+  icon,
+  iconTone = 'forest',
+  waveTone = 'green',
+  waveVariant = 'a',
+  waveId,
 }: {
   label: string;
   value: string;
-  note: string;
+  note?: string;
   tone?: 'plain' | 'due';
+  icon: KpiIconName;
+  iconTone: KpiTone;
+  waveTone: 'green' | 'orange';
+  waveVariant: 'a' | 'b' | 'c' | 'd';
+  waveId: string;
 }) {
   return (
-    <div className="bg-paper px-4 py-3">
-      <p className="m-0 text-[10.5px] font-semibold tracking-[0.14em] text-gink-46">{label}</p>
-      <p
-        className={[
-          'tnum mt-0.5 mb-0 text-[15px] font-semibold tracking-[-0.02em]',
-          tone === 'due' ? 'text-[var(--p-due)]' : 'text-gink',
-        ].join(' ')}
-      >
-        {value}
-      </p>
-      <p className="m-0 mt-0.5 text-[11.5px] leading-[1.45] text-gink-46">{note}</p>
+    <div className="ledger-stat" data-tone={tone === 'due' ? 'due' : undefined}>
+      <div className="staff-kpi-row">
+        <KpiIcon name={icon} tone={iconTone} />
+        <div className="staff-kpi-body">
+          <p className="ledger-stat-label m-0">{label}</p>
+          <p
+            className={[
+              'ledger-stat-value tnum m-0 text-[17px]! font-bold!',
+              tone === 'due' ? 'text-[var(--p-due)]!' : '',
+            ].join(' ')}
+          >
+            {value}
+          </p>
+          {note ? <p className="ledger-stat-note m-0">{note}</p> : null}
+        </div>
+      </div>
+      <KpiWave tone={waveTone} variant={waveVariant} id={waveId} />
     </div>
   );
 }
@@ -245,46 +262,47 @@ function SettingsBrief({
   const pendingInvites = team?.invites.length ?? 0;
 
   return (
-    <div className="mb-4 grid grid-cols-2 gap-px overflow-hidden rounded-[var(--p-r-card)] border border-hair bg-hair sm:grid-cols-4">
+    <div className="ledger-stats mb-5">
       <BriefCell
         label="Menu"
+        icon="book"
+        iconTone={published > 0 ? 'forest' : 'due'}
+        waveTone="green"
+        waveVariant="a"
+        waveId="set-wave-menu"
         value={published > 0 ? `${published} of ${total} live` : 'Nothing live'}
-        note={
-          published > 0
-            ? 'Guests can scan and order right now'
-            : 'The QR on this page opens an empty page'
-        }
         tone={published > 0 ? 'plain' : 'due'}
       />
       <BriefCell
-        label="A bill adds"
+        label="Tax"
+        icon="percent"
+        iconTone="orange"
+        waveTone="orange"
+        waveVariant="b"
+        waveId="set-wave-tax"
         value={gstOn ? (data.gst.mode === 'composition' ? 'Composition' : 'Regular GST') : `${formatTaxPercent(data.taxRateBps)}%`}
-        note={
-          gstOn
-            ? data.gst.mode === 'composition'
-              ? 'Bill of Supply — no GST collected'
-              : 'Tax invoice — menu prices include tax'
-            : 'Added on top of menu prices'
-        }
       />
       <BriefCell
-        label="Bills print"
-        value={printers > 0 ? `${printers} paired` : 'In the browser'}
-        note={
-          printers > 0
-            ? 'Thermal or office printer on this outlet'
-            : 'No printer paired — print or share the PDF'
-        }
+        label="Printers"
+        icon="printer"
+        iconTone="pine"
+        waveTone="green"
+        waveVariant="c"
+        waveId="set-wave-print"
+        value={printers > 0 ? `${printers} paired` : 'Browser'}
       />
       <BriefCell
         label="Team"
+        icon="users"
+        iconTone="orange"
+        waveTone="orange"
+        waveVariant="d"
+        waveId="set-wave-team"
         value={team ? `${team.members.length} people` : '—'}
         note={
-          team
-            ? pendingInvites > 0
-              ? `${pendingInvites} invitation${pendingInvites === 1 ? '' : 's'} waiting`
-              : 'Everyone who can sign in to this outlet'
-            : 'Team could not be read'
+          team && pendingInvites > 0
+            ? `${pendingInvites} pending`
+            : undefined
         }
       />
     </div>
@@ -355,7 +373,6 @@ export function SettingsScreen({
         <PageHead
           kicker="Settings"
           title={details.name || 'Your restaurant'}
-          meta="What guests see, what the bill charges, and the code that opens your menu. Changes take effect immediately — the guest menu reads these the next time somebody scans."
         />
 
         {/* The result of a save belongs under the title, not above it: a page
@@ -388,8 +405,7 @@ export function SettingsScreen({
 
         {!live ? (
           <Notice tone="due" label="The database is not connected.">
-            These fields are empty because there is no restaurant to read, and they cannot be saved.
-            Nothing here is sample data — that is the point.
+            Fields are disabled in preview.
           </Notice>
         ) : null}
 
@@ -404,29 +420,27 @@ export function SettingsScreen({
 
         {live && data ? <SettingsBrief data={data} team={team} /> : null}
 
-        {/* Phone only: the nine-section index as one swipeable row where the
-            reader starts. The desktop index is pinned to the right column. */}
-        <div className="mb-4 lg:hidden">
+        {/* Phone & tablet: the nine-section index as one swipeable row where the
+            reader starts. The desktop index pins beside the forms from 1280px up. */}
+        <div className="mb-4 xl:hidden">
           <SettingsJumpRail sections={SECTIONS} />
         </div>
 
-        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_318px] lg:items-start">
+        <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_318px] xl:items-start">
           <div className="flex min-w-0 flex-col gap-4">
             {/* -------------------------------------------------- what guests see */}
             <PageSection
               n="01"
               id="settings-details"
               title="What guests see"
-              meta="Name, address and the link that opens your menu"
             >
 
               <Panel
                 title="Restaurant details"
-                meta="Name, address and what the bill carries"
                 bodyClassName="px-5 py-5"
               >
                 <form action={saveDetailsAction} className="flex flex-col gap-5">
-                  <FieldGroup title="On the menu" hint="The first two things a guest reads when the code opens.">
+                  <FieldGroup title="On the menu">
                   <div className="grid gap-3.5 sm:grid-cols-2">
                     <Field label="Restaurant name" htmlFor="settings-name">
                       <input
@@ -445,7 +459,6 @@ export function SettingsScreen({
                     <Field
                       label="Tagline"
                       htmlFor="settings-tagline"
-                      hint="Shown under your name on the guest menu. Optional."
                     >
                       <input
                         id="settings-tagline"
@@ -461,11 +474,10 @@ export function SettingsScreen({
                   </div>
                   </FieldGroup>
 
-                  <FieldGroup title="On the bill" hint="Printed under the restaurant name, and on the menu card you can print from this page.">
+                  <FieldGroup title="On the bill">
                   <Field
                     label="Address"
                     htmlFor="settings-address"
-                    hint="Printed on the bill, under the restaurant name, and on the menu card you can print from this page. A missing address is called out on the bill rather than left blank silently."
                   >
                     <input
                       id="settings-address"
@@ -497,7 +509,6 @@ export function SettingsScreen({
                     <Field
                       label="GSTIN"
                       htmlFor="settings-gstin"
-                      hint="Owner-only billing detail. The 15-character format is checked here; saving a GSTIN does not enable GST tax invoices."
                     >
                       <input
                         id="settings-gstin"
@@ -517,7 +528,6 @@ export function SettingsScreen({
                     <Field
                       label="FSSAI license number (optional)"
                       htmlFor="settings-fssai"
-                      hint="14-digit FSSAI registration number printed on customer bills, tax invoices and PDFs when set."
                     >
                       <input
                         id="settings-fssai"
@@ -535,7 +545,6 @@ export function SettingsScreen({
                     <Field
                       label="Bill footer / thank-you note (optional)"
                       htmlFor="settings-bill-footer"
-                      hint="Short message printed at the bottom of 58mm, 80mm, A4 and shared bills (max 240 chars)."
                     >
                       <input
                         id="settings-bill-footer"
@@ -552,7 +561,6 @@ export function SettingsScreen({
                     <Field
                       label="Google reviews link (optional)"
                       htmlFor="settings-google-review"
-                      hint="Where paid guests are invited to review you on Google. Paste your 'Rate us on Google' link, or your Google Place ID."
                     >
                       <input
                         id="settings-google-review"
@@ -568,11 +576,11 @@ export function SettingsScreen({
                   </div>
                   </FieldGroup>
 
-                  <FieldGroup title="The link guests open" hint="One address, one restaurant. It is what the QR below encodes.">
+                  <FieldGroup title="The link guests open">
                   <Field
                     label="Public web address"
                     htmlFor="settings-slug"
-                    hint={`/menu?s=${details.slug || 'your-address'} — the one link that names your restaurant.`}
+                    hint={`/menu?s=${details.slug || 'your-address'}`}
                   >
                     <input
                       id="settings-slug"
@@ -622,19 +630,14 @@ export function SettingsScreen({
               n="02"
               id="settings-money"
               title="What the bill charges"
-              meta="Tax and guest verification"
             >
 
               <div className="flex flex-col gap-4">
                 <Panel
                   title="Tax"
-                  meta={taxBps === 0 ? '0% — nothing added' : `${formatTaxPercent(taxBps)}%`}
+                  meta={taxBps === 0 ? '0%' : `${formatTaxPercent(taxBps)}%`}
                   bodyClassName="px-5 py-5"
                 >
-                  <p className="m-0 max-w-[62ch] text-[12.5px] leading-[1.5] text-gink-46">
-                    The per-order rate used while GST is off, added on top of menu prices. Only the
-                    owner can change this billing setting; AutoDine does not infer a rate.
-                  </p>
 
                   {(data?.gst.mode ?? 'off') !== 'off' && (
                     <Notice tone="due" label="GST billing is active" className="mt-3 mb-0">
@@ -854,13 +857,6 @@ export function SettingsScreen({
                       </SubmitButton>
                     </div>
                   </form>
-
-                  <p className="mt-3 text-[11.5px] leading-[1.5] text-gink-46">
-                    Changing this never releases an order that is already waiting, and never holds
-                    one that has already been accepted. Restaurants on the code keep the counter
-                    display at{' '}
-                    <span className="font-medium text-gink">Dashboard → Guest code display</span>.
-                  </p>
                 </Panel>
 
                 
@@ -872,7 +868,6 @@ export function SettingsScreen({
               n="03"
               id="settings-outlets"
               title="Account"
-              meta="Every outlet carries its own menu, tables and money"
             >
 
               <Panel
@@ -967,7 +962,6 @@ export function SettingsScreen({
               n="04"
               id="settings-people"
               title="People"
-              meta="Who can sign in, and what their role can open"
             >
               <PeoplePanel
                 data={team}
@@ -983,14 +977,13 @@ export function SettingsScreen({
               n="05"
               id="settings-coupons"
               title="Promo codes"
-              meta="Create restaurant coupons for counter billing with minimum order and cap rules"
             >
               <Panel
                 title="Coupons & promo codes"
                 meta={`${(data?.coupons ?? []).filter((c) => c.isActive).length} active`}
               >
                 <form action={saveCouponAction} className="grid gap-3 sm:grid-cols-2">
-                  <Field label="Promo code" htmlFor="coupon-code" hint="Letters, numbers, - or _ (e.g. WELCOME10).">
+                  <Field label="Promo code" htmlFor="coupon-code">
                     <input
                       id="coupon-code"
                       name="code"
@@ -1132,7 +1125,7 @@ export function SettingsScreen({
                   </ul>
                 ) : (
                   <p className="mt-3 text-[11.5px] text-gink-46">
-                    No promo codes created yet. Create one above to let cashiers apply pre-tax discounts at the counter.
+                    No promo codes yet.
                   </p>
                 )}
               </Panel>
@@ -1143,7 +1136,6 @@ export function SettingsScreen({
               n="06"
               id="settings-printers"
               title="Printing & devices"
-              meta="Thermal bill printers, office A4, and optional Windows Print Bridge pairing"
             >
               <PrintingDevicesPanel
                 printers={data?.printers ?? []}
@@ -1158,7 +1150,6 @@ export function SettingsScreen({
               n="07"
               id="settings-operating-mode"
               title="Operating path &amp; POS handoff"
-              meta="Mode A alongside an existing POS, or Mode B as primary OS"
             >
               <OperatingModePanel
                 operatingMode={data?.operatingMode ?? outlet?.operatingMode ?? 'mode_b'}
@@ -1175,7 +1166,6 @@ export function SettingsScreen({
               n="08"
               id="settings-operations"
               title="Operations"
-              meta="Live incidents on this instance — acknowledge, resolve, escalate"
             >
               <OperationsPanel disabled={!live} />
             </PageSection>
@@ -1193,7 +1183,7 @@ export function SettingsScreen({
               title="On this page"
               meta={`${SECTIONS.length} sections`}
               bodyClassName="px-2 py-2"
-              className="hidden lg:block"
+              className="hidden xl:block"
             >
               <SettingsIndex sections={SECTIONS} />
             </Panel>

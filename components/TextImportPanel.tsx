@@ -105,7 +105,6 @@ export function TextImportPanel({
         </span>
         <div className="min-w-0 flex-1">
           <h2 className="import-source-title">Paste a menu</h2>
-          <p className="import-source-sub">No photo needed — works without a vision service.</p>
         </div>
         {active && <span className="import-source-badge">In the draft</span>}
       </div>

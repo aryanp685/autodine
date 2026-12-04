@@ -15,6 +15,8 @@ export type OnboardingStepProps = {
    * caller decides what "advance" means so the step itself never reads the URL.
    */
   onContinue: () => void;
+  /** Optional handler to move back to the previous step in the sequence. */
+  onBack?: () => void;
   /** When true, the step may also be passed over; a Skip button is offered. */
   canSkip: boolean;
   /** Optional skip handler. Supplied whenever `canSkip` is true. */
@@ -25,4 +27,6 @@ export type OnboardingStepProps = {
   stepNumber?: number;
   /** How many setup steps there are in total (welcome and finish excluded). */
   stepTotal?: number;
+  /** True when the server confirmed this setup step is already populated. */
+  isComplete?: boolean;
 };

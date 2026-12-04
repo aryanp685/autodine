@@ -54,10 +54,6 @@ export function AddTablesPanel({
           <SubmitButton pendingLabel="Adding…" size="md">
             Add
           </SubmitButton>
-          <p className="add-tables-hint">
-            A name numbers the batch — “Patio” gives Patio 1, Patio 2. Leave it blank to
-            continue T1, T2, T3. Every new table gets its own QR code, ready to print.
-          </p>
         </form>
       ) : null}
     </div>

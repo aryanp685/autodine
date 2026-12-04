@@ -62,26 +62,10 @@ export function SignupScreen({ error }: { error?: string }) {
         </aside>
       }
       mobileAside={<SetupJourney />}
-      notesTitle="Your workspace, clearly explained"
       eyebrow="Create an account"
       title={<>Start with your <span className="font-bold text-[var(--auth-accent-ink)]">restaurant</span></>}
-      lede={`Start your ${TRIAL_DAYS}-day trial with one restaurant and one menu. No card required.`}
+      lede={`${TRIAL_DAYS}-day free trial. No card required.`}
       action={{ prompt: 'Already have an account?', label: 'Sign in', href: '/login' }}
-      notes={[
-        <span key="created">
-          <strong>Your workspace is created immediately</strong> — a restaurant, one menu and
-          one owner membership, ready for dishes.
-        </span>,
-        <span key="live">
-          <strong>Everything is ready on day one.</strong> QR ordering, the kitchen board and the
-          counter work together from the moment your menu is in.
-        </span>,
-        <span key="charged">
-          <strong>Nothing is charged.</strong> A {TRIAL_DAYS}-day trial starts when your restaurant is
-          created. When it ends, pick a plan — checkout is handled securely through Cashfree —
-          or your workspace stays readable until you do.
-        </span>,
-      ]}
     >
       {error ? (
         <div
@@ -123,7 +107,6 @@ export function SignupScreen({ error }: { error?: string }) {
           type="email"
           autoComplete="email"
           placeholder="owner@restaurant.in"
-          hint="Used to create and secure your account."
           required
           requiredMessage="Enter the email you want to sign in with."
           invalidMessage="That does not look like an email address."
@@ -137,7 +120,6 @@ export function SignupScreen({ error }: { error?: string }) {
           inputMode="tel"
           autoComplete="tel"
           placeholder="+91 90000 00000"
-          hint="Only used to reach you about this workspace."
         />
 
         <AuthField
@@ -147,7 +129,6 @@ export function SignupScreen({ error }: { error?: string }) {
           type="password"
           autoComplete="new-password"
           placeholder="At least 10 characters"
-          hint="Minimum 10 characters. Use a unique password for this account."
           minLength={10}
           required
           requiredMessage="Choose a password."
@@ -174,15 +155,9 @@ export function SignupScreen({ error }: { error?: string }) {
 
         <AuthSubmit label="Create account" pendingLabel="Creating your workspace…" />
 
-        <p className="text-center text-[11.5px] leading-[1.6] text-gink-46">
-          Signing up creates a restaurant workspace with one menu and one owner. A {TRIAL_DAYS}-day trial starts
-          with the workspace. No card is required and nothing is charged by this form.
-        </p>
         <p className="text-center text-[11.5px] leading-relaxed text-gink-46">
-          Read our{' '}
-          <Link href="/privacy" prefetch={false} className="underline underline-offset-4 transition-colors hover:text-forest">Privacy policy</Link> and{' '}
-          <Link href="/terms" prefetch={false} className="underline underline-offset-4 transition-colors hover:text-forest">Terms</Link>{' '}
-          before creating an account.
+          <Link href="/privacy" prefetch={false} className="underline underline-offset-4 transition-colors hover:text-forest">Privacy policy</Link> ·{' '}
+          <Link href="/terms" prefetch={false} className="underline underline-offset-4 transition-colors hover:text-forest">Terms</Link>
         </p>
       </form>
     </AuthShell>

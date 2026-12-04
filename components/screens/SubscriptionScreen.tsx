@@ -239,7 +239,6 @@ export function SubscriptionScreen({
         <PageHead
           kicker="Account · subscription"
           title="Subscription"
-          meta="One subscription covers every outlet on this account. Prices are monthly, in rupees, and nothing is charged until a payment provider is switched on."
           actions={
             <a className={btn('ghost', 'sm')} href="#plans">
               Compare plans
@@ -249,8 +248,8 @@ export function SubscriptionScreen({
 
         {/* Where you are on the page: a long page should never need scrolling
             just to find out what it holds. */}
-        <nav aria-label="Subscription sections" className="-mx-1 mb-5 overflow-x-auto">
-          <ul className="flex items-center gap-1 px-1">
+        <nav aria-label="Subscription sections" className="mb-5 overflow-x-auto">
+          <ul className="inline-flex items-center gap-1.5 rounded-full border border-hair bg-card p-1.5 shadow-[var(--p-shadow-1)]">
             {[
               ['overview', 'Overview'],
               ['plans', 'Plans'],
@@ -261,7 +260,7 @@ export function SubscriptionScreen({
               <li key={id}>
                 <a
                   href={`#${id}`}
-                  className="inline-flex h-8 items-center rounded-full px-3 text-[12.5px] font-medium text-gink-64 transition-colors duration-150 outline-none hover:bg-[var(--p-ink-07)] hover:text-gink focus-visible:ring-2 focus-visible:ring-[var(--p-accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--p-card)]"
+                  className="inline-flex h-8 items-center rounded-full px-3.5 text-[12.5px] font-medium whitespace-nowrap text-gink-64 transition-colors duration-150 outline-none hover:bg-[var(--p-accent-soft)] hover:text-[var(--p-accent-strong)] focus-visible:ring-2 focus-visible:ring-[var(--p-accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--p-card)]"
                 >
                   {label}
                 </a>
@@ -323,7 +322,7 @@ export function SubscriptionScreen({
             </p>
           </div>
 
-          <div className="mt-4 grid gap-4 md:grid-cols-3">
+          <div className="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
             {data.catalog.map((plan) => {
               const current = state?.plan === plan.id;
               const recommended = RECOMMENDED.has(plan.id);
@@ -334,7 +333,7 @@ export function SubscriptionScreen({
                   key={plan.id}
                   lift
                   className={[
-                    'flex h-full flex-col p-5',
+                    'flex h-full min-w-0 flex-col p-5',
                     current || recommended
                       ? 'border-[var(--p-accent)] shadow-[var(--p-shadow-2)]'
                       : '',
@@ -342,7 +341,7 @@ export function SubscriptionScreen({
                     .filter(Boolean)
                     .join(' ')}
                 >
-                  <div className="flex items-start justify-between gap-3">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
                     <h3 className="text-[13.5px] font-semibold tracking-[-0.012em]">{plan.name}</h3>
                     {current ? (
                       <Tag tone="live">Current</Tag>
@@ -415,7 +414,7 @@ export function SubscriptionScreen({
 
         <div className="mt-9 grid gap-5 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
           <section id="payments" className="scroll-mt-28" aria-label="Payment history">
-            <Panel title="Payments" meta="Attempts and receipts" bodyClassName="p-0">
+            <Panel title="Payments" bodyClassName="p-0">
               {data.payments.length === 0 ? (
                 <div className="px-5 py-6">
                   <p className="text-[13.5px] font-medium">No payments yet</p>
@@ -483,7 +482,7 @@ export function SubscriptionScreen({
           </section>
 
           <section id="history" className="scroll-mt-28" aria-label="Subscription history">
-            <Panel title="History" meta="What changed, and when" bodyClassName="p-0">
+            <Panel title="History" bodyClassName="p-0">
               {data.history.length === 0 ? (
                 <div className="px-5 py-6">
                   <p className="text-[13.5px] font-medium">Nothing has changed yet</p>

@@ -104,7 +104,7 @@ function CrownSvg({ className }: { className?: string }) {
   );
 }
 
-function AccentRays({ color = '#F26A1B', className }: { color?: string; className?: string }) {
+function AccentRays({ color = '#E87516', className }: { color?: string; className?: string }) {
   return (
     <svg viewBox="0 0 26 26" fill="none" className={className} aria-hidden="true">
       <path
@@ -639,9 +639,9 @@ function StepVisual({ step }: { step: '01' | '02' | '03' | '04' }) {
           sizes="(min-width: 1024px) 25vw, 1px"
           className="hidden object-cover object-center lg:block"
         />
-        <div className="pointer-events-none absolute inset-x-0 top-0 hidden h-10 bg-gradient-to-b from-[#FFFCF7] to-transparent lg:block" />
+        <div className="pointer-events-none absolute inset-x-0 top-0 hidden h-10 bg-gradient-to-b from-white to-transparent lg:block" />
         <AccentRays
-          color="#F26A1B"
+          color="#E87516"
           className="pointer-events-none absolute right-2 top-3 size-5 rotate-6 lg:right-3.5 lg:top-4 lg:size-6"
         />
       </div>
@@ -728,7 +728,7 @@ function StepVisual({ step }: { step: '01' | '02' | '03' | '04' }) {
                 <circle cx="11" cy="22" r="1.7" fill="currentColor" stroke="none" />
                 <circle cx="20" cy="22" r="1.7" fill="currentColor" stroke="none" />
               </svg>
-              <span className="absolute -right-1.5 -top-1 grid size-3.5 place-items-center rounded-full bg-[#F26A1B] text-[7.5px] font-extrabold leading-none text-white shadow-xs sm:size-4 sm:text-[8.5px] lg:size-[18px] lg:text-[9.5px]">
+              <span className="absolute -right-1.5 -top-1 grid size-3.5 place-items-center rounded-full bg-[#E87516] text-[7.5px] font-extrabold leading-none text-white shadow-xs sm:size-4 sm:text-[8.5px] lg:size-[18px] lg:text-[9.5px]">
                 2
               </span>
             </div>
@@ -752,13 +752,13 @@ function StepVisual({ step }: { step: '01' | '02' | '03' | '04' }) {
             </div>
           </div>
 
-          <span className="mt-2 flex w-full items-center justify-center gap-1 rounded-full bg-[#F26A1B] py-1 text-[8.5px] font-bold text-white shadow-[0_6px_14px_-6px_rgba(242,106,27,0.7)] sm:mt-2.5 sm:py-1.5 sm:text-[10.5px] lg:mt-3 lg:py-2 lg:text-[12.5px]">
+          <span className="mt-2 flex w-full items-center justify-center gap-1 rounded-full bg-[#E87516] py-1 text-[8.5px] font-bold text-white shadow-[0_6px_14px_-6px_rgba(232,117,22,0.7)] sm:mt-2.5 sm:py-1.5 sm:text-[10.5px] lg:mt-3 lg:py-2 lg:text-[12.5px]">
             Place Order
             <span>→</span>
           </span>
 
           <AccentRays
-            color="#F26A1B"
+            color="#E87516"
             className="pointer-events-none absolute -right-2 top-3 hidden size-5 rotate-12 lg:block"
           />
         </div>
@@ -852,75 +852,88 @@ export function HowItWorksSection() {
     <section
       id="how"
       aria-labelledby="how-heading"
-      className="relative scroll-mt-20 overflow-x-clip border-t border-[#ECE2D1] bg-[#FDF6EB] pb-14 pt-0 text-[#13291E] sm:pb-16 lg:pb-14"
+      className="relative scroll-mt-20 overflow-x-clip bg-[#FBF8F2] pb-16 pt-4 text-[#172B23] sm:pb-20 sm:pt-6 lg:pb-22 lg:pt-8"
     >
-      {/* Subtle decorative corner ornaments */}
-      <BotanicalCorner className="pointer-events-none absolute -left-8 -top-6 z-10 hidden h-36 w-36 rotate-[92deg] opacity-60 lg:block" />
-      <ClocheLineArt className="pointer-events-none absolute -bottom-2 -left-10 z-0 hidden h-28 w-44 opacity-60 lg:block" />
-      <BotanicalCorner className="pointer-events-none absolute -bottom-6 -right-8 z-0 hidden h-40 w-40 -rotate-12 opacity-65 lg:block" />
+      {/* Whisper-soft warm cream radial cushion fading completely to #FBF8F2 */}
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+        <div className="absolute inset-x-0 top-[56%] h-[540px] -translate-y-1/2 bg-[radial-gradient(ellipse_70%_58%_at_50%_50%,rgba(242,232,216,0.52)_0%,rgba(251,248,242,0)_76%)]" />
+      </div>
 
-      {/* Mobile subtle mandala + corner flourishes matching vertical reference */}
-      <MandalaArc className="pointer-events-none absolute -left-14 top-[224px] z-0 size-36 opacity-50 lg:hidden" />
-      <ClocheLineArt className="pointer-events-none absolute bottom-10 -right-10 z-0 h-24 w-36 opacity-45 lg:hidden" />
+      {/* Subtle decorative corner ornaments kept gentle on the continuous ivory canvas */}
+      <BotanicalCorner className="pointer-events-none absolute -left-8 top-2 z-10 hidden h-32 w-32 rotate-[92deg] opacity-30 lg:block" />
+      <ClocheLineArt className="pointer-events-none absolute bottom-2 -left-10 z-0 hidden h-24 w-40 opacity-30 lg:block" />
+      <BotanicalCorner className="pointer-events-none absolute bottom-0 -right-8 z-0 hidden h-34 w-34 -rotate-12 opacity-30 lg:block" />
+
+      {/* Mobile subtle mandala + corner flourishes */}
+      <MandalaArc className="pointer-events-none absolute -left-14 top-[224px] z-0 size-36 opacity-30 lg:hidden" />
+      <ClocheLineArt className="pointer-events-none absolute bottom-10 -right-10 z-0 h-24 w-36 opacity-25 lg:hidden" />
       <BotanicalCorner
-        className="pointer-events-none absolute -bottom-5 -left-4 z-10 h-24 w-24 rotate-[16deg] opacity-70 lg:hidden"
+        className="pointer-events-none absolute bottom-0 -left-4 z-10 h-24 w-24 rotate-[16deg] opacity-35 lg:hidden"
         stroke="#4D6E59"
       />
 
       {/* --------------------------------------------------- TOP BANNER */}
       <div className="relative">
-        {/* Desktop right-side warm bokeh tabletop photo fading seamlessly into cream */}
+        {/* Desktop right-side warm bokeh tabletop photo feathered softly on ALL
+            four sides into #FBF8F2 so there is zero sharp colour break or seam */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-y-0 right-0 hidden w-[68%] overflow-hidden lg:block"
+          className="pointer-events-none absolute inset-y-0 right-0 hidden w-[66%] overflow-hidden lg:block"
         >
           <Image
             src="/img/how-table-bg.jpg"
             alt=""
             fill
-            sizes="68vw"
-            className="object-cover object-[center_74%]"
+            sizes="66vw"
+            className="object-cover object-[center_74%] opacity-70"
           />
           <div
             className="absolute inset-0"
             style={{
               background:
-                'linear-gradient(to right, #FDF6EB 0%, #FDF6EB 14%, rgba(253,246,235,0.88) 28%, rgba(253,246,235,0.42) 44%, rgba(253,246,235,0.06) 60%, transparent 74%)',
+                'linear-gradient(to right, #FBF8F2 0%, #FBF8F2 18%, rgba(251,248,242,0.9) 32%, rgba(251,248,242,0.42) 50%, rgba(251,248,242,0.16) 76%, #FBF8F2 100%)',
             }}
           />
           <div
-            className="absolute inset-x-0 top-0 h-16"
+            className="absolute inset-x-0 top-0 h-32"
             style={{
               background:
-                'linear-gradient(to bottom, rgba(253,246,235,0.48) 0%, transparent 100%)',
+                'linear-gradient(to bottom, #FBF8F2 0%, rgba(251,248,242,0.72) 48%, transparent 100%)',
+            }}
+          />
+          <div
+            className="absolute inset-x-0 bottom-0 h-32"
+            style={{
+              background:
+                'linear-gradient(to top, #FBF8F2 0%, rgba(251,248,242,0.76) 46%, transparent 100%)',
             }}
           />
         </div>
 
-        <div className="relative mx-auto max-w-[1260px] px-4 pt-12 sm:px-6 sm:pt-12 lg:px-8 lg:pb-10 lg:pt-14">
+        <div className="relative mx-auto max-w-[1260px] px-4 pt-12 sm:px-6 sm:pt-14 lg:px-8 lg:pb-10 lg:pt-16">
           <div className="grid items-center gap-6 sm:grid-cols-[1.02fr_0.98fr] sm:gap-6 lg:grid-cols-[1.02fr_0.98fr] lg:gap-4">
             {/* Left headline block (shared single semantic h2) */}
             <div className="relative z-10 min-w-0 sm:pb-2 lg:pb-16 lg:pr-4">
-              <p className="inline-flex items-center gap-2.5 text-[11px] font-bold uppercase tracking-[0.14em] text-[#152B21] sm:text-[12.5px] lg:text-[13px]">
-                <span aria-hidden="true" className="h-[2px] w-7 rounded-full bg-[#EE6A1B] sm:w-9" />
+              <p className="inline-flex items-center gap-2 rounded-full border border-[#F4D6B8] bg-[#FFF1E3] px-3.5 py-1.5 text-[10.5px] font-bold uppercase tracking-[0.14em] text-[#B95308]">
+                <span aria-hidden="true" className="size-1.5 rounded-full bg-[#E87516]" />
                 How it works
               </p>
 
               <h2
                 id="how-heading"
-                className="display mt-3.5 text-[clamp(1.9rem,7.8vw,2.5rem)] font-bold leading-[1.08] tracking-[-0.028em] text-[#0E3323] sm:mt-4 sm:text-[clamp(2rem,4.5vw,2.85rem)] lg:mt-5 lg:text-[clamp(2.55rem,3.6vw,3.55rem)] lg:leading-[1.06]"
+                className="display mt-4 text-[clamp(1.9rem,7.8vw,2.5rem)] font-bold leading-[1.07] tracking-[-0.028em] text-[#172B23] sm:mt-5 sm:text-[clamp(2rem,4.5vw,2.85rem)] lg:text-[clamp(2.55rem,3.5vw,3.45rem)] lg:leading-[1.06]"
                 data-reveal
               >
                 From Scan to Service —
                 <br />
                 in Just{' '}
-                <span className="bg-gradient-to-r from-[#CC6A19] via-[#EE6B19] to-[#F77E24] bg-clip-text text-transparent lg:bg-none lg:text-[#EE6B19]">
+                <span className="text-[#E87516]">
                   4 Simple Steps.
                 </span>
               </h2>
 
               <p
-                className="mt-3.5 max-w-[36ch] text-[14px] leading-[1.55] text-[#2A312C] sm:mt-4 sm:text-[15.5px] lg:mt-5 lg:max-w-[38ch] lg:text-[17.5px] lg:leading-[1.55]"
+                className="mt-3.5 max-w-[36ch] text-[14px] leading-[1.58] text-[#4F5951] sm:mt-4 sm:text-[15.5px] lg:mt-5 lg:max-w-[38ch] lg:text-[17px] lg:leading-[1.58]"
                 data-reveal
               >
                 A seamless ordering experience for your guests, and effortless management for you.
@@ -942,7 +955,7 @@ export function HowItWorksSection() {
           {/* Mobile vertical connecting line linking steps 01 -> 04 */}
           <span
             aria-hidden="true"
-            className="pointer-events-none absolute bottom-12 left-[28px] top-12 w-[1.5px] bg-[#E8D5BC] sm:left-[36px] lg:hidden"
+            className="pointer-events-none absolute bottom-12 left-[28px] top-12 w-[1.5px] bg-[#E6D9C5] sm:left-[36px] lg:hidden"
           />
 
           <ol
@@ -960,7 +973,7 @@ export function HowItWorksSection() {
                   data-service-step={step.n}
                   className="group relative min-w-0"
                 >
-                  <div className="flex h-full flex-col overflow-hidden rounded-[22px] border border-[#EFE4D3] bg-[#FFFCF7] shadow-[0_12px_28px_-14px_rgba(72,46,18,0.16)] motion-safe:transition-[transform,box-shadow,border-color] motion-safe:duration-300 motion-safe:hover:-translate-y-1 motion-safe:hover:border-[#E5CFB0] motion-safe:hover:shadow-[0_22px_42px_-18px_rgba(72,46,18,0.22)] lg:rounded-[24px]">
+                  <div className="flex h-full flex-col overflow-hidden rounded-[22px] border border-[#ECE2D4] bg-white shadow-[0_10px_28px_-14px_rgba(62,46,28,0.12)] motion-safe:transition-[transform,box-shadow,border-color] motion-safe:duration-300 motion-safe:hover:-translate-y-1 motion-safe:hover:border-[#E87516]/40 motion-safe:hover:shadow-[0_22px_42px_-18px_rgba(62,46,28,0.18)] lg:rounded-[24px]">
                     <div className="grid flex-1 items-center gap-3 p-3 min-[360px]:grid-cols-12 min-[360px]:gap-2.5 sm:gap-4 sm:p-4 lg:flex lg:flex-col lg:items-stretch lg:gap-0 lg:p-0">
                       {/* Copy block */}
                       <div
@@ -973,16 +986,16 @@ export function HowItWorksSection() {
                       >
                         <span
                           aria-hidden="true"
-                          className="grid size-8 shrink-0 place-items-center rounded-full bg-[#FDE8D0] text-[13px] font-extrabold tabular-nums text-[#E86919] sm:size-10 sm:text-[15.5px] lg:size-8 lg:bg-[#0F3524] lg:text-[13.5px] lg:font-bold lg:text-white xl:size-9 xl:text-[14.5px]"
+                          className="grid size-8 shrink-0 place-items-center rounded-full border border-[#F4D6B8] bg-[#FFF1E3] text-[13px] font-extrabold tabular-nums text-[#C95D0A] sm:size-10 sm:text-[15px] lg:size-8 lg:text-[13px] xl:size-9 xl:text-[14px]"
                         >
                           {step.n}
                         </span>
 
                         <div className="min-w-0 flex-1">
-                          <h3 className="text-[14.5px] font-bold leading-snug tracking-[-0.015em] text-[#13221A] sm:text-[18px] lg:text-[15.5px] xl:text-[17.5px]">
+                          <h3 className="text-[14.5px] font-bold leading-snug tracking-[-0.015em] text-[#172B23] sm:text-[18px] lg:text-[15.5px] xl:text-[17.5px]">
                             {step.title}
                           </h3>
-                          <p className="mt-0.5 text-[11.5px] leading-[1.45] text-[#454841] sm:mt-1 sm:text-[13.5px] lg:mt-1.5 lg:text-[12px] lg:leading-[1.46] xl:text-[12.8px]">
+                          <p className="mt-0.5 text-[11.5px] leading-[1.45] text-[#4F5951] sm:mt-1 sm:text-[13.5px] lg:mt-1.5 lg:text-[12px] lg:leading-[1.46] xl:text-[12.8px]">
                             {step.body}
                           </p>
                         </div>
@@ -991,7 +1004,7 @@ export function HowItWorksSection() {
                         {step.n === '04' ? (
                           <div
                             aria-hidden="true"
-                            className="relative hidden shrink-0 self-center pr-0.5 text-[#114231] min-[500px]:block lg:hidden"
+                            className="relative hidden shrink-0 self-center pr-0.5 text-[#172B23] min-[500px]:block lg:hidden"
                           >
                             <svg
                               viewBox="0 0 36 36"
@@ -1007,7 +1020,7 @@ export function HowItWorksSection() {
                               <path d="M12.5 20.5C14 23.2 16 24.4 18 24.4C20 24.4 22 23.2 23.5 20.5" />
                             </svg>
                             <AccentRays
-                              color="#F26A1B"
+                              color="#E87516"
                               className="absolute -right-2.5 -top-2 size-4"
                             />
                           </div>
@@ -1032,7 +1045,7 @@ export function HowItWorksSection() {
                   {!isLast ? (
                     <span
                       aria-hidden="true"
-                      className="pointer-events-none absolute -bottom-[11px] left-[23.5px] z-30 size-[10px] rounded-full bg-[#F26A1B] ring-2 ring-[#FDF6EB] sm:-bottom-[12px] sm:left-[31.5px] lg:hidden"
+                      className="pointer-events-none absolute -bottom-[11px] left-[23.5px] z-30 size-[10px] rounded-full bg-[#E87516] ring-2 ring-[#FBF8F2] sm:-bottom-[12px] sm:left-[31.5px] lg:hidden"
                     />
                   ) : null}
 
@@ -1040,7 +1053,7 @@ export function HowItWorksSection() {
                   {!isLast ? (
                     <span
                       aria-hidden="true"
-                      className="pointer-events-none absolute left-[calc(100%+10px)] top-1/2 z-30 hidden size-7 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-[#F26A1B] text-white shadow-[0_6px_14px_-4px_rgba(242,106,27,0.62)] lg:grid xl:left-[calc(100%+14px)] xl:size-8"
+                      className="pointer-events-none absolute left-[calc(100%+10px)] top-1/2 z-30 hidden size-7 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-[#E87516] text-white shadow-[0_6px_14px_-4px_rgba(232,117,22,0.58)] lg:grid xl:left-[calc(100%+14px)] xl:size-8"
                     >
                       <svg
                         viewBox="0 0 16 16"
@@ -1063,10 +1076,10 @@ export function HowItWorksSection() {
 
         {/* --------------------------------------- BOTTOM TRUST STRIPS */}
 
-        {/* Desktop 4-pillar peach-cream rounded pill bar */}
+        {/* Desktop 4-pillar crisp white rounded pill bar */}
         <ul
           aria-label="Ordering benefits"
-          className="mx-auto mt-9 hidden max-w-[1000px] grid-cols-4 items-center divide-x divide-[#E5D3B8] rounded-[24px] border border-[#F0DEC4] bg-[#F9ECDA] px-4 py-4 shadow-[0_10px_24px_-20px_rgba(92,58,20,0.22)] lg:grid"
+          className="mx-auto mt-9 hidden max-w-[1000px] grid-cols-4 items-center divide-x divide-[#EFE6D8] rounded-[22px] border border-[#ECE2D4] bg-white px-4 py-4 shadow-[0_8px_24px_-16px_rgba(62,46,28,0.12)] lg:grid"
         >
           {DESKTOP_PILLARS.map((item) => (
             <li key={item.title} className="flex items-center justify-center gap-3 px-3 xl:px-4">
@@ -1074,17 +1087,17 @@ export function HowItWorksSection() {
                 {item.icon}
               </span>
               <div className="min-w-0 leading-tight">
-                <p className="text-[12.5px] font-bold text-[#14251C] xl:text-[13.5px]">{item.title}</p>
-                <p className="mt-0.5 text-[11px] font-medium text-[#424943] xl:text-[11.5px]">{item.sub}</p>
+                <p className="text-[12.5px] font-bold text-[#172B23] xl:text-[13.5px]">{item.title}</p>
+                <p className="mt-0.5 text-[11px] font-medium text-[#4F5951] xl:text-[11.5px]">{item.sub}</p>
               </div>
             </li>
           ))}
         </ul>
 
-        {/* Mobile / tablet compact trust strip matching vertical reference */}
-        <div className="relative z-10 mx-auto mt-6 flex max-w-[780px] flex-col items-start gap-2.5 rounded-[18px] border border-[#E8DEC9] bg-[#F2ECE0]/95 px-4 py-3 min-[430px]:flex-row min-[430px]:items-center min-[430px]:justify-between sm:px-5 sm:py-3.5 lg:hidden">
+        {/* Mobile / tablet compact trust strip */}
+        <div className="relative z-10 mx-auto mt-6 flex max-w-[780px] flex-col items-start gap-2.5 rounded-[18px] border border-[#ECE2D4] bg-white px-4 py-3 shadow-[0_6px_18px_-14px_rgba(62,46,28,0.12)] min-[430px]:flex-row min-[430px]:items-center min-[430px]:justify-between sm:px-5 sm:py-3.5 lg:hidden">
           <div className="flex min-w-0 items-center gap-2.5">
-            <span aria-hidden="true" className="shrink-0 text-[#0F3C2B]">
+            <span aria-hidden="true" className="shrink-0 text-[#E87516]">
               <svg viewBox="0 0 24 24" className="size-6" fill="currentColor">
                 <path d="M12 2.4L4.5 5.4V11.3C4.5 16.2 7.7 20.6 12 22C16.3 20.6 19.5 16.2 19.5 11.3V5.4L12 2.4Z" />
                 <path
@@ -1097,18 +1110,18 @@ export function HowItWorksSection() {
                 />
               </svg>
             </span>
-            <p className="text-[12px] font-medium leading-snug text-[#1C2A22] sm:text-[13.5px]">
+            <p className="text-[12px] font-medium leading-snug text-[#172B23] sm:text-[13.5px]">
               No app download. No hassle. Just great food.
             </p>
           </div>
 
-          <div className="flex w-full shrink-0 items-center border-t border-[#D8CEBC] pt-2 min-[430px]:w-auto min-[430px]:border-l min-[430px]:border-t-0 min-[430px]:pl-4 min-[430px]:pt-0 sm:pl-5">
+          <div className="flex w-full shrink-0 items-center border-t border-[#EFE6D8] pt-2 min-[430px]:w-auto min-[430px]:border-l min-[430px]:border-t-0 min-[430px]:pl-4 min-[430px]:pt-0 sm:pl-5">
             <div className="leading-none">
               <p className="text-[15px] font-extrabold tracking-[-0.025em] sm:text-[17px]">
-                <span className="text-[#0F3C2B]">Auto</span>
-                <span className="text-[#F26A1B]">Dine</span>
+                <span className="text-[#172B23]">Auto</span>
+                <span className="text-[#E87516]">Dine</span>
               </p>
-              <p className="mt-0.5 text-[7px] font-medium tracking-[0.02em] text-[#535750] sm:text-[7.5px]">
+              <p className="mt-0.5 text-[7px] font-medium tracking-[0.02em] text-[#6F746C] sm:text-[7.5px]">
                 Smart Restaurant Solutions
               </p>
             </div>

@@ -10,6 +10,7 @@
 import Link from 'next/link';
 import { OwnerPage, PageHead, btn } from '@/components/owner/chrome';
 import { OpsSurface } from '@/components/owner/OpsSurface';
+import { StaffIcon } from '@/components/owner/KpiGlyph';
 import type { OutletBar } from '@/lib/outlets';
 import { TranslationPanel, type TranslateRowModel } from '@/components/TranslationPanel';
 import type { TranslateData } from '@/lib/db/translate';
@@ -49,7 +50,6 @@ export function MenuTranslateScreen({
       <PageHead
         kicker="AI Menu Studio"
         title="Translate your menu"
-        meta="Original on the left, translated on the right. Nothing saves until you accept it — guests see only saved translations, and always the original when one is missing."
         actions={
           <Link href="/dashboard/menus" className={btn('ghost', 'sm')}>
             Back to the menu editor
@@ -58,11 +58,20 @@ export function MenuTranslateScreen({
       />
 
       {!data || rows.length === 0 ? (
-        <p className="m-0 rounded-[var(--p-r-block)] border border-hair bg-card p-4 text-[13px] text-gink-46">
-          {data
-            ? 'Add dishes to the menu first — a translation needs something to translate.'
-            : 'Connect the database to translate the menu.'}
-        </p>
+        <section className="ledger-empty" aria-label="Nothing to translate yet">
+          <span className="ledger-empty-mark" aria-hidden="true">
+            <StaffIcon name="sparkles" size={22} />
+          </span>
+          <h2>{data ? 'No dishes to translate yet' : 'Database not connected'}</h2>
+          <p>
+            {data
+              ? 'Add dishes to the menu first — a translation needs something to translate.'
+              : 'Connect the database to translate the menu.'}
+          </p>
+          <Link href="/dashboard/menus" className="staff-action-forest">
+            Open menu editor <span aria-hidden="true">→</span>
+          </Link>
+        </section>
       ) : (
         <>
           {configured ? (
