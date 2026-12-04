@@ -1,76 +1,75 @@
 'use client';
 
 import Image from 'next/image';
-import { useEffect, useState } from 'react';
-import { useReducedMotion } from 'framer-motion';
+import { useState } from 'react';
 
 /**
- * The guest menu, played inside the hero phone.
+ * Interactive guest menu preview framed inside the hero smartphone.
  *
- * It is a small, self-contained illustration of the guest's half of the
- * product: filter the menu, add a dish, watch the order total. The autoplay is
- * the page demonstrating itself; it pauses the moment a pointer or keyboard
- * lands on it and stops for good once the visitor takes over, so the demo
- * never fights the person using it. Reduced motion gets the same screen with
- * no autoplay, and every dish here is the sample menu's own dish and price.
+ * Matches the reference hero phone screen cleanly on first paint (The Urban
+ * Table · Table 05 · All / Starters / Mains / Desserts · Butter Chicken,
+ * Paneer Tikka, Masala Pasta) while letting visitors filter tabs and tap +
+ * to build a sample order.
  */
 
-type Category = 'all' | 'starters' | 'mains';
+type Category = 'all' | 'starters' | 'mains' | 'desserts';
 
 const TABS: { id: Category; label: string }[] = [
   { id: 'all', label: 'All' },
   { id: 'starters', label: 'Starters' },
   { id: 'mains', label: 'Mains' },
+  { id: 'desserts', label: 'Desserts' },
 ];
 
-const DISHES = [
+const FEATURED_DISHES = [
+  {
+    id: 'butter-chicken',
+    name: 'Butter Chicken',
+    price: 369,
+    img: '/img/dishes/butter-chicken.jpg',
+    category: 'mains' as const,
+  },
   {
     id: 'paneer-tikka',
     name: 'Paneer Tikka',
-    desc: 'Charred cottage cheese, ajwain marinade',
-    price: 349,
+    price: 249,
     img: '/img/dishes/paneer-tikka.jpg',
     category: 'starters' as const,
   },
   {
-    id: 'hara-bhara',
-    name: 'Hara Bhara Kebab',
-    desc: 'Spinach, green pea and cashew patty',
+    id: 'masala-pasta',
+    name: 'Masala Pasta',
     price: 299,
-    img: '/img/dishes/hara-bhara-kebab.jpg',
-    category: 'starters' as const,
-  },
-  {
-    id: 'butter-chicken',
-    name: 'Butter Chicken',
-    desc: 'Tomato, cashew and butter gravy',
-    price: 469,
-    img: '/img/dishes/butter-chicken.jpg',
+    img: '/img/dishes/masala-pasta.jpg',
     category: 'mains' as const,
   },
 ];
 
-type Step =
-  | { kind: 'reset' }
-  | { kind: 'wait' }
-  | { kind: 'tab'; id: Category }
-  | { kind: 'toggle'; id: string };
-
-/* Nine seconds, one second per step: reset, add a starter, narrow to starters,
-   add a second, widen back out, add a main, then hold the finished order while
-   the ticket sits readable on screen. */
-const SCRIPT: Step[] = [
-  { kind: 'reset' },
-  { kind: 'wait' },
-  { kind: 'toggle', id: 'paneer-tikka' },
-  { kind: 'tab', id: 'starters' },
-  { kind: 'toggle', id: 'hara-bhara' },
-  { kind: 'tab', id: 'all' },
-  { kind: 'toggle', id: 'butter-chicken' },
-  { kind: 'wait' },
-  { kind: 'wait' },
+const EXTRA_DISHES = [
+  {
+    id: 'hara-bhara',
+    name: 'Hara Bhara Kebab',
+    price: 219,
+    img: '/img/dishes/hara-bhara-kebab.jpg',
+    category: 'starters' as const,
+  },
+  {
+    id: 'gulab-jamun',
+    name: 'Gulab Jamun',
+    price: 149,
+    img: '/img/dishes/gulab-jamun.jpg',
+    category: 'desserts' as const,
+  },
+  {
+    id: 'rasmalai',
+    name: 'Kesar Rasmalai',
+    price: 179,
+    img: '/img/dishes/rasmalai.jpg',
+    category: 'desserts' as const,
+  },
 ];
-const STEP_MS = 1000;
+
+const ALL_DISHES = [...FEATURED_DISHES, ...EXTRA_DISHES];
 
 function toggleItem(cart: Record<string, number>, id: string) {
   const next = { ...cart };
@@ -80,193 +79,201 @@ function toggleItem(cart: Record<string, number>, id: string) {
 }
 
 export function HeroMenuDemo() {
-  const reduce = useReducedMotion();
   const [tab, setTab] = useState<Category>('all');
   const [cart, setCart] = useState<Record<string, number>>({});
-  const [hovered, setHovered] = useState(false);
-  const [focused, setFocused] = useState(false);
-  const [hidden, setHidden] = useState(false);
-  const [auto, setAuto] = useState(true);
-  const [manual, setManual] = useState(false);
-  const [step, setStep] = useState(0);
+  const [interacted, setInteracted] = useState(false);
 
-  const running = auto && !hovered && !focused && !hidden && !reduce;
+  const visible =
+    tab === 'all'
+      ? FEATURED_DISHES
+      : ALL_DISHES.filter((dish) => dish.category === tab);
 
-  useEffect(() => {
-    if (!running) return;
-    const id = window.setInterval(() => setStep((s) => (s + 1) % SCRIPT.length), STEP_MS);
-    return () => window.clearInterval(id);
-  }, [running]);
-
-  useEffect(() => {
-    if (!auto || reduce) return;
-    const action = SCRIPT[step];
-    if (action.kind === 'tab') setTab(action.id);
-    else if (action.kind === 'toggle') setCart((c) => toggleItem(c, action.id));
-    else if (action.kind === 'reset') {
-      setTab('all');
-      setCart({});
-    }
-  }, [step, auto, reduce]);
-
-  useEffect(() => {
-    const onVisibility = () => setHidden(document.hidden);
-    onVisibility();
-    document.addEventListener('visibilitychange', onVisibility);
-    return () => document.removeEventListener('visibilitychange', onVisibility);
-  }, []);
-
-  const takeOver = () => {
-    setAuto(false);
-    setManual(true);
-  };
-
-  const visible = tab === 'all' ? DISHES : DISHES.filter((dish) => dish.category === tab);
   const count = Object.values(cart).reduce((sum, qty) => sum + qty, 0);
-  const total = DISHES.reduce((sum, dish) => sum + (cart[dish.id] ?? 0) * dish.price, 0);
+  const total = ALL_DISHES.reduce((sum, dish) => sum + (cart[dish.id] ?? 0) * dish.price, 0);
 
   return (
     <div
-      className="relative mx-auto w-full"
+      className="relative mx-auto w-full select-none"
       data-menu-demo
       role="group"
       aria-label="Interactive demo of the guest menu"
-      onPointerEnter={() => setHovered(true)}
-      onPointerLeave={() => setHovered(false)}
-      onFocusCapture={() => setFocused(true)}
-      onBlurCapture={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFocused(false);
-      }}
     >
-      <div className="relative z-10 rounded-[34px] border border-white/80 bg-white/90 p-2 shadow-[0_36px_70px_-32px_rgba(31,77,58,0.35)] ring-1 ring-forest/[0.04] backdrop-blur">
-        <div className="overflow-hidden rounded-[27px] bg-ink ring-1 ring-gink-07">
-          <div className="flex items-center justify-between px-4 pt-2.5 text-[10px] text-mute-dim">
-            <span>9:41</span>
-            <span className="h-1.5 w-16 rounded-full bg-gink-12" />
-            <span>5G</span>
-          </div>
+      {/* Realistic dark metallic iPhone bezel */}
+      <div className="relative rounded-[38px] bg-gradient-to-br from-[#3a3835] via-[#121312] to-[#2c2b29] p-[3px] shadow-[0_40px_85px_-22px_rgba(9,28,22,0.68),0_14px_30px_-14px_rgba(9,28,22,0.45)] sm:rounded-[46px]">
+        {/* Side hardware button details */}
+        <span aria-hidden="true" className="absolute -left-[3px] top-[96px] h-7 w-[3px] rounded-l-full bg-[#2b2a28] sm:top-[106px] sm:h-8" />
+        <span aria-hidden="true" className="absolute -left-[3px] top-[138px] h-10 w-[3px] rounded-l-full bg-[#2b2a28] sm:top-[152px] sm:h-12" />
+        <span aria-hidden="true" className="absolute -right-[3px] top-[122px] h-14 w-[3px] rounded-r-full bg-[#2b2a28] sm:top-[136px] sm:h-16" />
 
-          <div className="flex items-center justify-between px-4 pb-2 pt-3">
-            <div>
-              <p className="text-[9px] uppercase tracking-[0.18em] text-forest">Table 05</p>
-              <p className="mt-1 text-[15px] font-medium tracking-tight">The Urban Table</p>
-              <p className="text-[10px] text-mute-dim">North Indian · dine-in</p>
+        <div className="rounded-[35px] bg-[#0e0f0e] p-[7px] sm:rounded-[43px] sm:p-[9px]">
+          <div className="relative overflow-hidden rounded-[29px] bg-[#FCF7EF] text-[#112822] sm:rounded-[35px]">
+            {/* Top speaker hairline */}
+            <span
+              aria-hidden="true"
+              className="absolute left-1/2 top-[6px] h-[3.5px] w-12 -translate-x-1/2 rounded-full bg-[#1a1c1b]/18 sm:w-14"
+            />
+
+            {/* Status bar */}
+            <div className="flex items-center justify-between px-4 pb-1 pt-3.5 text-[11px] font-semibold tracking-tight text-[#162822] sm:px-6 sm:pt-4 sm:text-[12px]">
+              <span className="tnum">9:41</span>
+              <span aria-hidden="true" className="flex items-center gap-1.5 text-[#162822]">
+                {/* Signal bars */}
+                <svg viewBox="0 0 16 11" width="15" height="10" fill="currentColor">
+                  <rect x="0" y="7.5" width="2.6" height="3.5" rx="0.8" />
+                  <rect x="4" y="5.5" width="2.6" height="5.5" rx="0.8" />
+                  <rect x="8" y="3" width="2.6" height="8" rx="0.8" />
+                  <rect x="12" y="0.5" width="2.6" height="10.5" rx="0.8" />
+                </svg>
+                {/* Wi-Fi */}
+                <svg viewBox="0 0 15 11" width="14" height="10" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
+                  <path d="M1.5 3.6a9.5 9.5 0 0 1 12 0" />
+                  <path d="M4 6.4a5.8 5.8 0 0 1 7 0" />
+                  <circle cx="7.5" cy="9.2" r="1.1" fill="currentColor" stroke="none" />
+                </svg>
+                {/* Battery */}
+                <svg viewBox="0 0 22 11" width="21" height="10" fill="none">
+                  <rect x="0.7" y="1.1" width="18" height="8.8" rx="2.4" stroke="currentColor" strokeWidth="1.2" />
+                  <rect x="2.4" y="2.8" width="13.5" height="5.4" rx="1.2" fill="currentColor" />
+                  <rect x="19.6" y="3.7" width="1.7" height="3.6" rx="0.8" fill="currentColor" opacity="0.65" />
+                </svg>
+              </span>
             </div>
-            <span aria-hidden="true" className="grid h-8 w-8 place-items-center rounded-full bg-ink-soft text-mute">✕</span>
-          </div>
 
-          <div className="flex gap-1 overflow-hidden px-4 pb-3 text-[9px]" role="group" aria-label="Filter the demo menu">
-            {TABS.map((entry) => (
-              <button
-                key={entry.id}
-                type="button"
-                aria-pressed={tab === entry.id}
-                onClick={() => {
-                  takeOver();
-                  setTab(entry.id);
-                }}
-                className={
-                  tab === entry.id
-                    ? 'whitespace-nowrap rounded-full bg-forest px-2 py-1 font-medium text-white transition-colors duration-200 motion-reduce:transition-none'
-                    : 'whitespace-nowrap rounded-full bg-ink-soft px-2 py-1 text-mute transition-colors duration-200 hover:text-cream motion-reduce:transition-none'
-                }
-              >
-                {entry.label}
-              </button>
-            ))}
-          </div>
+            {/* Restaurant header */}
+            <div className="flex items-center justify-between px-4 pb-2.5 pt-2.5 sm:px-5 sm:pb-3 sm:pt-3.5">
+              <div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
+                <span aria-hidden="true" className="grid size-7 shrink-0 place-items-center text-[#FF6B1A] sm:size-8">
+                  <svg viewBox="0 0 24 24" width="21" height="21" fill="currentColor">
+                    <path d="M11.6 2.5c.8 0 1.5.7 1.5 1.5v5.6l.5-.1c.8-.2 1.6.2 1.9.9l.4-.1c.8-.2 1.6.3 1.9 1.1.7-.1 1.4.4 1.6 1.2l.4 2.1c.4 2.2-.3 4.5-1.9 6-.9.8-2.1 1.3-3.4 1.3h-3.4c-1.8 0-3.4-.9-4.3-2.4l-2.3-3.8c-.4-.7-.2-1.7.5-2.1.7-.4 1.6-.2 2.1.4l1.5 1.8V4c0-.8.7-1.5 1.5-1.5h1.5Z" />
+                  </svg>
+                </span>
+                <div className="min-w-0">
+                  <p className="truncate text-[15px] font-bold leading-tight tracking-[-0.02em] text-[#102822] sm:text-[17px]">
+                    The Urban Table
+                  </p>
+                  <p className="mt-0.5 text-[11px] font-medium text-[#52605A] sm:text-[11.5px]">Table 05</p>
+                </div>
+              </div>
+              <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center text-[#132E27]">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                  <circle cx="11" cy="11" r="7" />
+                  <path d="m20 20-3.6-3.6" />
+                </svg>
+              </span>
+            </div>
 
-          <ul className="space-y-1.5 px-3">
-            {visible.map((dish) => {
-              const inCart = Boolean(cart[dish.id]);
-              return (
-                <li
-                  key={dish.id}
-                  data-menu-dish
-                  className={
-                    inCart
-                      ? 'flex items-center gap-2 rounded-xl border border-forest/25 bg-forest-soft p-1.5 transition-colors duration-200 motion-reduce:transition-none'
-                      : 'flex items-center gap-2 rounded-xl border border-hair bg-white p-1.5 transition-colors duration-200 motion-reduce:transition-none'
-                  }
-                >
-                  <div className="relative size-12 shrink-0 overflow-hidden rounded-lg">
-                    <Image src={dish.img} alt="" fill sizes="48px" className="object-cover" />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-[11.5px] font-medium">{dish.name}</p>
-                    <p className="truncate text-[9.5px] leading-snug text-mute-dim">{dish.desc}</p>
-                    <p className="mt-0.5 text-[11.5px] font-medium text-forest">
-                      ₹<span className="tnum">{dish.price}</span>
-                    </p>
-                  </div>
+            {/* Category filter pills */}
+            <div
+              className="flex flex-wrap items-center gap-1 px-4 pb-2.5 pt-0.5 sm:flex-nowrap sm:gap-1.5 sm:px-5 sm:pb-3 sm:pt-1"
+              role="group"
+              aria-label="Filter the demo menu"
+            >
+              {TABS.map((entry) => {
+                const active = tab === entry.id;
+                return (
                   <button
+                    key={entry.id}
                     type="button"
+                    aria-pressed={active}
                     onClick={() => {
-                      takeOver();
-                      setCart((c) => toggleItem(c, dish.id));
+                      setInteracted(true);
+                      setTab(entry.id);
                     }}
-                    aria-pressed={inCart}
-                    aria-label={
-                      inCart ? `Remove ${dish.name} from the sample order` : `Add ${dish.name} to the sample order`
-                    }
                     className={
-                      inCart
-                        ? 'relative grid size-7 shrink-0 place-items-center rounded-full bg-brass text-[12px] text-ink after:absolute after:-inset-2 after:content-[""] transition-colors duration-200 motion-reduce:transition-none'
-                        : 'relative grid size-7 shrink-0 place-items-center rounded-full bg-forest text-[13px] text-white after:absolute after:-inset-2 after:content-[""] transition-colors duration-200 hover:bg-forest-strong motion-reduce:transition-none'
+                      active
+                        ? 'whitespace-nowrap rounded-full bg-[#123D31] px-2.5 py-1 text-[10.5px] font-semibold text-white transition-colors duration-200 sm:px-3.5 sm:py-1.5 sm:text-[11.5px]'
+                        : 'whitespace-nowrap rounded-full bg-[#F1EAE0] px-2.5 py-1 text-[10.5px] font-medium text-[#2A3B36] transition-colors duration-200 hover:bg-[#E7DEC9] sm:px-3 sm:py-1.5 sm:text-[11.5px]'
                     }
                   >
-                    {inCart ? '✓' : '+'}
+                    {entry.label}
                   </button>
-                </li>
-              );
-            })}
-          </ul>
-
-          <div className="relative h-[52px] px-3 pb-3">
-            <p
-              aria-hidden="true"
-              className={
-                count === 0
-                  ? 'pt-2 text-[9.5px] text-mute-dim opacity-100 transition-opacity duration-200 motion-reduce:transition-none'
-                  : 'pt-2 text-[9.5px] text-mute-dim opacity-0 transition-opacity duration-200 motion-reduce:transition-none'
-              }
-            >
-              Sample order · tap a dish to begin
-            </p>
-            <div
-              className={
-                count > 0
-                  ? 'absolute inset-x-3 bottom-3 flex h-10 items-center justify-between rounded-xl bg-forest px-3 text-white opacity-100 transition-[opacity,transform] duration-300 ease-out motion-reduce:transition-none'
-                  : 'pointer-events-none absolute inset-x-3 bottom-3 flex h-10 translate-y-1.5 items-center justify-between rounded-xl bg-forest px-3 text-white opacity-0 transition-[opacity,transform] duration-300 ease-out motion-reduce:transition-none'
-              }
-            >
-              <span className="text-[10.5px] font-medium">
-                {count} {count === 1 ? 'dish' : 'dishes'}
-              </span>
-              <span className="text-[11.5px] font-medium tnum">₹{total.toLocaleString('en-IN')}</span>
-              <span aria-hidden="true" className="rounded-full bg-white/15 px-2 py-0.5 text-[9px] tracking-[0.08em] uppercase">
-                Review
-              </span>
+                );
+              })}
             </div>
-            <p aria-live={manual ? 'polite' : 'off'} className="sr-only">
-              {count === 0
-                ? 'No dishes in the sample order'
-                : `${count} ${count === 1 ? 'dish' : 'dishes'} in the sample order`}
-            </p>
-          </div>
-        </div>
-      </div>
 
-      {/* The table card, because the whole product starts with one. */}
-      <div aria-hidden="true" className="absolute -bottom-5 -left-9 hidden rounded-2xl border border-white/80 bg-white/90 p-3 shadow-[0_18px_36px_-24px_rgba(31,77,58,0.4)] backdrop-blur sm:block">
-        <div className="grid h-14 w-14 place-items-center rounded-lg bg-ink ring-1 ring-gink-07">
-          <div className="grid grid-cols-5 gap-0.5">
-            {Array.from({ length: 25 }).map((_, i) => (
-              <span key={i} className={`h-1.5 w-1.5 ${i % 3 === 0 || i % 7 === 0 ? 'bg-cream' : 'bg-transparent'}`} />
-            ))}
+            {/* Dish rows */}
+            <ul className="divide-y divide-[#ECE3D6] px-4 pb-3 sm:px-5 sm:pb-4">
+              {visible.map((dish) => {
+                const inCart = Boolean(cart[dish.id]);
+                return (
+                  <li
+                    key={dish.id}
+                    data-menu-dish
+                    className="flex items-center gap-3 py-2.5 sm:gap-3.5 sm:py-3.5"
+                  >
+                    <div className="relative size-[52px] shrink-0 overflow-hidden rounded-[12px] bg-[#EAE0D0] shadow-[0_6px_14px_-8px_rgba(30,20,10,0.45)] sm:size-[64px] sm:rounded-[14px]">
+                      <Image
+                        src={dish.img}
+                        alt=""
+                        fill
+                        sizes="68px"
+                        className="object-cover"
+                      />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-[13px] font-bold leading-snug tracking-[-0.01em] text-[#112822] sm:text-[14px]">
+                        {dish.name}
+                      </p>
+                      <p className="mt-0.5 text-[12.5px] font-bold text-[#1B3A31] sm:mt-1 sm:text-[13.5px]">
+                        ₹<span className="tnum">{dish.price}</span>
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setInteracted(true);
+                        setCart((c) => toggleItem(c, dish.id));
+                      }}
+                      aria-pressed={inCart}
+                      aria-label={
+                        inCart
+                          ? `Remove ${dish.name} from the sample order`
+                          : `Add ${dish.name} to the sample order`
+                      }
+                      className={
+                        inCart
+                          ? 'relative grid size-8 shrink-0 place-items-center rounded-full bg-[#FF6B1A] text-[14px] font-bold text-white transition-colors duration-200 after:absolute after:-inset-2 after:content-[""]'
+                          : 'relative grid size-8 shrink-0 place-items-center rounded-full bg-[#123D31] text-[17px] leading-none font-medium text-white transition-colors duration-200 hover:bg-[#0C2E24] after:absolute after:-inset-2 after:content-[""]'
+                      }
+                    >
+                      {inCart ? '✓' : '+'}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+
+            {/* Bottom bar area: stays quiet and airy like the reference until a visitor taps a dish */}
+            <div className="relative h-[54px] px-4 pb-3 sm:h-[60px] sm:px-5 sm:pb-4">
+              <p className="sr-only">Sample order · tap a dish to begin</p>
+              <div
+                className={
+                  count > 0
+                    ? 'flex h-11 items-center justify-between rounded-2xl bg-[#123D31] px-4 text-white opacity-100 transition-[opacity,transform] duration-300 ease-out'
+                    : 'pointer-events-none flex h-11 translate-y-2 items-center justify-between rounded-2xl bg-[#123D31] px-4 text-white opacity-0 transition-[opacity,transform] duration-300 ease-out'
+                }
+              >
+                <span className="text-[11.5px] font-medium">
+                  {count} {count === 1 ? 'dish' : 'dishes'}
+                </span>
+                <span className="text-[12.5px] font-bold tnum">
+                  ₹{total.toLocaleString('en-IN')}
+                </span>
+                <span
+                  aria-hidden="true"
+                  className="rounded-full bg-white/15 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.08em]"
+                >
+                  Review
+                </span>
+              </div>
+              <p aria-live={interacted ? 'polite' : 'off'} className="sr-only">
+                {count === 0
+                  ? 'No dishes in the sample order'
+                  : `${count} ${count === 1 ? 'dish' : 'dishes'} in the sample order`}
+              </p>
+            </div>
           </div>
         </div>
-        <p className="mt-2 text-center text-[9px] uppercase tracking-[0.14em] text-mute">Table 05</p>
       </div>
     </div>
   );

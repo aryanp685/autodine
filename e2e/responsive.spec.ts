@@ -79,9 +79,97 @@ async function assertNoSidewaysScroll(page: Page, where: string) {
   ).toBeLessThanOrEqual(1);
 }
 
+async function settleLandingPage(page: Page, where: string) {
+  // Dismiss first-visit splash veil the same way a visitor does (without shifting focus).
+  const splash = page.locator('[data-splash]');
+  if ((await splash.count()) > 0) {
+    await page.mouse.wheel(0, 12).catch(() => {});
+    await splash.waitFor({ state: 'detached', timeout: 8_000 }).catch(() => {});
+  }
+
+  // Sweep down the document so lazy images decode and scroll-triggered reveals finish.
+  await page.evaluate(async () => {
+    const step = Math.max(320, Math.round(window.innerHeight * 0.7));
+    for (let y = 0; y <= document.documentElement.scrollHeight; y += step) {
+      window.scrollTo(0, y);
+      await new Promise((r) => setTimeout(r, 90));
+    }
+    window.scrollTo(0, 0);
+    const pending = Array.from(document.querySelectorAll('img')).filter((img) => {
+      const r = img.getBoundingClientRect();
+      return r.width >= 8 && r.height >= 8 && !img.complete;
+    });
+    await Promise.race([
+      Promise.all(
+        pending.map(
+          (img) =>
+            new Promise((resolve) => {
+              img.addEventListener('load', resolve, { once: true });
+              img.addEventListener('error', resolve, { once: true });
+            }),
+        ),
+      ),
+      new Promise((resolve) => setTimeout(resolve, 4000)),
+    ]);
+  });
+  await page.waitForTimeout(800);
+
+  // Verify visible images loaded cleanly and header links do not collide.
+  const audit = await page.evaluate(() => {
+    const brokenImages: string[] = [];
+    for (const img of Array.from(document.querySelectorAll('img'))) {
+      const r = img.getBoundingClientRect();
+      if (r.width >= 8 && r.height >= 8 && (!img.complete || img.naturalWidth === 0)) {
+        brokenImages.push(img.getAttribute('src') ?? '(no src)');
+      }
+    }
+
+    const header = document.querySelector('header');
+    const navOverlaps: string[] = [];
+    if (header) {
+      const controls = Array.from(header.querySelectorAll('a, button')).filter((el) => {
+        const r = el.getBoundingClientRect();
+        return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden';
+      });
+      for (let i = 0; i < controls.length; i++) {
+        const a = controls[i].getBoundingClientRect();
+        for (let j = i + 1; j < controls.length; j++) {
+          const b = controls[j].getBoundingClientRect();
+          const overlapX = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+          const overlapY = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+          if (overlapX > 2 && overlapY > 2) {
+            navOverlaps.push(
+              `${(controls[i].textContent ?? '').trim()} <-> ${(controls[j].textContent ?? '').trim()}`,
+            );
+          }
+        }
+      }
+    }
+
+    const hiddenSections: string[] = [];
+    for (const id of ['why', 'product', 'how', 'screens', 'pricing']) {
+      const el = document.getElementById(id);
+      if (!el) {
+        hiddenSections.push(`missing:#${id}`);
+        continue;
+      }
+      const r = el.getBoundingClientRect();
+      if (r.height < 100 || Number(getComputedStyle(el).opacity) < 0.9) {
+        hiddenSections.push(`#${id}(h=${Math.round(r.height)},op=${getComputedStyle(el).opacity})`);
+      }
+    }
+
+    return { brokenImages, navOverlaps, hiddenSections };
+  });
+
+  expect(audit.brokenImages, `${where}: broken images`).toEqual([]);
+  expect(audit.navOverlaps, `${where}: overlapping header controls`).toEqual([]);
+  expect(audit.hiddenSections, `${where}: missing or hidden landing sections`).toEqual([]);
+}
+
 for (const route of ROUTES) {
-  // Each case visits five widths and captures full-page evidence.
-test.describe.configure({ timeout: 90_000 });
+  // Each case visits seven widths and captures full-page evidence.
+test.describe.configure({ timeout: 120_000 });
 
 test(`responsive: ${route.slug} holds from 320px to 1440px`, async ({ page }) => {
     for (const vp of VIEWPORTS) {
@@ -95,6 +183,9 @@ test(`responsive: ${route.slug} holds from 320px to 1440px`, async ({ page }) =>
       if (route.app) await waitForAppReady(page);
 
       const where = `${route.slug} @ ${vp.label} (${vp.width}px)`;
+      if (route.slug === 'landing') {
+        await settleLandingPage(page, where);
+      }
 
       await assertNoSidewaysScroll(page, where);
 

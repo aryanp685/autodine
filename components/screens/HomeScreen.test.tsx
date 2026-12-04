@@ -46,68 +46,62 @@ describe('home', () => {
     expect(section).not.toContain('text-plum');
   });
 
-  it('renders three ordered process cards with accessible, light styling', () => {
+  it('renders the 4-step scan-to-service showcase with accessible, non-interactive mockups', () => {
     const section = home.match(/<section[^>]*id="how"[\s\S]*?<\/section>/)?.[0] ?? '';
     expect(section).toContain('aria-labelledby="how-heading"');
-    expect(section).toContain('bg-white');
-    expect(section.match(/data-service-step=/g)).toHaveLength(3);
-    expect(section).toContain('aria-label="Restaurant service in three steps"');
-    expect(section).toContain('Before service');
-    expect(section).toContain('What you need to get started');
-    expect(section).toContain('Payment recorded by staff.');
-    expect(section).toContain('href="/#screens"');
-    expect(section).not.toContain('<button');
-    expect(section.match(/<h3/g)).toHaveLength(3);
-    expect(section).toContain('STEP 01');
-    expect(section).toContain('STEP 03');
-    expect(section).toContain('connected phone');
-    expect(section).toContain('md:grid-cols-3');
+    expect(section).toContain('From Scan to Service');
+    expect(section).toContain('4 Simple Steps.');
+    expect(section.match(/data-service-step=/g)).toHaveLength(4);
+    expect(section).toContain('aria-label="Restaurant service in four steps"');
+    expect(section.match(/<h3/g)).toHaveLength(4);
+    for (const title of [
+      'Scan the QR Code',
+      'Browse the Menu',
+      'Place Your Order',
+      'Enjoy Your Meal',
+    ]) {
+      expect(section).toContain(title);
+    }
+    expect(section).toContain('No App Download');
+    expect(section).toContain('Safe &amp; Secure');
+    expect(section).toContain('Faster Service');
+    expect(section).toContain('Smart Restaurant');
+    expect(section).toContain('No app download. No hassle. Just great food.');
+    expect(section).toContain('lg:grid-cols-4');
     expect(section).toContain('motion-safe:hover:');
-    expect(section).not.toContain('instantly');
+    expect(section).not.toContain('<button');
     expect(section).not.toContain('text-plum');
   });
 
-  it('tells one illustrative order’s hand-off without depending on the pin', () => {
-    const section =
-      home.match(/<section[^>]*aria-labelledby="loop-heading"[\s\S]*?<\/section>/)?.[0] ?? '';
-    expect(section).toContain('data-loop');
-    expect(section.match(/data-loop-station/g)).toHaveLength(3);
-    expect(section).toContain('data-loop-ticket');
-    expect(section).toContain('Illustrative order');
-    expect(section).toContain('AD-1042');
-    expect(section).toContain('Nothing is charged online.');
-    for (const status of ['Order sent', 'Preparing', 'Awaiting payment']) {
-      expect(section).toContain(status);
-    }
-    expect(section).not.toContain('<button');
-    expect(section).not.toContain('instantly');
-    expect(section).not.toContain('text-plum');
+  it('omits the removed dark hand-off loop band and 3D rotating ring', () => {
+    expect(home).not.toContain('data-loop');
+    expect(home).not.toContain('AD-1042');
+    expect(home).not.toContain('data-product-scene');
   });
 
   it('plays the sample menu in the hero as an honest, tappable preview', () => {
     const section = home.match(/<section[^>]*data-hero[\s\S]*?<\/section>/)?.[0] ?? '';
     expect(section).toContain('data-menu-demo');
     expect(section).toContain('aria-label="Interactive demo of the guest menu"');
-    expect(section.match(/data-menu-dish/g)).toHaveLength(6);
+    expect(section.match(/data-menu-dish/g)).toHaveLength(3);
     expect(section).toContain('aria-pressed="true"');
-    expect(section).toContain('Paneer Tikka');
     expect(section).toContain('Butter Chicken');
+    expect(section).toContain('Paneer Tikka');
+    expect(section).toContain('Masala Pasta');
     expect(section).toContain('Sample order');
     expect(section).toContain('Live demo · sample dishes and prices');
     expect(section).not.toMatch(/pay now|pay online|checkout/i);
   });
 
-  it('labels product mockups honestly and keeps decorative controls out of the tab order', () => {
+  it('keeps product mockups clean and decorative controls out of the tab order', () => {
     const section = home.match(/<section[^>]*id="screens"[\s\S]*?<\/section>/)?.[0] ?? '';
     expect(section).toContain('aria-labelledby="screens-heading"');
-    expect(section).toContain('Illustrative screens');
     expect(section.match(/data-tour-panel/g)).toHaveLength(3);
     expect(section.match(/aria-hidden="true"/g)?.length).toBeGreaterThanOrEqual(3);
     expect(section).not.toContain('<button');
     expect(section).toContain('Counter bill');
     expect(section).toContain('Recorded as paid');
     expect(section).toContain('Outstanding');
-    expect(section).toContain('does not automatically mark its bill as paid');
     expect(section).toContain('motion-safe:hover:');
     expect(section).toContain('href="/signup"');
     expect(section).toContain('focus-visible:outline-offset-4');
@@ -120,7 +114,6 @@ describe('home', () => {
     expect(section.match(/data-product-benefit/g)).toHaveLength(4);
     expect(section.match(/<h3/g)).toHaveLength(4);
     for (const role of ['For your guests','For the kitchen','For the menu manager','For the counter']) expect(section).toContain(role);
-    expect(section).toContain('An order placed is not a payment received.');
     expect(section).toContain('href="/#screens"');
     expect(section).toContain('motion-safe:hover:');
     expect(section).toContain('data-stagger');
@@ -138,7 +131,6 @@ describe('home', () => {
     expect(tail).toContain('href="/terms"');
     expect(tail).not.toContain('ink="#f7f3ea"');
     expect(home).toContain('data-menu-demo');
-    expect(home).toContain('rgba(255,255,255,0.24)');
   });
 
   it('drops the trust and status sections and links billing questions to pricing', () => {
@@ -146,8 +138,7 @@ describe('home', () => {
     expect(home).not.toContain('id="status"');
     expect(home).not.toContain('href="/#status"');
     expect(home).not.toContain('things work.');
-    expect(home).toContain(`Start your ${TRIAL_DAYS}-day trial`);
-    expect(home).toContain('No card needed at signup');
+    expect(home).toContain(`Start ${TRIAL_DAYS}-day trial`);
     expect(home).toContain('href="/pricing#questions"');
   });
 
@@ -157,12 +148,11 @@ describe('home', () => {
     expect(home).toContain('href="/pricing#plan-business"');
   });
 
-  it('indexes the sections once and marks only the forest bands as dark', () => {
+  it('indexes the sections once', () => {
     expect(home.match(/data-section-rail/g)).toHaveLength(1);
     for (const id of ['how', 'screens', 'product', 'pricing']) {
       expect(home).toContain(`href="#${id}"`);
     }
-    expect(home.match(/data-rail-tone="dark"/g)).toHaveLength(1);
   });
 });
 

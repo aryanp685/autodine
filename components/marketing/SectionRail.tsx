@@ -12,9 +12,9 @@ import { useEffect, useState } from 'react';
  */
 
 const SECTIONS = [
+  { id: 'product', label: 'Product' },
   { id: 'how', label: 'How' },
   { id: 'screens', label: 'Screens' },
-  { id: 'product', label: 'Product' },
   { id: 'pricing', label: 'Pricing' },
 ] as const;
 
@@ -63,7 +63,7 @@ export function SectionRail() {
     <nav
       aria-label="Page sections"
       data-section-rail
-      className="fixed top-1/2 right-4 z-40 hidden -translate-y-1/2 xl:block 2xl:right-6"
+      className="fixed top-1/2 right-4 z-40 hidden -translate-y-1/2 2xl:right-6 2xl:block"
     >
       <ol className="flex flex-col items-end">
         {SECTIONS.map((section) => {
