@@ -39,6 +39,14 @@ import { TRIAL_DAYS } from '@/lib/trial';
  * the phone drift are CSS-only and opt in through the same media query.
  */
 
+/**
+ * Footer links: a full 44 px touch row on phones (two columns keep the footer
+ * short), compact inline text from `sm` up, and the same visible focus ring as
+ * every other link on the page.
+ */
+const FOOTER_LINK =
+  'inline-flex min-h-11 items-center py-1 transition-colors hover:text-brass-strong focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brass sm:min-h-0';
+
 const FEATURES = [
   {
     title: 'Let guests take their time.',
@@ -949,19 +957,19 @@ function Close() {
             <BrandLockup variant="stacked" height={80} className="hidden sm:block" />
             <p className="mt-3 max-w-[44ch] text-[12px] leading-relaxed text-mute-dim">
               AutoDine — operated by Aryan Prashant Patil ·{' '}
-              <a href="mailto:iamjarvis9896@gmail.com" className="break-all underline decoration-[#C9B79C] underline-offset-2 transition-colors hover:text-brass-strong sm:break-normal">
+              <a href="mailto:iamjarvis9896@gmail.com" className="break-all rounded-sm underline decoration-[#C9B79C] underline-offset-2 transition-colors hover:text-brass-strong focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brass sm:break-normal">
                 iamjarvis9896@gmail.com
               </a>
             </p>
           </div>
 
-          <nav aria-label="Footer" className="grid grid-cols-2 gap-x-6 gap-y-2.5 text-[13px] text-mute sm:flex sm:flex-wrap sm:gap-x-7 sm:gap-y-3 sm:text-[12.5px]">
-            <Link href="/pricing#questions" className="py-1 transition-colors hover:text-brass-strong focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brass">How billing works</Link>
-            <Link href="/pricing" className="py-1 transition-colors hover:text-brass-strong focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brass">Pricing</Link>
-            <Link href="/login" prefetch={false} className="py-1 transition-colors hover:text-brass-strong focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brass">Sign in</Link>
-            <AuthHandoffLink href="/signup" className="py-1 transition-colors hover:text-brass-strong focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brass">Create account</AuthHandoffLink>
-            <Link href="/privacy" className="py-1 transition-colors hover:text-brass-strong">Privacy</Link>
-            <Link href="/terms" className="py-1 transition-colors hover:text-brass-strong">Terms</Link>
+          <nav aria-label="Footer" className="grid grid-cols-2 gap-x-6 gap-y-1 text-[13px] text-mute sm:flex sm:flex-wrap sm:gap-x-7 sm:gap-y-3 sm:text-[12.5px]">
+            <Link href="/pricing#questions" className={FOOTER_LINK}>How billing works</Link>
+            <Link href="/pricing" className={FOOTER_LINK}>Pricing</Link>
+            <Link href="/login" prefetch={false} className={FOOTER_LINK}>Sign in</Link>
+            <AuthHandoffLink href="/signup" className={FOOTER_LINK}>Create account</AuthHandoffLink>
+            <Link href="/privacy" className={FOOTER_LINK}>Privacy</Link>
+            <Link href="/terms" className={FOOTER_LINK}>Terms</Link>
           </nav>
         </div>
       </div>

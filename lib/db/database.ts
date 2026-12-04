@@ -1646,6 +1646,53 @@ export type Database = {
         };
         Returns: Json;
       };
+      /** Durable transactional-email outbox: claim due rows for one drain pass. */
+      claim_notifications: {
+        Args: {
+          p_limit?: number;
+        };
+        Returns: {
+          id: string;
+          restaurant_id: string | null;
+          kind: string;
+          recipient: string;
+          payload: Json;
+          status: string;
+          attempts: number;
+          next_attempt_at: string;
+          claimed_at: string | null;
+          sent_at: string | null;
+          last_error: string | null;
+          created_at: string;
+        }[];
+      };
+      /** Record one claimed row's outcome; returns sent, retry, dead or missing. */
+      finish_notification: {
+        Args: {
+          p_id: string;
+          p_ok: boolean;
+          p_error?: string | null;
+          p_max_attempts?: number;
+        };
+        Returns: string;
+      };
+      /** Claim one specific row for an immediate send. */
+      begin_notification: {
+        Args: {
+          p_id: string;
+        };
+        Returns: boolean;
+      };
+      /** Queue one transactional email; deduplicated while still unsent. */
+      enqueue_notification: {
+        Args: {
+          p_restaurant_id: string | null;
+          p_kind: string;
+          p_recipient: string;
+          p_payload?: Json;
+        };
+        Returns: string;
+      };
     };
     Enums: {
       member_role: MemberRole;

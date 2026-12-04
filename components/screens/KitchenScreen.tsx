@@ -307,15 +307,68 @@ function Items({ order, compact }: { order: BoardTicket; compact?: boolean }) {
                 sound off, engine wedged -- the board says so in one banner,
                 in the words the operator needs, and says how to fix it
    ========================================================================== */
+
+/**
+ * How often the board re-runs its server reads, in seconds.
+ *
+ * One number feeds the timer, the label and the stale threshold. The label used
+ * to say "3s" while the timer ran every five, which is how a live-and-current
+ * claim stops being true.
+ */
+export const BOARD_POLL_SECONDS = 5;
+
+/**
+ * How old the drawn board is, given the server's render stamp and the client
+ * clock. Extracted so the thresholds can be tested without effects.
+ *
+ * Stale means three missed renders. Below that the pill just ages ("Updated 4s
+ * ago"), because one slow render on a busy restaurant's wifi is not an
+ * incident; at or above it the board says so in a banner and tells the pass to
+ * work from the counter.
+ */
+export function boardLiveness(
+  servedAt: number | undefined,
+  clock: number | null,
+  pollSeconds = BOARD_POLL_SECONDS
+): { silentSeconds: number | null; stale: boolean } {
+  if (typeof servedAt !== 'number' || !Number.isFinite(servedAt) || servedAt <= 0 || clock === null) {
+    return { silentSeconds: null, stale: false };
+  }
+  // A clock that disagrees with the server (skew, or a phone set forward) must
+  // never produce a negative age or a false stale banner.
+  const silentSeconds = Math.max(0, Math.floor((clock - servedAt) / 1000));
+  return { silentSeconds, stale: silentSeconds >= pollSeconds * 3 };
+}
+
+/**
+ * What the pill says.
+ *
+ * `null` is the first paint, before the ticker starts: it reports the interval
+ * rather than a zero age it cannot vouch for. Everything after that is the real
+ * age of the last render that arrived.
+ */
+export function boardAgeLabel(silentSeconds: number | null): string {
+  if (silentSeconds === null) return `Every ${BOARD_POLL_SECONDS}s`;
+  if (silentSeconds < 2) return 'Updated just now';
+  return `Updated ${silentSeconds}s ago`;
+}
+
 export function Kitchen({
   data,
   outlet,
   signOut,
+  servedAt,
 }: {
   data?: KitchenScreenData | null;
   outlet?: OutletBar | null;
   /** Off when the trial or subscription gate has closed the workspace. */
   signOut?: boolean;
+  /**
+   * When the server rendered this board, in epoch milliseconds. `router.refresh()`
+   * re-runs the Server Component and passes a newer value, so the age of this
+   * stamp is the age of what the screen is showing. Absent in demo mode.
+   */
+  servedAt?: number;
 }) {
   const router = useRouter();
   const inShell = useInStaffShell();
@@ -432,6 +485,29 @@ export function Kitchen({
   const [ready, setReady] = useState(false);
 
   const live = Boolean(data);
+
+  /*
+   * LIVENESS
+   *
+   * `router.refresh()` cannot fail out loud: Next patches the tree on success
+   * and says nothing on failure. So a newer server render is the heartbeat, and
+   * the board goes visibly stale when that stops arriving. Without this a
+   * kitchen whose internet died kept showing a board that looked live while the
+   * tickets stopped appearing -- the failure the announcement contract below
+   * calls the one that costs a table its dinner.
+   */
+  const [renderStamp, setRenderStamp] = useState<number | undefined>(servedAt);
+  useEffect(() => {
+    if (typeof servedAt === 'number') setRenderStamp(servedAt);
+  }, [servedAt]);
+  const [clock, setClock] = useState<number | null>(null);
+  useEffect(() => {
+    setClock(Date.now());
+    const ticker = setInterval(() => setClock(Date.now()), 1000);
+    return () => clearInterval(ticker);
+  }, []);
+  const liveness = boardLiveness(live ? renderStamp : undefined, clock);
+  const boardStale = live && liveness.stale;
   const restaurantId = data?.restaurantId ?? null;
   const waiterCalls = data?.waiterCalls ?? EMPTY_WAITER_CALLS;
   const operatingMode = data?.operatingMode ?? outlet?.operatingMode ?? 'mode_b';
@@ -1175,7 +1251,7 @@ export function Kitchen({
 
   // Order and waiter-call updates are fetched through their role-scoped server
   // reads. Their raw rows are not sent through Postgres Changes or Realtime.
-  useAutoRefresh(live, 5, refresh);
+  useAutoRefresh(live, BOARD_POLL_SECONDS, refresh);
 
   /* ------------------------------------------------------------------ unlock */
 
@@ -1655,6 +1731,19 @@ export function Kitchen({
      */
     <OwnerPage active="kitchen" outlet={outlet} signOut={signOut} wide>
       <OpsSurface>
+      {/* A board that stopped updating has to say so out loud: the pass is
+          reading stale tickets, and "no new orders" no longer means no new
+          orders. The pill ages quietly; this speaks only past the threshold. */}
+      {boardStale && (
+        <Notice
+          role="alert"
+          tone="due"
+          label={`This board has not updated for ${liveness.silentSeconds} seconds.`}
+        >
+          Tickets and waiter calls on it may be out of date. Check this screen&apos;s connection, and take
+          new orders at the counter until it updates again.
+        </Notice>
+      )}
       {/* The same welcome band the counter screens wear: who you are, what
           this board is, and one clock that answers "how much is on the pass
           right now" before a word is read. */}
@@ -1665,12 +1754,19 @@ export function Kitchen({
             {live ? 'Kitchen board · live' : 'Kitchen board · demo mode'}
           </p>
           <h1>{live ? data?.restaurantName || 'Kitchen' : restaurant.name}</h1>
+          <p className="overview-intro">
+            {live
+              ? `Tickets and waiter calls refresh every ${BOARD_POLL_SECONDS} seconds.`
+              : 'A rehearsal board: nothing here reaches a kitchen.'}
+          </p>
           <div className="overview-actions">
             {/* All live board data comes from role-scoped server reads; the
-                source tables are not published as Realtime row streams. */}
-            <Tag tone="neutral">
-              <Dot tone="idle" />
-              {live ? '3s polling' : 'Demo board · local only'}
+                source tables are not published as Realtime row streams. The
+                pill reports the age of the last render that actually arrived,
+                never a fixed claim. */}
+            <Tag tone={boardStale ? 'work' : 'neutral'}>
+              <Dot tone={boardStale ? 'alert' : liveness.silentSeconds === null ? 'idle' : 'live'} />
+              {live ? boardAgeLabel(liveness.silentSeconds) : 'Demo board · local only'}
             </Tag>
             {waiting > 0 && <Tag tone="work">{waiting} waiting</Tag>}
           </div>

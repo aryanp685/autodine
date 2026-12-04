@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { Kitchen, movedLine, phoneColumnAfterMove, TicketMovedNote } from './KitchenScreen';
+import { Kitchen, boardAgeLabel, boardLiveness, movedLine, phoneColumnAfterMove, TicketMovedNote } from './KitchenScreen';
 
 /**
  * The kitchen board, rendered the way the server renders it.
@@ -516,10 +516,15 @@ describe('Kitchen board, the redesign', () => {
     expect(html.slice(at, html.indexOf('</button>', at))).toContain('<svg');
   });
 
-  it('labels both order tickets and waiter calls as three-second polling', () => {
+  it('states the real polling interval instead of a fixed live claim', () => {
     const html = live();
-    expect(html).toContain('3s polling');
+    expect(html).toContain('Tickets and waiter calls refresh every 5 seconds.');
+    // The pill starts by naming the interval, because the first paint has no
+    // measured age to vouch for. It ages after mount (see boardLiveness).
+    expect(html).toContain('Every 5s');
+    expect(html).not.toContain('3s polling');
     expect(html).not.toContain('calls live');
+    expect(html).not.toContain('has not updated for');
   });
 
   it('does not render order payment state or totals on the kitchen board', () => {
@@ -793,5 +798,45 @@ describe('table waiter calls on the kitchen board', () => {
     expect(html).toContain('Table T4 · waiter requested');
     expect(html).toContain('Could not announce aloud · No Hindi voice is available');
     expect(html).toContain('>Handled</button>');
+  });
+});
+
+/**
+ * Liveness — the board must never look current when it has stopped updating.
+ *
+ * The thresholds are pure, so they are tested without effects or timers; the
+ * render tests above pin that a fresh board makes no stale claim at all.
+ */
+describe('kitchen board liveness', () => {
+  const served = 1_800_000_000_000;
+
+  it('measures age from the server render stamp', () => {
+    expect(boardLiveness(served, served)).toEqual({ silentSeconds: 0, stale: false });
+    expect(boardLiveness(served, served + 4_000)).toEqual({ silentSeconds: 4, stale: false });
+  });
+
+  it('goes stale at three missed renders, not one slow paint', () => {
+    expect(boardLiveness(served, served + 14_000).stale).toBe(false);
+    expect(boardLiveness(served, served + 15_000)).toEqual({ silentSeconds: 15, stale: true });
+    expect(boardLiveness(served, served + 60_000).stale).toBe(true);
+  });
+
+  it('never invents staleness from a clock that disagrees with the server', () => {
+    expect(boardLiveness(served, served - 30_000)).toEqual({ silentSeconds: 0, stale: false });
+  });
+
+  it('says nothing about age before there is one to measure', () => {
+    expect(boardLiveness(undefined, served)).toEqual({ silentSeconds: null, stale: false });
+    expect(boardLiveness(served, null)).toEqual({ silentSeconds: null, stale: false });
+    expect(boardLiveness(0, served)).toEqual({ silentSeconds: null, stale: false });
+    expect(boardLiveness(Number.NaN, served)).toEqual({ silentSeconds: null, stale: false });
+  });
+
+  it('labels the pill with the interval first, then the real age', () => {
+    expect(boardAgeLabel(null)).toBe('Every 5s');
+    expect(boardAgeLabel(0)).toBe('Updated just now');
+    expect(boardAgeLabel(1)).toBe('Updated just now');
+    expect(boardAgeLabel(4)).toBe('Updated 4s ago');
+    expect(boardAgeLabel(15)).toBe('Updated 15s ago');
   });
 });

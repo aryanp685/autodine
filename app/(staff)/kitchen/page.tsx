@@ -22,5 +22,15 @@ export default async function KitchenPage() {
   // then renders without one -- which is the honest state in demo mode.
   const [data, outlet] = await Promise.all([getKitchenScreenData(), getOutletBar()]);
 
-  return <Kitchen data={data ?? undefined} outlet={outlet} signOut={!data?.blocked} />;
+  // The render stamp is the board's heartbeat: `router.refresh()` re-runs this
+  // component, so a newer stamp is proof that fresh tickets actually arrived,
+  // and a stamp that stops advancing is what turns the board visibly stale.
+  return (
+    <Kitchen
+      data={data ?? undefined}
+      outlet={outlet}
+      signOut={!data?.blocked}
+      servedAt={data ? Date.now() : undefined}
+    />
+  );
 }

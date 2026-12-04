@@ -16,14 +16,28 @@ on:
   push:
     branches:
       - main
+  # A pull request that touches the ordering path or the schema underneath it
+  # gets the load probe, because query cost is exactly what a new index, filter
+  # or RLS predicate changes, and a regression found after merge is found on
+  # guests. This is the SHORT profile: the 5,000-guest run, the 64 hermetic
+  # tests and the 49-conversation integration suite stay on main, where a
+  # 90-minute budget is affordable.
+  pull_request:
+    paths:
+      - 'lib/db/**'
+      - 'app/menu/**'
+      - 'app/(staff)/kitchen/**'
+      - 'components/screens/KitchenScreen.tsx'
+      - 'supabase/migrations/**'
+      - 'scripts/e2e/**'
 
 permissions:
   contents: read
 
 jobs:
   disposable-supabase:
-    if: ${{ github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message, '[skip-supabase-e2e]') }}
-    name: 64 hermetic + 49 Supabase-backed E2E, then synthetic load and Kitchen polling
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request' || !contains(github.event.head_commit.message, '[skip-supabase-e2e]') }}
+    name: ${{ github.event_name == 'pull_request' && 'PR load probe (short profile)' || '64 hermetic + 49 Supabase-backed E2E, then synthetic load and Kitchen polling' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     env:
@@ -40,19 +54,21 @@ jobs:
       - run: npm ci
 
       - name: Install Playwright Chromium and OS dependencies
+        if: github.event_name != 'pull_request'
         run: npx playwright install --with-deps chromium
 
       - name: Run all hermetic Playwright tests (64)
+        if: github.event_name != 'pull_request'
         run: |
           mkdir -p test-results/supabase-e2e
           npm run e2e:demo
 
       - name: Require 64 hermetic passes with no skips or retries
-        if: always()
+        if: always() && github.event_name != 'pull_request'
         run: node scripts/e2e/assert-playwright-results.mjs test-results/supabase-e2e/demo-results.json 64
 
       - name: Retain hermetic HTML report
-        if: always()
+        if: always() && github.event_name != 'pull_request'
         run: |
           if [ -d playwright-report ]; then
             mkdir -p test-results/supabase-e2e
@@ -107,34 +123,41 @@ jobs:
           source "${{ runner.temp }}/autodine-e2e-fixtures.env"
           set +a
           npm run build
+          if [[ "${{ github.event_name }}" == "pull_request" ]]; then
+            echo "Pull request: build only. The 49-conversation integration suite runs on main."
+            exit 0
+          fi
           args=(--project=integration --reporter=list,html,json --output=test-results/supabase-e2e/integration-output)
           if [[ -n "$E2E_TEST_GREP" ]]; then args+=(--grep "$E2E_TEST_GREP"); fi
           npx playwright test "${args[@]}"
 
       - name: Require integration passes with no skips or retries
-        if: always()
+        if: always() && github.event_name != 'pull_request'
         env:
           INTEGRATION_EXPECTED: ${{ inputs.integration_expected || '49' }}
         run: node scripts/e2e/assert-playwright-results.mjs test-results/supabase-e2e/integration-results.json "$INTEGRATION_EXPECTED"
 
       - name: Retain integration HTML report
-        if: always()
+        if: always() && github.event_name != 'pull_request'
         run: |
           if [ -d playwright-report ]; then
             mkdir -p test-results/supabase-e2e
             cp -R playwright-report test-results/supabase-e2e/integration-html
           fi
 
-      - name: Run 5,000 synthetic guest sessions, orders, app reads, and Kitchen polling reads
+      - name: Run synthetic guest sessions, orders, app reads, and Kitchen polling reads
         if: ${{ success() && inputs.integration_grep == '' }}
         env:
           E2E_FIXTURE_ENV_FILE: ${{ runner.temp }}/autodine-e2e-fixtures.env
           SUPABASE_E2E_ALLOW_HTTP_COOKIES: 'true'
           APP_BASE_URL: http://localhost:3100
           LOAD_REPORT_FILE: test-results/supabase-e2e/load-report.json
-          LOAD_GUESTS: '5000'
-          LOAD_RESTAURANTS: '100'
-          LOAD_API_CONCURRENCY: '128'
+          # Short profile on pull requests: enough traffic to catch a query that
+          # stopped using its index or an RLS predicate that now scans, without
+          # a 90-minute budget on every push. Main keeps the full 5,000.
+          LOAD_GUESTS: ${{ github.event_name == 'pull_request' && '500' || '5000' }}
+          LOAD_RESTAURANTS: ${{ github.event_name == 'pull_request' && '20' || '100' }}
+          LOAD_API_CONCURRENCY: ${{ github.event_name == 'pull_request' && '24' || '128' }}
         run: |
           set -euo pipefail
           source "$E2E_FIXTURE_ENV_FILE"

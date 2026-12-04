@@ -1358,7 +1358,7 @@ select::-ms-expand { display: none; }
   --color-forest-strong: #163a2b;
   --color-forest-soft: #e9f0ea;
   --color-brass: #b98a4b;
-  --color-brass-strong: #9a6d34;
+  --color-brass-strong: #8a5f2b;
   --color-brass-soft: #e5a26a;
 
   /* ONE PLUM, per the finalized brief: the action hue of the product
@@ -1373,7 +1373,7 @@ select::-ms-expand { display: none; }
 
   --color-cream: #211a15;
   --color-mute: #5f584e;
-  --color-mute-dim: #7a7266;
+  --color-mute-dim: #6b6255;
 
   /* The same stack as the root, so `font-sans` cannot disagree with the body.
      -apple-system resolves to SF Pro on Apple hardware -- the typeface the

@@ -69,6 +69,18 @@ Raw `orders` and `table_waiter_calls` rows are removed from Postgres Changes in 
 
 Provider backup/PITR settings and a hosted restore were not established. Do not publish an RPO/RTO number until an owner approves the target and an isolated hosted restore drill measures the agreed recovery scope. Production must never be used for destructive or restore testing.
 
+## Rollback
+
+Every change in this repository is meant to be revertible without a data restore. The order of operations matters more than the tool.
+
+1. **Application code:** roll the Vercel deployment back to the previous READY build. This is the rollback for anything that ships no migration (screens, actions, observability, CI). It takes effect at the edge, so no database step is involved.
+2. **Additive migrations:** leave them applied. A revert of the code leaves an unused index, column or table, which costs storage and nothing else — dropping it in the middle of an incident risks the one thing a rollback is for. Remove a migration's objects only in a later, deliberately approved migration.
+3. **Data-changing migrations:** a reverse DDL statement is not a rollback. Write a new forward migration that repairs the rows, because the database is the source of truth for order, payment and GST records and those are immutable by trigger.
+4. **Configuration and secrets:** unset the variable, redeploy, then confirm the boot-time isolation and environment checks refuse an unsafe pairing rather than silently falling back.
+5. **Never** use a Production restore, a Production migration or a destructive statement as a rollback step. A restore drill runs only against a disposable or approved isolated target, per `docs/backup-restore-runbook.md`.
+
+A rollback is not evidence that the release passed. Gates in `RELEASE-BLOCKER-REPORT.md` stay open until they are separately proven.
+
 ## Validation and decision record
 
 Fresh local reruns are recorded in `AUTODINE-COMPLETE-INFRASTRUCTURE-HARDENING-REPORT.md` (removed in the 2026-11-21 cleanup): disposable PostgreSQL replayed 83 migrations and reported 157 passed / 2 optional direct PostgREST HTTP tests skipped across 7 files; the full Vitest suite reported 2,201 passed / 157 skipped across 203 files; typecheck, lint, design check, and parser-only SQL check passed. `npm run e2e:local` rebuilt the test-mode app and reported 64 Playwright passed / 49 Supabase-backed tests skipped / 0 failed. The 152-pass focused caller/UI suite is recorded from the earlier targeted rerun and includes the confirmed-row branding regression. These are local-source results only: the SQL HTTP skips and E2E integration skips are not passes. They do not establish remote PostgREST compatibility, Production/Staging parity, live Realtime behavior, hosted capacity, release readiness, or recovery.
