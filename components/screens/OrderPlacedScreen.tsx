@@ -30,7 +30,7 @@ import { GUEST_CHANGE_WINDOW_MS, type OrderScreenData } from '@/lib/db/order-scr
  */
 function lockedReason(data: OrderScreenData): string {
   if (data.prepStatus === 'cancelled') {
-    return 'This order was cancelled, so nothing is being cooked and nothing is owed.';
+    return 'This order was cancelled, so it cannot be changed here.';
   }
   if (data.paymentStatus !== 'pending') {
     // Money has changed hands, so the order is closed to edits here. Returning
