@@ -170,7 +170,7 @@ export function HomeNav({
             <AuthHandoffLink
               href={cta.href}
               prefetch={false}
-              className="group inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-[#FF6B1A] px-3.5 text-[12.5px] font-semibold text-white shadow-[0_8px_18px_-6px_rgba(255,107,26,0.55)] transition-[background-color,transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:bg-[#E85B13] hover:shadow-[0_12px_22px_-6px_rgba(232,91,19,0.55)] active:translate-y-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#FF6B1A] motion-reduce:transition-none motion-reduce:hover:translate-y-0 sm:h-10 sm:gap-2 sm:px-4 sm:text-[13px] lg:h-[42px] lg:px-6 lg:text-[13.5px]"
+              className="group inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-[#C2410C] px-3.5 text-[12.5px] font-semibold text-white shadow-[0_8px_18px_-6px_rgba(194,65,12,0.55)] transition-[background-color,transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:bg-[#A33F0E] hover:shadow-[0_12px_22px_-6px_rgba(163,63,14,0.55)] active:translate-y-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#C2410C] motion-reduce:transition-none motion-reduce:hover:translate-y-0 sm:h-10 sm:gap-2 sm:px-4 sm:text-[13px] lg:h-[42px] lg:px-6 lg:text-[13.5px]"
             >
               {cta.label}
               <span

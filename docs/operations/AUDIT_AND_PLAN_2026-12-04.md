@@ -192,6 +192,31 @@ npm run design:check             passed
 
 The 13 skipped files are the DB/hosted integration suites that need the local Postgres harness; nothing new is skipped by this work.
 
+### Landing contrast pass, 2026-12-04
+
+The landing page was measured in the browser at 390 and 1280 after the shared
+page merged. Four labels failed WCAG AA at 1280 and one at 390; three were
+hardcoded oranges that bypassed the token layer (`#FF6B1A`, `#F37820`,
+`#E07A28` — 2.6–2.9:1 on the paper background) and one was the muted grey at
+4.41:1. All four now resolve through the design tokens, whose values were
+measured rather than eyeballed:
+
+| token | before | after | on `#fbf6ee` |
+|---|---|---|---|
+| brand orange (hero CTA, nav CTA, numerals) | `#FF6B1A` | `#C2410C` | 2.65 → 4.81 |
+| white on brand orange | — | — | 2.85 → 5.18 |
+| `--color-brass-strong` (small labels) | `#9a6d34` | `#8a5f2b` | 4.23 → 5.20 |
+| `--color-mute-dim` | `#7a7266` | `#6b6255` | 4.41 → 5.57 |
+
+Browser result after: low contrast 0 at 390 and 1 at 1280, no console errors, no
+failed requests, no horizontal overflow, no clipped text.
+
+The two remaining "overlap" reports are the same element measured twice — the
+heading and the `<em>` inside it ("room." inside "More time for the room.",
+"The Urban Table" inside its own lockup). They are nested spans, not overlapping
+layout; the checker's own text alternates between the parent's full sentence and
+the child's word.
+
 ### After PR 2 (outbox) and the three leftovers
 
 ```

@@ -301,7 +301,7 @@ function Hero() {
               <span className="block" data-line>one seamless</span>
             </span>
             <span className="block overflow-hidden pb-[0.08em]">
-              <span className="block text-[#FF6B1A]" data-line>experience.</span>
+              <span className="block text-[var(--p-accent-ink)]" data-line>experience.</span>
             </span>
           </h1>
 
@@ -320,7 +320,7 @@ function Hero() {
           >
             <AuthHandoffLink
               href="/signup"
-              className="group inline-flex min-h-[50px] items-center justify-center gap-2.5 rounded-full bg-[#FF6B1A] px-7 text-[14.5px] font-semibold text-white shadow-[0_14px_28px_-10px_rgba(255,107,26,0.58)] transition-[background-color,transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:bg-[#E85B13] hover:shadow-[0_18px_32px_-10px_rgba(232,91,19,0.62)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#FF6B1A] motion-reduce:transition-none motion-reduce:hover:translate-y-0 sm:min-h-[54px] sm:px-8 sm:text-[15px]"
+              className="group inline-flex min-h-[50px] items-center justify-center gap-2.5 rounded-full bg-[#C2410C] px-7 text-[14.5px] font-semibold text-white shadow-[0_14px_28px_-10px_rgba(194,65,12,0.58)] transition-[background-color,transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:bg-[#A33F0E] hover:shadow-[0_18px_32px_-10px_rgba(163,63,14,0.62)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#C2410C] motion-reduce:transition-none motion-reduce:hover:translate-y-0 sm:min-h-[54px] sm:px-8 sm:text-[15px]"
             >
               Start {TRIAL_DAYS}-day trial
               <span
@@ -464,7 +464,7 @@ function Problem() {
             >
               Service is not slow.
               <br />
-              The <span className="text-[#F37820]">hand-offs</span> are.
+              The <span className="text-[var(--p-accent-ink)]">hand-offs</span> are.
             </h2>
 
             <p
@@ -566,7 +566,7 @@ function Problem() {
                           aria-hidden="true"
                           className="flex shrink-0 items-center gap-1.5 pt-0.5 sm:gap-2"
                         >
-                          <span className="text-[13px] font-bold tabular-nums text-[#E07A28] sm:text-[14.5px]">
+                          <span className="text-[13px] font-bold tabular-nums text-[var(--p-accent)] sm:text-[14.5px]">
                             {String(index + 1).padStart(2, '0')}
                           </span>
                           <svg
@@ -943,7 +943,7 @@ function Close() {
           <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:mt-9 sm:flex-row sm:flex-wrap" data-reveal>
             <AuthHandoffLink
               href="/signup"
-              className="inline-flex h-12 w-full max-w-[280px] items-center justify-center gap-2 rounded-full bg-brass px-7 text-[14px] font-semibold text-white shadow-[0_18px_34px_-22px_rgba(191,84,28,0.95)] transition-[background-color,transform] duration-300 hover:-translate-y-0.5 hover:bg-brass-strong focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brass motion-reduce:transition-none motion-reduce:hover:translate-y-0 sm:w-auto sm:max-w-none"
+              className="inline-flex h-12 w-full max-w-[280px] items-center justify-center gap-2 rounded-full bg-[#8a5f2b] px-7 text-[14px] font-semibold text-white shadow-[0_18px_34px_-22px_rgba(191,84,28,0.95)] transition-[background-color,transform] duration-300 hover:-translate-y-0.5 hover:bg-[#7d5626] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#8a5f2b] motion-reduce:transition-none motion-reduce:hover:translate-y-0 sm:w-auto sm:max-w-none"
             >
               Start {TRIAL_DAYS}-day trial <span aria-hidden="true">→</span>
             </AuthHandoffLink>
