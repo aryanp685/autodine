@@ -6,7 +6,7 @@ import { parseCart } from '@/lib/cart-storage';
 import { codePageHref, loadTableAccess } from '@/lib/table-access';
 import { cookies } from 'next/headers';
 import { THROTTLE_COOKIE, notPlacedNotice, readThrottleFlag } from '@/lib/scan-outcome';
-import { decodeOrderAttempt } from '@/lib/order-attempt-result';
+import { decodeOrderAttempt, wasReplayedOrderAttempt } from '@/lib/order-attempt-result';
 import { ipHash } from '@/lib/ip-hash';
 import {
   describePlaceFailure,
@@ -14,6 +14,9 @@ import {
   isTransientPlaceCode,
   rateLimitWaitSeconds,
 } from '@/lib/place-order-failure';
+import { duplicateAttemptIncident, orderPlacementIncident, unconfirmedPlacementIncident } from '@/lib/order-failure-signal';
+import { operationalIncidents } from '@/lib/incident-registry';
+import { formatIncidentLogLine } from '@/lib/monitoring-incidents';
 
 const CART_PATH = '/menu/cart';
 
@@ -190,9 +193,10 @@ export async function placeOrderAction(formData: FormData): Promise<void> {
   const submit = async () => {
     const result = await supabase.rpc('place_public_order_attempt', requestArgs);
     if (result.error) return { data: null, error: result.error };
-    return decodeOrderAttempt(result.data);
+    return { ...decodeOrderAttempt(result.data), raw: result.data };
   };
-  let { data: code, error } = await submit();
+  let attemptResult = await submit();
+  let { data: code, error } = attemptResult;
 
   /**
    * One more try, but only for failures that prove nothing was written.
@@ -216,6 +220,7 @@ export async function placeOrderAction(formData: FormData): Promise<void> {
     await new Promise((resolve) => setTimeout(resolve, waitMs));
 
     const retry = await submit();
+    attemptResult = retry;
     code = retry.data;
     error = retry.error;
   }
@@ -244,6 +249,16 @@ export async function placeOrderAction(formData: FormData): Promise<void> {
       note: note ? 'present' : 'none',
       tableSession: liveSession ? 'present' : 'none',
     });
+
+    // The guest is told one fixed sentence and nothing counts the failure, so
+    // without a log drain a broken ordering path looked like a quiet service.
+    // Fixed vocabulary only: no guest token, no table session, no order
+    // contents. Repeats fold into one counted incident per restaurant.
+    const signal = orderPlacementIncident(error.code, slug);
+    if (signal) {
+      const { record, outcome } = operationalIncidents.report(signal);
+      console.warn(formatIncidentLogLine(outcome, record));
+    }
 
     // A missing function or a missing column is a deployment problem, not a
     // guest problem, and "please try again" sends them round the same loop.
@@ -284,7 +299,25 @@ export async function placeOrderAction(formData: FormData): Promise<void> {
 
   if (typeof code !== 'string' || code === '') {
     console.error('[placeOrderAction] function returned no code', code);
+    // A malformed answer is the one class that might have written the order
+    // anyway, so it is reported rather than swallowed.
+    const { record, outcome } = operationalIncidents.report(unconfirmedPlacementIncident(slug));
+    console.warn(formatIncidentLogLine(outcome, record));
     fail('The order did not come back with a number, so it is not confirmed. Please try again.', slug);
+  }
+
+  /*
+   * A re-post of an attempt that already placed an order.
+   *
+   * The wrapper answers with the existing code and now says so explicitly
+   * (`replayed`), so this is the database's own verdict: the guest, or a retry
+   * timer, asked for an order that is already in the kitchen. Counting it is
+   * what turns a retry storm into a trend someone can see. The cookie is still
+   * set below for recovery, but it is no longer the thing this relies on.
+   */
+  if (wasReplayedOrderAttempt(attemptResult)) {
+    const { record, outcome } = operationalIncidents.report(duplicateAttemptIncident(slug));
+    console.info(formatIncidentLogLine(outcome, record));
   }
 
   /*

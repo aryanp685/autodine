@@ -796,7 +796,11 @@ describe.skipIf(!URL_VALUE)('native PostgreSQL commercial boundary regression', 
     const first = (await db.query(sql, args)).rows[0].result;
     expect(first.error).toBeNull();expect(first.code).toBeTruthy();
     // The same guest token is a replay, not a new order, and it costs nothing.
-    expect((await db.query(sql, args)).rows[0].result).toEqual(first);
+    // The wrapper reports it now: the replay answer is the first answer plus
+    // `replayed: true`, so the server can count retry storms without guessing.
+    const replay = (await db.query(sql, args)).rows[0].result;
+    expect(replay).toEqual({ ...first, replayed: true });
+    expect(first.replayed).toBe(false);
     expect((await db.query('select count(*) n from orders where guest_token=$1', [key])).rows[0].n).toBe('1');
   });
 

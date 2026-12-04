@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server';
 
 import { realtimeIncidents } from '@/lib/incident-registry';
 import { notifyIncident } from '@/lib/incident-notify';
+import { getSupabaseAdmin } from '@/lib/supabase/admin';
+import { drainNotifications } from '@/lib/notifications/outbox';
 import { formatIncidentLogLine, IncidentTransitionError } from '@/lib/monitoring-incidents';
 
 export const runtime = 'nodejs';
@@ -69,5 +71,27 @@ export async function GET(request: Request): Promise<Response> {
     }
   }
 
-  return NextResponse.json({ scanned: stale.length, escalated, staleAfterMinutes: STALE_MS / 60000 }, { headers: { 'Cache-Control': 'no-store' } });
+  /*
+   * The transactional-email outbox is drained here as well.
+   *
+   * Vercel's plan allows one scheduled run per day for this project, and the
+   * release gate pins the cron list to daily jobs, so a five-minute schedule
+   * cannot be added. Instead this daily run reclaims anything abandoned more
+   * than ten minutes ago, and `/api/cron/notifications` exists unchanged for an
+   * external scheduler or a Pro plan to call as often as it likes.
+   */
+  let outbox: Awaited<ReturnType<typeof drainNotifications>> | { error: string } = { error: 'not configured' };
+  const admin = getSupabaseAdmin();
+  if (admin) {
+    try {
+      outbox = await drainNotifications(admin, 20);
+    } catch {
+      outbox = { error: 'drain failed' };
+    }
+  }
+
+  return NextResponse.json(
+    { scanned: stale.length, escalated, staleAfterMinutes: STALE_MS / 60000, outbox },
+    { headers: { 'Cache-Control': 'no-store' } }
+  );
 }

@@ -1,4 +1,14 @@
 type OrderError = { code: string; message: string; hint: string; details: string };
+/**
+ * True only when the attempt wrapper says it found an order that already
+ * existed for this guest token. The wrapper reports that explicitly (it adds
+ * `replayed` to the same envelope), so this is the database's own answer rather
+ * than a guess from cookies or timing.
+ */
+export function wasReplayedOrderAttempt(value: unknown): boolean {
+  if (!value || typeof value !== 'object') return false;
+  return (value as Record<string, unknown>).replayed === true;
+}
 export function decodeOrderAttempt(value: unknown): { data: string | null; error: OrderError | null } {
   if (value && typeof value === 'object') {
     const row=value as Record<string,unknown>;

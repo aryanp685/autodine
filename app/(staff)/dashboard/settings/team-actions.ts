@@ -31,6 +31,8 @@ import { sendEmail, isValidRecipient } from '@/lib/email/provider';
 import { formatIncidentLogLine } from '@/lib/monitoring-incidents';
 import { operationalIncidents } from '@/lib/incident-registry';
 import { staffInvitationEmail } from '@/lib/email/templates';
+import { getSupabaseAdmin } from '@/lib/supabase/admin';
+import { deliverClaimed, queueStaffInvitation } from '@/lib/notifications/outbox';
 import { roleLabel } from '@/lib/db/team';
 import {
   INVITE_FLASH_COOKIE,
@@ -130,19 +132,62 @@ export async function createInviteAction(formData: FormData): Promise<void> {
 
   revalidatePath(SETTINGS_PATH);
 
-  /* Optional email delivery. Without an address the copy-link flow is exactly
-     what it always was; with one, the mail is best-effort and never blocks the
-     invitation — the link on screen always works, and the outcome is reported
-     honestly instead of being silently swallowed. */
+  /* Optional email delivery.
+     Without an address the copy-link flow is exactly what it always was.
+
+     With one, the mail is written to `notification_outbox` BEFORE the network
+     is touched, then sent inline through the same claim/finish pair the cron
+     uses. That ordering is the point: a deploy, cold start or timeout in the
+     middle of a send used to lose the invitation while the owner was told it
+     went out. Now the row survives the process, the cron retries it, and the
+     owner is told which of those actually happened. The on-screen link always
+     works either way. */
   if (email) {
     const origin = await requestOrigin();
     const joinUrl = `${origin}${joinPath(data)}`;
-    const message = staffInvitationEmail({
+    const payload = {
       restaurantName: ctx.restaurantName,
       roleLabel: roleLabel(role),
       joinUrl,
       expiresAt,
-    });
+    };
+
+    const admin = getSupabaseAdmin();
+    const queuedId = admin
+      ? await queueStaffInvitation(admin, { restaurantId: ctx.restaurantId, recipient: email, ...payload })
+      : null;
+
+    if (admin && queuedId) {
+      const begun = await admin.rpc('begin_notification', { p_id: queuedId });
+      if (!begun.error && begun.data === true) {
+        const outcome = await deliverClaimed(admin, {
+          id: queuedId,
+          kind: 'staff_invitation',
+          recipient: email,
+          payload,
+        });
+        if (outcome === 'sent') {
+          done('Invitation emailed to that address. The link below also works if you want to share it yourself.');
+        }
+        if (outcome === 'retry') {
+          done(
+            `Invitation ready for a ${role}. The email could not be sent just now, so it is queued and retried automatically; the link below works right now if you want to send it yourself.`
+          );
+        }
+        if (outcome === 'dead') {
+          reportInviteFailure(ctx.restaurantId);
+          done(
+            `Invitation ready for a ${role}. The email address was refused or email is not connected on this deployment, so copy the link below and send it yourself.`
+          );
+        }
+        // 'missing': the row vanished between queue and claim. Fall through to
+        // the direct send below rather than telling the owner nothing.
+      }
+    }
+
+    // No service role on this deployment, or the outbox write failed: keep the
+    // old best-effort path rather than losing the invitation entirely.
+    const message = staffInvitationEmail(payload);
     const delivery = await sendEmail('staff_invitation', { to: email, ...message });
     if (delivery.outcome === 'delivered') {
       done('Invitation emailed to that address. The link below also works if you want to share it yourself.');
@@ -155,15 +200,8 @@ export async function createInviteAction(formData: FormData): Promise<void> {
     }
     // The on-screen sentence dies with the tab; a dead provider (revoked key,
     // unverified domain) would otherwise fail every invitation silently
-    // forever. Emit the fixed-vocabulary alert line — no recipient, no
-    // address, no tenant id in the line; the dedup key never leaves memory.
-    const { record, outcome } = operationalIncidents.report({
-      key: `staff-invitation-email:${ctx.restaurantId}`,
-      kind: 'staff_invitation_email_failed',
-      severity: 'warning',
-      summary: 'Staff invitation email delivery failed',
-    });
-    console.warn(formatIncidentLogLine(outcome, record));
+    // forever.
+    reportInviteFailure(ctx.restaurantId);
     done(`Invitation ready for a ${role}, but the email failed to send. Copy the link below and send it yourself — the link always works.`);
   }
 
@@ -213,4 +251,22 @@ export async function removeMemberAction(formData: FormData): Promise<void> {
 
   revalidatePath(SETTINGS_PATH);
   done('Access removed. They are signed out of this restaurant on their next request.');
+}
+
+/**
+ * The fixed-vocabulary alert for a failed invitation email.
+ *
+ * The on-screen sentence dies with the tab, so a dead provider (revoked key,
+ * unverified domain) would otherwise fail every invitation silently forever.
+ * No recipient, no address, no tenant id in the line; the dedup key never
+ * leaves memory.
+ */
+function reportInviteFailure(restaurantId: string): void {
+  const { record, outcome } = operationalIncidents.report({
+    key: `staff-invitation-email:${restaurantId}`,
+    kind: 'staff_invitation_email_failed',
+    severity: 'warning',
+    summary: 'Staff invitation email delivery failed',
+  });
+  console.warn(formatIncidentLogLine(outcome, record));
 }
