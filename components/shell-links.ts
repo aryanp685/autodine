@@ -65,17 +65,11 @@ const FLOOR = ['owner', 'manager', 'cashier', 'waiter'] as const;
 const KITCHEN = ['owner', 'manager', 'kitchen'] as const;
 
 export const DASHBOARD_LINKS: ReadonlyArray<ShellLink> = [
-  { key: 'overview', label: 'Overview', href: '/dashboard', group: 'Today', roles: MANAGE },
+  { key: 'overview', label: 'Dashboard', href: '/dashboard', group: 'Today', roles: MANAGE },
+  { key: 'menus', label: 'Menu', href: '/dashboard/menus', group: 'Today', roles: MANAGE },
+  { key: 'tables', label: 'Tables & QR', href: '/dashboard/tables', group: 'Today', roles: MANAGE },
 
   { key: 'orders', label: 'Orders', href: '/dashboard/orders', group: 'Service', roles: FLOOR },
-  {
-    key: 'invoices',
-    label: 'Invoices',
-    href: '/dashboard/invoices',
-    group: 'Service',
-    roles: COUNTER,
-    modeBOperationsOnly: true,
-  },
   { key: 'kitchen', label: 'Kitchen', href: '/kitchen', group: 'Service', roles: KITCHEN },
   {
     key: 'cashier',
@@ -86,20 +80,26 @@ export const DASHBOARD_LINKS: ReadonlyArray<ShellLink> = [
     modeBOperationsOnly: true,
   },
 
-  { key: 'menus', label: 'Menus', href: '/dashboard/menus', group: 'Menu', roles: MANAGE },
-  { key: 'branding', label: 'Branding', href: '/dashboard/branding', group: 'Menu', roles: MANAGE },
-  { key: 'import', label: 'Import menu', href: '/dashboard/menus/import', group: 'Menu', roles: MANAGE },
-  { key: 'tables', label: 'Tables & QR', href: '/dashboard/tables', group: 'Menu', roles: MANAGE },
-
+  {
+    key: 'invoices',
+    label: 'Invoices',
+    href: '/dashboard/invoices',
+    group: 'Billing',
+    roles: COUNTER,
+    modeBOperationsOnly: true,
+  },
   {
     key: 'reports',
     label: 'Reports',
     href: '/dashboard/reports',
-    group: 'Business',
+    group: 'Billing',
     roles: MANAGE,
     modeBOperationsOnly: true,
   },
-  { key: 'subscription', label: 'Subscription', href: '/dashboard/subscription', group: 'Business', roles: MANAGE },
+  { key: 'subscription', label: 'Subscription', href: '/dashboard/subscription', group: 'Billing', roles: MANAGE },
+
+  { key: 'branding', label: 'Branding', href: '/dashboard/branding', group: 'Business', roles: MANAGE },
+  { key: 'import', label: 'Import menu', href: '/dashboard/menus/import', group: 'Business', roles: MANAGE },
   { key: 'settings', label: 'Settings', href: '/dashboard/settings', group: 'Business', roles: MANAGE },
 ];
 
@@ -140,7 +140,7 @@ export function groupsForRole(
 export const SHELL_GROUPS: ReadonlyArray<{ name: string; links: readonly ShellLink[] }> = [
   'Today',
   'Service',
-  'Menu',
+  'Billing',
   'Business',
 ].map((name) => ({ name, links: DASHBOARD_LINKS.filter((link) => link.group === name) }));
 

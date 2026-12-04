@@ -416,4 +416,26 @@ describe('active table sessions', () => {
     expect(session?.outstandingPaise).toBe(0);
     expect(session?.paidAt).toBe(lastPayment);
   });
+
+  it('includes restaurantSlug from staff context and aggregates itemCount per order', async () => {
+    const base = signedIn(
+      fakeSupabase({
+        orders_finance: [order('1'), order('2')],
+        order_items: [
+          { order_id: '1', name_snapshot: 'Butter Chicken', qty: 2, unit_price_paise: 45000 },
+          { order_id: '1', name_snapshot: 'Garlic Naan', qty: 3, unit_price_paise: 8000 },
+        ],
+        payments: [],
+      }),
+    );
+    mocks.staff.result = {
+      ...base,
+      context: { ...base.context, slug: 'the-king' },
+    };
+
+    const data = await getDashboardScreenData();
+    expect(data?.restaurantSlug).toBe('the-king');
+    expect(data?.orders.find((o) => o.id === '1')?.itemCount).toBe(5);
+    expect(data?.orders.find((o) => o.id === '2')?.itemCount).toBeUndefined();
+  });
 });

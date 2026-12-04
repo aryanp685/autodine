@@ -156,7 +156,7 @@ describe('Dashboard, live and empty', () => {
     };
     const html = renderToStaticMarkup(
       <StaffShell outlet={outlet} signOut={false}>
-        <Dashboard data={{ ...EMPTY, access: null }} />
+        <Dashboard data={{ ...EMPTY, access: null }} outlet={outlet} />
       </StaffShell>,
     );
 
@@ -166,7 +166,8 @@ describe('Dashboard, live and empty', () => {
     expect(html).not.toContain('data-subscription-link');
     expect(html).not.toContain('href="/dashboard/subscription"');
     expect(html).not.toContain('href="/pricing"');
-    expect(html).toContain('Revenue today');
+    expect(html).not.toContain('href="/dashboard/branding"');
+    expect(html).toContain('Total Revenue');
     expect(html).toContain('href="/cashier"');
     expect(html).toContain('href="/dashboard/orders"');
   });
@@ -287,38 +288,52 @@ describe('Dashboard chart scale', () => {
 });
 
 /**
- * The row of figures had no hierarchy: four cards of equal size, and the one
- * an owner opens the screen for happened to be second.
+ * The top KPI row presents four balanced cards leading with Total Revenue,
+ * followed by Total Orders, Active Tables, and Average Ticket.
  */
 describe('Dashboard, the figures', () => {
-  it('leads with revenue, whatever order the source listed them in', () => {
+  it('leads with revenue ahead of orders, active tables, and average ticket', () => {
     const html = renderToStaticMarkup(<Dashboard data={live()} />);
-    expect(html.indexOf('Revenue today')).toBeLessThan(html.indexOf('Orders today'));
+    const rev = html.indexOf('Total Revenue');
+    const ord = html.indexOf('Total Orders');
+    const tbl = html.indexOf('Active Tables');
+    const avg = html.indexOf('Average Ticket');
+    expect(rev).toBeGreaterThan(-1);
+    expect(rev).toBeLessThan(ord);
+    expect(ord).toBeLessThan(tbl);
+    expect(tbl).toBeLessThan(avg);
   });
 
-  it('draws revenue larger and lets it have the width', () => {
+  it('lays out all four KPI cards in the 4-column desktop row with revenue marked first', () => {
     const html = renderToStaticMarkup(<Dashboard data={live()} />);
 
-    // It is no longer one of four equal cards with a bigger font: it is the
-    // hero, with the shape of the day inside it, and the other three sit beside
-    // it. What this asserts is the same intent as before -- revenue is drawn
-    // bigger than its siblings and it is given the width to do it in.
-    const hero = html.slice(html.indexOf('data-hero="revenue"'));
-    expect(hero.slice(0, 4000)).toContain('clamp(2.2rem,5.4vw,4rem)');
-    expect(html).toContain('lg:grid-cols-[1.62fr_1fr]');
-    // ...and no sibling may borrow the display size.
-    const siblings = html.slice(html.indexOf('Other figures for today'));
-    expect(siblings).not.toContain('clamp(2.2rem,5.4vw,4rem)');
+    expect(html).toContain('data-hero="revenue"');
+    expect(html).toContain('xl:grid-cols-4');
+    expect(html.match(/class="dash-kpi-card"/g)).toHaveLength(4);
   });
 
-  it('still tints only open orders, and only when there are some', () => {
+  it('shows truthful live badges on each KPI card and stays calm on a zero day', () => {
     const busy = renderToStaticMarkup(<Dashboard data={live()} />);
-    expect(busy).toContain('--p-accent-soft)_62%');
+    expect(busy).toContain('↑ 1 paid');
+    expect(busy).toContain('1/3 paid');
 
     const quiet = renderToStaticMarkup(
-      <Dashboard data={{ ...live(), stats: { ...live().stats!, openOrders: 0 } }} />,
+      <Dashboard data={{ ...live(), orders: [], stats: { ordersToday: 0, revenueTodayPaise: 0, averageTicketPaise: 0, openOrders: 0 } }} />,
     );
-    expect(quiet).not.toContain('--p-accent-soft)_62%');
+    expect(quiet).toContain('— 0 paid');
+    expect(quiet).toContain('— clear');
+  });
+
+  it('wires the hero CTA to the live restaurant menu slug and renders the dynamic QR stand', () => {
+    const html = renderToStaticMarkup(
+      <Dashboard data={live({ restaurantName: 'The King', restaurantSlug: 'the-king' })} />,
+    );
+    expect(html).toContain('href="/menu?s=the-king"');
+    expect(html).toContain('View Your Restaurant');
+    expect(html).toContain('class="dash-qr-brand">The King</span>');
+    expect(html).toContain('Scan to Order');
+    expect(html).toContain('href="/dashboard/branding"');
+    expect(html).toContain('Go to Branding Studio');
   });
 });
 
@@ -399,11 +414,12 @@ describe('Dashboard, what it does not repeat', () => {
     expect(panel).not.toContain('>Live<');
   });
 
-  it('gives the orders panel a real action, not an underlined word', () => {
+  it('gives the orders panel a clear pill action linking to the full ledger', () => {
     const html = renderToStaticMarkup(<Dashboard data={live()} />);
-    const at = html.indexOf('All orders');
+    const at = html.indexOf('View All');
     const opening = html.slice(html.lastIndexOf('<a', at), at + 20);
-    expect(opening).toContain('h-9 px-4');
+    expect(opening).toContain('href="/dashboard/orders"');
+    expect(opening).toContain('dash-view-all');
   });
 });
 
@@ -553,20 +569,19 @@ describe('Dashboard kitchen pipeline', () => {
   });
 });
 
-describe('Dashboard "Right now" strip', () => {
+describe('Dashboard demo KPI consistency', () => {
   /*
-   * The sample board used to hardcode these four facts to zero: the strip read
-   * "Open tables 0 / Bills to settle Rs 0 / All clear" directly above a kitchen
-   * pipeline of open tickets and a ledger with two counter-due bills. A demo
-   * that argues with itself teaches the owner not to trust the real screen.
+   * Active Tables and the counter-due badge are derived directly from the
+   * sample rows rather than hardcoded to zero, so the KPI row and the ledger
+   * below it never disagree.
    */
-  it('reads the demo strip off the same rows the ledger lists', () => {
+  it('reads active tables and unpaid bills off the same rows the ledger lists', () => {
     const html = renderToStaticMarkup(<Dashboard data={null} />);
-    // Five sample tickets, one already Served: four tables still seated.
-    expect(html).toContain('>4</span><span class="truncate text-[11.5px] text-gink-46">tables seated');
-    // Rs 1,247 (T3) + Rs 737 (T9) = Rs 1,984, the sum the Orders ledger collects.
-    expect(html).toContain('₹1,984');
-    expect(html).toContain('2 tables running a bill');
+    const tblStart = html.indexOf('Active Tables');
+    const tblSlice = html.slice(tblStart, tblStart + 400);
+    // Five sample tickets, one already Served: four tables still seated, two due.
+    expect(tblSlice).toContain('>4</span>');
+    expect(tblSlice).toContain('2 due');
   });
 
   it('counts only open tickets in the demo "Recent orders" meta', () => {
@@ -574,5 +589,27 @@ describe('Dashboard "Right now" strip', () => {
     // Four open of the five listed -- the fifth row is marked Served.
     expect(html).toContain('4 open · 2 awaiting counter payment');
     expect(html).not.toContain('5 open');
+  });
+
+  it('renders item count when provided on a live order', () => {
+    const html = renderToStaticMarkup(
+      <Dashboard
+        data={live({
+          orders: [
+            {
+              id: 'o1',
+              code: 'MA-1',
+              table: 'T1',
+              itemCount: 2,
+              placedAt: '2026-10-21T10:00:00Z',
+              paymentStatus: 'paid',
+              prepStatus: 'served',
+              totalPaise: 50_740,
+            },
+          ],
+        })}
+      />,
+    );
+    expect(html).toContain('2 items');
   });
 });

@@ -51,6 +51,8 @@ export type DashboardOrder = {
   paymentStatus: string;
   prepStatus: string;
   totalPaise: number;
+  /** Total item quantity across line items on this order, when loaded. */
+  itemCount?: number;
 };
 
 export type DashboardActiveSessionItem = {
@@ -94,6 +96,8 @@ export type DashboardStats = {
 
 export type DashboardScreenData = {
   restaurantName: string;
+  /** Public menu slug for linking directly to the restaurant's live guest menu. */
+  restaurantSlug?: string;
   /** IANA zone of the restaurant, so a placed-at time is its time, not UTC's. */
   timezone: string;
   /** Null when the owner never filled it in. Never substitute sample copy. */
@@ -375,6 +379,7 @@ export async function getDashboardScreenData(): Promise<DashboardScreenData | nu
   if (rows.length === 0) {
     return {
       restaurantName,
+      ...(staff.context.slug ? { restaurantSlug: staff.context.slug } : {}),
       timezone,
       tagline: staff.context.tagline,
       stats: { ordersToday: 0, revenueTodayPaise, averageTicketPaise: 0, openOrders: 0 },
@@ -448,10 +453,15 @@ export async function getDashboardScreenData(): Promise<DashboardScreenData | nu
   );
 
   const topItems = new Map<string, DashboardTopItem>();
+  const itemCountByOrder = new Map<string, number>();
   for (const item of itemsResult.data ?? []) {
     const name = item.name_snapshot;
     const qty = Number(item.qty ?? 0);
     const revenue = qty * Number(item.unit_price_paise ?? 0);
+
+    if (item.order_id && qty > 0) {
+      itemCountByOrder.set(item.order_id, (itemCountByOrder.get(item.order_id) ?? 0) + qty);
+    }
 
     const existing = topItems.get(name);
     if (existing) {
@@ -464,18 +474,23 @@ export async function getDashboardScreenData(): Promise<DashboardScreenData | nu
 
   return {
     restaurantName,
+    ...(staff.context.slug ? { restaurantSlug: staff.context.slug } : {}),
     timezone,
     tagline: staff.context.tagline,
     stats: { ordersToday, revenueTodayPaise, averageTicketPaise, openOrders },
-    orders: rows.slice(0, RECENT_ORDER_LIMIT).map((row) => ({
-      id: row.id,
-      code: row.code,
-      table: row.table_id ? (labelById.get(row.table_id) ?? '—') : 'Takeaway',
-      placedAt: row.placed_at,
-      paymentStatus: row.payment_status,
-      prepStatus: row.prep_status,
-      totalPaise: Number(row.total_paise ?? 0),
-    })),
+    orders: rows.slice(0, RECENT_ORDER_LIMIT).map((row) => {
+      const count = itemCountByOrder.get(row.id);
+      return {
+        id: row.id,
+        code: row.code,
+        table: row.table_id ? (labelById.get(row.table_id) ?? '—') : 'Takeaway',
+        placedAt: row.placed_at,
+        paymentStatus: row.payment_status,
+        prepStatus: row.prep_status,
+        totalPaise: Number(row.total_paise ?? 0),
+        ...(count !== undefined ? { itemCount: count } : {}),
+      };
+    }),
     topItems: [...topItems.values()]
       .sort((a, b) => b.qty - a.qty || b.revenuePaise - a.revenuePaise)
       .slice(0, TOP_ITEM_LIMIT),
