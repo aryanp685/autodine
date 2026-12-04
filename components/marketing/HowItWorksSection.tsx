@@ -221,7 +221,7 @@ function DesktopHeroPhoneAndStand() {
         data-how-desktop-callout
         className="absolute right-0 top-[20px] z-20 flex w-[110px] flex-col items-center xl:right-0 xl:top-[32px] xl:w-[116px]"
       >
-        <p className="-rotate-[4deg] text-center text-[13px] font-semibold leading-[1.22] tracking-[-0.01em] text-white [text-shadow:0_2px_10px_rgba(18,12,6,0.78)] xl:text-[15px]">
+        <p className="-rotate-[4deg] rounded-lg bg-forest px-2.5 py-1.5 text-center text-[13px] font-semibold leading-[1.22] tracking-[-0.01em] text-white [text-shadow:0_2px_10px_rgba(18,12,6,0.78)] xl:text-[15px]">
           Scan the QR
           <br />
           on your table
@@ -914,7 +914,7 @@ export function HowItWorksSection() {
                 From Scan to Service —
                 <br />
                 in Just{' '}
-                <span className="bg-gradient-to-r from-[#CC6A19] via-[#EE6B19] to-[#F77E24] bg-clip-text text-transparent lg:bg-none lg:text-[#EE6B19]">
+                <span className="bg-gradient-to-r from-[#B4530F] via-[#C25A12] to-[#C8600F] bg-clip-text text-transparent lg:bg-none lg:text-[#C25A12]">
                   4 Simple Steps.
                 </span>
               </h2>

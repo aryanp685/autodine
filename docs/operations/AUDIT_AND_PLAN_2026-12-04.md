@@ -211,6 +211,23 @@ measured rather than eyeballed:
 Browser result after: low contrast 0 at 390 and 1 at 1280, no console errors, no
 failed requests, no horizontal overflow, no clipped text.
 
+### Landing contrast pass 2, 2026-12-04 (marketing sections)
+
+The merged marketing sections behind `HowItWorksSection` are rendered by a
+component the first pass never opened, and the browser check went from 1 to 9
+low-contrast labels once they were on screen. Three causes, three fixes:
+
+| sample | cause | fix |
+|---|---|---|
+| "From Scan to Service — in Just 4 Simple Steps." | gradient `#CC6A19 → #F77E24` with `bg-clip-text`; the bright end measured 2.47:1 on white | `#B4530F → #C8600F` (3.8–4.7:1 at every stop), desktop solid `#EE6B19` → `#C25A12` (4.1:1) |
+| "FOR THE KITCHEN", "Live kitchen tickets…" | `text-white/90` on the forest card: the 90% alpha made the measured pair depend on what was behind it | opaque `text-white` (9.63:1 on `--color-forest`) |
+| "Scan the QR on your table" | white text straight over a photograph | opaque `bg-forest` chip behind the label (9.63:1) |
+
+Browser result after pass 2 at 1440 and 390: **low contrast 0**, page errors 0,
+console errors 0, failed requests 0, horizontal overflow false, clipped text 0.
+Two "overlap" reports remain at 390 (parent heading vs the `<em>` inside it) and
+one at 1440 — nested spans measured twice, as described above, not a layout defect.
+
 The two remaining "overlap" reports are the same element measured twice — the
 heading and the `<em>` inside it ("room." inside "More time for the room.",
 "The Urban Table" inside its own lockup). They are nested spans, not overlapping

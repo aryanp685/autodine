@@ -837,10 +837,10 @@ function Features() {
                     <span className={`grid size-11 shrink-0 place-items-center rounded-xl transition-colors duration-300 ${featured ? 'bg-white/10 text-brass-soft ring-1 ring-white/15' : 'bg-brass/10 text-brass-strong ring-1 ring-brass/15 group-hover:bg-brass group-hover:text-white'}`} aria-hidden="true">
                       <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d={feature.icon} /></svg>
                     </span>
-                    <p className={`text-right text-[10px] font-medium uppercase tracking-[0.08em] ${featured ? 'text-white/90' : 'text-mute'}`}>{feature.role}</p>
+                    <p className={`text-right text-[10px] font-medium uppercase tracking-[0.08em] ${featured ? 'text-white' : 'text-mute'}`}>{feature.role}</p>
                   </div>
                   <h3 className="mt-5 font-display text-[20px] leading-tight tracking-[-0.01em] sm:text-[22px]">{feature.title}</h3>
-                  <p className={`mt-2.5 text-[13.5px] leading-[1.65] ${featured ? 'text-white/90' : 'text-mute'}`}>{feature.body}</p>
+                  <p className={`mt-2.5 text-[13.5px] leading-[1.65] ${featured ? 'text-white' : 'text-mute'}`}>{feature.body}</p>
                 </li>
               );
             })}
