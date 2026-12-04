@@ -53,6 +53,7 @@ function Shell({
         </span>,
       ]}
       notesTitle="How this works"
+      showFooterLegal
     >
       {children}
     </AuthShell>
