@@ -303,6 +303,27 @@ describe('Settings, the redesign', () => {
     for (const anchor of anchors) expect(ids.has(anchor)).toBe(true);
   });
 
+  it('briefs the four questions the page exists to answer, from the same row it saves to', () => {
+    const html = renderToStaticMarkup(<SettingsScreen data={data()} />);
+
+    // The menu cell, the tax cell, the printer cell and the team cell.
+    expect(html).toContain('1 of 1 live');
+    expect(html).toContain('A bill adds');
+    expect(html).toContain('18%');
+    expect(html).toContain('In the browser');
+    expect(html).toContain('Team could not be read');
+  });
+
+  it('turns the menu fact into a warning when nothing is published', () => {
+    const html = renderToStaticMarkup(
+      <SettingsScreen data={data({ publishedMenus: 0, totalMenus: 2 })} />
+    );
+
+    expect(html).toContain('Nothing live');
+    expect(html).toContain('opens an empty page');
+    expect(html).not.toContain('1 of 1 live');
+  });
+
   it('groups the five forms under three named sections', () => {
     const html = renderToStaticMarkup(<SettingsScreen data={data()} />);
 

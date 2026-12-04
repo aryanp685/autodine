@@ -1,4 +1,3 @@
-import { Chevron } from '@/components/ui';
 import Link from 'next/link';
 import { SignInPrompt } from '@/components/SignInPrompt';
 import { CopyButton } from '@/components/CopyButton';
@@ -19,6 +18,7 @@ import { PeoplePanel } from '@/components/owner/PeoplePanel';
 import { OperationsPanel } from '@/components/owner/OperationsPanel';
 import { OperatingModePanel } from '@/components/screens/OperatingModePanel';
 import { PrintingDevicesPanel } from '@/components/screens/PrintingDevicesPanel';
+import { SettingsIndex, SettingsJumpRail } from '@/components/screens/SettingsIndex';
 import { formatTaxPercent, taxExamplePaise } from '@/lib/settings-input';
 import {
   saveBillingDefaultsAction,
@@ -190,6 +190,107 @@ function FieldGroup({
   );
 }
 
+/**
+ * One fact on the settings brief.
+ *
+ * The owner opens Settings to change one thing and needs four answers first:
+ * is my menu live, what does a bill add, do bills print, and who works here.
+ * Each is a figure with the sentence that stops it being misread.
+ */
+function BriefCell({
+  label,
+  value,
+  note,
+  tone = 'plain',
+}: {
+  label: string;
+  value: string;
+  note: string;
+  tone?: 'plain' | 'due';
+}) {
+  return (
+    <div className="bg-paper px-4 py-3">
+      <p className="m-0 text-[10.5px] font-semibold tracking-[0.14em] text-gink-46">{label}</p>
+      <p
+        className={[
+          'tnum mt-0.5 mb-0 text-[15px] font-semibold tracking-[-0.02em]',
+          tone === 'due' ? 'text-[var(--p-due)]' : 'text-gink',
+        ].join(' ')}
+      >
+        {value}
+      </p>
+      <p className="m-0 mt-0.5 text-[11.5px] leading-[1.45] text-gink-46">{note}</p>
+    </div>
+  );
+}
+
+/**
+ * The four facts the rest of the page exists to change.
+ *
+ * Every cell is read from the same row the forms save to -- a brief that
+ * disagreed with the form below it would be worse than no brief. The menu cell
+ * is the only one that can be a problem, and it turns copper-red when it is.
+ */
+function SettingsBrief({
+  data,
+  team,
+}: {
+  data: SettingsScreenData;
+  team: TeamScreenData | null;
+}) {
+  const published = data.publishedMenus;
+  const total = data.totalMenus;
+  const gstOn = data.gst.ready && data.gst.mode !== 'off';
+  const printers = data.printers?.length ?? 0;
+  const pendingInvites = team?.invites.length ?? 0;
+
+  return (
+    <div className="mb-4 grid grid-cols-2 gap-px overflow-hidden rounded-[var(--p-r-card)] border border-hair bg-hair sm:grid-cols-4">
+      <BriefCell
+        label="Menu"
+        value={published > 0 ? `${published} of ${total} live` : 'Nothing live'}
+        note={
+          published > 0
+            ? 'Guests can scan and order right now'
+            : 'The QR on this page opens an empty page'
+        }
+        tone={published > 0 ? 'plain' : 'due'}
+      />
+      <BriefCell
+        label="A bill adds"
+        value={gstOn ? (data.gst.mode === 'composition' ? 'Composition' : 'Regular GST') : `${formatTaxPercent(data.taxRateBps)}%`}
+        note={
+          gstOn
+            ? data.gst.mode === 'composition'
+              ? 'Bill of Supply — no GST collected'
+              : 'Tax invoice — menu prices include tax'
+            : 'Added on top of menu prices'
+        }
+      />
+      <BriefCell
+        label="Bills print"
+        value={printers > 0 ? `${printers} paired` : 'In the browser'}
+        note={
+          printers > 0
+            ? 'Thermal or office printer on this outlet'
+            : 'No printer paired — print or share the PDF'
+        }
+      />
+      <BriefCell
+        label="Team"
+        value={team ? `${team.members.length} people` : '—'}
+        note={
+          team
+            ? pendingInvites > 0
+              ? `${pendingInvites} invitation${pendingInvites === 1 ? '' : 's'} waiting`
+              : 'Everyone who can sign in to this outlet'
+            : 'Team could not be read'
+        }
+      />
+    </div>
+  );
+}
+
 export function SettingsScreen({
   data,
   outlet,
@@ -300,6 +401,14 @@ export function SettingsScreen({
             tax on a bill is never a mystery.
           </Notice>
         ) : null}
+
+        {live && data ? <SettingsBrief data={data} team={team} /> : null}
+
+        {/* Phone only: the nine-section index as one swipeable row where the
+            reader starts. The desktop index is pinned to the right column. */}
+        <div className="mb-4 lg:hidden">
+          <SettingsJumpRail sections={SECTIONS} />
+        </div>
 
         <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_318px] lg:items-start">
           <div className="flex min-w-0 flex-col gap-4">
@@ -1080,30 +1189,13 @@ export function SettingsScreen({
             {/* The page is five forms tall. This is the only thing on it that
                 says where you are -- and it is four real anchors, not a menu
                 that scrolls for you, so it still works with no JavaScript. */}
-            <Panel title="On this page" meta={`${SECTIONS.length} sections`} bodyClassName="px-2 py-2">
-              <nav aria-label="Sections on this page">
-                <ul className="m-0 flex list-none flex-col p-0">
-                  {SECTIONS.map((section, i) => (
-                    <li key={section.id}>
-                      <a
-                        href={`#${section.id}`}
-                        className="group flex items-center gap-2.5 rounded-[var(--p-r-control)] px-2.5 py-2 text-[12.5px] text-gink-64 transition-colors duration-150 ease-[var(--o-ease)] hover:bg-[var(--p-accent-wash)] hover:text-gink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--p-accent)]"
-                      >
-                        <span className="tnum text-[10.5px] font-semibold tracking-[0.1em] text-gink-28 transition-colors group-hover:text-[var(--p-accent)]">
-                          {String(i + 1).padStart(2, '0')}
-                        </span>
-                        <span className="min-w-0 flex-1 truncate">{section.label}</span>
-                        <span
-                          aria-hidden="true"
-                          className="text-gink-46 transition-colors group-hover:text-[var(--p-accent)]"
-                        >
-                          <Chevron dir="down" size={11} />
-                        </span>
-                      </a>
-                    </li>
-                  ))}
-                </ul>
-              </nav>
+            <Panel
+              title="On this page"
+              meta={`${SECTIONS.length} sections`}
+              bodyClassName="px-2 py-2"
+              className="hidden lg:block"
+            >
+              <SettingsIndex sections={SECTIONS} />
             </Panel>
 
             <Panel
