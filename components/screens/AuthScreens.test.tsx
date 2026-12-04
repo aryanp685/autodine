@@ -87,13 +87,15 @@ describe('sign up', () => {
     expect(html).toContain('At least 10 characters');
   });
 
-  it('carries the setup journey onto a phone, where the forest panel is gone', () => {
-    // The journey is drawn twice on purpose: once on the desktop panel and
-    // once in the paper block below the form, which is the only copy a
-    // 390px screen sees.
-    expect(html.match(/Prepare your table cards/g)?.length).toBe(2);
-    expect(html).toContain('Your first hour');
+  it('renders the warm chef-scene shell and bottom trust pillars', () => {
     expect(html).toContain('Restaurant setup overview');
+    expect(html).toContain('Build a Smarter');
+    expect(html).toContain('Restaurant Business');
+    expect(html).toContain('data-auth-trust-bar');
+    expect(html).toContain('Fast Setup');
+    expect(html).toContain('Secure &amp; Reliable');
+    expect(html).toContain('Dedicated Support');
+    expect(html).toContain('Trusted by Restaurants');
   });
 
   it('does not pre-tick consent', () => {
@@ -108,8 +110,9 @@ describe('sign up', () => {
     expect(html).not.toContain('seven-day trial');
     expect(html).not.toContain('no trial is being enforced');
     expect(html).not.toContain('preview');
+    expect(html).not.toContain('Continue with Google');
+    expect(html).not.toContain('Continue with Microsoft');
     expect(html).toContain('data-auth-card');
-    expect(html).toContain('bg-forest');
     expect(html).toContain('text-white');
   });
 });

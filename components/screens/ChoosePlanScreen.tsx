@@ -41,26 +41,17 @@ export function ChoosePlanScreen({
 
   return (
     <AuthShell
-      visual={
-        <div>
-          <p className="text-[10.5px] font-semibold tracking-[0.14em] text-white/60 uppercase">
-            {restaurantName}
-          </p>
-          <p className="mt-2 text-[15px] leading-[1.6] text-white/85">
-            {ended
-              ? 'Your free days are done. Pick up from where your menu, tables and orders already are — nothing was deleted while you decided.'
-              : `Your free run of everything ends in ${daysRemaining} ${daysRemaining === 1 ? 'day' : 'days'}. Choose the plan you want to continue on.`}
-          </p>
-        </div>
-      }
-      eyebrow="AUTODINE · CONTINUE"
+      sceneLabel={`${restaurantName} plan selection`}
+      tagline={{ line1: 'Grow Your Kitchen', line2: 'At Your Own Pace' }}
+      eyebrow={`${restaurantName} · Continue`}
       title={ended ? 'Your 21 free days are complete' : 'Choose how you want to continue'}
       lede={
         ended
-          ? 'Your menu, tables and orders are saved. Pick a plan to continue.'
-          : `Pick a plan for after your ${BILLING.trialDays}-day trial.`
+          ? 'Your menu, tables and orders are saved — nothing was deleted while you decided. Pick a plan to continue.'
+          : `Your free run of everything ends in ${daysRemaining} ${daysRemaining === 1 ? 'day' : 'days'}. Pick a plan for after your ${BILLING.trialDays}-day trial.`
       }
       action={undefined}
+      showFooterLegal
     >
       <ul className="m-0 flex list-none flex-col gap-3 p-0" data-choose-plans>
         {PLANS.map((p) => {

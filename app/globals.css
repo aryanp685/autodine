@@ -82,6 +82,16 @@
   src: url('/fonts/fraunces-latin-wght-italic.woff2') format('woff2');
 }
 
+/* Caveat 600, self-hosted (SIL OFL, latin subset). Used exclusively for the
+   handwritten editorial callout floating in the auth shell kitchen scene. */
+@font-face {
+  font-family: 'Caveat';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('/fonts/caveat-latin-600-normal.woff2') format('woff2');
+}
+
 /* The marketing layer. It also carries the product's default (warm) token
    values, which is why it is still shipped with the app rather than to the
    public pages alone. */
@@ -1748,28 +1758,50 @@ select::-ms-expand { display: none; }
   .public-landing .public-card:hover { transform: translateY(-5px); box-shadow: var(--p-shadow-2); }
 }
 
-/* Only signed-out account pages inherit the landing palette. Staff screens
-   retain their own tokens; authentication actions and validation are unchanged. */
+/* Only signed-out account pages inherit the warm editorial auth palette. Staff
+   screens retain their own tokens; authentication actions and validation are
+   unchanged. */
 [data-surface='owner'][data-auth-shell] {
-  /* Unified warm ivory + AutoDine orange so account creation flows seamlessly
-     from the landing page straight into onboarding and the dashboard. */
-  --p-paper: #fbf8f2;
-  --p-paper-deep: #f3ebe0;
-  --p-card: #ffffff;
-  --p-ink: #172b23;
-  --p-accent: #e87516;
-  --p-accent-strong: #c95d0a;
+  --p-paper: #faf7ef;
+  --p-paper-deep: #f3ece0;
+  --p-card: #fffefc;
+  --p-ink: #102e24;
+  --p-ink-64: #3f4e47;
+  --p-ink-46: #68726c;
+  --p-accent: #ee7623;
+  --p-accent-strong: #d86414;
   --p-on-accent: #ffffff;
-  --p-accent-soft: #fff1e3;
-  --p-accent-wash: rgba(232, 117, 22, 0.05);
-  --p-line: #ece2d4;
-  --auth-heading: #172b23;
-  --auth-accent: #e87516;
-  --auth-accent-strong: #d4660d;
-  --auth-accent-soft: #fff1e3;
+  --p-accent-soft: #fff2e6;
+  --p-accent-wash: rgba(238, 118, 35, 0.06);
+  --p-line: #ebe2d4;
+  --auth-canvas: #faf7ef;
+  --auth-heading: #102e24;
+  --auth-script: #0f3526;
+  --auth-accent: #ee7623;
+  --auth-accent-strong: #d86414;
+  --auth-accent-soft: #fff2e6;
   --auth-accent-bright: #f59b47;
-  --auth-accent-ink: #b95308;
-  background: radial-gradient(ellipse 65% 42% at 14% 0%, rgba(232, 117, 22, 0.055), transparent 60%), var(--p-paper);
+  --auth-accent-ink: #c95d0a;
+  --auth-pill-bg: #fdf7ed;
+  --auth-pill-border: #eedbc3;
+  --auth-pill-hover-bg: #fff4e3;
+  --auth-pill-hover-border: #e5c39c;
+  --auth-eyebrow-bg: #faf6f0;
+  --auth-eyebrow-border: #ece2d4;
+  --auth-card-border: #f0e7da;
+  --auth-field-bg: #faf8f5;
+  --auth-field-border: #e4dcd0;
+  --auth-field-placeholder: #8e8a82;
+  --auth-field-icon: #35453e;
+  --auth-bar-border: #eae0d1;
+  --auth-divider: #e4d9c7;
+  background-color: var(--auth-canvas);
+}
+
+[data-auth-shell] .auth-script {
+  font-family: 'Caveat', 'Fraunces', Georgia, cursive;
+  font-weight: 600;
+  letter-spacing: -0.01em;
 }
 
 /* Post-sign-in onboarding shares the exact same warm ivory canvas, white cards,
@@ -1806,11 +1838,17 @@ select::-ms-expand { display: none; }
   letter-spacing: -0.028em;
   text-wrap: balance;
 }
-[data-auth-shell] input { min-width: 0; font-size: 16px; }
+[data-auth-shell] input:not([type='checkbox']) { min-width: 0; font-size: 16px; }
+@media (min-width: 640px) {
+  [data-auth-shell] input:not([type='checkbox']) { font-size: 13px; }
+}
+@media (min-width: 1280px) {
+  [data-auth-shell] input:not([type='checkbox']) { font-size: 13.5px; }
+}
 [data-auth-shell] input:focus-visible {
-  outline: 2px solid var(--color-forest);
-  outline-offset: 2px;
-  border-color: var(--p-accent);
+  outline: 2px solid var(--auth-accent);
+  outline-offset: 1px;
+  border-color: var(--auth-accent);
 }
 [data-auth-shell] a:focus-visible, [data-auth-shell] button:focus-visible {
   outline: 2px solid var(--color-forest);
