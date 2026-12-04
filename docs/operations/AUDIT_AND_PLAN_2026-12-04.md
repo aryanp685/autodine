@@ -102,7 +102,7 @@ No P0 was found in the audited surfaces. That is not a security clearance: hoste
 
 Ordered so that the non-migration work comes first; PRs 2 and 3 are additive and PR 2 stays gated.
 
-**Status 2026-12-04:** PR 1, 3, 4 and 5 are built and green locally (see §5). PR 2 is the only one left, and it is gated on approval.
+**Status 2026-12-04:** all five are built and green locally (see §5), and the owner approved PR 2 explicitly on 2026-12-04. PR 2 stayed inside the infrastructure lock: it adds a table and RPCs, not a host, worker or queue service, and the existing daily cron drains it (`/api/cron/notifications` remains for a Pro plan or an external scheduler).
 
 PR 3 note: the index was verified on a disposable Postgres, not only parsed — `lib/db/kitchen-read-index.integration.test.ts` asserts it exists with the predicate it was built for and that the planner picks it for the board's read.
 PR 4 note: the pull-request profile runs 500 guests / 20 restaurants / 24 concurrent readers and skips the 64 hermetic and 49 integration conversations, which stay on `main`.
@@ -191,6 +191,28 @@ npm run design:check             passed
 ```
 
 The 13 skipped files are the DB/hosted integration suites that need the local Postgres harness; nothing new is skipped by this work.
+
+### After PR 2 (outbox) and the three leftovers
+
+```
+npm run test:db:embedded        Test Files 12 passed | Tests 233 passed | 2 skipped
+npx vitest run                  Test Files 275 passed | 15 skipped | 2998 passed | 249 skipped
+npx tsc --noEmit                exit 0
+npx eslint (changed files)      exit 0
+npm run design:check            passed
+npm run sql:check               DDL parses
+npm run migrations:verify       chain OK
+git merge origin/main           clean, then both suites re-run above
+```
+
+Not run: the load profile. Setting it up here hit a real pre-existing defect —
+`scripts/e2e/prepare-local-supabase.mjs` pinned `expectedRepositoryMigrations`
+to 125 while the chain has 133 files, so the load workflow was red on `main`
+for every migration added after that constant was written. The constant is
+fixed in this change; the disposable stack this session started had already
+been half-prepared by the failing run, and resetting it needed an approval that
+was not available. The probe therefore has no numbers yet — it runs on the PR
+that changes these paths, or on the next `main` push.
 
 ### After PR 3 and PR 4 were built
 
