@@ -2,32 +2,112 @@
 
 import Link from 'next/link';
 import type { ReactNode } from 'react';
-import { HomeNav } from '@/components/HomeNav';
-import { AuthPanelArt } from '@/components/auth/AuthPanelArt';
+import { BrandLockup } from '@/components/BrandMark';
 
 export const authButtonClass =
-  'inline-flex min-h-[46px] items-center justify-center gap-2 rounded-full bg-[var(--auth-accent)] px-5 py-3 text-[13.5px] font-semibold text-white shadow-[0_10px_26px_-14px_rgba(232,117,22,0.72)] transition-[background-color,transform,box-shadow] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-px hover:bg-[var(--auth-accent-strong)] hover:shadow-[0_16px_32px_-14px_rgba(212,102,13,0.72)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--auth-accent-ink)] disabled:cursor-not-allowed disabled:opacity-55 disabled:shadow-none disabled:hover:translate-y-0 motion-reduce:transition-none motion-reduce:hover:translate-y-0';
+  'inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full bg-[var(--auth-accent)] px-6 py-2.5 text-[14px] font-semibold tracking-[-0.005em] text-white shadow-[0_12px_26px_-14px_rgba(238,118,35,0.78)] transition-[background-color,transform,box-shadow] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-px hover:bg-[var(--auth-accent-strong)] hover:shadow-[0_16px_30px_-14px_rgba(216,100,20,0.78)] focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-[var(--auth-accent-ink)] disabled:cursor-not-allowed disabled:opacity-55 disabled:shadow-none disabled:hover:translate-y-0 motion-reduce:transition-none motion-reduce:hover:translate-y-0';
+
+const TRUST_PILLARS = [
+  {
+    label: 'Fast Setup',
+    icon: (
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M13 2 4 14h7l-1 8 9-12h-7l1-8Z" />
+      </svg>
+    ),
+  },
+  {
+    label: 'Secure & Reliable',
+    icon: (
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z" />
+        <path d="m9 12 2 2 4-4" />
+      </svg>
+    ),
+  },
+  {
+    label: 'Dedicated Support',
+    icon: (
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M3 14v-2a9 9 0 0 1 18 0v2" />
+        <rect x="2" y="13" width="4" height="6" rx="1.8" />
+        <rect x="18" y="13" width="4" height="6" rx="1.8" />
+        <path d="M18 19a3 3 0 0 1-3 3h-2" />
+      </svg>
+    ),
+  },
+  {
+    label: 'Trusted by Restaurants',
+    icon: (
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="m12 3 2.8 5.68 6.27.91-4.54 4.42 1.07 6.25L12 17.3l-5.6 2.96 1.07-6.25-4.54-4.42 6.27-.91L12 3Z" />
+      </svg>
+    ),
+  },
+] as const;
+
+export type AuthTagline = {
+  line1: string;
+  line2: string;
+};
+
+const DEFAULT_TAGLINE: AuthTagline = {
+  line1: 'Build a Smarter',
+  line2: 'Restaurant Business',
+};
+
+function ScriptCallout({ tagline, compact = false }: { tagline: AuthTagline; compact?: boolean }) {
+  return (
+    <div
+      className={`-rotate-[8deg] text-center ${
+        compact ? 'max-w-[190px] sm:max-w-[230px]' : 'max-w-[230px] lg:max-w-[280px] xl:max-w-[330px]'
+      }`}
+    >
+      <p
+        className={`auth-script leading-[1.03] text-[var(--auth-script)] ${
+          compact
+            ? 'text-[1.45rem] sm:text-[1.8rem]'
+            : 'text-[clamp(1.45rem,2.6vw,2.75rem)]'
+        }`}
+      >
+        <span className="block">{tagline.line1}</span>
+        <span className="block">{tagline.line2}</span>
+      </p>
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 260 22"
+        fill="none"
+        className={`mx-auto mt-1 overflow-visible ${compact ? 'h-[11px] w-[76%]' : 'h-[14px] w-[74%] xl:h-[18px]'}`}
+      >
+        <path
+          d="M12 16.5C68 5.2 166 1.8 248 6.4"
+          stroke="var(--auth-accent)"
+          strokeWidth="4.4"
+          strokeLinecap="round"
+        />
+        <path
+          d="M16 17C76 6.8 172 3.4 246 7.4"
+          stroke="var(--auth-accent-bright)"
+          strokeWidth="1.6"
+          strokeLinecap="round"
+          opacity="0.7"
+        />
+      </svg>
+    </div>
+  );
+}
 
 /**
- * The shell every signed-out account screen wears.
+ * The editorial warm-ivory shell shared across every signed-out account screen.
  *
- * Swagat Warmth: the owner's first touch is a warm cream page with the form
- * card on the left and, on wide screens, a deep forest panel on the right
- * carrying the botanical waiter illustration. The form is the only thing with
- * contrast; the panel is the welcome.
- *
- * The visual slot renders inside the forest panel, below the illustration. On
- * a phone the panel is removed rather than compressed, and the card takes the
- * full measure of the screen.
- *
- * The bar at the top is the marketing bar itself (`HomeNav`), so the account
- * screens carry the same cream pill, the same links and the same single action
- * as the landing page — the only difference is that it points at the other
- * page of the pair and drops the shortcut to the one you are already on.
+ * Full-bleed sunlit kitchen & illustrated chef scene seamlessly feathered into
+ * warm ivory, visible on ALL screen widths (side-by-side split from `700px` up
+ * so split-pane previews and tablets show the exact reference layout, and a
+ * seamless compact kitchen + chef showcase banner on narrow phone viewports).
  */
 export function AuthShell({
-  visual,
-  mobileAside,
+  sceneLabel = 'Restaurant kitchen illustration',
+  tagline = DEFAULT_TAGLINE,
   eyebrow,
   title,
   lede,
@@ -35,129 +115,215 @@ export function AuthShell({
   action,
   notes,
   notesTitle = 'What this build actually does',
+  compactCard = false,
+  showFooterLegal = false,
 }: {
-  visual?: ReactNode;
-  /**
-   * The same welcome, folded for a phone. The forest panel is removed below
-   * `lg` rather than compressed, so anything a small screen still needs to
-   * read — the setup journey, the one price note — is passed here and drawn
-   * under the card.
-   */
-  mobileAside?: ReactNode;
+  /** Accessible landmark label for the right-side editorial scene. */
+  sceneLabel?: string;
+  /** Two-line tilted script tagline beside the chef illustration. */
+  tagline?: AuthTagline;
   eyebrow: string;
   title: ReactNode;
   lede: ReactNode;
   children: ReactNode;
-  /** The one link for the other side of this page: sign in <> sign up. */
+  /** The single action switching between account states (e.g. Sign in <> Sign up). */
   action?: { prompt: string; label: string; href: string };
-  /** True statements about the build. Rendered quietly, under the card. */
+  /** Quiet factual notes displayed below the card when a screen needs them. */
   notes?: ReactNode[];
   notesTitle?: string;
+  /** Tighter internal rhythm for multi-field forms (e.g. signup) so the full page fits above the fold. */
+  compactCard?: boolean;
+  /** Render quiet Privacy / Terms links under the card for screens without an inline legal line. */
+  showFooterLegal?: boolean;
 }) {
   return (
     <div
       data-surface="owner"
       data-auth-shell
-      className="relative min-h-dvh overflow-x-clip bg-paper text-gink antialiased"
+      className="relative flex min-h-dvh flex-col overflow-x-clip bg-[var(--auth-canvas)] text-[var(--auth-heading)] antialiased"
     >
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-[radial-gradient(70%_50%_at_12%_0%,rgba(180,83,27,0.07),transparent_60%),radial-gradient(50%_40%_at_92%_8%,rgba(31,61,46,0.07),transparent_62%)]"
-      />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 bottom-0 h-64 bg-gradient-to-t from-[#f3ecdf] to-transparent"
-      />
-
-      <div className="public-landing relative z-40 contents">
-        <HomeNav
-          signIn={false}
-          cta={action ? { label: action.label, href: action.href } : null}
-        />
-      </div>
-
-      <main
-        data-auth-enhanced={visual ? '' : undefined}
-        className={`relative z-10 mx-auto grid w-full max-w-[1180px] gap-10 px-5 pt-10 pb-16 sm:px-8 sm:pt-14 lg:items-stretch lg:gap-12 lg:pt-14 ${
-          visual ? 'lg:grid-cols-[452px_minmax(0,1fr)]' : 'max-w-[620px]'
-        }`}
-      >
-        <div className="auth-rise mx-auto w-full max-w-[452px]">
-          {/* Opaque on purpose: the form must never depend on what sits behind
-              it for its contrast, and white paper on paper reads the same as
-              the 95% veil it replaces. */}
-          <section
-            data-auth-card
-            className="relative overflow-hidden rounded-[26px] border border-white/80 bg-[var(--p-card)] px-5 py-7 shadow-[0_30px_70px_-44px_rgba(43,32,21,0.45)] sm:px-8 sm:py-9"
-          >
-            <span
-              aria-hidden="true"
-              className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[var(--auth-accent)] via-[var(--auth-accent)]/70 to-forest/70"
-            />
-            <p className="flex items-center gap-2.5 text-[10.5px] font-semibold tracking-[0.14em] text-[var(--auth-accent-ink)] uppercase">
-              <span aria-hidden="true" className="h-px w-5 bg-[var(--auth-accent)]" />
-              {eyebrow}
-            </p>
-            <h1 className="mt-3 text-balance text-[clamp(1.7rem,3.4vw,2.1rem)] leading-[1.08] font-bold tracking-[-0.03em] text-[var(--auth-heading)]">
-              {title}
-            </h1>
-            <p className="mt-2.5 border-b border-hair pb-5 text-[13px] leading-[1.6] text-gink-64">
-              {lede}
-            </p>
-
-            <div className="pt-6">{children}</div>
-          </section>
-
-          {mobileAside ? <div className="mt-6 lg:hidden">{mobileAside}</div> : null}
-
-          {notes && notes.length > 0 ? (
-            <aside data-auth-notes className="mt-7 px-1">
-              <p className="text-[10.5px] font-semibold tracking-[0.1em] text-gink-46 uppercase">
-                {notesTitle}
-              </p>
-              <ul className="m-0 mt-3 flex list-none flex-col gap-2.5 p-0">
-                {notes.map((note, index) => (
-                  <li
-                    key={index}
-                    className="flex gap-2.5 text-[11.5px] leading-[1.6] text-gink-46 [&_strong]:font-medium [&_strong]:text-gink-64"
-                  >
-                    <span
-                      aria-hidden="true"
-                      className="mt-[7px] size-1 shrink-0 rounded-full bg-gink-28"
-                    />
-                    <span>{note}</span>
-                  </li>
-                ))}
-              </ul>
-            </aside>
-          ) : null}
-
-          <nav aria-label="Account pages" className="mt-7 flex flex-wrap items-center justify-between gap-3 px-1 text-[11px] text-gink-46">
-            <span className="inline-flex items-center gap-1.5">
-              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <rect x="4" y="10" width="16" height="11" rx="2.5" />
-                <path d="M8 10V7a4 4 0 0 1 8 0v3" />
-              </svg>
-              Secure account access
-            </span>
-            <span className="flex gap-4">
-              <Link href="/privacy" prefetch={false} className="transition-colors hover:text-gink">Privacy</Link>
-              <Link href="/terms" prefetch={false} className="transition-colors hover:text-gink">Terms</Link>
-            </span>
-          </nav>
+      {/* Stage wrapper: holds the full-bleed chef background flush down to the trust bar */}
+      <div className="relative flex flex-1 flex-col justify-between overflow-hidden">
+        {/* Seamless warm-ivory-to-kitchen illustration on tablet, split-pane & desktop (700px+) */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 hidden overflow-hidden min-[700px]:block"
+        >
+          <img
+            src="/img/auth-chef-kitchen.webp"
+            alt=""
+            className="h-full w-full select-none object-cover object-[96%_36%] md:object-[92%_36%] lg:object-[82%_36%] xl:object-[right_36%]"
+            decoding="async"
+            fetchPriority="high"
+          />
+          {/* Soft ivory feather behind the left form card only on narrower split-pane widths */}
+          <div className="absolute inset-0 bg-[linear-gradient(90deg,var(--auth-canvas)_0%,var(--auth-canvas)_40%,rgba(250,247,239,0.72)_50%,transparent_60%)] lg:bg-[linear-gradient(90deg,var(--auth-canvas)_0%,var(--auth-canvas)_31%,rgba(250,247,239,0.58)_42%,transparent_52%)] xl:hidden" />
         </div>
 
-        {visual ? (
-          <div className="auth-panel-fade auth-panel-fade-delay hidden lg:sticky lg:top-14 lg:block lg:self-start">
-            <div className="relative overflow-hidden rounded-[32px] bg-forest text-white shadow-[0_44px_90px_-52px_rgba(31,61,46,0.75)]">
-              <AuthPanelArt />
-              <div className="relative z-10 flex min-h-[600px] flex-col justify-end px-8 pt-[440px] pb-8 sm:px-10">
-                {visual}
-              </div>
+        {/* Minimal top header */}
+        <header className="relative z-20 mx-auto flex w-full max-w-[1400px] items-center justify-between gap-3 px-4 pt-3.5 pb-1 sm:px-8 lg:px-14 lg:pt-4">
+          <Link
+            href="/"
+            aria-label="AutoDine — go to home page"
+            className="inline-flex shrink-0 items-center rounded-lg py-0.5 transition-opacity hover:opacity-90"
+          >
+            <BrandLockup variant="horizontal" height={34} className="sm:h-[38px] xl:h-[40px]" priority />
+          </Link>
+
+          {action ? (
+            <div className="flex items-center gap-2.5 sm:gap-3.5">
+              <span className="hidden text-[12.5px] font-medium text-[var(--auth-heading)] min-[820px]:inline lg:text-[13.5px]">
+                {action.prompt}
+              </span>
+              <Link
+                href={action.href}
+                className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-full border border-[var(--auth-pill-border)] bg-[var(--auth-pill-bg)]/95 px-4 py-1.5 text-[12.5px] font-semibold text-[var(--auth-accent-ink)] shadow-[0_3px_12px_-6px_rgba(165,98,32,0.22)] transition-all hover:border-[var(--auth-pill-hover-border)] hover:bg-[var(--auth-pill-hover-bg)] hover:text-[var(--auth-accent-strong)] sm:min-h-[40px] sm:px-5 sm:text-[13.5px]"
+              >
+                <span>{action.label}</span>
+                <span aria-hidden="true" className="text-[14px] leading-none">
+                  →
+                </span>
+              </Link>
             </div>
+          ) : null}
+        </header>
+
+        {/* Compact seamless illustrated chef banner for narrow viewports / phones (< 700px) */}
+        <div
+          aria-hidden="true"
+          className="relative z-10 mx-auto mt-1 h-[156px] w-full overflow-hidden sm:h-[205px] min-[700px]:hidden"
+        >
+          <img
+            src="/img/auth-chef-kitchen.webp"
+            alt=""
+            className="h-full w-full select-none object-cover object-[86%_24%]"
+            decoding="async"
+            fetchPriority="high"
+          />
+          <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(90deg,var(--auth-canvas)_0%,rgba(250,247,239,0.72)_34%,transparent_60%)]" />
+          <div className="pointer-events-none absolute inset-x-0 top-0 h-5 bg-[linear-gradient(180deg,var(--auth-canvas),transparent)]" />
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-9 bg-[linear-gradient(0deg,var(--auth-canvas),transparent)]" />
+          <div className="pointer-events-none absolute inset-y-0 left-4 flex items-center pb-2 sm:left-8">
+            <ScriptCallout tagline={tagline} compact />
           </div>
-        ) : null}
-      </main>
+        </div>
+
+        {/* Main split stage */}
+        <main
+          data-auth-enhanced=""
+          className="relative z-10 mx-auto grid w-full max-w-[1400px] flex-1 items-center gap-4 px-4 py-3 sm:px-8 min-[700px]:grid-cols-[minmax(328px,372px)_minmax(0,1fr)] min-[700px]:px-6 min-[700px]:py-3 md:grid-cols-[minmax(350px,392px)_minmax(0,1fr)] lg:grid-cols-[minmax(405px,456px)_minmax(0,1fr)] lg:px-14 lg:py-3 xl:grid-cols-[minmax(438px,492px)_minmax(0,1fr)]"
+        >
+          <div className="auth-rise mx-auto w-full max-w-[492px] min-[700px]:mx-0">
+            <section
+              data-auth-card
+              className={`relative rounded-[22px] border border-[var(--auth-card-border)] bg-[var(--p-card)] shadow-[0_20px_54px_-28px_rgba(44,30,14,0.18),0_3px_14px_-6px_rgba(44,30,14,0.06)] lg:rounded-[24px] ${
+                compactCard
+                  ? 'px-5 py-4 sm:px-7 sm:py-5 lg:px-8 lg:py-5 xl:px-9 xl:py-6'
+                  : 'px-5 py-6 sm:px-8 sm:py-7 lg:px-9 lg:py-8 xl:px-10 xl:py-9'
+              }`}
+            >
+              <p className="inline-flex items-center gap-2 rounded-full border border-[var(--auth-eyebrow-border)] bg-[var(--auth-eyebrow-bg)] px-3 py-1 text-[11.5px] font-medium tracking-[-0.005em] text-[var(--auth-heading)] sm:px-3.5 sm:text-[12px]">
+                <span
+                  aria-hidden="true"
+                  className="size-2 shrink-0 rounded-full bg-[var(--auth-accent)]"
+                />
+                {eyebrow}
+              </p>
+
+              <h1
+                className={`font-bold tracking-[-0.032em] text-[var(--auth-heading)] ${
+                  compactCard
+                    ? 'mt-2.5 text-[clamp(1.6rem,2.4vw,2.2rem)] leading-[1.06]'
+                    : 'mt-3.5 text-[clamp(1.75rem,2.8vw,2.55rem)] leading-[1.07]'
+                }`}
+              >
+                {title}
+              </h1>
+
+              <p
+                className={`text-[13px] leading-[1.46] text-[var(--p-ink-64)] xl:text-[14px] ${
+                  compactCard ? 'mt-1.5' : 'mt-2.5 max-w-[38ch]'
+                }`}
+              >
+                {lede}
+              </p>
+
+              <div className={compactCard ? 'mt-3.5' : 'mt-5'}>{children}</div>
+            </section>
+
+            {notes && notes.length > 0 ? (
+              <aside data-auth-notes className="mt-4 px-2">
+                <p className="text-[10.5px] font-semibold tracking-[0.1em] text-[var(--p-ink-46)] uppercase">
+                  {notesTitle}
+                </p>
+                <ul className="m-0 mt-2 flex list-none flex-col gap-1.5 p-0">
+                  {notes.map((note, index) => (
+                    <li
+                      key={index}
+                      className="flex gap-2.5 text-[11.5px] leading-[1.5] text-[var(--p-ink-46)] [&_strong]:font-medium [&_strong]:text-[var(--p-ink-64)]"
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="mt-[7px] size-1 shrink-0 rounded-full bg-[var(--p-ink-46)]/60"
+                      />
+                      <span>{note}</span>
+                    </li>
+                  ))}
+                </ul>
+              </aside>
+            ) : null}
+
+            {showFooterLegal ? (
+              <nav
+                aria-label="Account pages"
+                className="mt-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 px-1 text-[11.5px] text-[var(--p-ink-46)]"
+              >
+                <Link
+                  href="/terms"
+                  prefetch={false}
+                  className="font-medium text-[var(--auth-accent-ink)] transition-colors hover:text-[var(--auth-accent-strong)]"
+                >
+                  Terms of Service
+                </Link>
+                <span aria-hidden="true">·</span>
+                <Link
+                  href="/privacy"
+                  prefetch={false}
+                  className="font-medium text-[var(--auth-accent-ink)] transition-colors hover:text-[var(--auth-accent-strong)]"
+                >
+                  Privacy Policy
+                </Link>
+              </nav>
+            ) : null}
+          </div>
+
+          {/* Right floating handwritten tagline placed cleanly beside the illustrated chef */}
+          <aside
+            aria-label={sceneLabel}
+            className="auth-rise auth-rise-delay pointer-events-none hidden select-none min-[700px]:flex min-[700px]:h-full min-[700px]:items-start min-[700px]:justify-start min-[700px]:pt-[8%] min-[700px]:pl-[1%] lg:items-center lg:pt-0 lg:pb-[26%] lg:pl-[3%] xl:pb-[28%] xl:pl-[6%]"
+          >
+            <ScriptCallout tagline={tagline} />
+          </aside>
+        </main>
+      </div>
+
+      {/* Bottom 4-pillar trust strip — sits flush beneath the full-bleed chef stage */}
+      <footer
+        data-auth-trust-bar
+        className="relative z-20 w-full shrink-0 border-t border-[var(--auth-bar-border)] bg-[var(--auth-canvas)]"
+      >
+        <ul className="mx-auto grid w-full max-w-[1400px] list-none grid-cols-2 px-3 py-2 sm:px-8 min-[700px]:grid-cols-4 min-[700px]:divide-x min-[700px]:divide-[var(--auth-divider)] lg:px-12 lg:py-3">
+          {TRUST_PILLARS.map((item) => (
+            <li
+              key={item.label}
+              className="flex items-center justify-center gap-1.5 px-1.5 py-1 text-[11.5px] font-medium whitespace-nowrap text-[var(--auth-heading)] sm:gap-2 sm:px-2.5 min-[700px]:py-0.5 lg:gap-2.5 lg:text-[13.5px]"
+            >
+              <span className="shrink-0 text-[var(--auth-accent)]">{item.icon}</span>
+              <span>{item.label}</span>
+            </li>
+          ))}
+        </ul>
+      </footer>
     </div>
   );
 }

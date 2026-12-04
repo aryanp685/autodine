@@ -51,6 +51,7 @@ export default async function JoinIndexPage({
         </span>,
       ]}
       notesTitle="How this works"
+      showFooterLegal
     >
       {error ? (
         <div

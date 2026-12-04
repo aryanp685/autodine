@@ -1,13 +1,15 @@
 /**
- * The public merchant identity, shown on every public page and quoted in the
- * legal documents. One source of truth so the footer and the legal pages
- * cannot drift apart. No phone number here on purpose: support runs over
- * email.
+ * The public operator identity, shown on every public page and quoted in the
+ * legal documents. One source of truth so the footer and legal pages cannot
+ * drift apart.
  */
 export const SITE_CONTACT = {
-  operator: 'Aryan Prashant Patil',
+  operator: 'AutoDine (autodine.in)',
   product: 'AutoDine',
-  email: 'iamjarvis9896@gmail.com',
-  line: 'AutoDine — operated by Aryan Prashant Patil',
-  contactLine: 'Contact: iamjarvis9896@gmail.com',
+  domain: 'autodine.in',
+  email: 'autodine.in@gmail.com',
+  line: 'AutoDine (autodine.in)',
+  contactLine: 'Contact: autodine.in@gmail.com',
 } as const;
+
+export const LEGAL_LAST_UPDATED = '4 December 2026';

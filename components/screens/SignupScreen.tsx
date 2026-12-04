@@ -6,121 +6,94 @@ import { signUpAction } from '@/app/auth/actions';
 import { TRIAL_DAYS } from '@/lib/trial';
 
 /** Signup creates a workspace and starts its 21-day trial, not a paid plan. */
-const SETUP_STEPS = [
-  { title: 'Create your workspace', body: 'Your restaurant, menu and owner account.', time: '1 min' },
-  { title: 'Build your menu', body: 'Add dishes, prices and the details guests need.', time: '10 min' },
-  { title: 'Prepare your table cards', body: 'Print or share a QR card for each table.', time: '5 min' },
-];
-
 export function SignupScreen({ error }: { error?: string }) {
   return (
     <AuthShell
-      visual={
-        <aside className="pt-2" aria-label="Restaurant setup overview">
-          <p className="flex items-center gap-2.5 text-[10.5px] font-semibold uppercase tracking-[0.18em] text-paper">
-            <span aria-hidden="true" className="h-px w-6 bg-[var(--auth-accent-bright)]" />
-            Make room for better service
-          </p>
-          <h2 className="mt-6 max-w-[13ch] text-[clamp(2.25rem,3.6vw,3.1rem)] font-medium leading-[1.05] tracking-[-0.05em] text-white">
-            Your restaurant.<br />
-            A <em className="font-display font-normal italic text-[var(--auth-accent-bright)]">fresh</em> start.
-          </h2>
-          <p className="mt-5 max-w-[35ch] text-[14.5px] leading-[1.7] text-paper">
-            Create your workspace, then make it yours. Add dishes and prepare your table cards
-            before trying the ordering flow.
-          </p>
-
-          <div className="relative mt-9 overflow-hidden rounded-[26px] border border-white/15 bg-white/10 p-5 backdrop-blur-xl">
-            <p className="relative flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-paper">
-              <span aria-hidden="true" className="size-1 rounded-full bg-[var(--auth-accent-bright)]" />
-              Your first hour
-            </p>
-            <ol className="relative mt-3 space-y-2.5" aria-label="Your setup journey">
-              {SETUP_STEPS.map((step, index) => (
-                <li key={step.title} className="flex items-start gap-3.5 rounded-2xl border border-white/10 bg-white/10 p-3.5 transition-colors duration-300 hover:border-white/25 hover:bg-white/15">
-                  <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-full bg-[var(--auth-accent-bright)]/15 font-display text-[12px] italic text-[var(--auth-accent-bright)]">
-                    0{index + 1}
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="flex items-baseline justify-between gap-3">
-                      <span className="block text-[12.5px] font-medium text-white">{step.title}</span>
-                      <span className="shrink-0 text-[10px] tabular-nums text-white/40">{step.time}</span>
-                    </span>
-                    <span className="mt-0.5 block text-[11px] leading-relaxed text-paper">{step.body}</span>
-                  </span>
-                </li>
-              ))}
-            </ol>
-            <p className="relative mt-4 border-t border-white/10 pt-3.5 text-[11px] leading-relaxed text-paper">
-              Nothing is charged at signup. Your workspace starts with one restaurant and one menu.
-            </p>
-          </div>
-
-          <Link href="/pricing" className="mt-6 inline-flex min-h-11 items-center gap-2.5 text-[13px] font-medium text-white transition-colors hover:text-[var(--auth-accent-bright)]">
-            Read the trial and pricing details <span aria-hidden="true">↗</span>
-          </Link>
-        </aside>
+      compactCard
+      sceneLabel="Restaurant setup overview"
+      tagline={{ line1: 'Build a Smarter', line2: 'Restaurant Business' }}
+      eyebrow="Create Your Account"
+      title={
+        <>
+          Get Started with
+          <span className="mt-0.5 block text-[var(--auth-accent)]">AutoDine</span>
+        </>
       }
-      mobileAside={<SetupJourney />}
-      eyebrow="Create an account"
-      title={<>Start with your <span className="font-bold text-[var(--auth-accent-ink)]">restaurant</span></>}
-      lede={`${TRIAL_DAYS}-day free trial. No card required.`}
+      lede={
+        <>
+          Streamline your restaurant with smart ordering, easy management and powerful analytics.{' '}
+          <span className="mt-1 block text-[12.5px] font-medium text-[var(--auth-accent-ink)]">
+            {TRIAL_DAYS}-day free trial. No card required.
+          </span>
+        </>
+      }
       action={{ prompt: 'Already have an account?', label: 'Sign in', href: '/login' }}
     >
       {error ? (
         <div
           role="alert"
-          className="mb-4 flex gap-2.5 rounded-xl border border-[var(--alert)]/25 bg-[var(--alert)]/8 px-3.5 py-3 text-[12.5px] leading-[1.55] text-[var(--alert)]"
+          className="mb-3.5 flex gap-2.5 rounded-xl border border-[var(--alert)]/25 bg-[var(--alert)]/8 px-3.5 py-2.5 text-[12.5px] leading-[1.5] text-[var(--alert)]"
         >
-          <span aria-hidden="true" className="mt-0.5 grid size-4 shrink-0 place-items-center rounded-full bg-[var(--alert)] text-[9px] text-white">!</span>
+          <span
+            aria-hidden="true"
+            className="mt-0.5 grid size-4 shrink-0 place-items-center rounded-full bg-[var(--alert)] text-[9px] text-white"
+          >
+            !
+          </span>
           <span>{error}</span>
         </div>
       ) : null}
 
-      <form className="flex flex-col gap-4" action={signUpAction}>
-        <div className="grid gap-3 sm:grid-cols-2">
+      <form className="flex flex-col gap-2.5" action={signUpAction}>
+        <div className="grid gap-2.5 sm:grid-cols-2">
           <AuthField
             id="signup-name"
             name="fullName"
-            label="Full name"
+            label="Full Name"
             autoComplete="name"
             placeholder="Aryan Patel"
             required
+            compact
             requiredMessage="Enter your name."
           />
 
           <AuthField
             id="signup-restaurant"
             name="restaurantName"
-            label="Restaurant name"
+            label="Restaurant Name"
             autoComplete="organization"
             placeholder="Saffron & Smoke"
             required
+            compact
             requiredMessage="Enter your restaurant's name."
           />
         </div>
 
-        <AuthField
-          id="signup-email"
-          name="email"
-          label="Work email"
-          type="email"
-          autoComplete="email"
-          placeholder="owner@restaurant.in"
-          required
-          requiredMessage="Enter the email you want to sign in with."
-          invalidMessage="That does not look like an email address."
-        />
+        <div className="grid gap-2.5 md:grid-cols-[1.14fr_1fr]">
+          <AuthField
+            id="signup-email"
+            name="email"
+            label="Work Email"
+            type="email"
+            autoComplete="email"
+            placeholder="owner@restaurant.in"
+            required
+            compact
+            requiredMessage="Enter the email you want to sign in with."
+            invalidMessage="That does not look like an email address."
+          />
 
-        <AuthField
-          id="signup-phone"
-          name="phone"
-          label="Mobile number (optional)"
-          type="tel"
-          inputMode="tel"
-          autoComplete="tel"
-          placeholder="+91 90000 00000"
-        />
+          <AuthField
+            id="signup-phone"
+            name="phone"
+            label="Mobile number (optional)"
+            type="tel"
+            inputMode="tel"
+            autoComplete="tel"
+            placeholder="+91 90000 00000"
+            compact
+          />
+        </div>
 
         <AuthField
           id="signup-password"
@@ -131,6 +104,7 @@ export function SignupScreen({ error }: { error?: string }) {
           placeholder="At least 10 characters"
           minLength={10}
           required
+          compact
           requiredMessage="Choose a password."
           showRequirements
         />
@@ -140,77 +114,36 @@ export function SignupScreen({ error }: { error?: string }) {
           consent under India's DPDP Act, which requires consent to be free,
           specific, informed, unconditional and unambiguous.
         */}
-        <label className="flex items-start gap-2.5 rounded-xl border border-hair bg-paper-deep/70 px-3.5 py-3 transition-colors has-[:checked]:border-forest/25 has-[:checked]:bg-forest-soft/40">
+        <label className="mt-0.5 flex cursor-pointer items-start gap-2.5 rounded-xl border border-[var(--auth-eyebrow-border)] bg-[var(--auth-field-bg)] px-3 py-2 transition-colors has-[:checked]:border-[var(--auth-accent)]/40 has-[:checked]:bg-[var(--auth-accent-soft)]/50">
           <input
             type="checkbox"
             name="agree"
             required
-            className="mt-[2px] size-4 shrink-0 accent-[var(--p-accent)]"
+            className="mt-[2px] size-4 shrink-0 cursor-pointer accent-[var(--auth-accent)]"
           />
-          <span className="text-[11.5px] leading-[1.55] text-gink-64">
-            I agree that my details are used to create this AutoDine account, and I accept the
-            Terms and Privacy policy.
+          <span className="text-[11.5px] leading-[1.45] text-[var(--p-ink-64)]">
+            I agree that my details are used to create this AutoDine account, and I accept the{' '}
+            <Link
+              href="/terms"
+              prefetch={false}
+              className="font-medium text-[var(--auth-accent-ink)] transition-colors hover:text-[var(--auth-accent-strong)]"
+            >
+              Terms of Service
+            </Link>{' '}
+            and{' '}
+            <Link
+              href="/privacy"
+              prefetch={false}
+              className="font-medium text-[var(--auth-accent-ink)] transition-colors hover:text-[var(--auth-accent-strong)]"
+            >
+              Privacy Policy
+            </Link>
+            .
           </span>
         </label>
 
-        <AuthSubmit label="Create account" pendingLabel="Creating your workspace…" />
-
-        <p className="text-center text-[11.5px] leading-relaxed text-gink-46">
-          <Link href="/privacy" prefetch={false} className="underline underline-offset-4 transition-colors hover:text-forest">Privacy policy</Link> ·{' '}
-          <Link href="/terms" prefetch={false} className="underline underline-offset-4 transition-colors hover:text-forest">Terms</Link>
-        </p>
+        <AuthSubmit label="Create Account" pendingLabel="Creating your workspace…" />
       </form>
     </AuthShell>
-  );
-}
-
-/**
- * The forest panel's setup journey, folded for a phone.
- *
- * Below `lg` the shell removes the panel rather than compressing it, so the
- * three steps a new owner is about to walk would otherwise be desktop-only.
- * Same copy, same order, drawn on paper instead of dark glass.
- */
-function SetupJourney() {
-  return (
-    <aside
-      aria-label="Restaurant setup overview"
-      className="rounded-2xl border border-hair bg-[var(--p-card)]/90 p-4"
-    >
-      <p className="flex items-center gap-2 text-[10.5px] font-semibold tracking-[0.16em] text-[var(--auth-accent-ink)] uppercase">
-        <span aria-hidden="true" className="size-1 rounded-full bg-[var(--auth-accent)]" />
-        Your first hour
-      </p>
-      <p className="mt-2 text-[11.5px] leading-relaxed text-gink-64">
-        Create your workspace, then make it yours. Add dishes and prepare your table cards before
-        trying the ordering flow.
-      </p>
-      <ol className="mt-3 space-y-2" aria-label="Your setup journey">
-        {SETUP_STEPS.map((step, index) => (
-          <li key={step.title} className="flex items-start gap-3">
-            <span
-              aria-hidden="true"
-              className="grid size-7 shrink-0 place-items-center rounded-full bg-[color-mix(in_oklab,var(--auth-accent)_14%,white)] font-display text-[11.5px] italic text-[var(--auth-accent-ink)]"
-            >
-              0{index + 1}
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="flex items-baseline justify-between gap-3">
-                <span className="block text-[12.5px] font-medium text-[var(--auth-heading)]">
-                  {step.title}
-                </span>
-                <span className="shrink-0 text-[10px] tabular-nums text-gink-46">{step.time}</span>
-              </span>
-              <span className="mt-0.5 block text-[11px] leading-relaxed text-gink-64">
-                {step.body}
-              </span>
-            </span>
-          </li>
-        ))}
-      </ol>
-      <p className="mt-3 border-t border-hair pt-2.5 text-[11px] leading-relaxed text-gink-64">
-        Nothing is charged at signup. Your workspace starts with one restaurant and one menu.
-      </p>
-    </aside>
   );
 }
