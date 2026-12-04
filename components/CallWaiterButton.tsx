@@ -38,20 +38,21 @@ export function CallWaiterButton() {
   };
 
   return (
-    <div data-call-waiter="" className="mt-3">
+    <div data-call-waiter="" className="inline-flex flex-col items-start">
       <button
         type="button"
         onClick={call}
         disabled={pending || called}
         aria-busy={pending || undefined}
-        className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-hair bg-card px-4 py-2 text-[13px] font-semibold text-gink transition-colors hover:bg-paper disabled:cursor-not-allowed disabled:opacity-65"
+        className="g-quiet inline-flex min-h-9 items-center justify-center gap-1.5 rounded-full px-3.5 py-1.5 text-[12.5px] font-semibold text-gink transition-colors disabled:cursor-not-allowed disabled:opacity-65"
       >
-        <svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.7">
-          <path d="M4 12h3l2-6 4 12 2-6h5" strokeLinecap="round" strokeLinejoin="round" />
+        <svg aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.8">
+          <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" strokeLinecap="round" strokeLinejoin="round" />
+          <path d="M13.73 21a2 2 0 0 1-3.46 0" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
         {pending ? 'Calling…' : called ? 'Waiter called' : 'Call a waiter'}
       </button>
-      {message ? <p role="status" className="mt-2 text-[12.5px] leading-[1.45] text-gink-64">{message}</p> : null}
+      {message ? <p role="status" className="mt-1.5 text-[12px] leading-[1.4] text-gink-64">{message}</p> : null}
     </div>
   );
 }

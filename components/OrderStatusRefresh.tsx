@@ -53,12 +53,13 @@ export function OrderStatusRefresh({ slug, code, token, status, awaitingConfirma
   }, [router, slug, code, token, status, awaitingConfirmation, paymentStatus]);
 
   return (
-    <p className="inline-flex items-center gap-1.5 text-[11.5px] text-gink-46">
+    <p className="inline-flex items-center gap-1.5 text-[11px] text-gink-46">
       <span
         aria-hidden="true"
-        className="size-1.5 rounded-full bg-[var(--p-accent)] [animation:gbar_260ms_ease-out_both] motion-reduce:animate-none"
+        className="g-live-dot size-1.5 rounded-full"
+        style={{ backgroundColor: 'var(--g-ok)' }}
       />
-      Status updates on its own — no need to reload
+      Status updates on its own
     </p>
   );
 }

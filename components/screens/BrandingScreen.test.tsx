@@ -10,6 +10,9 @@ vi.mock('@/app/(staff)/dashboard/branding/actions', () => ({
   removeLogoAction: async () => undefined,
   uploadBannerAction: async () => undefined,
   removeBannerAction: async () => undefined,
+  uploadPromoBannerAction: async () => undefined,
+  removePromoBannerAction: async () => undefined,
+  movePromoBannerAction: async () => undefined,
 }));
 
 /**
@@ -395,3 +398,29 @@ describe('BrandingScreen, your storefronts', () => {
     expect(html).toContain('Print or download a code');
   });
 });
+
+describe('BrandingScreen — sliding menu banners', () => {
+  it('shows the upload form up to 4 slides and hides it when all 4 slots are full', () => {
+    const emptyHtml = render(data({ promoBanners: [] }));
+    expect(emptyHtml).toContain('Sliding menu banners');
+    expect(emptyHtml).toContain('0 / 4');
+    expect(emptyHtml).toContain('data-promo-banner-pick=""');
+    expect(emptyHtml).toContain('Add slide');
+
+    const fullHtml = render(
+      data({
+        promoBanners: [
+          { id: 's1', imageUrl: '/img/dishes/paneer-tikka.jpg', title: 'Slide 1' },
+          { id: 's2', imageUrl: '/img/dishes/butter-chicken.jpg', title: 'Slide 2' },
+          { id: 's3', imageUrl: '/img/dishes/garlic-naan.jpg' },
+          { id: 's4', imageUrl: '/img/restaurant-interior-light.jpg' },
+        ],
+      }),
+    );
+    expect(fullHtml).toContain('4 / 4');
+    expect(fullHtml).toContain('All 4 banner slots are full');
+    expect(fullHtml).not.toContain('data-promo-banner-pick=""');
+    expect(fullHtml).toContain('data-promo-carousel=""');
+  });
+});
+

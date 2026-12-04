@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { DishPhoto } from '@/components/DishPhoto';
+import { ClocheSketch } from '@/components/GuestDecor';
 import { GuestFlow } from '@/components/GuestFlow';
 import { GuestTabs } from '@/components/GuestTabs';
 import { OrderRecoveryBanner } from '@/components/OrderRecoveryBanner';
@@ -55,29 +56,23 @@ function Totals({ subtotalPaise, taxablePaise, taxPaise, totalPaise, taxRateBps,
           </div>
         </>
       )}
-      <div className="mt-1.5 flex items-baseline justify-between border-t border-hair pt-2.5 text-[16px] font-semibold text-gink">
-        <dt>Total</dt>
-        <dd className="tnum">{inr(paiseToRupees(totalPaise))}</dd>
+      <div className="mt-2.5 flex items-baseline justify-between border-t border-hair pt-3">
+        <dt className="g-serif text-[18px] font-bold text-gink">Total Payable</dt>
+        <dd className="g-forest-text tnum text-[26px] leading-none font-bold">{inr(paiseToRupees(totalPaise))}</dd>
       </div>
       {regular && (
-        <p className="mt-3 text-[11.5px] leading-[1.5] text-gink-46">
-          Menu prices include GST. The GST shown is already part of the total, not added on top.
+        <p className="mt-2.5 text-[11.5px] leading-[1.45] text-gink-46">
+          Prices include GST.
         </p>
       )}
       {composition && (
-        <p className="mt-3 text-[11.5px] leading-[1.5] text-gink-46">
-          Composition scheme: the restaurant issues a Bill of Supply and does not charge GST.
+        <p className="mt-2.5 text-[11.5px] leading-[1.45] text-gink-46">
+          Composition scheme · Bill of Supply (no GST charged).
         </p>
       )}
-      {/* Only when there is no restaurant rate to price against. This note
-          used to render for every guest, including one sitting in a real
-          restaurant with a real GST rate, and told them the tax they were
-          about to pay was a layout sample. On a demo it is true and worth
-          saying; on a live menu it is a lie about someone's bill. */}
       {!regular && !composition && taxRateBps === undefined && (
-        <p className="mt-3 text-[11.5px] leading-[1.5] text-gink-46">
-          This menu has no tax rate configured, so the tax above is a sample for layout review rather than a
-          rate the restaurant set.
+        <p className="mt-2.5 text-[11.5px] leading-[1.45] text-gink-46">
+          Demo preview — no tax rate configured.
         </p>
       )}
     </dl>
@@ -97,6 +92,8 @@ export function Cart({
   brandState,
   slug,
   restaurantName,
+  restaurantLogoUrl,
+  restaurantTagline,
   tableLabel,
   taxRateBps,
   gstMode = 'off',
@@ -108,6 +105,8 @@ export function Cart({
   brandState?: GuestBrandState | null;
   slug?: string;
   restaurantName?: string;
+  restaurantLogoUrl?: string | null;
+  restaurantTagline?: string | null;
   /** The table a live session confirmed, when there is one. */
   tableLabel?: string | null;
   /** The restaurant's own rate. Without it the bill is priced at a sample. */
@@ -182,90 +181,87 @@ export function Cart({
   return (
     <GuestFlow
       step="cart"
-      style={paint.style} brandAttrs={paint.attrs}
+      style={paint.style}
+      brandAttrs={paint.attrs}
       venue={restaurantName}
+      logoUrl={restaurantLogoUrl}
+      tagline={restaurantTagline}
       table={tableLabel}
+      showTableInHeader={false}
       back={{ href: withSlug('/menu'), label: 'Back to the menu' }}
+      headerRight={
+        cart.ready && cart.lines.length > 0 ? (
+          <button
+            type="button"
+            onClick={() => cart.clear()}
+            className="g-accent-text inline-flex items-center gap-1.5 rounded-full border border-hair bg-[var(--g-panel-solid)] px-3 py-1.5 text-[12px] font-semibold shadow-xs transition hover:bg-[var(--g-cta-soft)] active:scale-95"
+          >
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.9" aria-hidden="true">
+              <path d="M4 7h16M9.5 7V5a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v2M6.5 7l.8 12a1.5 1.5 0 0 0 1.5 1.4h6.4a1.5 1.5 0 0 0 1.5-1.4l.8-12" strokeLinecap="round" strokeLinejoin="round" />
+              <path d="M10 11v5M14 11v5" strokeLinecap="round" />
+            </svg>
+            Clear Cart
+          </button>
+        ) : undefined
+      }
       dock={
         priced.lines.length > 0 ? (
-          /* The one action, pinned. It used to exist twice on a phone -- once
-             in the bill and once in a fixed bar -- and the bill's was hidden
-             below 900px because two black buttons 40px apart is a choice
-             nobody asked for. Now there is one, and it is where the thumb is
-             at every width. */
           <motion.div
             key="cart-dock"
             data-cart-dock=""
-            className="flex items-center gap-3"
-            initial={motionOn ? { y: 22, opacity: 0 } : false}
+            className="flex w-full items-center"
+            initial={motionOn ? { y: 20, opacity: 0 } : false}
             animate={motionOn ? { y: 0, opacity: 1 } : undefined}
             transition={{ type: 'spring', stiffness: 360, damping: 30 }}
           >
-            <span className="flex flex-col leading-tight">
-              <span className="text-[10.5px] font-semibold tracking-[0.09em] text-gink-46 uppercase">Total</span>
-              <motion.strong
-                key={totalPaise}
-                className="tnum inline-block text-[17px] font-semibold text-gink"
-                initial={motionOn ? { scale: 1.12, y: -2 } : false}
-                animate={motionOn ? { scale: 1, y: 0 } : undefined}
-                transition={{ type: 'spring', stiffness: 520, damping: 20 }}
-              >
-                {inr(paiseToRupees(totalPaise))}
-              </motion.strong>
-            </span>
             <Link
               href={withSlug('/menu/checkout')}
-              className="g-primary ml-auto flex items-center gap-2 rounded-full px-5 py-3 text-[13.5px] font-semibold transition-transform duration-150 active:scale-[0.97]"
+              className="g-primary flex h-[52px] w-full items-center justify-center gap-2.5 rounded-full px-6 text-[15px] font-bold tracking-[-0.005em] transition-transform duration-150 active:scale-[0.98]"
             >
-              Continue to checkout
-              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-                <path d="M9 5l7 7-7 7" strokeLinecap="round" strokeLinejoin="round" />
+              <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.9" aria-hidden="true">
+                <rect x="3" y="5.5" width="18" height="13" rx="2.5" strokeLinejoin="round" />
+                <path d="M3 10h18M7 14.5h3" strokeLinecap="round" />
+              </svg>
+              <span>Continue to checkout</span>
+              <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
+                <path d="M5 12h14M13 6l6 6-6 6" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
             </Link>
           </motion.div>
         ) : null
       }
-      /* The cart is a place, not a step: the tabs stay, so leaving it is one
-         tap rather than the browser's back button. */
       tabs={<GuestTabs slug={slug} active="cart" />}
     >
-      <header className="px-4 pt-6 pb-4">
-        <motion.p
-          className="g-eyebrow"
-          initial={motionOn ? { opacity: 0, y: 12 } : false}
-          animate={motionOn ? { opacity: 1, y: 0 } : undefined}
-          transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-        >
-          Your order
-        </motion.p>
-        <motion.h1
-          className="g-display mt-1.5"
-          initial={motionOn ? { opacity: 0, y: 16 } : false}
-          animate={motionOn ? { opacity: 1, y: 0 } : undefined}
-          transition={{ duration: 0.5, delay: 0.07, ease: [0.22, 1, 0.36, 1] }}
-        >
-          {headerMeta}
-        </motion.h1>
-        <motion.p
-          className="g-lede mt-1.5"
-          initial={motionOn ? { opacity: 0, y: 14 } : false}
-          animate={motionOn ? { opacity: 1, y: 0 } : undefined}
-          transition={{ duration: 0.5, delay: 0.15, ease: [0.22, 1, 0.36, 1] }}
-        >
-          {priced.lines.length > 0
-            ? 'Check the bill, then pay. Prices are read from the kitchen’s menu when you order.'
-            : 'Nothing has been added from the menu yet.'}
-        </motion.p>
+      <header className="relative overflow-hidden px-4 pt-5 pb-3">
+        <ClocheSketch className="absolute -right-2 -bottom-1 w-28 opacity-55 sm:w-36" />
+        <div className="relative flex items-start gap-3">
+          <div className="g-forest-text relative mt-0.5 grid size-10 shrink-0 place-items-center">
+            <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+              <path d="M3 5h2.4l2.4 9.6h9.2L19.8 8H6.5" strokeLinecap="round" strokeLinejoin="round" />
+              <circle cx="9.6" cy="18.6" r="1.5" fill="currentColor" stroke="none" />
+              <circle cx="16.6" cy="18.6" r="1.5" fill="currentColor" stroke="none" />
+            </svg>
+            {cart.ready && orderableQty > 0 ? (
+              <span className="g-accent-bg tnum absolute -top-1 -right-1 grid h-[19px] min-w-[19px] place-items-center rounded-full px-1 text-[10.5px] leading-none font-bold ring-2 ring-[var(--p-paper)]">
+                {orderableQty}
+              </span>
+            ) : null}
+          </div>
+          <div className="min-w-0 flex-1 pr-14">
+            <h1 className="g-display text-[29px]">Your Cart</h1>
+            <p className="mt-0.5 text-[13px] text-gink-64">
+              Review your order before checkout
+            </p>
+            <p className="mt-0.5 text-[11.5px] font-medium text-gink-46">
+              {headerMeta}
+              {tableLabel ? ` · Table ${tableLabel}` : ''}
+            </p>
+          </div>
+        </div>
         {needsCode && priced.lines.length > 0 ? (
-          <p className="mt-2 flex items-start gap-2 text-[12px] leading-[1.55] text-gink-46">
-            <span
-              aria-hidden="true"
-              className="mt-[6px] size-1.5 shrink-0 rounded-full bg-[var(--p-accent)]"
-            />
-            <span>
-              One step left at checkout: the six-digit code showing inside the restaurant. Your
-              order is not sent to the kitchen until it is entered.
-            </span>
+          <p className="g-accent-soft relative mt-2.5 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11.5px] font-semibold">
+            <span aria-hidden="true" className="g-accent-bg size-1.5 shrink-0 rounded-full" />
+            Table code required at checkout
           </p>
         ) : null}
       </header>
@@ -370,50 +366,54 @@ export function Cart({
                     }}
                     className="g-card flex gap-3 p-3"
                   >
-                  {/* The same photograph the guest tapped on the menu. A
-                      bill of names only is hard to check against a table of
-                      people deciding who ordered what. */}
-                  <DishPhoto src={l.img} name={l.name} size={56} className="size-14" />
+                  <DishPhoto src={l.img} name={l.name} size={78} className="size-[78px] shrink-0 rounded-[16px]" />
 
-                  <div className="flex min-w-0 flex-1 flex-col">
-                    <div className="flex items-center gap-1.5">
-                      <VegMark veg={l.isVeg} />
-                      <strong className="truncate text-[14.5px] font-semibold text-gink">{l.name}</strong>
-                    </div>
-
-                    <div className="tnum mt-0.5 text-[12.5px] text-gink-46">
-                      {l.variantName ? `${l.variantName} · ` : ''}
-                      {inr(paiseToRupees(l.unitPricePaise))} each
-                    </div>
-
-                    {/* The add-ons the guest picked, named. A line total that
-                        is higher than the menu price with no reason on screen
-                        reads as a wrong bill. */}
-                    {l.addonNames && l.addonNames.length > 0 && (
-                      <div className="mt-0.5 text-[12px] leading-[1.45] text-gink-64">
-                        + {l.addonNames.join(' · ')}
-                        {l.addonPaise ? ` (${inr(paiseToRupees(l.addonPaise))} each)` : ' (free)'}
+                  <div className="flex min-w-0 flex-1 flex-col justify-between self-stretch py-0.5">
+                    <div className="flex items-start gap-2">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5">
+                          <VegMark veg={l.isVeg} />
+                          <strong className="truncate text-[15.5px] font-bold text-gink">{l.name}</strong>
+                        </div>
+                        {l.variantName ? (
+                          <div className="mt-0.5 truncate text-[12px] text-gink-64">{l.variantName}</div>
+                        ) : null}
+                        {l.addonNames && l.addonNames.length > 0 ? (
+                          <div className="mt-0.5 truncate text-[11.5px] text-gink-64">
+                            + {l.addonNames.join(', ')}
+                            {l.addonPaise ? ` (${inr(paiseToRupees(l.addonPaise))})` : ''}
+                          </div>
+                        ) : null}
                       </div>
-                    )}
+                      <button
+                        type="button"
+                        onClick={() => cart.remove(l.itemId, l.variantId, l.addonIds)}
+                        aria-label={`Remove ${l.name} from your order`}
+                        className="grid size-6 shrink-0 place-items-center rounded-full bg-gink-07 text-[14px] leading-none text-gink-64 transition hover:bg-[var(--alert)]/12 hover:text-[var(--alert)] active:scale-90"
+                      >
+                        ×
+                      </button>
+                    </div>
 
-                    {/* Quantity and the line total share a row under the name,
-                        because they are the same question: how many, and what
-                        does that come to. */}
-                    <div className="mt-2 flex items-center gap-3">
-                      <div className="g-quiet flex items-center rounded-full">
+                    <div className="mt-2.5 flex items-center justify-between gap-2">
+                      <span className="g-forest-text tnum text-[17px] font-bold">
+                        {inr(paiseToRupees(l.lineTotalPaise))}
+                      </span>
+
+                      <div className="flex items-center overflow-hidden rounded-full border border-hair-strong bg-[var(--g-panel-solid)] shadow-xs">
                         <button
                           type="button"
                           onClick={() => cart.setQty(l.itemId, l.qty - 1, l.variantId, l.addonIds)}
                           aria-label={`Decrease ${l.name}`}
-                          className="relative grid size-7 place-items-center rounded-full before:absolute before:-inset-2 before:rounded-full before:content-[''] text-[14px] text-gink-80 transition hover:bg-gink-07 active:scale-[0.92]"
+                          className="relative grid h-8 w-8 place-items-center text-[16px] font-medium text-gink-80 transition hover:bg-gink-07 active:scale-90"
                         >
                           −
                         </button>
                         <motion.span
                           key={l.qty}
-                          className="tnum inline-block min-w-5 text-center text-[12.5px] font-semibold text-gink"
-                          initial={motionOn ? { scale: 1.3, y: -2 } : false}
-                          animate={motionOn ? { scale: 1, y: 0 } : undefined}
+                          className="tnum inline-block min-w-6 text-center text-[13.5px] font-bold text-gink"
+                          initial={motionOn ? { scale: 1.25 } : false}
+                          animate={motionOn ? { scale: 1 } : undefined}
                           transition={{ type: 'spring', stiffness: 520, damping: 20 }}
                         >
                           {l.qty}
@@ -422,27 +422,11 @@ export function Cart({
                           type="button"
                           onClick={() => cart.setQty(l.itemId, l.qty + 1, l.variantId, l.addonIds)}
                           aria-label={`Increase ${l.name}`}
-                          className="relative grid size-7 place-items-center rounded-full before:absolute before:-inset-2 before:rounded-full before:content-[''] text-[14px] text-gink-80 transition hover:bg-gink-07 active:scale-[0.92]"
+                          className="relative grid h-8 w-8 place-items-center text-[16px] font-medium text-gink-80 transition hover:bg-gink-07 active:scale-90"
                         >
                           +
                         </button>
                       </div>
-
-                      <span className="tnum ml-auto text-[14px] font-semibold text-gink">
-                        {inr(paiseToRupees(l.lineTotalPaise))}
-                      </span>
-
-                      {/* Visible text stays "Remove"; the accessible name says
-                          which dish. Four rows of an identical "Remove" is a
-                          list a screen reader cannot navigate. */}
-                      <button
-                        type="button"
-                        onClick={() => cart.remove(l.itemId, l.variantId, l.addonIds)}
-                        aria-label={`Remove ${l.name} from your order`}
-                        className="rounded-full px-1.5 py-1 text-[11.5px] font-medium text-gink-46 underline decoration-gink-28 underline-offset-2 transition hover:text-[var(--alert)]"
-                      >
-                        Remove
-                      </button>
                     </div>
                   </div>
                   </motion.div>
@@ -450,11 +434,11 @@ export function Cart({
               </AnimatePresence>
 
               {cart.lines.length === 0 && (
-                <div className="g-card px-5 py-9 text-center">
-                  <p className="text-[14px] text-gink-64">Your cart is empty — nothing has been added from the menu yet.</p>
+                <div className="g-card px-5 py-10 text-center">
+                  <p className="text-[15px] font-semibold text-gink">Your cart is empty</p>
                   <Link
                     href={withSlug('/menu')}
-                    className="g-primary mt-4 inline-flex rounded-full px-4 py-2.5 text-[13px] font-semibold"
+                    className="g-primary mt-4 inline-flex rounded-full px-5 py-2.5 text-[13px] font-semibold"
                   >
                     Open the menu
                   </Link>
@@ -528,27 +512,38 @@ export function Cart({
             there is a real, priced bill to show: the empty state and the
             loading state each explain themselves above. */}
         {cart.ready && priced.lines.length > 0 ? (
-        <motion.section
-          className="g-panel mt-4 px-4 py-4"
-          initial={motionOn ? { opacity: 0, y: 18 } : false}
-          whileInView={motionOn ? { opacity: 1, y: 0 } : undefined}
-          viewport={{ once: true, margin: '-32px 0px' }}
-          transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
-        >
-          <h2 className="g-eyebrow mb-1">Bill summary</h2>
-          <Totals
-            subtotalPaise={subtotalPaise}
-            taxablePaise={taxablePaise}
-            taxPaise={taxPaise}
-            totalPaise={totalPaise}
-            taxRateBps={taxRateBps}
-            mode={gstMode}
-          />
-          <p className="mt-3 text-[11.5px] leading-[1.5] text-gink-46">
-            Prices are read from the kitchen&rsquo;s menu when you order, so the total you are
-            charged is the one the restaurant set. Nothing is charged from this phone.
+        <>
+          <motion.section
+            className="g-panel mt-4 rounded-[22px] px-5 py-4"
+            initial={motionOn ? { opacity: 0, y: 16 } : false}
+            whileInView={motionOn ? { opacity: 1, y: 0 } : undefined}
+            viewport={{ once: true, margin: '-32px 0px' }}
+            transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+          >
+            <h2 className="g-serif mb-2.5 flex items-center gap-2 text-[19px] font-bold capitalize text-gink">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.9" aria-hidden="true">
+                <rect x="5" y="3.5" width="14" height="17" rx="2" strokeLinejoin="round" />
+                <path d="M8.5 8.5h7M8.5 12h7M8.5 15.5h4.5" strokeLinecap="round" />
+              </svg>
+              Bill summary
+            </h2>
+            <Totals
+              subtotalPaise={subtotalPaise}
+              taxablePaise={taxablePaise}
+              taxPaise={taxPaise}
+              totalPaise={totalPaise}
+              taxRateBps={taxRateBps}
+              mode={gstMode}
+            />
+          </motion.section>
+          <p className="mt-4 flex items-center justify-center gap-1.5 text-[12px] text-gink-46">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+              <path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6l7-3Z" strokeLinejoin="round" />
+              <path d="M9 12l2 2 4-4" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+            Pay at the counter · Cash, UPI or card
           </p>
-        </motion.section>
+        </>
         ) : null}
       </div>
     </GuestFlow>

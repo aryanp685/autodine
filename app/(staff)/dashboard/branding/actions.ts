@@ -21,9 +21,17 @@
 
 'use server';
 
+import { randomUUID } from 'node:crypto';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { getStaffContextDetailed } from '@/lib/db/staff';
+import {
+  MAX_PROMO_BANNERS,
+  isMissingPromoBannersColumn,
+  movePromoBanner,
+  normalizePromoCaption,
+  parseStoredPromoBanners,
+} from '@/lib/branding/promo-banners';
 import {
   ASSET_BUCKET,
   assetPath,
@@ -226,6 +234,179 @@ export async function removeLogoAction(): Promise<void> {
 
 export async function removeBannerAction(): Promise<void> {
   await removeBrandAsset('banner');
+}
+
+/**
+ * Append a custom sliding banner (up to MAX_PROMO_BANNERS = 4) to
+ * `restaurants.promo_banners`. Reuses the existing `restaurant-assets` bucket
+ * and `<restaurant_id>/banner-<suffix>.<ext>` prefix.
+ */
+export async function uploadPromoBannerAction(formData: FormData): Promise<void> {
+  const ctx = await context();
+  if (!ctx) fail('You need to be an owner or manager to change branding.');
+
+  const { data: currentRow, error: readError } = await ctx.supabase
+    .from('restaurants')
+    .select('promo_banners')
+    .eq('id', ctx.restaurantId)
+    .maybeSingle();
+
+  if (readError) {
+    if (isMissingPromoBannersColumn(readError)) {
+      fail('Sliding banners need the latest database migration before slides can be saved.');
+    }
+    fail('Could not read current sliding banners. Please try again.');
+  }
+
+  const existing = parseStoredPromoBanners(
+    (currentRow as { promo_banners?: unknown } | null)?.promo_banners,
+    ctx.restaurantId,
+  );
+  if (existing.length >= MAX_PROMO_BANNERS) {
+    fail(`You already have ${MAX_PROMO_BANNERS} sliding banners. Remove one before adding another.`);
+  }
+
+  const file = formData.get('promoBanner');
+  if (!(file instanceof File) || file.size === 0) {
+    fail('Choose a banner image first.');
+  }
+
+  const checked = validateImage(file);
+  if (!checked.ok) fail(checked.message);
+
+  const sized = checkSize('banner', file.size, checked.extension);
+  if (!sized.ok) fail(sized.message);
+
+  const bytes = await file.arrayBuffer();
+  if (!contentMatchesImageType(new Uint8Array(bytes), checked.contentType)) {
+    fail('That file’s contents do not match its name. Choose the real image file.');
+  }
+
+  const path = assetPath(ctx.restaurantId, 'banner', checked.extension);
+  const { error: uploadError } = await ctx.supabase.storage
+    .from(ASSET_BUCKET)
+    .upload(path, bytes, {
+      contentType: checked.contentType,
+      upsert: false,
+      cacheControl: '31536000',
+    });
+
+  if (uploadError) {
+    console.error('[branding] promo banner upload failed', uploadError);
+    fail('That upload did not go through. Nothing was changed — please try again.');
+  }
+
+  const caption = normalizePromoCaption({
+    title: formData.get('title'),
+    subtitle: formData.get('subtitle'),
+  });
+
+  const next = [
+    ...existing,
+    {
+      id: randomUUID().slice(0, 12),
+      path,
+      ...caption,
+    },
+  ];
+
+  const { data: saved, error: saveError } = await ctx.supabase
+    .from('restaurants')
+    .update({ promo_banners: next, updated_at: new Date().toISOString() })
+    .eq('id', ctx.restaurantId)
+    .select('id');
+
+  if (saveError || !saved || saved.length === 0) {
+    await ctx.supabase.storage.from(ASSET_BUCKET).remove([path]);
+    fail('Could not save that sliding banner. Nothing was changed.');
+  }
+
+  done(`Sliding banner added (${next.length} of ${MAX_PROMO_BANNERS}).`);
+}
+
+export async function removePromoBannerAction(formData: FormData): Promise<void> {
+  const ctx = await context();
+  if (!ctx) fail('You need to be an owner or manager to change branding.');
+
+  const slideId = String(formData.get('slideId') ?? '').trim();
+  if (!slideId) fail('Missing banner id.');
+
+  const { data: currentRow, error: readError } = await ctx.supabase
+    .from('restaurants')
+    .select('promo_banners')
+    .eq('id', ctx.restaurantId)
+    .maybeSingle();
+
+  if (readError) {
+    fail(
+      isMissingPromoBannersColumn(readError)
+        ? 'Sliding banners need the latest database migration first.'
+        : 'Could not read sliding banners.',
+    );
+  }
+
+  const existing = parseStoredPromoBanners(
+    (currentRow as { promo_banners?: unknown } | null)?.promo_banners,
+    ctx.restaurantId,
+  );
+  const removed = existing.find((slide) => slide.id === slideId);
+  if (!removed) fail('That banner was already removed.');
+
+  const next = existing.filter((slide) => slide.id !== slideId);
+
+  const { data: saved, error: saveError } = await ctx.supabase
+    .from('restaurants')
+    .update({ promo_banners: next, updated_at: new Date().toISOString() })
+    .eq('id', ctx.restaurantId)
+    .select('id');
+
+  if (saveError || !saved || saved.length === 0) {
+    fail('Could not remove that sliding banner. Nothing was changed.');
+  }
+
+  if (isBucketPath(removed.path)) {
+    const { error: removeError } = await ctx.supabase.storage
+      .from(ASSET_BUCKET)
+      .remove([removed.path]);
+    if (removeError) console.error('[branding] promo banner object not deleted', removeError);
+  }
+
+  done('Sliding banner removed.');
+}
+
+export async function movePromoBannerAction(formData: FormData): Promise<void> {
+  const ctx = await context();
+  if (!ctx) fail('You need to be an owner or manager to change branding.');
+
+  const slideId = String(formData.get('slideId') ?? '').trim();
+  const dir = formData.get('dir') === 'next' ? 'next' : 'prev';
+  if (!slideId) fail('Missing banner id.');
+
+  const { data: currentRow, error: readError } = await ctx.supabase
+    .from('restaurants')
+    .select('promo_banners')
+    .eq('id', ctx.restaurantId)
+    .maybeSingle();
+
+  if (readError) fail('Could not read sliding banners.');
+
+  const existing = parseStoredPromoBanners(
+    (currentRow as { promo_banners?: unknown } | null)?.promo_banners,
+    ctx.restaurantId,
+  );
+  const next = movePromoBanner(existing, slideId, dir);
+
+  const { data: saved, error: saveError } = await ctx.supabase
+    .from('restaurants')
+    .update({ promo_banners: next, updated_at: new Date().toISOString() })
+    .eq('id', ctx.restaurantId)
+    .select('id');
+
+  if (saveError || !saved || saved.length === 0) {
+    fail('Could not reorder sliding banners.');
+  }
+
+  done('Banner order updated.');
 }
 
 /*

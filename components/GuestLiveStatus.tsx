@@ -179,18 +179,11 @@ export function GuestLiveStatus({
         className={`rounded-[var(--p-r-card)] border border-hair bg-card px-4 py-3.5 ${className}`}
         aria-live="polite"
       >
-        <p className="text-[13px] leading-[1.5] font-medium text-gink">
-          {phase === 'reconnecting' ? 'Checking again…' : 'Checking with the restaurant…'}
+        <p className="text-[13px] leading-[1.45] font-medium text-gink">
+          {phase === 'reconnecting' ? 'Reconnecting…' : 'Checking with the restaurant…'}
         </p>
-        <p className="mt-1 text-[12.5px] leading-[1.55] text-gink-64">
-          {phase === 'reconnecting'
-            ? 'The last check did not get through. Retrying by itself — you can also reload the page.'
-            : 'This is the live status of your order. It updates by itself.'}
-        </p>
-        {/* The reference is how the counter finds this bill when everything
-            else is broken, so it is on screen even before the first answer. */}
-        <p className="mt-2 text-[11.5px] text-gink-46">
-          Reference <strong className="tnum tracking-[0.08em] text-gink">{code}</strong>
+        <p className="mt-1.5 text-[11.5px] text-gink-46">
+          Ref <strong className="tnum tracking-[0.08em] text-gink">{code}</strong>
         </p>
       </motion.div>
     );
@@ -243,23 +236,11 @@ export function GuestLiveStatus({
       </p>
       <p className="mt-1 text-[12.5px] leading-[1.55] text-gink-64">{status.detail}</p>
 
-      <p className="mt-2 text-[11.5px] leading-[1.5] text-gink-46">
-        {stale ? (
-          <>
-            Showing the last status we received, {freshness}. Reconnecting to the restaurant — this
-            page will catch up on its own.
-          </>
-        ) : status.terminal ? (
-          <>Checked with the restaurant {freshness}.</>
-        ) : (
-          <>Checked with the restaurant {freshness}. Updates by itself.</>
-        )}
-        {failures >= 3 && stale ? (
-          <>
-            {' '}
-            If this does not clear, the staff can always check the order from the counter.
-          </>
-        ) : null}
+      <p className="mt-1.5 text-[11px] text-gink-46">
+        {stale
+          ? `Last updated ${freshness} · Reconnecting…`
+          : `Updated ${freshness}`}
+        {failures >= 3 && stale ? ' · Ask counter for help' : ''}
       </p>
     </motion.div>
   );

@@ -1,11 +1,21 @@
+import Image from 'next/image';
 import Link from 'next/link';
 import { inr } from '@/lib/demo-data';
 import { paiseToRupees } from '@/lib/money';
-import { FadeUp, FadeUpItem, PopIn, SpringUp } from '@/components/MotionBits';
+import { FadeUp, PopIn, SpringUp } from '@/components/MotionBits';
 import { GuestOrderEditor } from '@/components/screens/GuestOrderEditor';
 import { OrderMoreLink } from '@/components/OrderMoreLink';
 import { GuestFlow } from '@/components/GuestFlow';
 import { ReorderOffer } from '@/components/ReorderOffer';
+import { CopyCodeButton } from '@/components/CopyCodeButton';
+import {
+  AccentSwoosh,
+  ChefHatIcon,
+  ClocheSketch,
+  CrownMark,
+  SparkLines,
+  UtensilsIcon,
+} from '@/components/GuestDecor';
 import { guestBrandStyle, type GuestBrandState } from '@/lib/branding/guest-theme';
 import { OrderStatusRefresh } from '@/components/OrderStatusRefresh';
 import { CallWaiterButton } from '@/components/CallWaiterButton';
@@ -66,61 +76,126 @@ const PREP_STEPS: ReadonlyArray<{ key: string; label: string }> = [
   { key: 'served', label: 'Served' },
 ];
 
-function OrderTrack({ prepStatus }: { prepStatus: string }) {
+function formatPlacedTime(iso: string): string | null {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return null;
+  try {
+    return new Intl.DateTimeFormat('en-IN', {
+      hour: 'numeric',
+      minute: '2-digit',
+      hour12: true,
+      timeZone: 'Asia/Kolkata',
+    }).format(date);
+  } catch {
+    return null;
+  }
+}
+
+function StepGlyph({ stepKey }: { stepKey: string }) {
+  if (stepKey === 'preparing') {
+    return (
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.9" aria-hidden="true">
+        <path d="M5 11h14v5.5A3.5 3.5 0 0 1 15.5 20h-7A3.5 3.5 0 0 1 5 16.5V11Z" fill="currentColor" fillOpacity="0.18" strokeLinejoin="round" />
+        <path d="M3.5 11h17M9 7.5c0-1 .6-1.4.6-2.3M12 7.5c0-1 .6-1.4.6-2.3M15 7.5c0-1 .6-1.4.6-2.3" strokeLinecap="round" />
+      </svg>
+    );
+  }
+  if (stepKey === 'ready') {
+    return (
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.9" aria-hidden="true">
+        <circle cx="12" cy="7.5" r="1.2" />
+        <path d="M5 16a7 7 0 0 1 14 0" strokeLinecap="round" />
+        <path d="M3.5 18.2h17" strokeLinecap="round" />
+      </svg>
+    );
+  }
+  return (
+    <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true">
+      <path d="M5 12.5l4.5 4.5L19 7.5" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function OrderTrack({ prepStatus, placedTime }: { prepStatus: string; placedTime: string | null }) {
   const currentIndex = PREP_STEPS.findIndex((step) => step.key === prepStatus);
-  // An unrecognised state has no position on a four-step track, so nothing is
-  // marked rather than the first step being marked by accident.
   if (currentIndex < 0) return null;
 
+  const progressPct = (currentIndex / (PREP_STEPS.length - 1)) * 100;
+
   return (
-    <ol data-placed-track="" aria-label="Kitchen progress" className="mt-5 flex flex-col gap-0">
-      {PREP_STEPS.map((step, index) => {
-        const state = index < currentIndex ? 'done' : index === currentIndex ? 'now' : 'todo';
-        return (
-          <li key={step.key} data-placed-step={state} className="flex items-start gap-3">
-            {/* The rail between marks is what makes four rows read as one
-                track rather than four statements. It is drawn by the row, and
-                stops at the last one, so the line never runs past "Served". */}
-            <span aria-hidden="true" className="flex flex-col items-center self-stretch">
-              {state === 'now' ? (
-                /* Where the order is NOW is the one mark on the track the
-                   guest is actually reading; it pops in when the screen
-                   settles. The done/todo marks are context and stay still. */
-                <PopIn delay={0.32}>
-                  <span className="mt-1 grid size-3 shrink-0 place-items-center rounded-full bg-[var(--p-accent)] ring-2 ring-accent-soft" />
-                </PopIn>
-              ) : (
-                <span
-                  className={[
-                    'mt-1 grid size-3 shrink-0 place-items-center rounded-full ring-2',
-                    state === 'todo' ? 'bg-paper ring-gink-12' : 'bg-[var(--p-accent)] ring-accent-soft',
-                  ].join(' ')}
-                />
-              )}
-              {index < PREP_STEPS.length - 1 && (
-                <span
-                  className={[
-                    'my-1 w-px flex-1',
-                    state === 'done' ? 'bg-[var(--p-accent)]/45' : 'bg-gink-12',
-                  ].join(' ')}
-                />
-              )}
-            </span>
-            <FadeUpItem delay={0.1 + index * 0.07} className="min-w-0 flex-1">
+    <div className="relative mt-4">
+      {/* Horizontal rail behind the 4 circular status nodes */}
+      <div
+        aria-hidden="true"
+        className="absolute top-[19px] right-[12.5%] left-[12.5%] h-[2.5px] rounded-full bg-gink-12"
+      >
+        <div
+          className="h-full rounded-full transition-all duration-500"
+          style={{
+            width: `${progressPct}%`,
+            backgroundColor: 'var(--brand-primary, var(--g-cta))',
+          }}
+        />
+      </div>
+
+      <ol
+        data-placed-track=""
+        aria-label="Kitchen progress"
+        className="relative grid grid-cols-4 gap-1 text-center"
+      >
+        {PREP_STEPS.map((step, index) => {
+          const state = index < currentIndex ? 'done' : index === currentIndex ? 'now' : 'todo';
+          return (
+            <li
+              key={step.key}
+              data-placed-step={state}
+              className="flex min-w-0 flex-col items-center"
+            >
+              <span
+                aria-hidden="true"
+                className="grid size-10 shrink-0 place-items-center rounded-full transition-all"
+                style={
+                  state === 'done'
+                    ? {
+                        backgroundColor: 'var(--brand-primary, var(--g-cta))',
+                        color: '#ffffff',
+                      }
+                    : state === 'now'
+                      ? {
+                          backgroundColor: 'var(--g-panel-solid)',
+                          color: 'var(--brand-primary, var(--g-cta))',
+                          border: '2px solid var(--brand-primary, var(--g-cta))',
+                          boxShadow: '0 0 0 4px var(--g-cta-soft)',
+                        }
+                      : {
+                          backgroundColor: '#eceae6',
+                          color: '#6d6b66',
+                        }
+                }
+              >
+                <StepGlyph stepKey={step.key} />
+              </span>
               <span
                 className={[
-                  'pb-3 text-[13px] leading-tight',
-                  state === 'now' ? 'font-semibold text-gink' : state === 'done' ? 'text-gink-64' : 'text-gink-64',
+                  'mt-2 px-0.5 text-[10.5px] leading-[1.25] sm:text-[11.5px]',
+                  state === 'now' || state === 'done'
+                    ? 'font-bold text-gink'
+                    : 'font-medium text-gink-64',
                 ].join(' ')}
               >
                 {step.label}
                 {index === currentIndex ? <span className="sr-only"> — where it is now</span> : null}
               </span>
-            </FadeUpItem>
-          </li>
-        );
-      })}
-    </ol>
+              {index === 0 && placedTime ? (
+                <span className="tnum mt-0.5 text-[9.5px] text-gink-46 uppercase">
+                  {placedTime}
+                </span>
+              ) : null}
+            </li>
+          );
+        })}
+      </ol>
+    </div>
   );
 }
 
@@ -227,227 +302,310 @@ export function OrderPlacedScreen({
   }
 
   const prepLabel = PREP_LABEL[data.prepStatus] ?? data.prepStatus;
-
+  const placedTime = formatPlacedTime(data.placedAt);
+  const cancelled = data.prepStatus === 'cancelled';
   const menuHref = slug ? `/menu?s=${encodeURIComponent(slug)}` : '/menu';
+  const isTrackable = !cancelled && PREP_STEPS.some((s) => s.key === data.prepStatus);
 
   return (
     <GuestFlow
       step="placed"
-      style={paint.style} brandAttrs={paint.attrs}
+      style={paint.style}
+      brandAttrs={paint.attrs}
       venue={data.restaurantName}
+      logoUrl={data.restaurantLogoUrl}
+      tagline={data.restaurantTagline}
       table={data.tableLabel}
+      showTableInHeader={false}
+      hideVisibleSteps
+      back={{ href: menuHref, label: 'Back to the menu' }}
       dock={
-        /* The flow does not end here: a table usually orders again, and the
-           screen used to offer no way back to the menu at all. */
         <SpringUp className="w-full">
-          <div className="grid gap-1.5">
+          <div className="flex flex-col items-center gap-2">
             {canCallWaiter && data.tableLabel ? <CallWaiterButton /> : null}
             <OrderMoreLink href={menuHref} waitForEmptyCart={cartClearing} />
           </div>
         </SpringUp>
       }
     >
-      <header className="px-4 pt-7 pb-5">
-        {/* The one moment in the flow that deserves a mark. Drawn rather than
-            typed: a tick in a circle reads at a glance from across a table,
-            and it is the only decoration on the screen. It lands with a small
-            spring -- the one place a little bounce is honest. */}
-        <PopIn>
-          <span
-            data-placed-mark={data.prepStatus === 'cancelled' ? 'void' : 'ok'}
-            aria-hidden="true"
-            className={[
-              'grid size-11 place-items-center rounded-full ring-1',
-              data.prepStatus === 'cancelled'
-                ? 'bg-[var(--alert)]/10 text-[var(--alert)] ring-[var(--alert)]/25'
-                : 'bg-accent-soft text-[var(--p-accent)] ring-[var(--p-accent)]/25',
-            ].join(' ')}
-          >
-            {data.prepStatus === 'cancelled' ? (
-              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2">
-                <path d="M6 6l12 12M18 6L6 18" strokeLinecap="round" />
-              </svg>
-            ) : (
-              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2">
-                <path d="M4 12.5l5 5L20 6.5" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-            )}
-          </span>
-        </PopIn>
+      {/* Centered Celebration Hero matching reference */}
+      <header className="relative overflow-hidden px-4 pt-6 pb-5 text-center">
+        <ClocheSketch className="absolute top-6 -left-6 w-28 opacity-45 sm:w-36" />
 
-        <FadeUp delay={0.1} className="mt-3.5">
-          <p className="g-eyebrow">
-            {data.prepStatus === 'cancelled' ? 'Order cancelled' : 'Order placed'}
-          </p>
-        </FadeUp>
-        <FadeUp delay={0.18}>
-          <h1 className="g-display mt-1">
-            {data.tableLabel ? `Table ${data.tableLabel}` : 'Counter order'}
-          </h1>
-        </FadeUp>
-        <FadeUp delay={0.26}>
-          <p className="g-lede mt-1">
-            {data.restaurantName} ·{' '}
-            {data.awaitingConfirmation && data.prepStatus !== 'cancelled'
-              ? 'waiting for the table to be confirmed'
-              : prepLabel}
-            {data.prepStatus === 'cancelled' ? ' · nothing is owed' : ''}
-          </p>
-        </FadeUp>
-
-        {/* HELD, AND SAYING SO.
-            In a scan-mode restaurant the first order of a sitting waits for one
-            tap from staff. The guest is told exactly that: with the floor, not
-            in the kitchen. Calling it "confirmed" before a person has
-            confirmed it would be the one dishonest sentence this screen could
-            write. The tick above is about the ORDER being received, which is
-            true; this notice is about the food, which has not started. */}
-        {data.awaitingConfirmation && data.prepStatus !== 'cancelled' ? (
-          <p
-            role="status"
-            className="mt-3 rounded-[14px] border border-[color-mix(in_oklab,var(--p-accent)_28%,transparent)] bg-[color-mix(in_oklab,var(--p-accent)_8%,transparent)] px-3.5 py-2.5 text-[12.5px] leading-[1.5] text-gink-80"
-          >
-            <strong className="font-semibold text-gink">Waiting for the restaurant.</strong>{' '}
-            Somebody on the floor confirms each table once, then this order starts cooking. This
-            page updates by itself when they do.
-          </p>
-        ) : null}
-
-        <FadeUp delay={0.34}>
-          <div aria-label="Order reference" className="mt-3 flex flex-wrap items-center gap-2 text-[11.5px] text-gink-46">
-            <span className="tracking-[0.08em] uppercase">Reference</span>
-            <strong className="tnum rounded-md bg-gink-07 px-2 py-1 text-[13px] tracking-[0.12em] text-gink">
-              {data.code}
-            </strong>
-            <span
-              data-server-id={data.id}
-              title={`Server Order ID: ${data.id}`}
-              className="tnum rounded-md border border-hair px-2 py-1 text-[11.5px] text-gink-64"
-            >
-              Server ID {data.id.slice(0, 8).toUpperCase()}
-            </span>
-            {data.prepStatus !== 'cancelled' ? (
-              <span className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2 py-0.5 text-[11.5px] font-medium text-[var(--p-accent)]">
-                Server confirmed
+        <div className="relative flex flex-col items-center">
+          <div className="relative inline-flex items-center justify-center">
+            <PopIn>
+              <span
+                data-placed-mark={cancelled ? 'void' : 'ok'}
+                aria-hidden="true"
+                className="grid size-[74px] place-items-center rounded-full"
+                style={{
+                  backgroundColor: cancelled ? 'rgba(180, 35, 24, 0.12)' : 'var(--g-ok-soft)',
+                }}
+              >
+                <span
+                  className="grid size-[54px] place-items-center rounded-full text-white shadow-sm"
+                  style={{
+                    backgroundColor: cancelled ? 'var(--alert)' : 'var(--g-ok)',
+                  }}
+                >
+                  {cancelled ? (
+                    <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" strokeWidth="2.6">
+                      <path d="M6 6l12 12M18 6L6 18" strokeLinecap="round" />
+                    </svg>
+                  ) : (
+                    <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" strokeWidth="3">
+                      <path d="M4.5 12.5l5 5L19.5 7" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                  )}
+                </span>
               </span>
+            </PopIn>
+            {!cancelled ? (
+              <SparkLines side="right" className="absolute -top-0.5 -right-7 h-8 w-6" />
             ) : null}
           </div>
-        </FadeUp>
 
-        {/* What happens next, from the state the kitchen last wrote. A
-            cancelled order has no track: there is nothing left to move
-            through, and drawing four steps with none of them reached would
-            read as an order about to start. */}
-        {data.prepStatus === 'cancelled' ? (
-          <p className="g-card mt-4 px-4 py-3 text-[13px] leading-[1.5] text-gink-64">
-            Nothing is being cooked and nothing is owed. Order again from the menu whenever you
-            are ready.
-          </p>
-        ) : (
-          <>
-            <OrderTrack prepStatus={data.prepStatus} />
-            {slug && token ? <OrderStatusRefresh slug={slug} code={data.code} token={token}
-              status={data.prepStatus} awaitingConfirmation={data.awaitingConfirmation}
-              paymentStatus={data.paymentStatus} /> : null}
-          </>
-        )}
+          <FadeUp delay={0.08}>
+            <h1 className="g-display mt-3 text-[32px] sm:text-[36px]">
+              {cancelled ? 'Order Cancelled' : 'Order Placed!'}
+            </h1>
+          </FadeUp>
+
+          <FadeUp delay={0.14}>
+            <p className="mt-1 text-[14.5px] font-medium text-gink-64">
+              {cancelled
+                ? 'Nothing is being cooked · nothing is owed'
+                : data.awaitingConfirmation
+                  ? 'Waiting for the table to be confirmed'
+                  : 'Thank you for your order'}
+            </p>
+          </FadeUp>
+
+          <FadeUp delay={0.2}>
+            <div
+              aria-label="Order reference"
+              className="mt-3.5 inline-flex items-center gap-2 rounded-full px-4 py-1.5"
+              style={{ backgroundColor: 'var(--g-cta-soft)' }}
+            >
+              <span className="text-[13px] font-semibold text-gink-80">Order ID</span>
+              <strong className="tnum text-[13.5px] font-bold tracking-[0.04em] text-gink">
+                #{data.code}
+              </strong>
+              <CopyCodeButton code={data.code} />
+            </div>
+          </FadeUp>
+
+          <div className="mt-2 flex flex-wrap items-center justify-center gap-1.5 text-[10.5px] text-gink-46">
+            <span data-server-id={data.id} title={`Server Order ID: ${data.id}`} className="tnum">
+              Server ID {data.id.slice(0, 8).toUpperCase()}
+            </span>
+            {!cancelled ? (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="font-medium text-[var(--g-ok)]">Server confirmed</span>
+              </>
+            ) : null}
+          </div>
+
+          {!cancelled ? (
+            <FadeUp delay={0.24}>
+              <p className="mx-auto mt-3 max-w-[34ch] text-[13px] leading-[1.48] text-gink-80">
+                {data.awaitingConfirmation
+                  ? `${data.restaurantName} · waiting for the table to be confirmed.`
+                  : data.prepStatus === 'served'
+                    ? `${data.restaurantName} · ${prepLabel}.`
+                    : `Your order has been sent to the kitchen. It will be ready shortly.`}
+              </p>
+              <AccentSwoosh className="mx-auto mt-1.5 w-28" />
+            </FadeUp>
+          ) : null}
+
+          {data.awaitingConfirmation && !cancelled ? (
+            <p
+              role="status"
+              className="mt-3.5 w-full rounded-[16px] border border-[color-mix(in_oklab,var(--g-cta)_28%,transparent)] bg-[var(--g-cta-soft)] px-4 py-2.5 text-left text-[12.5px] leading-[1.45] text-gink-80"
+            >
+              <strong className="font-semibold text-gink">Waiting for the restaurant.</strong>{' '}
+              Staff confirm each visit once before cooking starts.
+            </p>
+          ) : null}
+        </div>
       </header>
 
-      <div className="px-4 pb-8">
-        {/*
-          The lines are rendered by a client component because, for the
-          first ten minutes, they carry quantity controls and a cancel
-          button. Prices still come from the server: the editor only
-          multiplies the unit price already on screen, and the database
-          recomputes the bill when it saves.
-        */}
-        <GuestOrderEditor
-          orderId={data.id}
-          token={token ?? ''}
-          lines={data.lines}
-          canEdit={Boolean(token) && data.canGuestChange}
-          lockedReason={token ? lockedReason(data) : 'Open this page from the link you were given after ordering to see or change the order.'}
-          subtotalPaise={data.subtotalPaise}
-        />
-
-        {data.customerNote && (
-          <div className="mt-3 rounded-2xl border border-hair bg-card px-4 py-3 text-[13px] leading-[1.5] text-gink-64">
-            <strong className="font-semibold text-gink">Your note:</strong> {data.customerNote}
+      <div className="flex flex-col gap-3.5 px-4 pb-8">
+        {/* Horizontal 4-step Order Tracking Card with • Live badge */}
+        {cancelled ? (
+          <div className="g-panel rounded-[22px] px-5 py-4 text-center text-[13px] leading-[1.5] text-gink-64">
+            Nothing is being cooked and nothing is owed.
           </div>
+        ) : isTrackable ? (
+          <section className="g-panel rounded-[22px] px-4 py-4 sm:px-5">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="g-serif flex items-center gap-2 text-[18px] font-bold text-gink">
+                <ChefHatIcon className="size-5" />
+                Order Tracking
+              </h2>
+              <span
+                className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11.5px] font-bold"
+                style={{
+                  backgroundColor: 'var(--g-ok-soft)',
+                  color: 'var(--g-ok)',
+                }}
+              >
+                <span
+                  aria-hidden="true"
+                  className="g-live-dot size-1.5 rounded-full"
+                  style={{ backgroundColor: 'var(--g-ok)' }}
+                />
+                Live
+              </span>
+            </div>
+
+            <OrderTrack prepStatus={data.prepStatus} placedTime={placedTime} />
+
+            {slug && token ? (
+              <div className="mt-2.5 flex justify-center">
+                <OrderStatusRefresh
+                  slug={slug}
+                  code={data.code}
+                  token={token}
+                  status={data.prepStatus}
+                  awaitingConfirmation={data.awaitingConfirmation}
+                  paymentStatus={data.paymentStatus}
+                />
+              </div>
+            ) : null}
+          </section>
+        ) : (
+          slug && token ? (
+            <div className="flex justify-center">
+              <OrderStatusRefresh
+                slug={slug}
+                code={data.code}
+                token={token}
+                status={data.prepStatus}
+                awaitingConfirmation={data.awaitingConfirmation}
+                paymentStatus={data.paymentStatus}
+              />
+            </div>
+          ) : null
         )}
 
-        {/* A small reference, not the headline. The kitchen is told the table
-            and the dishes, which is what a cook acts on; this is only for the
-            moment at the counter where the bill has to be found, and for a
-            takeaway there is no table to find it by. */}
-        <p className="mt-3 text-[11.5px] leading-[1.5] text-gink-46">
-          Quote the reference above if staff ask — it is how the counter finds this bill.
-        </p>
+        {/* Unified Order Summary + Bill Card */}
+        <section className="g-panel rounded-[22px] px-5 py-4">
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <h2 className="g-serif flex items-center gap-2 text-[18px] font-bold text-gink">
+              <UtensilsIcon className="size-5" />
+              Order Summary
+            </h2>
+            <span
+              className="rounded-full px-3 py-1 text-[12px] font-semibold text-gink-80"
+              style={{ backgroundColor: 'var(--g-chip-bg)' }}
+            >
+              {data.tableLabel ? `Table ${data.tableLabel}` : 'Counter order'}
+            </span>
+          </div>
 
-        {/*
-          Another round, in one tap.
+          <GuestOrderEditor
+            orderId={data.id}
+            token={token ?? ''}
+            lines={data.lines}
+            canEdit={Boolean(token) && data.canGuestChange}
+            lockedReason={
+              token
+                ? lockedReason(data)
+                : 'Open this order from the link given after ordering to make changes.'
+            }
+            subtotalPaise={data.subtotalPaise}
+          />
 
-          Rendered only when this browser still remembers the list that was
-          just ordered, so a guest on a new phone never sees a control with
-          nothing behind it. It puts the dishes back in the cart and goes no
-          further: prices are read again, and the order is placed only by the
-          cart's own button. A cancelled order is excluded — that round did not
-          happen, and offering it back would read as a re-order of something
-          the kitchen rejected.
-        */}
-        <ReorderOffer slug={slug} enabled={data.prepStatus !== 'cancelled'} />
-
-        <FadeUp inView>
-          <section className="mt-4 rounded-2xl border border-hair-strong bg-card px-4 py-4">
-            <h2 className="mb-1 text-[11px] font-semibold tracking-[0.1em] text-gink-46 uppercase">Bill</h2>
-          <dl className="text-[13.5px]">
-            <div className="flex items-baseline justify-between py-1 text-gink-64">
+          <dl className="mt-3 border-t border-hair pt-2.5 text-[13px]">
+            <div className="flex items-baseline justify-between py-0.5 text-gink-64">
               <dt>Subtotal</dt>
               <dd className="tnum">{inr(paiseToRupees(data.subtotalPaise))}</dd>
             </div>
-            <div className="flex items-baseline justify-between py-1 text-gink-64">
+            <div className="flex items-baseline justify-between py-0.5 text-gink-64">
               <dt>Taxes</dt>
               <dd className="tnum">{inr(paiseToRupees(data.taxPaise))}</dd>
             </div>
-            <div className="mt-1.5 flex items-baseline justify-between border-t border-hair pt-2.5 text-[16px] font-semibold text-gink">
-              <dt>Total</dt>
-              <dd className="tnum">{inr(paiseToRupees(data.totalPaise))}</dd>
+            <div className="mt-2 flex items-baseline justify-between border-t border-hair pt-2.5">
+              <dt className="g-serif text-[16px] font-bold text-gink">Total</dt>
+              <dd className="g-forest-text tnum text-[24px] leading-none font-bold">
+                {inr(paiseToRupees(data.totalPaise))}
+              </dd>
             </div>
           </dl>
 
-          {data.prepStatus === 'cancelled' ? (
-            <p className="mt-3 text-[11.5px] leading-[1.5] text-gink-46">
-              <strong className="font-semibold text-gink">This order was cancelled.</strong> Nothing is being cooked and nothing
-              is owed. Order again from the menu whenever you are ready.
+          {cancelled ? (
+            <p className="mt-2.5 text-[11.5px] leading-[1.45] text-gink-46">
+              <strong className="font-semibold text-gink">This order was cancelled.</strong> Nothing
+              is being cooked and nothing is owed.
             </p>
           ) : data.paymentStatus === 'pending' ? (
-            <>
-              {/*
-                Pay at the counter, in the same words everywhere. Online
-                payment and the restaurant's own UPI QR are both gone from
-                this screen: one sentence, one way to settle.
-              */}
-              <p className="mt-2.5 text-[11.5px] leading-[1.5] text-gink-46">
-                <strong className="font-semibold text-gink">
-                  {counterPayment(data.prepStatus)}
-                </strong>{' '}
-                {unpaidNextStep(data.prepStatus, data.tableLabel, data.awaitingConfirmation)}
-              </p>
-            </>
+            <p className="mt-2.5 text-[11.5px] leading-[1.45] text-gink-46">
+              <strong className="font-semibold text-gink">{counterPayment(data.prepStatus)}</strong>{' '}
+              {unpaidNextStep(data.prepStatus, data.tableLabel, data.awaitingConfirmation)}
+            </p>
           ) : (
-            <p className="mt-2.5 text-[11.5px] leading-[1.5] text-gink-46">Paid. Thank you.</p>
+            <p
+              className="mt-2.5 text-[12px] font-semibold leading-[1.45]"
+              style={{ color: 'var(--g-ok)' }}
+            >
+              Paid. Thank you.
+            </p>
           )}
-          </section>
-        </FadeUp>
+        </section>
+
+        {data.customerNote ? (
+          <div className="g-card rounded-[18px] px-4 py-3 text-[13px] leading-[1.45] text-gink-64">
+            <strong className="font-semibold text-gink">Note:</strong> {data.customerNote}
+          </div>
+        ) : null}
+
+        <ReorderOffer slug={slug} enabled={!cancelled} />
+
+        {/* Deep Forest-Green "Enjoy your meal!" banner card matching reference */}
+        {!cancelled ? (
+          <div className="g-forest-banner relative overflow-hidden rounded-[20px] px-5 py-4">
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-y-0 left-0 w-[34%] max-w-[160px] overflow-hidden opacity-85"
+            >
+              <Image
+                src="/img/dishes/butter-chicken.jpg"
+                alt=""
+                fill
+                sizes="160px"
+                className="object-cover"
+              />
+              <div
+                className="absolute inset-0"
+                style={{
+                  background:
+                    'linear-gradient(90deg, rgba(19,36,25,0.08) 0%, rgba(19,36,25,0.68) 65%, var(--g-forest) 100%)',
+                }}
+              />
+            </div>
+
+            <CrownMark
+              className="pointer-events-none absolute top-1/2 right-4 size-12 -translate-y-1/2 text-white opacity-10"
+            />
+
+            <div className="relative pl-[22%] text-center sm:pl-0">
+              <p className="g-serif m-0 text-[20px] leading-tight font-bold text-white sm:text-[22px]">
+                Enjoy your meal!
+              </p>
+              <p className="m-0 mt-0.5 text-[12px] text-white/80">
+                Good Food. Great Mood.
+              </p>
+              <AccentSwoosh className="mx-auto mt-1.5 w-20" />
+            </div>
+          </div>
+        ) : null}
       </div>
 
-      {/* The review invitation rides the paid state, not the visit: it appears
-          the moment the bill is settled (OrderStatusRefresh re-renders on the
-          payment flip), never for pending or cancelled orders, and only when
-          this restaurant has set its own Google destination. Same sheet, same
-          link, for every guest -- the rating a guest taps here is a gesture,
-          never a gate. */}
-      {data.prepStatus !== 'cancelled' && data.paymentStatus === 'paid' && data.googleReviewUrl ? (
+      {!cancelled && data.paymentStatus === 'paid' && data.googleReviewUrl ? (
         <GoogleReviewInvite
           orderId={data.id}
           restaurantName={data.restaurantName}

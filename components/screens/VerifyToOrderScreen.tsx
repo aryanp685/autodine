@@ -94,12 +94,11 @@ export function VerifyToOrderScreen({
       table={tableLabel}
       back={{ href: `/menu/cart?s=${encodeURIComponent(slug)}`, label: 'Back to your order' }}
     >
-      <header className="px-4 pt-6 pb-4">
-        <p className="g-eyebrow">One step before the kitchen</p>
-        <h1 className="g-display mt-1.5">Confirm your table</h1>
-        <p className="g-lede mt-1.5">
-          Table {tableLabel} is confirmed. To send this order to the kitchen, type the six-digit
-          code showing inside {restaurantName ?? 'the restaurant'}. Nothing has been ordered yet.
+      <header className="px-4 pt-5 pb-3">
+        <p className="g-eyebrow">Table {tableLabel}</p>
+        <h1 className="g-title mt-1 text-[24px]">Confirm your table</h1>
+        <p className="mt-1 text-[13px] leading-[1.45] text-gink-64">
+          Enter the 6-digit code shown inside {restaurantName ?? 'the restaurant'}. Nothing has been ordered yet.
         </p>
       </header>
 
@@ -171,11 +170,6 @@ export function VerifyToOrderScreen({
           next={next}
           cta="Place the order"
         />
-
-        <p className="mt-4 text-[12px] leading-[1.55] text-gink-46">
-          Rather not type a code? A member of staff can take this order at the counter — your cart
-          stays on this phone either way.
-        </p>
       </div>
     </GuestFlow>
   );
