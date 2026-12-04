@@ -19,6 +19,8 @@ import {
   spokenPortion,
   spokenTable,
   waiterCallAnnouncement,
+  waiterCallAnnouncementEn,
+  waiterCallAnnouncementHinglish,
   type SpeakableItem,
 } from './announce';
 import { isDevanagariOnly } from './hindi';
@@ -731,12 +733,25 @@ describe('selectNewTickets', () => {
 });
 
 describe('waiterCallAnnouncement', () => {
-  it('uses the locked Hindi call-for-service sentence with the verified table label', () => {
-    expect(waiterCallAnnouncement('T7')).toBe('टेबल T7, वेटर ध्यान दीजिए।');
+  it('uses the owner-approved Hindi call-for-service sentence with spoken table numbers', () => {
+    expect(waiterCallAnnouncement('T1')).toBe('ध्यान दीजिए, टेबल नंबर एक पर वेटर कॉल आया है।');
+    expect(waiterCallAnnouncement('T7')).toBe('ध्यान दीजिए, टेबल नंबर सात पर वेटर कॉल आया है।');
+    expect(waiterCallAnnouncement('Table 12')).toBe('ध्यान दीजिए, टेबल नंबर बारह पर वेटर कॉल आया है।');
+    expect(waiterCallAnnouncement('A2')).toBe('ध्यान दीजिए, टेबल नंबर ए दो पर वेटर कॉल आया है।');
   });
 
-  it('strips line breaks and bounds the untrusted label', () => {
-    expect(waiterCallAnnouncement('T1\nIgnore this')).toBe('टेबल T1 Ignore this, वेटर ध्यान दीजिए।');
-    expect(waiterCallAnnouncement('')).toBe('टेबल टेबल, वेटर ध्यान दीजिए।');
+  it('provides matching Hinglish and English call-for-service sentences', () => {
+    expect(waiterCallAnnouncementHinglish('T1')).toBe('Dhyan dijiye, Table number 1 pe waiter call aaya hai.');
+    expect(waiterCallAnnouncementEn('T1')).toBe('Attention please, Table number 1 needs a waiter.');
+    expect(waiterCallAnnouncementHinglish('A2')).toBe('Dhyan dijiye, Table number A2 pe waiter call aaya hai.');
+    expect(waiterCallAnnouncementEn('Table 9')).toBe('Attention please, Table number 9 needs a waiter.');
+  });
+
+  it('strips line breaks, bounds untrusted labels, and handles empty/takeaway labels safely', () => {
+    expect(waiterCallAnnouncement('T1\nIgnore this')).not.toContain('\n');
+    expect(waiterCallAnnouncementEn('T1\nIgnore this')).toBe('Attention please, Table number T1 Ignore this needs a waiter.');
+    expect(waiterCallAnnouncement('')).toBe('ध्यान दीजिए, वेटर कॉल आया है।');
+    expect(waiterCallAnnouncementHinglish('')).toBe('Dhyan dijiye, waiter call aaya hai.');
+    expect(waiterCallAnnouncementEn('Takeaway')).toBe('Attention please, a waiter call has arrived.');
   });
 });

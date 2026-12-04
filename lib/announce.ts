@@ -730,8 +730,33 @@ export function selectNewTickets<T extends AnnounceableTicket>(
   return tickets.filter((ticket) => ticket.orderId && !known.has(ticket.orderId));
 }
 
-/** The exact Hindi call-for-service sentence the kitchen speaks. */
+function sanitizeWaiterTable(table: string): string {
+  return table.replace(/[\r\n\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
+}
+
+/** The owner-approved Hindi call-for-service sentence staff screens speak. */
 export function waiterCallAnnouncement(table: string): string {
-  const safeTable = table.replace(/[\r\n\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 40) || 'टेबल';
-  return `टेबल ${safeTable}, वेटर ध्यान दीजिए।`;
+  const safeTable = sanitizeWaiterTable(table);
+  if (!safeTable || isTakeaway(safeTable)) {
+    return 'ध्यान दीजिए, वेटर कॉल आया है।';
+  }
+  return `ध्यान दीजिए, टेबल नंबर ${spokenTable(safeTable)} पर वेटर कॉल आया है।`;
+}
+
+/** The owner-approved Hinglish call-for-service sentence staff screens speak. */
+export function waiterCallAnnouncementHinglish(table: string): string {
+  const safeTable = sanitizeWaiterTable(table);
+  if (!safeTable || isTakeaway(safeTable)) {
+    return 'Dhyan dijiye, waiter call aaya hai.';
+  }
+  return `Dhyan dijiye, Table number ${spokenTableEn(safeTable)} pe waiter call aaya hai.`;
+}
+
+/** The owner-approved English call-for-service sentence staff screens speak. */
+export function waiterCallAnnouncementEn(table: string): string {
+  const safeTable = sanitizeWaiterTable(table);
+  if (!safeTable || isTakeaway(safeTable)) {
+    return 'Attention please, a waiter call has arrived.';
+  }
+  return `Attention please, Table number ${spokenTableEn(safeTable)} needs a waiter.`;
 }

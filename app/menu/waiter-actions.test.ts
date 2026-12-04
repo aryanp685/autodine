@@ -47,7 +47,7 @@ describe('callWaiterAction', () => {
     expect(mocks.revalidatePath).toHaveBeenCalledWith('/kitchen');
   });
 
-  it.each(['already_open', 'already_handled'] as const)('treats %s as a successful idempotent result', async (data) => {
+  it.each(['recalled', 'already_open', 'already_handled'] as const)('treats %s as a successful result', async (data) => {
     mocks.rpc.mockResolvedValue({ data, error: null });
     await expect(callWaiterAction(requestKey)).resolves.toEqual({ ok: true, state: data });
   });

@@ -5,7 +5,7 @@ import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { readTableSession } from '@/lib/table-session';
 
 export type CallWaiterResult =
-  | { ok: true; state: 'created' | 'already_open' | 'already_handled' }
+  | { ok: true; state: 'created' | 'recalled' | 'already_open' | 'already_handled' }
   | { ok: false; error: string };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -45,7 +45,7 @@ export async function callWaiterAction(requestKey: string): Promise<CallWaiterRe
     if (data === 'wait_a_moment') {
       return { ok: false, error: 'Please wait a little before calling again.' };
     }
-    if (data === 'created' || data === 'already_open' || data === 'already_handled') {
+    if (data === 'created' || data === 'recalled' || data === 'already_open' || data === 'already_handled') {
       revalidatePath('/kitchen');
       return { ok: true, state: data };
     }

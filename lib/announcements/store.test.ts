@@ -2,12 +2,18 @@ import { describe, it, expect } from 'vitest';
 import {
   eventToNotification,
   eventToVoiceText,
+  extractWaiterCallId,
   filterUnseenEvents,
+  isAutoplayBlockedReason,
+  markWaiterCallResolved,
+  splitInitialPollEvents,
+  syncOpenWaiterCalls,
   updateSeenWithEvents,
   releaseSeenEvent,
   addNotifications,
   measureLatencyMs,
   isStaleClaim,
+  waiterEventKey,
 } from './store';
 import type { AnnouncementEvent, WrittenNotification, SeenState } from './types';
 
@@ -102,10 +108,10 @@ describe('announcements store — strict scope lock', () => {
       expect(n.body).toContain('Less spicy, no garlic');
     });
 
-    it('waiter call voice includes table number in both languages', () => {
+    it('waiter call voice uses owner-approved phrasing with natural table numbers', () => {
       const evt = waiterEvent({ callId: 'w1', table: 'T3' });
-      expect(eventToVoiceText(evt, 'hi')).toContain('T3');
-      expect(eventToVoiceText(evt, 'en')).toContain('T3');
+      expect(eventToVoiceText(evt, 'hi')).toBe('ध्यान दीजिए, टेबल नंबर तीन पर वेटर कॉल आया है।');
+      expect(eventToVoiceText(evt, 'en')).toBe('Attention please, Table number 3 needs a waiter.');
     });
 
     it('only hi, hinglish and en are valid AnnouncementLang', () => {
@@ -131,9 +137,7 @@ describe('announcements store — strict scope lock', () => {
 
     it('Hinglish waiter call names the table and asks for the waiter', () => {
       const evt = waiterEvent({ callId: 'w1', table: 'T3' });
-      const text = eventToVoiceText(evt, 'hinglish');
-      expect(text).toContain('T3');
-      expect(text.toLowerCase()).toContain('waiter');
+      expect(eventToVoiceText(evt, 'hinglish')).toBe('Dhyan dijiye, Table number 3 pe waiter call aaya hai.');
     });
   });
 
@@ -224,6 +228,102 @@ describe('announcements store — strict scope lock', () => {
       expect(order.kind).toBe('order');
       expect(waiter.kind).toBe('waiter');
       // No payment/cancel/status/marketing kinds
+    });
+  });
+
+  describe('waiter re-rings, resolution sync, and fresh-on-load priming', () => {
+    it('treats waiter reminder rings (ringCount > 1) as distinct unseen events', () => {
+      const ring1: AnnouncementEvent = {
+        kind: 'waiter',
+        callId: 'c-1',
+        table: 'T1',
+        createdAt: RECEIVED,
+        ringCount: 1,
+        eventAt: RECEIVED,
+      };
+      const ring2: AnnouncementEvent = {
+        ...ring1,
+        ringCount: 2,
+      };
+      expect(waiterEventKey(ring1)).toBe('c-1');
+      expect(waiterEventKey(ring2)).toBe('c-1:r2');
+
+      const seenAfterRing1 = updateSeenWithEvents(EMPTY_SEEN, [ring1]);
+      expect(filterUnseenEvents([ring1], seenAfterRing1)).toEqual([]);
+      expect(filterUnseenEvents([ring2], seenAfterRing1)).toEqual([ring2]);
+
+      const n1 = eventToNotification(ring1, 'en', RECEIVED);
+      const n2 = eventToNotification(ring2, 'en', RECEIVED);
+      expect(n2.id).toBe('waiter:c-1:r2');
+      expect(n2.title).toContain('Reminder #2');
+      expect(extractWaiterCallId(n2.id)).toBe('c-1');
+      // Re-ring replaces older unresolved entry for the same callId cleanly
+      const merged = addNotifications([n1], [n2]);
+      expect(merged).toHaveLength(1);
+      expect(merged[0].id).toBe('waiter:c-1:r2');
+    });
+
+    it('marks matching waiter calls resolved and syncs across openWaiterCallIds', () => {
+      const n1 = eventToNotification(waiterEvent({ callId: 'c-open', table: 'T1' }), 'en', RECEIVED);
+      const n2 = eventToNotification(waiterEvent({ callId: 'c-done', table: 'T2' }), 'en', RECEIVED);
+      const manual = markWaiterCallResolved([n1, n2], 'c-done');
+      expect(manual[0].resolved).toBe(false);
+      expect(manual[1].resolved).toBe(true);
+      expect(manual[1].read).toBe(true);
+
+      const synced = syncOpenWaiterCalls([n1, n2], ['c-open']);
+      expect(synced[0].resolved).toBe(false);
+      expect(synced[1].resolved).toBe(true);
+    });
+
+    it('surfaces fresh unannounced events on initial poll while silencing historical backlog', () => {
+      const now = Date.parse('2026-12-04T12:00:00.000Z');
+      const oldOrder: AnnouncementEvent = {
+        kind: 'order',
+        orderId: 'old',
+        code: 'A-1',
+        table: 'T1',
+        placedAt: '2026-12-04T11:40:00.000Z',
+        items: [{ qty: 1, name: 'Tea' }],
+        announcementStatus: null,
+        eventAt: '2026-12-04T11:40:00.000Z',
+      };
+      const announcedFreshOrder: AnnouncementEvent = {
+        ...oldOrder,
+        orderId: 'done',
+        placedAt: '2026-12-04T11:59:45.000Z',
+        announcementStatus: 'announced',
+        eventAt: '2026-12-04T11:59:45.000Z',
+      };
+      const pendingFreshOrder: AnnouncementEvent = {
+        ...oldOrder,
+        orderId: 'fresh-order',
+        placedAt: '2026-12-04T11:59:50.000Z',
+        announcementStatus: null,
+        eventAt: '2026-12-04T11:59:50.000Z',
+      };
+      const freshWaiter: AnnouncementEvent = {
+        kind: 'waiter',
+        callId: 'fresh-call',
+        table: 'T2',
+        createdAt: '2026-12-04T11:59:40.000Z',
+        eventAt: '2026-12-04T11:59:40.000Z',
+      };
+
+      const { historical, fresh } = splitInitialPollEvents(
+        [oldOrder, announcedFreshOrder, pendingFreshOrder, freshWaiter],
+        EMPTY_SEEN,
+        now,
+      );
+      expect(historical.map((e) => (e.kind === 'order' ? e.orderId : e.callId))).toEqual(['old', 'done']);
+      expect(fresh.map((e) => (e.kind === 'order' ? e.orderId : e.callId))).toEqual(['fresh-order', 'fresh-call']);
+    });
+
+    it('detects autoplay-blocked speech failures so DB claims are not permanently failed', () => {
+      expect(isAutoplayBlockedReason('NotAllowedError: play() failed because the user didn\'t interact')).toBe(true);
+      expect(isAutoplayBlockedReason('Speech did not start before timeout')).toBe(true);
+      expect(isAutoplayBlockedReason('Audio playback was blocked')).toBe(true);
+      expect(isAutoplayBlockedReason('TTS relay returned 503')).toBe(false);
     });
   });
 });
