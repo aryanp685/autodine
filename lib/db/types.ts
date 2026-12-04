@@ -487,6 +487,8 @@ export type TableWaiterCall = {
   announcement_claimed_at: string | null;
   announcement_at: string | null;
   announcement_error: string | null;
+  ring_count?: number;
+  last_called_at?: string | null;
 };
 
 export type OrderItem = {

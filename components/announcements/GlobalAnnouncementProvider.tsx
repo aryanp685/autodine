@@ -4,11 +4,13 @@
  * Global Announcement Provider
  *
  * MANDATORY: Voice + written notifications on EVERY staff page, not just kitchen.
- * - Mounted in StaffShell (layout), persists across route changes
- * - Single polling listener (no duplicates per page)
- * - Idempotent via seen-set (per restaurant, per event)
- * - Handles reconnect, recovers missed, respects Sound ON/OFF (written always)
- * - Respects browser autoplay (requires user gesture before voice)
+ * - Mounted in StaffShell (layout) and StandaloneAnnouncementHost (/dashboard/display,
+ *   /bill/*, /invoice/*), persisting across route changes inside the same layout
+ * - Single polling listener per tab (no duplicates per page)
+ * - Idempotent via seen-set (per restaurant, per event / waiter ring)
+ * - Never burns cross-device DB claims before browser audio is unlocked
+ * - Continues polling even when the browser tab is hidden (background tab)
+ * - Lets staff mark waiter calls attended directly from any screen
  */
 
 import { createContext, useContext, useEffect, useRef, useState, useCallback, useMemo } from 'react';
@@ -18,6 +20,7 @@ import {
   claimTableWaiterCallAnnouncementAction,
   recordKitchenAnnouncementResultAction,
   recordTableWaiterCallAnnouncementAction,
+  resolveTableWaiterCallAction,
 } from '@/app/(staff)/kitchen/actions';
 import { createAnnounceQueue, type AnnounceQueue } from '@/lib/announce';
 import {
@@ -32,14 +35,22 @@ import { createDualSpeech } from '@/lib/dual-speech';
 import {
   eventToNotification,
   eventToVoiceText,
+  extractWaiterCallId,
   filterUnseenEvents,
+  isAutoplayBlockedReason,
+  markWaiterCallResolved,
+  splitInitialPollEvents,
+  syncOpenWaiterCalls,
   updateSeenWithEvents,
   releaseSeenEvent,
   addNotifications,
   measureLatencyMs,
+  waiterEventKey,
 } from '@/lib/announcements/store';
 import type {
+  AnnouncementCapabilities,
   AnnouncementEvent,
+  AnnouncementEventsResponse,
   AnnouncementSettings,
   WrittenNotification,
   SeenState,
@@ -52,6 +63,17 @@ import {
   POLL_INTERVAL_MS,
   MAX_NOTIFICATIONS,
 } from '@/lib/announcements/types';
+
+const PENDING_VOICE_MAX_AGE_MS = 5 * 60 * 1000;
+const PENDING_VOICE_MAX_ITEMS = 12;
+
+type PendingVoiceEntry = {
+  voiceKey: string;
+  event: AnnouncementEvent;
+  /** True when this tab already won the DB claim but autoplay blocked playback. */
+  alreadyClaimed: boolean;
+  queuedAt: number;
+};
 
 // ---------------------------------------------------------------------------
 // Context
@@ -66,6 +88,12 @@ export type AnnouncementContextValue = {
   markAllRead: () => void;
   dismiss: (id: string) => void;
   clearAll: () => void;
+  /** Waiter-call resolution directly from toast banner or bell inbox */
+  resolveWaiterCall: (callId: string) => Promise<{ ok: boolean; error?: string }>;
+  resolvingCallIds: Record<string, boolean>;
+  openWaiterCallIds: string[];
+  /** Count of fresh announcements waiting for a user gesture to unlock audio */
+  pendingVoiceCount: number;
   /** Settings */
   settings: AnnouncementSettings;
   setSettings: (next: Partial<AnnouncementSettings>) => void;
@@ -165,6 +193,30 @@ function writeNotifications(restaurantId: string | null, list: WrittenNotificati
   } catch {}
 }
 
+function voiceKeyForEvent(event: AnnouncementEvent): string {
+  return event.kind === 'order' ? `order:${event.orderId}` : `waiter:${waiterEventKey(event)}`;
+}
+
+function fireBackgroundNotification(n: WrittenNotification) {
+  if (typeof document === 'undefined' || !document.hidden) return;
+  if (typeof window === 'undefined' || !('Notification' in window)) return;
+  try {
+    if (window.Notification.permission !== 'granted') return;
+    const notice = new window.Notification(n.title, {
+      body: n.body,
+      tag: n.id,
+    });
+    notice.onclick = () => {
+      try {
+        window.focus();
+      } catch {}
+      notice.close();
+    };
+  } catch {
+    // Ignore unsupported mobile Notification constructor restrictions
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Provider
 // ---------------------------------------------------------------------------
@@ -176,15 +228,13 @@ export function GlobalAnnouncementProvider({
   restaurantId: string | null;
   children: React.ReactNode;
 }) {
-  void usePathname(); // ensure layout stays subscribed to route changes (provider persists across routes)
+  void usePathname(); // keep provider subscribed across App Router transitions
 
-  // If no restaurant (demo / signed-out), just render children without polling
   const isStaffRoute = restaurantId !== null;
 
   // Settings (per-restaurant)
   const [settings, setSettingsState] = useState<AnnouncementSettings>({ ...DEFAULT_SETTINGS });
 
-  // Restore settings when restaurant changes
   useEffect(() => {
     setSettingsState(readSettings(restaurantId));
   }, [restaurantId]);
@@ -203,18 +253,21 @@ export function GlobalAnnouncementProvider({
     [restaurantId],
   );
 
-  // Notifications inbox
-  //
-  // Same rule as the settings above: storage is read after mount, so the first
-  // client pass matches the server HTML instead of hydrating a different list.
+  // Notifications inbox (loaded post-mount to match SSR markup)
   const [notifications, setNotifications] = useState<WrittenNotification[]>([]);
+  const [openWaiterCallIds, setOpenWaiterCallIds] = useState<string[]>([]);
+  const [resolvingCallIds, setResolvingCallIds] = useState<Record<string, boolean>>({});
+  const [pendingVoiceCount, setPendingVoiceCount] = useState(0);
 
   useEffect(() => {
     setNotifications(readNotifications(restaurantId));
+    setOpenWaiterCallIds([]);
+    setResolvingCallIds({});
   }, [restaurantId]);
 
   const addToInbox = useCallback(
     (incoming: WrittenNotification[]) => {
+      if (incoming.length === 0) return;
       setNotifications((prev) => {
         const next = addNotifications(prev, incoming);
         writeNotifications(restaurantId, next);
@@ -259,6 +312,44 @@ export function GlobalAnnouncementProvider({
     writeNotifications(restaurantId, []);
   }, [restaurantId]);
 
+  const resolveWaiterCall = useCallback(
+    async (callId: string): Promise<{ ok: boolean; error?: string }> => {
+      if (!callId) return { ok: false, error: 'Missing waiter call id.' };
+      setResolvingCallIds((prev) => ({ ...prev, [callId]: true }));
+      try {
+        const result = await resolveTableWaiterCallAction(callId);
+        const alreadyCleared = !result.ok && Boolean(result.error?.toLowerCase().includes('already cleared'));
+        if (result.ok || alreadyCleared) {
+          setNotifications((prev) => {
+            const next = markWaiterCallResolved(prev, callId);
+            if (next !== prev) writeNotifications(restaurantId, next);
+            return next;
+          });
+          setOpenWaiterCallIds((prev) => prev.filter((id) => id !== callId));
+          // Drop any pending unplayed voice reminders for this cleared call
+          const remaining = pendingVoiceRef.current.filter(
+            (entry) => !(entry.event.kind === 'waiter' && entry.event.callId === callId),
+          );
+          if (remaining.length !== pendingVoiceRef.current.length) {
+            pendingVoiceRef.current = remaining;
+            setPendingVoiceCount(remaining.length);
+          }
+          return { ok: true };
+        }
+        return result;
+      } catch {
+        return { ok: false, error: 'Could not reach the restaurant. Please try again.' };
+      } finally {
+        setResolvingCallIds((prev) => {
+          const next = { ...prev };
+          delete next[callId];
+          return next;
+        });
+      }
+    },
+    [restaurantId],
+  );
+
   const unreadCount = useMemo(() => notifications.filter((n) => !n.read).length, [notifications]);
 
   // Voice engine state
@@ -271,16 +362,146 @@ export function GlobalAnnouncementProvider({
   const [lastAnnouncement, setLastAnnouncement] = useState<string | null>(null);
   const [gestured, setGestured] = useState(false);
 
+  const gesturedRef = useRef(false);
+  const autoplayBlockedRef = useRef(false);
   const speechRef = useRef<SpeechEngine | null>(null);
   const queueRef = useRef<AnnounceQueue | null>(null);
   const seenRef = useRef<SeenState>(readSeen(restaurantId));
   const primedRef = useRef(false);
   const activeRestaurantRef = useRef<string | null | undefined>(undefined);
   const notificationIdsRef = useRef<Set<string>>(new Set());
-  // Track event keys that have been spoken to prevent duplicates
   const spokenEventKeysRef = useRef<Set<string>>(new Set());
-  // For latency measurement: eventAt per voiceKey, to compute event-to-audio-completion at onResult
   const eventAtByVoiceKeyRef = useRef<Map<string, string>>(new Map());
+  const eventByVoiceKeyRef = useRef<Map<string, AnnouncementEvent>>(new Map());
+  const pendingVoiceRef = useRef<PendingVoiceEntry[]>([]);
+  const capabilitiesRef = useRef<AnnouncementCapabilities>({
+    canClaimOrders: true,
+    canClaimWaiterCalls: true,
+  });
+
+  // Check browser user activation once after mount (avoids SSR mismatch)
+  useEffect(() => {
+    if (!isStaffRoute) return;
+    const ua =
+      typeof navigator !== 'undefined'
+        ? (navigator as Navigator & { userActivation?: { hasBeenActive?: boolean } }).userActivation
+        : undefined;
+    if (ua?.hasBeenActive) {
+      gesturedRef.current = true;
+      setGestured(true);
+    }
+  }, [isStaffRoute]);
+
+  const queuePendingVoice = useCallback((event: AnnouncementEvent, alreadyClaimed: boolean) => {
+    const now = Date.now();
+    const voiceKey = voiceKeyForEvent(event);
+    const fresh = pendingVoiceRef.current.filter(
+      (entry) => now - entry.queuedAt <= PENDING_VOICE_MAX_AGE_MS && entry.voiceKey !== voiceKey,
+    );
+    fresh.push({ voiceKey, event, alreadyClaimed, queuedAt: now });
+    pendingVoiceRef.current = fresh.slice(-PENDING_VOICE_MAX_ITEMS);
+    setPendingVoiceCount(pendingVoiceRef.current.length);
+  }, []);
+
+  const claimAndSpeak = useCallback(
+    async (
+      event: AnnouncementEvent,
+      options: { alreadyClaimed?: boolean; onClaimError?: () => void } = {},
+    ) => {
+      const voiceKey = voiceKeyForEvent(event);
+      if (spokenEventKeysRef.current.has(voiceKey)) return;
+      if (!settingsRef.current.soundOn) return;
+
+      const queue = queueRef.current;
+      const engine = speechRef.current;
+      if (!queue || !engine) return;
+
+      // Respect role capability so cashier/waiter tabs do not spin in failed order-claim loops
+      if (event.kind === 'order' && !capabilitiesRef.current.canClaimOrders) return;
+      if (event.kind === 'waiter' && !capabilitiesRef.current.canClaimWaiterCalls) return;
+
+      // Once the browser reports autoplay blocked, queue voice locally instead of
+      // burning cross-device DB claims until the user taps or presses a key.
+      // Before any block is observed, try speaking optimistically so kiosks,
+      // Chrome high-MEI tablets, and automated browsers announce automatically.
+      if (autoplayBlockedRef.current) {
+        queuePendingVoice(event, Boolean(options.alreadyClaimed));
+        return;
+      }
+
+      if (!engine.available()) {
+        queuePendingVoice(event, Boolean(options.alreadyClaimed));
+        return;
+      }
+
+      let claimed = Boolean(options.alreadyClaimed);
+      if (!claimed) {
+        try {
+          if (event.kind === 'order') {
+            const result = await claimKitchenOrderAnnouncementAction(event.orderId);
+            if (!result.ok) {
+              options.onClaimError?.();
+              return;
+            }
+            claimed = result.claimed;
+          } else {
+            const result = await claimTableWaiterCallAnnouncementAction(event.callId);
+            if (!result.ok) {
+              options.onClaimError?.();
+              return;
+            }
+            claimed = result.claimed;
+          }
+        } catch {
+          options.onClaimError?.();
+          return;
+        }
+      }
+
+      if (!claimed) return;
+
+      const voiceText = eventToVoiceText(event, settingsRef.current.lang);
+      spokenEventKeysRef.current.add(voiceKey);
+      eventAtByVoiceKeyRef.current.set(voiceKey, event.eventAt);
+      eventByVoiceKeyRef.current.set(voiceKey, event);
+
+      const latency = measureLatencyMs(event.eventAt, Date.now());
+      if (latency > 0) {
+        console.log(`[announcement] event-to-notification: ${latency}ms for ${voiceKey}`);
+        if (latency > 10000) {
+          console.warn(`[announcement] high notification latency: ${latency}ms for ${voiceKey}`);
+        }
+      }
+
+      const pushResult = queue.push(voiceKey, voiceText, 'order');
+      if (pushResult !== 'queued') {
+        spokenEventKeysRef.current.delete(voiceKey);
+        eventByVoiceKeyRef.current.delete(voiceKey);
+      }
+    },
+    [queuePendingVoice],
+  );
+
+  const flushPendingVoice = useCallback(() => {
+    if (autoplayBlockedRef.current || !settingsRef.current.soundOn) return;
+    const now = Date.now();
+    const batch = pendingVoiceRef.current.filter(
+      (entry) => now - entry.queuedAt <= PENDING_VOICE_MAX_AGE_MS,
+    );
+    pendingVoiceRef.current = [];
+    setPendingVoiceCount(0);
+    if (batch.length === 0) return;
+
+    void (async () => {
+      for (const entry of batch) {
+        if (autoplayBlockedRef.current || !settingsRef.current.soundOn) {
+          queuePendingVoice(entry.event, entry.alreadyClaimed);
+          continue;
+        }
+        await claimAndSpeak(entry.event, { alreadyClaimed: entry.alreadyClaimed });
+      }
+    })();
+  }, [claimAndSpeak, queuePendingVoice]);
 
   // Initialize speech engine ONCE per restaurant
   useEffect(() => {
@@ -290,12 +511,15 @@ export function GlobalAnnouncementProvider({
       return;
     }
 
-    // Reset per-restaurant state when restaurant changes
     if (activeRestaurantRef.current !== restaurantId) {
       activeRestaurantRef.current = restaurantId;
       seenRef.current = readSeen(restaurantId);
       primedRef.current = false;
       spokenEventKeysRef.current = new Set();
+      eventByVoiceKeyRef.current = new Map();
+      eventAtByVoiceKeyRef.current = new Map();
+      pendingVoiceRef.current = [];
+      setPendingVoiceCount(0);
       notificationIdsRef.current = new Set(readNotifications(restaurantId).map((n) => n.id));
     }
 
@@ -305,7 +529,6 @@ export function GlobalAnnouncementProvider({
     const dualEngine = createDualSpeech(serverEngine, browserEngine);
     speechRef.current = dualEngine;
 
-    // Voice resolution
     const VOICE_WAIT_MS = 5000;
     let settled = false;
 
@@ -349,7 +572,6 @@ export function GlobalAnnouncementProvider({
       }
     }, VOICE_WAIT_MS);
 
-    // Speech queue — single instance, persists across route changes
     const queue = createAnnounceQueue(
       {
         speak(text, onEnd) {
@@ -363,7 +585,6 @@ export function GlobalAnnouncementProvider({
             onEnd({ status: 'failed', reason: 'No voice available', completedSegments: 0, totalSegments: 1 });
             return;
           }
-          // Record latency metric
           try {
             engine.speak(text, onEnd);
           } catch (err) {
@@ -382,23 +603,28 @@ export function GlobalAnnouncementProvider({
           setLastAnnouncement(entry.text);
         },
         onResult(entry, outcome) {
-          // Latency: event-to-audio-completion measured here (only after actual playback via onend/onended)
           const eventAt = eventAtByVoiceKeyRef.current.get(entry.key);
           if (eventAt) {
             const audioLatency = measureLatencyMs(eventAt, Date.now());
             if (audioLatency >= 0) {
-              // Separate from event-to-notification (measured at claim time); this includes TTS fetch + playback
               console.log(`[announcement] event-to-audio: ${audioLatency}ms for ${entry.key} status=${outcome.status}`);
               if (audioLatency > 10000) console.warn(`[announcement] high audio latency: ${audioLatency}ms for ${entry.key}`);
             }
             eventAtByVoiceKeyRef.current.delete(entry.key);
           }
-          // For accurate audio confirmation: only 'completed' means audio playback finished
-          // 'failed' means either synthesis failed OR playback failed
+
+          const originalEvent = eventByVoiceKeyRef.current.get(entry.key);
+          eventByVoiceKeyRef.current.delete(entry.key);
+
+          const orderId = entry.key.startsWith('order:') ? entry.key.slice(6) : null;
+          const waiterId = extractWaiterCallId(entry.key);
+
           if (outcome.status === 'completed') {
-            // Record success in DB for order events
-            const orderId = entry.key.startsWith('order:') ? entry.key.slice(6) : null;
-            const waiterId = entry.key.startsWith('waiter:') ? entry.key.slice(7) : null;
+            autoplayBlockedRef.current = false;
+            if (!gesturedRef.current) {
+              gesturedRef.current = true;
+              setGestured(true);
+            }
             if (orderId) {
               void recordKitchenAnnouncementResultAction({
                 orderId,
@@ -411,8 +637,17 @@ export function GlobalAnnouncementProvider({
               }).catch(() => undefined);
             }
           } else if (outcome.status === 'failed') {
-            const orderId = entry.key.startsWith('order:') ? entry.key.slice(6) : null;
-            const waiterId = entry.key.startsWith('waiter:') ? entry.key.slice(7) : null;
+            // If browser autoplay policy blocked playback, do NOT permanently fail
+            // the announcement in DB: re-arm the gesture unlock and replay on next tap.
+            if (originalEvent && isAutoplayBlockedReason(outcome.reason)) {
+              spokenEventKeysRef.current.delete(entry.key);
+              autoplayBlockedRef.current = true;
+              gesturedRef.current = false;
+              setGestured(false);
+              queuePendingVoice(originalEvent, true);
+              return;
+            }
+
             if (orderId) {
               void recordKitchenAnnouncementResultAction({
                 orderId,
@@ -443,223 +678,202 @@ export function GlobalAnnouncementProvider({
       speechRef.current = null;
       queueRef.current = null;
     };
-  }, [restaurantId, isStaffRoute]);
+  }, [restaurantId, isStaffRoute, queuePendingVoice]);
 
   // React to settings changes: update engine
   useEffect(() => {
     const engine = speechRef.current;
     if (!engine) return;
     engine.setTargetFamily(settings.lang === 'en' ? 'en' : 'hi');
-    if (settings.voiceName) {
-      engine.setVoiceName(settings.voiceName);
-    } else {
-      engine.setVoiceName(null);
-    }
-    // Refresh voice lists
+    engine.setVoiceName(settings.voiceName ?? null);
     setVoiceName(engine.voiceName());
     setHindiVoices(engine.hindiVoices().map((v) => ({ name: v.name, lang: v.lang })));
     setEnglishVoices(engine.englishVoices().map((v) => ({ name: v.name, lang: v.lang })));
     setVoiceAvailable(engine.available());
   }, [settings.lang, settings.voiceName]);
 
-  // Browser autoplay: require gesture before voice
+  // Browser autoplay unlock: re-arms automatically if playback ever reports blocked
   useEffect(() => {
-    if (!isStaffRoute) return;
+    if (!isStaffRoute || gestured) return;
     const unlock = () => {
+      autoplayBlockedRef.current = false;
+      gesturedRef.current = true;
       setGestured(true);
       speechRef.current?.refreshVoices();
+      flushPendingVoice();
     };
-    window.addEventListener('click', unlock, { once: true });
-    window.addEventListener('keydown', unlock, { once: true });
+    window.addEventListener('pointerdown', unlock, { once: true, passive: true });
+    window.addEventListener('click', unlock, { once: true, passive: true });
+    window.addEventListener('keydown', unlock, { once: true, passive: true });
     return () => {
+      window.removeEventListener('pointerdown', unlock);
       window.removeEventListener('click', unlock);
       window.removeEventListener('keydown', unlock);
     };
-  }, [isStaffRoute]);
+  }, [isStaffRoute, gestured, flushPendingVoice]);
 
-  // Enable sound via explicit call (Settings toggle)
+  // Enable sound via explicit button press (Settings toggle or unlock chip)
   const enableSound = useCallback(() => {
+    autoplayBlockedRef.current = false;
+    gesturedRef.current = true;
     setGestured(true);
     setSettings({ soundOn: true });
     speechRef.current?.refreshVoices();
-  }, [setSettings]);
+    // Flush after updating settingsRef synchronously so pending alerts speak immediately
+    settingsRef.current = { ...settingsRef.current, soundOn: true };
+    flushPendingVoice();
+  }, [setSettings, flushPendingVoice]);
 
   // Test voice: speak a sample sentence with current settings
-  const testVoice = useCallback(
-    (text?: string) => {
-      const lang = settingsRef.current.lang;
-      const sample =
-        text ??
-        (lang === 'hi'
-          ? 'नया ऑर्डर आया है। टेबल पाँच। दो पनीर बटर मसाला और एक बटर नान।'
-          : 'New order for Table 5. Two Paneer Butter Masala and one Butter Naan.');
-      const engine = speechRef.current;
-      if (!engine) return;
-      // Use the speech engine directly for test (bypasses queue to give immediate feedback)
-      // But also go through queue if we want to test queue
-      const queue = queueRef.current;
-      if (queue) {
-        const key = `test:${Date.now()}`;
-        queue.push(key, sample, 'order');
-      } else {
-        engine.speak(sample, () => {});
-      }
-    },
-    [],
-  );
+  const testVoice = useCallback((text?: string) => {
+    autoplayBlockedRef.current = false;
+    gesturedRef.current = true;
+    setGestured(true);
+    const lang = settingsRef.current.lang;
+    const sample =
+      text ??
+      (lang === 'hi'
+        ? 'ध्यान दीजिए, टेबल नंबर एक पर वेटर कॉल आया है।'
+        : lang === 'hinglish'
+          ? 'Dhyan dijiye, Table number 1 pe waiter call aaya hai.'
+          : 'Attention please, Table number 1 needs a waiter.');
+    const engine = speechRef.current;
+    if (!engine) return;
+    const queue = queueRef.current;
+    if (queue) {
+      queue.push(`test:${Date.now()}`, sample, 'order');
+    } else {
+      engine.speak(sample, () => {});
+    }
+  }, []);
 
-  // Polling: fetch announcement events globally
+  // Global polling across active AND background tabs
   useEffect(() => {
     if (!isStaffRoute || !restaurantId) return;
 
     let stopped = false;
+    let inFlight = false;
     let pollTimer: ReturnType<typeof setInterval> | null = null;
 
+    const deliverEvents = async (
+      toDeliver: AnnouncementEvent[],
+      options: { speakOrders?: boolean } = {},
+    ) => {
+      if (toDeliver.length === 0) return;
+      const speakOrders = options.speakOrders ?? true;
+
+      // Reserve unseen in seen-set BEFORE async claim attempts
+      const reservedSeen = updateSeenWithEvents(seenRef.current, toDeliver);
+      seenRef.current = reservedSeen;
+      writeSeen(restaurantId, reservedSeen);
+
+      const releaseReservation = (event: AnnouncementEvent) => {
+        const next = releaseSeenEvent(seenRef.current, event);
+        seenRef.current = next;
+        writeSeen(restaurantId, next);
+      };
+
+      const receivedAt = new Date().toISOString();
+      const lang = settingsRef.current.lang;
+      const notificationsToAdd: WrittenNotification[] = [];
+
+      // Always add written notifications immediately (BEFORE awaiting DB voice claims)
+      // so the top banner pops instantaneously on every open staff screen.
+      for (const event of toDeliver) {
+        const notification = eventToNotification(event, lang, receivedAt);
+        if (!notificationIdsRef.current.has(notification.id)) {
+          notificationIdsRef.current.add(notification.id);
+          notificationsToAdd.push(notification);
+        }
+      }
+
+      if (notificationsToAdd.length > 0) {
+        addToInbox(notificationsToAdd);
+        for (const n of notificationsToAdd) {
+          fireBackgroundNotification(n);
+        }
+      }
+
+      // Trigger voice announcements sequentially to preserve order & claim election
+      for (const event of toDeliver) {
+        if (stopped) return;
+        if (event.kind === 'order' && !speakOrders) continue;
+        await claimAndSpeak(event, {
+          onClaimError: () => releaseReservation(event),
+        });
+      }
+    };
+
     const poll = async () => {
-      if (stopped) return;
-      if (typeof document !== 'undefined' && document.hidden) return; // skip when hidden
+      if (stopped || inFlight) return;
+      inFlight = true;
 
       try {
         const res = await fetch('/api/staff/announcement-events', {
           headers: { 'Cache-Control': 'no-store' },
         });
         if (!res.ok) return;
-        const data = (await res.json()) as { restaurantId: string; events: AnnouncementEvent[]; serverTime: string };
+        const data = (await res.json()) as AnnouncementEventsResponse;
 
         if (stopped) return;
-        // Ignore if restaurant changed during fetch
         if (data.restaurantId !== restaurantId) return;
+
+        if (data.capabilities) {
+          capabilitiesRef.current = data.capabilities;
+        }
+
+        if (Array.isArray(data.openWaiterCallIds)) {
+          const openIds = data.openWaiterCallIds;
+          setOpenWaiterCallIds(openIds);
+          setNotifications((prev) => {
+            const synced = syncOpenWaiterCalls(prev, openIds);
+            if (synced !== prev) writeNotifications(restaurantId, synced);
+            return synced;
+          });
+        }
 
         const events = data.events ?? [];
 
-        // Prime on first load: mark all existing as seen, do NOT announce history.
-        // An empty first poll still primes, so the first real arrival is announced.
+        // First load: silence historical backlog to prevent flooding on mount,
+        // while still alerting on brand-new unannounced events (<90s old).
         if (!primedRef.current) {
           primedRef.current = true;
           if (events.length === 0) return;
-          // All current events are "existing" — mark as seen without announcing
-          // But allow very recent orders (last 2 minutes) to be announced if not yet seen
-          // Actually: strict prime = mark all as seen silently, to avoid burst on provider mount
-          const newSeen = updateSeenWithEvents(seenRef.current, events);
-          seenRef.current = newSeen;
-          writeSeen(restaurantId, newSeen);
+          const serverNowMs = Date.parse(data.serverTime);
+          const nowMs = Number.isNaN(serverNowMs) ? Date.now() : serverNowMs;
+          const { historical, fresh } = splitInitialPollEvents(events, seenRef.current, nowMs);
+          if (historical.length > 0) {
+            const nextSeen = updateSeenWithEvents(seenRef.current, historical);
+            seenRef.current = nextSeen;
+            writeSeen(restaurantId, nextSeen);
+          }
+          if (fresh.length > 0) {
+            // Surface visual top banners for brand-new unannounced events (<90s old)
+            // and speak pending waiter calls immediately, while keeping pre-existing
+            // orders silent on initial board load so opening /kitchen never replays old tickets.
+            await deliverEvents(fresh, { speakOrders: false });
+          }
           return;
         }
 
-        // Filter to unseen only — idempotency
         const unseen = filterUnseenEvents(events, seenRef.current);
         if (unseen.length === 0) return;
-
-        // Reserve all unseen in seen-set BEFORE async claim attempts
-        // This prevents a re-render/poll from starting overlapping claims for same events
-        const reservedSeen = updateSeenWithEvents(seenRef.current, unseen);
-        seenRef.current = reservedSeen;
-        writeSeen(restaurantId, reservedSeen);
-        // A claim that errored (network/auth) is released so the next poll retries it.
-        const releaseReservation = (event: AnnouncementEvent) => {
-          const next = releaseSeenEvent(seenRef.current, event);
-          seenRef.current = next;
-          writeSeen(restaurantId, next);
-        };
-
-        const receivedAt = new Date().toISOString();
-        const lang = settingsRef.current.lang;
-        const notificationsToAdd: WrittenNotification[] = [];
-
-        for (const event of unseen) {
-          // Deduplicate voice keys: same order/waiter never spoken twice
-          const voiceKey = event.kind === 'order' ? `order:${event.orderId}` : `waiter:${event.callId}`;
-          if (spokenEventKeysRef.current.has(voiceKey)) continue;
-
-          // Written notification: ALWAYS created, even when Sound is OFF
-          const notification = eventToNotification(event, lang, receivedAt);
-          // Dedup inbox by notification id
-          if (!notificationIdsRef.current.has(notification.id)) {
-            notificationIdsRef.current.add(notification.id);
-            notificationsToAdd.push(notification);
-          }
-
-          // Voice announcement: only if Sound ON and engine available
-          // Uses DB claim for cross-device deduplication before speaking
-          const voiceText = eventToVoiceText(event, lang);
-          const queue = queueRef.current;
-          if (!queue) continue;
-          if (!settingsRef.current.soundOn) continue; // Sound off → written only
-
-          let claimed = false;
-          try {
-            if (event.kind === 'order') {
-              const result = await claimKitchenOrderAnnouncementAction(event.orderId);
-              claimed = result.ok && result.claimed;
-              if (!result.ok) {
-                // Claim failed (network/auth) → written notification still exists; retry next poll
-                releaseReservation(event);
-                continue;
-              }
-              if (!claimed) {
-                // Another device won the claim — this device stays silent for voice,
-                // but written notification already created above
-                continue;
-              }
-            } else {
-              const result = await claimTableWaiterCallAnnouncementAction(event.callId);
-              claimed = result.ok && result.claimed;
-              if (!result.ok) {
-                releaseReservation(event);
-                continue;
-              }
-              if (!claimed) continue;
-            }
-          } catch {
-            releaseReservation(event);
-            // Network error during claim → written preserved, voice skipped for this poll
-            // Will remain as 'pending' and be recovered by another device or next poll after recovery timeout
-            continue;
-          }
-
-          if (claimed) {
-            // Only the winner speaks. Track to prevent local duplicates.
-            spokenEventKeysRef.current.add(voiceKey);
-            // Track eventAt for event-to-audio latency (measured at onResult after playback)
-            eventAtByVoiceKeyRef.current.set(voiceKey, event.eventAt);
-
-            // Latency: event-to-notification (poll receipt + claim) — separate from event-to-audio
-            const latency = measureLatencyMs(event.eventAt, Date.now());
-            if (latency >= 0 && latency > 0) {
-              console.log(`[announcement] event-to-notification: ${latency}ms for ${voiceKey}`);
-              if (latency > 10000) {
-                console.warn(`[announcement] high notification latency: ${latency}ms for ${voiceKey}`);
-              }
-            }
-
-            const result = queue.push(voiceKey, voiceText, 'order');
-            if (result !== 'queued') {
-              // Queue full or duplicate — log but don't crash
-              // The written notification still exists; voice can be retried via replay or recovery
-              spokenEventKeysRef.current.delete(voiceKey);
-            }
-          }
-        }
-
-        if (notificationsToAdd.length > 0) {
-          addToInbox(notificationsToAdd);
-        }
+        await deliverEvents(unseen);
       } catch {
-        // Network error — polling continues; next tick will retry
+        // Network error — polling continues on the next tick
+      } finally {
+        inFlight = false;
       }
     };
 
-    // Initial poll shortly after mount
-    const initialDelay = setTimeout(poll, 1500);
-    pollTimer = setInterval(poll, POLL_INTERVAL_MS);
+    // Quick initial poll so newly opened screens catch live orders fast
+    const initialDelay = setTimeout(() => void poll(), 400);
+    pollTimer = setInterval(() => void poll(), POLL_INTERVAL_MS);
 
-    // Visibility change: immediate poll when tab becomes visible
     const onVisible = () => {
       if (!document.hidden) void poll();
     };
     document.addEventListener('visibilitychange', onVisible);
-
-    // Also poll on window focus (covers some mobile browser cases)
     window.addEventListener('focus', onVisible);
 
     return () => {
@@ -669,7 +883,7 @@ export function GlobalAnnouncementProvider({
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('focus', onVisible);
     };
-  }, [restaurantId, isStaffRoute, addToInbox]);
+  }, [restaurantId, isStaffRoute, addToInbox, claimAndSpeak]);
 
   const value = useMemo<AnnouncementContextValue>(
     () => ({
@@ -679,6 +893,10 @@ export function GlobalAnnouncementProvider({
       markAllRead,
       dismiss,
       clearAll,
+      resolveWaiterCall,
+      resolvingCallIds,
+      openWaiterCallIds,
+      pendingVoiceCount,
       settings,
       setSettings,
       voiceAvailable,
@@ -692,7 +910,30 @@ export function GlobalAnnouncementProvider({
       speaking,
       gestured,
     }),
-    [notifications, unreadCount, markRead, markAllRead, dismiss, clearAll, settings, setSettings, voiceAvailable, voiceName, hindiVoices, englishVoices, voiceState, testVoice, enableSound, lastAnnouncement, speaking, gestured],
+    [
+      notifications,
+      unreadCount,
+      markRead,
+      markAllRead,
+      dismiss,
+      clearAll,
+      resolveWaiterCall,
+      resolvingCallIds,
+      openWaiterCallIds,
+      pendingVoiceCount,
+      settings,
+      setSettings,
+      voiceAvailable,
+      voiceName,
+      hindiVoices,
+      englishVoices,
+      voiceState,
+      testVoice,
+      enableSound,
+      lastAnnouncement,
+      speaking,
+      gestured,
+    ],
   );
 
   return <AnnouncementContext.Provider value={value}>{children}</AnnouncementContext.Provider>;
