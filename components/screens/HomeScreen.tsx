@@ -133,7 +133,7 @@ const HERO_PILLARS = [
     top: 'Fast',
     bottom: 'Ordering',
     icon: (
-      <svg viewBox="0 0 24 24" className="size-[2.6vw] sm:size-[16px] md:size-[19px] lg:size-[22px]" fill="currentColor">
+      <svg viewBox="0 0 24 24" className="size-5 sm:size-[22px]" fill="currentColor">
         <path d="M13.4 2.5 5.2 13.1h5.6L9.7 21.5l9.1-11.2h-5.6l.2-7.8Z" />
       </svg>
     ),
@@ -142,7 +142,7 @@ const HERO_PILLARS = [
     top: 'Smart',
     bottom: 'Kitchen',
     icon: (
-      <svg viewBox="0 0 24 24" className="size-[2.6vw] sm:size-[16px] md:size-[19px] lg:size-[22px]" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+      <svg viewBox="0 0 24 24" className="size-5 sm:size-[22px]" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
         <path d="M6 14.5V19a1.5 1.5 0 0 0 1.5 1.5h9A1.5 1.5 0 0 0 18 19v-4.5" />
         <path d="M6 15a3.5 3.5 0 0 1-.4-6.98 4.4 4.4 0 0 1 8.4-1.62 4.1 4.1 0 0 1 4.8 1.8A3.5 3.5 0 0 1 18 15H6Z" />
         <path d="M9.5 17.5h5" />
@@ -153,7 +153,7 @@ const HERO_PILLARS = [
     top: 'Real-time',
     bottom: 'Dashboard',
     icon: (
-      <svg viewBox="0 0 24 24" className="size-[2.6vw] sm:size-[16px] md:size-[19px] lg:size-[22px]" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <svg viewBox="0 0 24 24" className="size-5 sm:size-[22px]" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
         <path d="M4.5 19.5h15" />
         <rect x="6" y="13.5" width="2.4" height="6" rx="0.6" fill="currentColor" stroke="none" />
         <rect x="10.8" y="10.5" width="2.4" height="9" rx="0.6" fill="currentColor" stroke="none" />
@@ -167,7 +167,7 @@ const HERO_PILLARS = [
     top: 'Secure &',
     bottom: 'Reliable',
     icon: (
-      <svg viewBox="0 0 24 24" className="size-[2.6vw] sm:size-[16px] md:size-[19px] lg:size-[22px]" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <svg viewBox="0 0 24 24" className="size-5 sm:size-[22px]" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
         <path d="M12 3 5.5 5.6v5.8c0 4.4 2.8 7.9 6.5 9.6 3.7-1.7 6.5-5.2 6.5-9.6V5.6L12 3Z" />
         <path d="m9.2 12 2 2 3.8-4" />
       </svg>
@@ -234,7 +234,7 @@ function Hero() {
       {/* Top-left delicate golden mandala corner flourish matching the reference */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute left-0 top-0 z-10 w-[6.8vw] select-none opacity-75 sm:w-[46px] sm:opacity-80 md:w-[64px] md:opacity-85 lg:w-[92px] xl:w-[108px]"
+        className="pointer-events-none absolute left-0 top-0 z-10 w-[44px] select-none opacity-55 sm:w-[82px] sm:opacity-85 lg:w-[92px] xl:w-[108px]"
       >
         <Image
           src="/img/hero-mandala-tl.webp"
@@ -249,7 +249,7 @@ function Hero() {
       {/* Bottom-left delicate golden cloche / server tray flourish */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute bottom-[2px] -left-[1vw] z-10 w-[9.5vw] select-none opacity-65 sm:bottom-[4px] sm:left-0 sm:w-[64px] sm:opacity-80 md:w-[94px] lg:bottom-[6px] lg:w-[142px] lg:opacity-90 xl:bottom-[8px] xl:w-[186px]"
+        className="pointer-events-none absolute bottom-[6px] left-0 z-10 hidden w-[142px] select-none opacity-90 lg:block xl:bottom-[8px] xl:w-[186px]"
       >
         <Image
           src="/img/hero-cloche-bl.webp"
@@ -261,16 +261,16 @@ function Hero() {
         />
       </div>
 
-      {/* Main panoramic stage — always proportional horizontal left-right composition */}
-      <div className="relative mx-auto flex h-[53vw] max-w-[1680px] items-center sm:h-[clamp(320px,51vw,410px)] md:h-[clamp(396px,50.5vw,520px)] lg:h-[clamp(520px,49.5vw,740px)]">
-        {/* Left editorial copy column — proportionally scaled on mobile, stays cleanly on cream */}
-        <div className="relative z-20 w-[49%] min-w-0 pb-[4.2vw] pl-[4.8vw] pr-0 pt-0 text-left sm:w-[48%] sm:pb-9 sm:pl-[clamp(1.75rem,5.4vw,3.25rem)] sm:pr-2 sm:pt-1 md:w-[47%] md:pb-10 md:pl-[clamp(2.25rem,6vw,4.5rem)] md:pt-2 lg:w-[46%] lg:pb-12 lg:pl-[clamp(2rem,7.2vw,8.25rem)] lg:pr-4 lg:pt-4">
+      {/* Main stage: natural vertical portrait stack on mobile/tablet, panoramic left-right on desktop */}
+      <div className="relative mx-auto max-w-[1680px] lg:flex lg:h-[clamp(520px,49.5vw,740px)] lg:items-center">
+        {/* Editorial copy column — centered portrait stack on < lg, left-aligned anchor on lg+ */}
+        <div className="relative z-20 mx-auto max-w-[36rem] px-4 pb-2 pt-6 text-center sm:px-6 sm:pt-9 md:max-w-[40rem] lg:mx-0 lg:w-[46%] lg:max-w-none lg:pb-12 lg:pl-[clamp(2rem,7.2vw,8.25rem)] lg:pr-4 lg:pt-4 lg:text-left">
           {/* Eyebrow pill */}
           <div
             data-hero-step
-            className="inline-flex max-w-full items-center gap-[0.8vw] whitespace-nowrap rounded-full border border-[#E5D4BE] bg-[#FFF8EE]/90 px-[1.5vw] py-[0.4vw] text-[1.42vw] font-medium tracking-[-0.01em] text-[#22352D] shadow-[0_2px_10px_-6px_rgba(40,28,12,0.12)] sm:gap-1.5 sm:px-3 sm:py-1 sm:text-[9px] md:gap-2 md:px-3.5 md:text-[10.5px] lg:py-1.5 lg:text-[12px] lg:tracking-[-0.005em] xl:px-4 xl:text-[12.5px]"
+            className="inline-flex max-w-full flex-wrap items-center justify-center gap-x-2 gap-y-0.5 rounded-full border border-[#E5D4BE] bg-[#FFF8EE]/90 px-3 py-1.5 text-[11px] font-medium tracking-[-0.005em] text-[#22352D] shadow-[0_2px_10px_-6px_rgba(40,28,12,0.12)] min-[360px]:px-3.5 min-[360px]:text-[11.5px] sm:flex-nowrap sm:px-4 sm:text-[12px] xl:text-[12.5px]"
           >
-            <span aria-hidden="true" className="size-[1.05vw] shrink-0 rounded-full bg-[#4E7E54] sm:size-1.5 lg:size-2" />
+            <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-[#4E7E54]" />
             <span>Table QR Ordering</span>
             <span aria-hidden="true" className="text-[#8B7A65]">•</span>
             <span>Restaurant Operations</span>
@@ -279,7 +279,7 @@ function Hero() {
           {/* 3-line editorial display heading */}
           <h1
             id="hero-heading"
-            className="display mt-[1.1vw] text-[4.5vw] font-bold leading-[1.0] tracking-[-0.032em] text-[#112B22] sm:mt-2.5 sm:text-[clamp(1.85rem,4.5vw,2.5rem)] sm:leading-[1.01] md:mt-3 md:text-[clamp(2.3rem,4.55vw,3.1rem)] lg:mt-4 lg:text-[clamp(2.75rem,4.45vw,4.65rem)] xl:mt-5"
+            className="display mt-3.5 text-[clamp(2.15rem,9.2vw,3.3rem)] font-bold leading-[1.01] tracking-[-0.032em] text-[#112B22] sm:mt-5 sm:text-[clamp(2.95rem,6.2vw,4rem)] lg:mt-4 lg:text-[clamp(2.75rem,4.45vw,4.65rem)] xl:mt-5"
           >
             <span className="block overflow-hidden pb-[0.03em]">
               <span className="block" data-line>Every table,</span>
@@ -294,26 +294,26 @@ function Hero() {
 
           {/* Bold tagline + calm supporting lead */}
           <p
-            className="mt-[1vw] text-[1.72vw] font-semibold leading-[1.24] tracking-[-0.015em] text-[#152B23] sm:mt-2 sm:text-[clamp(10.5px,1.65vw,13.5px)] md:mt-2.5 md:text-[clamp(12.5px,1.55vw,15.5px)] lg:mt-3.5 lg:text-[clamp(15.5px,1.35vw,21px)] lg:leading-[1.35]"
+            className="mt-3 text-[15.5px] font-semibold leading-[1.35] tracking-[-0.015em] text-[#152B23] sm:mt-4 sm:text-[18.5px] lg:mt-3.5 lg:text-[clamp(15.5px,1.35vw,21px)]"
             data-hero-step
           >
             Scan. Order. Enjoy. — with AutoDine.
           </p>
           <p
-            className="mt-[0.35vw] max-w-[33ch] text-pretty text-[1.42vw] leading-[1.32] text-[#42524A] sm:mt-1 sm:max-w-[35ch] sm:text-[clamp(9px,1.34vw,11px)] sm:leading-[1.44] md:mt-1.5 md:text-[clamp(10.5px,1.25vw,13px)] lg:mt-2 lg:max-w-[38ch] lg:text-[clamp(13.5px,1.06vw,16.5px)] lg:leading-[1.52]"
+            className="mx-auto mt-1.5 max-w-[38ch] text-pretty text-[14px] leading-[1.52] text-[#42524A] sm:mt-2 sm:text-[15.5px] lg:mx-0 lg:max-w-[38ch] lg:text-[clamp(13.5px,1.06vw,16.5px)]"
             data-hero-step
           >
             Let your guests order from their table while you manage orders, kitchen and billing effortlessly.
           </p>
 
-          {/* Dual pill CTAs — side-by-side on every viewport with expanded vertical tap area on mobile */}
+          {/* Dual pill CTAs — stacked full-width touch buttons on phones, side-by-side from sm up */}
           <div
-            className="mt-[1.6vw] flex flex-nowrap items-center justify-start gap-[1.1vw] sm:mt-3 sm:gap-2 md:mt-4 md:gap-2.5 lg:mt-6 xl:mt-7 xl:gap-3.5"
+            className="mt-5 flex flex-col items-stretch justify-center gap-2.5 sm:mt-7 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3.5 lg:mt-6 lg:flex-nowrap lg:justify-start lg:gap-2.5 xl:mt-7 xl:gap-3.5"
             data-hero-step
           >
             <AuthHandoffLink
               href="/signup"
-              className="group relative inline-flex h-[5.3vw] shrink-0 items-center justify-center gap-[0.75vw] whitespace-nowrap rounded-full bg-[linear-gradient(180deg,#F57C20_0%,#E86A12_100%)] px-[2.05vw] text-[1.48vw] font-semibold text-white shadow-[0_8px_16px_-8px_rgba(232,106,18,0.62)] transition-[filter,transform,box-shadow] duration-200 after:absolute after:-inset-x-0.5 after:-inset-y-2.5 after:content-[''] hover:-translate-y-0.5 hover:brightness-[1.04] hover:shadow-[0_18px_30px_-12px_rgba(232,106,18,0.68)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E87516] motion-reduce:transition-none motion-reduce:hover:translate-y-0 sm:h-[33px] sm:gap-1.5 sm:px-3.5 sm:text-[10px] sm:after:content-none md:h-[40px] md:gap-2 md:px-4.5 md:text-[11.5px] lg:h-auto lg:min-h-[50px] lg:px-5 lg:text-[13.5px] lg:shadow-[0_14px_26px_-12px_rgba(232,106,18,0.62)] lg:focus-visible:outline-offset-4 xl:min-h-[52px] xl:gap-2.5 xl:px-8 xl:text-[15px]"
+              className="group inline-flex min-h-[48px] shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-full bg-[linear-gradient(180deg,#F57C20_0%,#E86A12_100%)] px-6 text-[14px] font-semibold text-white shadow-[0_14px_26px_-12px_rgba(232,106,18,0.62)] transition-[filter,transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:brightness-[1.04] hover:shadow-[0_18px_30px_-12px_rgba(232,106,18,0.68)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#E87516] motion-reduce:transition-none motion-reduce:hover:translate-y-0 sm:min-h-[50px] sm:px-6 sm:text-[14.5px] lg:px-5 lg:text-[13.5px] xl:min-h-[52px] xl:gap-2.5 xl:px-8 xl:text-[15px]"
             >
               Start {TRIAL_DAYS}-day trial
               <span
@@ -325,13 +325,13 @@ function Hero() {
             </AuthHandoffLink>
             <Link
               href="/#how"
-              className="group relative inline-flex h-[5.3vw] shrink-0 items-center justify-center gap-[0.7vw] whitespace-nowrap rounded-full border border-[#DFD1BE] bg-[#FFFDF9]/95 px-[1.65vw] text-[1.44vw] font-semibold text-[#172B23] shadow-[0_4px_12px_-8px_rgba(23,43,35,0.16)] transition-colors duration-200 after:absolute after:-inset-x-0.5 after:-inset-y-2.5 after:content-[''] hover:border-[#E87516]/55 hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E87516] sm:h-[33px] sm:gap-1.5 sm:px-3 sm:text-[10px] sm:after:content-none md:h-[40px] md:gap-2 md:px-3.5 md:text-[11.5px] lg:h-auto lg:min-h-[50px] lg:px-4 lg:text-[13.5px] lg:focus-visible:outline-offset-4 xl:min-h-[52px] xl:gap-2.5 xl:px-6 xl:text-[15px]"
+              className="group inline-flex min-h-[48px] shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-full border border-[#DFD1BE] bg-[#FFFDF9]/95 px-5 text-[14px] font-semibold text-[#172B23] shadow-[0_4px_14px_-8px_rgba(23,43,35,0.14)] transition-colors duration-200 hover:border-[#E87516]/55 hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#E87516] sm:min-h-[50px] sm:px-5 sm:text-[14.5px] lg:px-4 lg:text-[13.5px] xl:min-h-[52px] xl:gap-2.5 xl:px-6 xl:text-[15px]"
             >
               <span
                 aria-hidden="true"
-                className="grid size-[2.75vw] shrink-0 place-items-center rounded-full border border-[#E87516]/65 bg-[#FFF4E8] text-[#E87516] transition-transform duration-200 group-hover:scale-105 motion-reduce:transition-none sm:size-4 md:size-5 lg:size-6"
+                className="grid size-6 shrink-0 place-items-center rounded-full border border-[#E87516]/65 bg-[#FFF4E8] text-[#E87516] transition-transform duration-200 group-hover:scale-105 motion-reduce:transition-none"
               >
-                <svg viewBox="0 0 12 12" className="size-[1.2vw] sm:size-2" fill="currentColor">
+                <svg viewBox="0 0 12 12" width="8" height="8" fill="currentColor">
                   <path d="M4.3 2.7 9.3 6 4.3 9.3V2.7Z" />
                 </svg>
               </span>
@@ -342,18 +342,18 @@ function Hero() {
           {/* 4-pillar capability strip with hairline vertical dividers */}
           <ul
             aria-label="Key capabilities"
-            className="m-0 mt-[1.6vw] grid w-[39.5vw] list-none grid-cols-4 divide-x divide-[#D9C7B0]/85 p-0 sm:mt-3 sm:w-auto sm:max-w-[265px] md:mt-4 md:max-w-[330px] lg:mt-6 lg:max-w-[420px] xl:mt-8 xl:max-w-[485px]"
+            className="m-0 mx-auto mt-5 grid max-w-[430px] list-none grid-cols-4 divide-x divide-[#D9C7B0]/85 p-0 sm:mt-7 sm:max-w-[470px] lg:mx-0 lg:mt-6 lg:max-w-[420px] xl:mt-8 xl:max-w-[485px]"
             data-hero-step
           >
             {HERO_PILLARS.map((pillar) => (
               <li
                 key={pillar.top}
-                className="flex flex-col items-center px-[0.4vw] text-center first:pl-0 last:pr-0 sm:px-1.5 md:px-2 lg:px-2.5 xl:px-3"
+                className="flex flex-col items-center px-1 text-center first:pl-0 last:pr-0 min-[360px]:px-1.5 sm:px-2.5 xl:px-3"
               >
                 <span aria-hidden="true" className="text-[#E87516]">
                   {pillar.icon}
                 </span>
-                <span className="mt-[0.5vw] text-[1.22vw] font-medium leading-[1.18] text-[#22352D] sm:mt-1 sm:text-[8px] sm:leading-[1.22] md:text-[9.5px] lg:mt-1.5 lg:text-[11px] lg:leading-[1.28] xl:text-[12.5px]">
+                <span className="mt-1.5 text-[10px] font-medium leading-[1.25] text-[#22352D] min-[360px]:text-[10.5px] sm:text-[11.5px] sm:leading-[1.28] lg:text-[11px] xl:text-[12.5px]">
                   {pillar.top}
                   <br />
                   {pillar.bottom}
@@ -363,17 +363,22 @@ function Hero() {
           </ul>
         </div>
 
-        {/* Right photographic restaurant showcase: wooden QR stand + interactive phone */}
+        {/* Photographic restaurant showcase: stacks cleanly below copy on mobile/tablet, pinned right on desktop */}
         <div
-          className="pointer-events-auto absolute inset-y-0 -right-[7.5vw] z-10 flex items-end sm:-right-[20px] md:-right-[10px] lg:right-0"
+          className="relative z-10 mt-4 overflow-hidden pb-3 sm:mt-6 lg:absolute lg:inset-y-0 lg:right-0 lg:mt-0 lg:flex lg:items-end lg:overflow-visible lg:pb-0"
           data-hero-step
         >
-          <HeroSceneShowcase className="h-full w-auto" />
+          {/* Soft warm-cream top melt on mobile/tablet where the scene stacks below copy */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 top-0 z-20 h-12 bg-[linear-gradient(180deg,#FDF2E4_0%,rgba(253,242,228,0)_100%)] lg:hidden"
+          />
+          <HeroSceneShowcase className="-ml-[17%] w-[121%] sm:mx-auto sm:w-full lg:ml-0 lg:h-full lg:w-auto" />
           <p className="sr-only">Live demo · sample dishes and prices</p>
         </div>
       </div>
 
-      {/* Subtle sweeping cream wave carving the tabletop edge while staying behind left copy */}
+      {/* Subtle sweeping cream wave carving the tabletop edge into the same #FDF2E4 section below */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-x-0 bottom-0 z-[15] overflow-hidden leading-none"
@@ -381,7 +386,7 @@ function Hero() {
         <svg
           viewBox="0 0 1672 56"
           preserveAspectRatio="none"
-          className="block h-[3vw] w-full sm:h-[22px] md:h-[30px] lg:h-[44px]"
+          className="block h-[24px] w-full sm:h-[34px] lg:h-[44px]"
         >
           <defs>
             <linearGradient id="hero-wave-stroke" x1="0%" y1="0%" x2="72%" y2="0%">
