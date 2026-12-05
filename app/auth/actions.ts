@@ -394,9 +394,31 @@ export async function signInAction(formData: FormData): Promise<void> {
   redirect(staff.ok ? homeForRole(staff.context.role) : '/dashboard');
 }
 
-export async function signOutAction(): Promise<void> {
+export async function signOutAction(formData?: FormData): Promise<void> {
   const supabase = await createSupabaseServerClient();
-  if (supabase) await supabase.auth.signOut();
+  if (supabase) {
+    // "Everywhere" covers a shared counter tablet: the refresh token is
+    // revoked, so a session copied from this device stops refreshing even if
+    // its cookie was exported before the sign-out. The default (this session
+    // only) cannot give that guarantee.
+    const scope = formData?.get('scope') === 'everywhere' ? 'others' : undefined;
+    if (scope === 'others') {
+      const { error } = await supabase.auth.signOut({ scope: 'others' });
+      // Server-side sign-out of other sessions can fail while this device's
+      // own session is still cleared below; the operator is told, the browser
+      // is never left signed in.
+      if (error) {
+        console.warn(
+          `[autodine:alert] ${JSON.stringify({
+            event: 'sign_out_others_failed',
+            kind: 'sign_out_others_failed',
+            severity: 'warning',
+          })}`,
+        );
+      }
+    }
+    await supabase.auth.signOut();
+  }
   redirect('/login');
 }
 
