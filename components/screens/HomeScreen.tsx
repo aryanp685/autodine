@@ -289,7 +289,7 @@ function Hero() {
               <span className="block" data-line>one seamless</span>
             </span>
             <span className="block overflow-hidden pb-[0.08em]">
-              <span className="block text-[#F06B19]" data-line>experience.</span>
+              <span className="block text-[#C2410C]" data-line>experience.</span>
             </span>
           </h1>
 
