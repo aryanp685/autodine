@@ -70,6 +70,7 @@ const INTEGRATION_SUITES = [
   'lib/db/report-sales.integration.test.ts',
   'lib/db/account-link-audit.integration.test.ts',
   'lib/db/owner-billing-guard.integration.test.ts',
+  'lib/db/owner-workspace.integration.test.ts',
   'lib/db/restaurant-account-link.integration.test.ts',
   'lib/db/menu-publish-brand.integration.test.ts',
   'lib/db/subscription-billing.integration.test.ts',

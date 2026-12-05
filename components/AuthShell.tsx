@@ -64,7 +64,7 @@ function ScriptCallout({ tagline, compact = false }: { tagline: AuthTagline; com
       }`}
     >
       <p
-        className={`auth-script leading-[1.03] text-[var(--auth-script)] ${
+        className={`auth-script leading-[1.12] text-[var(--auth-script)] ${
           compact
             ? 'text-[1.45rem] sm:text-[1.8rem]'
             : 'text-[clamp(1.45rem,2.6vw,2.75rem)]'
@@ -177,7 +177,7 @@ export function AuthShell({
               </span>
               <Link
                 href={action.href}
-                className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-full border border-[var(--auth-pill-border)] bg-[var(--auth-pill-bg)]/95 px-4 py-1.5 text-[12.5px] font-semibold text-[var(--auth-accent-ink)] shadow-[0_3px_12px_-6px_rgba(165,98,32,0.22)] transition-all hover:border-[var(--auth-pill-hover-border)] hover:bg-[var(--auth-pill-hover-bg)] hover:text-[var(--auth-accent-ink-strong)] sm:min-h-[40px] sm:px-5 sm:text-[13.5px]"
+                className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-full border border-[var(--auth-pill-border)] bg-[var(--auth-pill-bg)] px-4 py-1.5 text-[12.5px] font-semibold text-[var(--auth-accent-ink)] shadow-[0_3px_12px_-6px_rgba(165,98,32,0.22)] transition-all hover:border-[var(--auth-pill-hover-border)] hover:bg-[var(--auth-pill-hover-bg)] hover:text-[var(--auth-accent-ink-strong)] sm:min-h-[40px] sm:px-5 sm:text-[13.5px]"
               >
                 <span>{action.label}</span>
                 <span aria-hidden="true" className="text-[14px] leading-none">

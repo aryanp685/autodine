@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { AuthSubmit } from '@/components/AuthSubmit';
 import { AuthShell } from '@/components/AuthShell';
 import { AuthField } from '@/components/auth/AuthField';
+import { AuthOrDivider, GoogleAuthButton } from '@/components/auth/GoogleAuthButton';
 import { signUpAction } from '@/app/auth/actions';
 import { TRIAL_DAYS } from '@/lib/trial';
 
@@ -16,7 +17,7 @@ export function SignupScreen({ error }: { error?: string }) {
       title={
         <>
           Get Started with
-          <span className="mt-0.5 block text-[var(--auth-accent)]">AutoDine</span>
+          <span className="mt-0.5 block text-[var(--auth-accent-ink)]">AutoDine</span>
         </>
       }
       lede={
@@ -43,6 +44,15 @@ export function SignupScreen({ error }: { error?: string }) {
           <span>{error}</span>
         </div>
       ) : null}
+
+      {/*
+        Google first, then email. A Google owner types nothing here: the
+        restaurant name and the DPDP consent are collected on the one screen
+        that creates the workspace (/signup/complete), after Google has said
+        who they are -- so this button never implies the box below was ticked.
+      */}
+      <GoogleAuthButton mode="signup" />
+      <AuthOrDivider />
 
       <form className="flex flex-col gap-2.5" action={signUpAction}>
         <div className="grid gap-2.5 sm:grid-cols-2">

@@ -38,6 +38,17 @@ Required database values:
 
 Optional integrations such as menu AI require their own server-only keys and must show an honest unavailable state when absent. Do not configure payment gateway variables: online guest payments and subscription checkout are not available/approved in this build. Customer orders use the approved pay-at-counter flow.
 
+### Google sign-in (owner sign in / sign up)
+
+The code path is checked in; the provider is configured in the Supabase project, never in this repository, so no Google client secret is stored here.
+
+1. In Google Cloud Console create an OAuth 2.0 Web client. Authorized redirect URI is `https://<your-supabase-project-ref>.supabase.co/auth/v1/callback` (the Supabase callback, not this app's).
+2. In Supabase Dashboard → Authentication → Providers → Google, enable it and paste the client ID and secret.
+3. In Authentication → URL Configuration, add `https://<your-app-domain>/auth/callback` to the Redirect URLs for every host the app is served from (production domain, preview URLs, `http://localhost:3000` locally).
+4. Verify with a non-production project: `/login` → Continue with Google → dashboard for an existing owner, or `/signup/complete` for a new one.
+
+Until step 2 is done the button stays visible and fails closed with an honest message instead of redirecting anywhere.
+
 ## 3. Production configuration checklist
 
 Before deployment, configure the required Supabase URL and public key in the hosting provider, with the server secret key stored only as a server-side secret. Add `NEXT_PUBLIC_SITE_URL` for the deployed domain and configure `ADMIN_SECRET` only if the protected trial-renewal tool is intentionally used. Review all optional provider keys individually; absent keys must leave those integrations unavailable, not simulate success.

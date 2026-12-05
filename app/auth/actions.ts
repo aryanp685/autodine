@@ -27,7 +27,7 @@ import {
 } from '@/lib/password';
 import { requestOrigin } from '@/lib/site-origin';
 import { safeLocalPath } from '@/lib/safe-next-path';
-import { slugify, uniqueSlug } from '@/lib/slug';
+import { createOwnerWorkspace } from '@/lib/owner-workspace';
 import { getSupabaseAdmin } from '@/lib/supabase/admin';
 import { getStaffContextDetailed } from '@/lib/db/staff';
 import { homeForRole } from '@/lib/db/team';
@@ -180,11 +180,6 @@ export async function signUpAction(formData: FormData): Promise<void> {
   const admin = getSupabaseAdmin();
   if (!admin) fail('/signup', 'Sign-up is temporarily unavailable. Please try again shortly.');
 
-  const slug = await uniqueSlug(slugify(restaurantName), async (candidate) => {
-    const { data } = await admin.from('restaurants').select('id').eq('slug', candidate).maybeSingle();
-    return Boolean(data);
-  });
-
   // Confirmations must return to this deployment so the matching PKCE verifier
   // cookie is available. The callback path and dashboard destination are fixed;
   // the configured Supabase redirect allowlist remains the external boundary.
@@ -233,29 +228,18 @@ export async function signUpAction(formData: FormData): Promise<void> {
     redirect(SIGNUP_CONFIRMATION_PENDING_PATH);
   }
 
-  let restaurantId: string | undefined;
-  try {
-    const { error: profileError } = await admin
-      .from('profiles')
-      .upsert({ id: userId, full_name: fullName, phone }, { onConflict: 'id' });
-    if (profileError) throw profileError;
-
-    // Migration 20261110001000 (Model C). The account, its first outlet, the
-    // outlet's starter menu and the owner membership are created in ONE
-    // transaction: the account is what trials and what is billed, and a
-    // restaurant inserted directly would belong to no account at all — no
-    // trial, no plan, and no way to add a second outlet.
-    const { data: created, error: createError } = await admin.rpc('create_account_with_restaurant', {
-      p_name: restaurantName,
-      p_slug: slug,
-      p_timezone: 'Asia/Kolkata',
-      p_owner: userId,
-    });
-    if (createError) throw createError;
-    restaurantId = created ?? undefined;
-  } catch (error) {
+  // Migration 20261110001000 (Model C). The account, its first outlet, the
+  // outlet's starter menu and the owner membership are created in ONE
+  // transaction inside lib/owner-workspace.ts -- the same path Google signup
+  // uses. The account is what trials and what is billed, and a restaurant
+  // inserted directly would belong to no account at all: no trial, no plan,
+  // and no way to add a second outlet.
+  const workspace = await createOwnerWorkspace({ userId, fullName, phone, restaurantName });
+  if (!workspace.ok) {
+    const error = workspace.error;
+    const createdRestaurantId = workspace.restaurantId;
     try {
-      await rollbackSignup(admin, userId, restaurantId);
+      await rollbackSignup(admin, userId, createdRestaurantId);
     } catch (rollbackError) {
       console.error('[autodine] signup rollback failed', safeErrorShape(rollbackError));
       reportAuthFailure('signup_rollback_failed', safeErrorShape(rollbackError).status);

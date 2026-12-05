@@ -110,7 +110,10 @@ describe('sign up', () => {
     expect(html).not.toContain('seven-day trial');
     expect(html).not.toContain('no trial is being enforced');
     expect(html).not.toContain('preview');
-    expect(html).not.toContain('Continue with Google');
+    // Google is connected by app/auth/google-actions.ts, so the page may offer
+    // it. Microsoft has no path, and a greyed-out logo would be the same
+    // promise without the working route behind it.
+    expect(html).toContain('Continue with Google');
     expect(html).not.toContain('Continue with Microsoft');
     expect(html).toContain('data-auth-card');
     expect(html).toContain('text-white');
