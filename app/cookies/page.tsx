@@ -7,6 +7,8 @@ export const metadata: Metadata = {
   title: 'Cookie Policy · AutoDine',
   description:
     'The cookies and local storage AutoDine uses, what the analytics consent choice covers, and how to change or withdraw it.',
+  alternates: { canonical: '/cookies' },
+  openGraph: { title: 'Cookie Policy · AutoDine', url: '/cookies' },
 };
 
 const TOC = [

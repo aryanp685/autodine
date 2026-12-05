@@ -7,6 +7,8 @@ export const metadata: Metadata = {
   title: 'Privacy Policy · AutoDine',
   description:
     'How AutoDine (autodine.in) collects, uses, shares, safeguards, and retains restaurant and table-ordering data, plus how to exercise privacy rights.',
+  alternates: { canonical: '/privacy' },
+  openGraph: { title: 'Privacy Policy · AutoDine', url: '/privacy' },
 };
 
 const TOC = [

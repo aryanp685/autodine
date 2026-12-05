@@ -4,7 +4,7 @@ import { TRIAL_DAYS } from '@/lib/trial';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { readPublicRestaurant } from '@/lib/db/public-restaurant';
 
-export const metadata: Metadata = { title: 'Pricing · AutoDine', description: `Explore indicative AutoDine restaurant pricing and the ${TRIAL_DAYS}-day trial. Paid plans are not currently available.` };
+export const metadata: Metadata = { title: 'Pricing · AutoDine', description: `Explore indicative AutoDine restaurant pricing and the ${TRIAL_DAYS}-day trial. Paid plans are not currently available.`, alternates: { canonical: '/pricing' }, openGraph: { title: 'Pricing · AutoDine', url: '/pricing' } };
 
 export default async function PricingPage({
   searchParams,

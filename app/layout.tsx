@@ -6,10 +6,45 @@ import { SiteLoader } from '@/components/SiteLoader';
 import { SplashCounter } from '@/components/SplashCounter';
 import './globals.css';
 
+/**
+ * The absolute origin every relative metadata URL resolves against.
+ *
+ * Same precedence as the sitemap's configuredOrigin (app/sitemap.ts): an
+ * explicit SITE_URL wins, then the production project domain. A build with
+ * neither still gets a valid absolute URL (the request host is unknown at
+ * module scope), so metadataBase never becomes an invalid relative URL.
+ */
+function siteOrigin(): string {
+  const configured = process.env.SITE_URL?.trim() || process.env.NEXT_PUBLIC_SITE_URL?.trim();
+  if (configured) return configured.replace(/\/+$/, '');
+  const vercel = process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim();
+  return vercel ? `https://${vercel.replace(/\/+$/, '')}` : 'https://autodine.app';
+}
+
 export const metadata: Metadata = {
-  title: 'AutoDine',
+  metadataBase: new URL(siteOrigin()),
+  title: {
+    default: 'AutoDine — QR ordering and restaurant management',
+    template: '%s · AutoDine',
+  },
   description:
     'AutoDine — QR ordering and restaurant management for Indian restaurants. Guests scan and order, then pay at the counter while the kitchen board announces new tickets in Hindi.',
+  alternates: { canonical: '/' },
+  openGraph: {
+    type: 'website',
+    siteName: 'AutoDine',
+    locale: 'en_IN',
+    url: '/',
+    title: 'AutoDine — QR ordering and restaurant management',
+    description:
+      'Guests scan and order, then pay at the counter while the kitchen board announces new tickets in Hindi.',
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'AutoDine — QR ordering and restaurant management',
+    description:
+      'Guests scan and order, then pay at the counter while the kitchen board announces new tickets in Hindi.',
+  },
   manifest: '/manifest.webmanifest',
   applicationName: 'AutoDine',
   /**
