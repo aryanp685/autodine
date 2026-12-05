@@ -23,10 +23,12 @@ function siteOrigin(): string {
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteOrigin()),
-  title: {
-    default: 'AutoDine — QR ordering and restaurant management',
-    template: '%s · AutoDine',
-  },
+  /**
+   * A plain string, not `{ default }`: Next requires a `template` alongside a
+   * default, and a template appends the brand a second time ("Pricing · AutoDine
+   * · AutoDine"). Every page publishes its own fully branded title instead.
+   */
+  title: 'AutoDine — QR ordering and restaurant management',
   description:
     'AutoDine — QR ordering and restaurant management for Indian restaurants. Guests scan and order, then pay at the counter while the kitchen board announces new tickets in Hindi.',
   alternates: { canonical: '/' },
