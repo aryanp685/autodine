@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { LegalPage, LegalSection } from '@/components/LegalPage';
 import { SITE_CONTACT } from '@/lib/site-contact';
-import { CONSENT_MAX_AGE_SECONDS, CONSENT_POLICY_VERSION } from '@/lib/analytics-consent';
+import { CONSENT_MAX_AGE_SECONDS, CONSENT_POLICY_VERSION } from '@/lib/consent-constants';
 
 export const metadata: Metadata = {
   title: 'Cookie Policy · AutoDine',

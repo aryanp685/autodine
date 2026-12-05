@@ -22,13 +22,20 @@
  *    what keeps demo and preview environments from sending anything.
  */
 
-export const CONSENT_STORAGE_KEY = 'autodine.consent.v1';
+import {
+  CONSENT_MAX_AGE_SECONDS,
+  CONSENT_POLICY_VERSION,
+  CONSENT_STORAGE_KEY,
+} from '@/lib/consent-constants';
 
-/** Bump when the consent text or the purpose list changes; re-asks everyone. */
-export const CONSENT_POLICY_VERSION = 1;
-
-/** How long a recorded choice stands before it is asked again (about 6 months). */
-export const CONSENT_MAX_AGE_SECONDS = 60 * 60 * 24 * 182;
+/**
+ * Re-exported for client components. The plain values live in
+ * `lib/consent-constants.ts` because a `'use client'` module imported by a
+ * server page hands back client references, and `NaN` came from arithmetic on
+ * one of them. Bump `CONSENT_POLICY_VERSION` there when the consent text or the
+ * purpose list changes; re-asks everyone.
+ */
+export { CONSENT_MAX_AGE_SECONDS, CONSENT_POLICY_VERSION, CONSENT_STORAGE_KEY };
 
 export type ConsentState = {
   analytics: boolean;
