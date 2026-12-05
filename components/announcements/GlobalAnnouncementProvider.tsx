@@ -536,9 +536,8 @@ export function GlobalAnnouncementProvider({
       dualEngine.refreshVoices();
       const lang = settingsRef.current.lang;
       dualEngine.setTargetFamily(lang === 'en' ? 'en' : 'hi');
-      if (settingsRef.current.voiceName) {
-        dualEngine.setVoiceName(settingsRef.current.voiceName);
-      }
+      // Female-only (2026-12-05): no stored voice preference is applied.
+      dualEngine.setVoiceName(null);
       const available = dualEngine.available();
       const name = dualEngine.voiceName();
       const hiVoices = dualEngine.hindiVoices().map((v) => ({ name: v.name, lang: v.lang }));
@@ -685,7 +684,8 @@ export function GlobalAnnouncementProvider({
     const engine = speechRef.current;
     if (!engine) return;
     engine.setTargetFamily(settings.lang === 'en' ? 'en' : 'hi');
-    engine.setVoiceName(settings.voiceName ?? null);
+    // Female-only: a stored voice name is never applied.
+    engine.setVoiceName(null);
     setVoiceName(engine.voiceName());
     setHindiVoices(engine.hindiVoices().map((v) => ({ name: v.name, lang: v.lang })));
     setEnglishVoices(engine.englishVoices().map((v) => ({ name: v.name, lang: v.lang })));

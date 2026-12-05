@@ -42,7 +42,13 @@ export type VoiceLike = {
   default?: boolean;
 };
 
-import { DEFAULT_EDGE_VOICE, type Gender, findEdgeVoice, voiceGender } from './tts-voices';
+import {
+  DEFAULT_EDGE_VOICE,
+  KITCHEN_VOICE_GENDER,
+  type Gender,
+  findEdgeVoice,
+  voiceGender,
+} from './tts-voices';
 
 /**
  * Language tags that are Hindi. There is no third entry and no English entry:
@@ -65,18 +71,15 @@ function normaliseLang(lang: string): string {
  * deterministic; it is not a substitute for comparing voices on the actual
  * device. Operators can audition the installed candidates in the kitchen UI.
  *
- * GENDER PREFERENCE
+ * GENDER
  *
- * The kitchen offers two characters — male (Madhur) and female (Swara) — and
- * the browser fallback should match the one the operator picked. The Web
- * Speech API does not expose gender as a field, so this function infers it
- * from the voice name (see voiceGender in lib/tts-voices.ts): a voice of the
- * target gender is up-ranked, a voice of the other gender is down-ranked, an
- * unknown name gets no gender adjustment. This is preference, not a
- * requirement — if the device only has one Hindi voice, that voice is used
- * whatever its gender, because silence is worse than a mismatch.
+ * The kitchen announces in the female voice (owner decision 2026-12-05). The
+ * Web Speech API does not expose gender as a field, so this function infers
+ * it from the voice name (see voiceGender in lib/tts-voices.ts): a female
+ * voice is up-ranked, a known male voice is down-ranked here and removed
+ * outright before selection, an unknown name gets no gender adjustment.
  */
-export function voiceScore(voice: VoiceLike, target: Gender = 'Male'): number {
+export function voiceScore(voice: VoiceLike, target: Gender = KITCHEN_VOICE_GENDER): number {
   const name = `${voice.name} ${voice.lang}`.toLowerCase();
   let score = 0;
 
@@ -87,7 +90,7 @@ export function voiceScore(voice: VoiceLike, target: Gender = 'Male'): number {
   }
   if (voice.localService) score += 1; // no network round trip before it starts
 
-  // Gender: match the chosen character where the device allows it.
+  // Gender: the kitchen is female-only, so prefer a female voice.
   const gender = voiceGender(voice.name);
   if (gender === target) score += 3;
   else if (gender !== null) score -= 8;
@@ -114,11 +117,14 @@ function bestOf(voices: VoiceLike[], target: Gender): VoiceLike {
  *
  * Exact `hi-IN` first, then any other Hindi tag, then any `hi-*` region. The
  * passes are separate so a `hi-IN` voice is never passed over in favour of a
- * worse one that merely shares the language family. Within a tier the target
- * gender wins when the device offers a choice; a lone Hindi voice is taken
- * as it is.
+ * worse one that merely shares the language family. Within a tier a female
+ * voice wins when the device offers a choice; a lone female or unknown-gender
+ * Hindi voice is taken as it is.
  */
-export function pickHindiVoice(voices: VoiceLike[], target: Gender = 'Male'): VoiceLike | null {
+export function pickHindiVoice(
+  voices: VoiceLike[],
+  target: Gender = KITCHEN_VOICE_GENDER,
+): VoiceLike | null {
   if (voices.length === 0) return null;
 
   for (const wanted of HINDI_LANGS) {
@@ -137,7 +143,10 @@ export function pickHindiVoice(voices: VoiceLike[], target: Gender = 'Male'): Vo
  * Same tiering as the Hindi pick: the Indian voice first (the board's rooms
  * are here), then the other English regions, then any `en-*` tag.
  */
-export function pickEnglishVoice(voices: VoiceLike[], target: Gender = 'Male'): VoiceLike | null {
+export function pickEnglishVoice(
+  voices: VoiceLike[],
+  target: Gender = KITCHEN_VOICE_GENDER,
+): VoiceLike | null {
   if (voices.length === 0) return null;
 
   for (const wanted of ENGLISH_LANGS) {
@@ -447,13 +456,12 @@ export function createKitchenSpeech(
   let loaded = false;
   let didStall = false;
   let forced: string | null = null;
-  // The character the operator picked (male Madhur or female Swara on the
-  // server engine). The fallback matches it where the device allows.
-  let targetGender: Gender = voiceGender(DEFAULT_EDGE_VOICE) ?? 'Male';
-  // When the selected server character is not installed on this device, a
-  // browser fallback may use a different local voice only if its name gives
-  // us evidence that it matches the selected character. Never silently use
-  // a known female voice for a selected male character (or vice versa).
+  // Female-only (owner decision 2026-12-05). The fallback prefers a female
+  // voice; a name the catalogue already knows to be male is removed before
+  // selection, never merely down-ranked.
+  let targetGender: Gender = voiceGender(DEFAULT_EDGE_VOICE) ?? KITCHEN_VOICE_GENDER;
+  // Set when a stored Edge choice could not be matched on this device; the
+  // fallback then only accepts a voice of that gender.
   let requiredGender: Gender | null = null;
   let rateScale = 1;
   let cancelCurrent: (() => void) | null = null;
@@ -472,14 +480,21 @@ export function createKitchenSpeech(
     // A previously selected local voice may disappear after an OS update or
     // while the browser refreshes its catalogue. Drop that stale device choice;
     // an Edge catalogue preference is tracked separately by requiredGender.
-    if (forced && !voices.some((candidate) => candidate.name === forced)) forced = null;
+    if (forced && (!voices.some((candidate) => candidate.name === forced) || voiceGender(forced) === 'Male')) {
+      forced = null;
+    }
   }
 
   refreshVoices();
 
   function familyVoices(list: VoiceLike[]): VoiceLike[] {
     const tag = family === 'en' ? /^en(-|$)/i : /^hi(-|$)/i;
-    return list.filter((candidate) => tag.test(candidate.lang.replace('_', '-')));
+    return list.filter(
+      (candidate) =>
+        tag.test(candidate.lang.replace('_', '-')) &&
+        // Names the catalogue knows are male are not candidates at all.
+        voiceGender(candidate.name) !== 'Male',
+    );
   }
 
   function voice(): VoiceLike | null {
@@ -502,9 +517,10 @@ export function createKitchenSpeech(
         : pickHindiVoice(matching, requiredGender);
     }
 
+    const candidates = familyVoices(voices);
     return family === 'en'
-      ? pickEnglishVoice(voices, targetGender)
-      : pickHindiVoice(voices, targetGender);
+      ? pickEnglishVoice(candidates, targetGender)
+      : pickHindiVoice(candidates, targetGender);
   }
 
   return {
@@ -548,9 +564,7 @@ export function createKitchenSpeech(
       cancelCurrent = cancel;
 
       const languageName = family === 'en' ? 'English' : 'Hindi';
-      const unavailableVoiceReason = requiredGender
-        ? `No ${languageName} voice matching the selected character is available`
-        : `No ${languageName} voice is available`;
+      const unavailableVoiceReason = `No female ${languageName} voice is available`;
 
       if (!synthesis || !body || !voiceToUse || sentences.length === 0) {
         finish({
@@ -655,7 +669,11 @@ export function createKitchenSpeech(
     voiceName: () => voice()?.name ?? null,
     hindiVoices() {
       if (!loaded) refreshVoices();
-      return voices.filter((candidate) => /^hi(-|$)/i.test(candidate.lang.replace('_', '-')));
+      return voices.filter(
+        (candidate) =>
+          /^hi(-|$)/i.test(candidate.lang.replace('_', '-')) &&
+          voiceGender(candidate.name) !== 'Male',
+      );
     },
     englishVoices() {
       if (!loaded) refreshVoices();
@@ -677,14 +695,21 @@ export function createKitchenSpeech(
       if (name === null) {
         forced = null;
         requiredGender = null;
-        targetGender = voiceGender(DEFAULT_EDGE_VOICE) ?? 'Male';
+        targetGender = KITCHEN_VOICE_GENDER;
         return true;
       }
-      // Track the chosen character's gender even when the name is a server
-      // catalogue name this device does not have (hi-IN-MadhurNeural and
-      // hi-IN-SwaraNeural are Edge names). A browser fallback must not
-      // silently replace the selected character with the opposite gender.
+      // Female-only: a male name is refused outright, whatever stored where.
+      // The engine keeps its female default rather than switching character.
       const gender = voiceGender(name);
+      if (gender === 'Male') {
+        forced = null;
+        requiredGender = KITCHEN_VOICE_GENDER;
+        targetGender = KITCHEN_VOICE_GENDER;
+        return false;
+      }
+      // Track the voice's gender even when the name is a server catalogue
+      // name this device does not have: a browser fallback must never
+      // replace it with a known male voice.
       if (gender) targetGender = gender;
       if (!loaded) refreshVoices();
       // The chosen voice must belong to the family being announced: Hindi
@@ -694,12 +719,11 @@ export function createKitchenSpeech(
         (candidate) => candidate.name === name && tag.test(candidate.lang.replace('_', '-')),
       );
       if (!installed) {
-        // Clear a previous forced voice before falling back. Otherwise a
-        // stored female device voice can override a later male Edge choice.
+        // Clear a previous forced voice before falling back.
         forced = null;
-        // A server catalogue choice (Madhur/Swara) is a character selection,
-        // not a request to use whatever voice happens to be installed. Keep
-        // its exact gender requirement for a browser fallback.
+        // A server catalogue choice is a character selection, not a request
+        // to use whatever voice happens to be installed. Keep its exact
+        // gender requirement for a browser fallback.
         requiredGender = findEdgeVoice(name)?.gender ?? null;
         return false;
       }

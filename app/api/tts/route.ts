@@ -43,12 +43,11 @@ import { readJsonObject, JsonInputError } from '@/lib/http-json';
 import { MsEdgeTTS, OUTPUT_FORMAT } from 'msedge-tts';
 import { authorizeTts } from '@/lib/tts-access';
 import {
-  DEFAULT_EDGE_VOICE,
-  EDGE_HINDI_VOICES,
   defaultPitchFor,
   escapeSsml,
   normalizeProsodyHz,
   normalizeProsodyPercent,
+  resolveEdgeVoice,
 } from '@/lib/tts-voices';
 
 /**
@@ -70,7 +69,7 @@ export const maxDuration = 30;
  * apart. Re-exported here because this route documents the catalogue as
  * part of its contract.
  */
-export { EDGE_HINDI_VOICES, DEFAULT_EDGE_VOICE };
+export { EDGE_HINDI_VOICES, DEFAULT_EDGE_VOICE } from '@/lib/tts-voices';
 
 /**
  * Prosody defaults for the kitchen character.
@@ -141,12 +140,10 @@ export async function POST(request: Request): Promise<Response> {
   const denied = await authorizeTts();
   if (denied) return denied;
 
-  // Validate voice against the known catalogue. An unknown voice means a
-  // stale preference from another deployment — fall back to the default
-  // rather than sending a bad voice name to Edge TTS.
-  const voice = body.voice && EDGE_HINDI_VOICES.some(v => v.name === body.voice)
-    ? body.voice
-    : DEFAULT_EDGE_VOICE;
+  // Female-only kitchen voice: the catalogue holds just Swara, so an old
+  // male preference (or any stale/unknown name from another deployment)
+  // resolves to her rather than producing a male announcement.
+  const voice = resolveEdgeVoice(body.voice).name;
 
   const prosody = {
     rate: normalizeProsodyPercent(body.rate, DEFAULT_PROSODY.rate),

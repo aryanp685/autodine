@@ -208,14 +208,16 @@ describe('newOrderText', () => {
     }
   });
 
-  it('reads a portion and the add-ons in the order a person says them', () => {
+  it('reads a portion, the add-ons, then a diet note', () => {
     // The exact shape place_public_order snapshots: variant name, then each
-    // add-on, joined the way order_items stores them.
+    // add-on, joined the way order_items stores them. "Jain" says how the
+    // dish is cooked, so it trails the name rather than being one of the
+    // things served "with" it.
     const text = newOrderText('T1', [
       { qty: 1, name: 'Butter Naan', detail: 'Half · Extra cheese · Jain' },
     ]);
 
-    expect(text).toBe('नया ऑर्डर आया है। टेबल एक। एक हाफ बटर नान एक्स्ट्रा चीज़ और जैन के साथ।');
+    expect(text).toBe('नया ऑर्डर आया है। टेबल एक। एक हाफ बटर नान एक्स्ट्रा चीज़ के साथ, जैन।');
   });
 
   it('says the restaurant\'s own add-ons, not just the ones we know', () => {
