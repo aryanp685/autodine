@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { CartProvider } from '@/components/CartProvider';
 import { Checkout } from '@/components/screens/CheckoutScreen';
+import { getTableSessionBill } from '@/lib/db/table-session-bill';
 import { TableGateScreen } from '@/components/screens/TableGateScreen';
 import { VerifyToOrderScreen } from '@/components/screens/VerifyToOrderScreen';
 import { getCartScreenData } from '@/lib/db/cart-screen';
@@ -44,6 +45,13 @@ export default async function CheckoutPage({
   }
 
   const data = await getCartScreenData(s);
+  // Earlier tickets in this sitting, read with the guest's own session token.
+  // A failed read must never cost the guest the checkout: the summary falls
+  // back to this order's amount alone.
+  const tableBill =
+    access.status === 'verified'
+      ? await getTableSessionBill(s, access.session.token).catch(() => null)
+      : null;
 
   /**
    * A live card, no session: show the bill and ask for the code, on one screen.
@@ -85,6 +93,7 @@ export default async function CheckoutPage({
         // deployment an unresolved restaurant still gets no prices at all --
         // prices that came from nowhere are worse than none.
         items={!isSupabaseConfigured ? menuPriceItems : (data?.items ?? [])}
+        tableBill={tableBill}
       />
     </CartProvider>
   );

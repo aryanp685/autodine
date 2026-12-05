@@ -3,6 +3,7 @@ import { CartProvider } from '@/components/CartProvider';
 import { Cart } from '@/components/screens/CartScreen';
 import { TableGateScreen } from '@/components/screens/TableGateScreen';
 import { getCartScreenData } from '@/lib/db/cart-screen';
+import { getTableSessionBill } from '@/lib/db/table-session-bill';
 import { menuPriceItems, restaurant as demoRestaurant } from '@/lib/demo-data';
 import { isSupabaseConfigured } from '@/lib/supabase/env';
 import { loadTableAccess, verifyAgainHref } from '@/lib/table-access';
@@ -49,6 +50,13 @@ export default async function CartPage({
   // A restaurant with no published brand paints the product's own style
   // (lib/branding/guest-theme.ts) exactly as before.
   const data = await getCartScreenData(s);
+  // The sitting's earlier tickets, read with the guest's own session token.
+  // A failed read must not cost the guest their cart: the bill summary simply
+  // falls back to this order's amount.
+  const tableBill =
+    access.status === 'verified'
+      ? await getTableSessionBill(s, access.session.token).catch(() => null)
+      : null;
 
   return (
     <CartProvider slug={s}>
@@ -82,6 +90,7 @@ export default async function CartPage({
         // Browsing on a scanned card: say now that the code is coming, rather
         // than at the last tap.
         needsCode={access.status === 'browse'}
+        tableBill={tableBill}
       />
     </CartProvider>
   );

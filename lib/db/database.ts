@@ -1300,6 +1300,19 @@ export type Database = {
         Returns: unknown;
       };
       /**
+       * Migration 20261205000100. The sitting's running bill, as the guest.
+       *
+       * Same credential as current_table_session: a live, unrevoked session
+       * token whose hash matches, on an active restaurant with this slug.
+       * Returns null for anything else, so a screen renders no bill rather
+       * than someone else's. Lines and money are shaped by TableSessionBill in
+       * lib/db/table-session-bill.ts.
+       */
+      get_table_session_bill: {
+        Args: { p_slug: string; p_session_token: string };
+        Returns: unknown;
+      };
+      /**
        * Migration 00600. Cancel, as the guest (token) or as staff (session).
        *
        * Refuses a paid order for everyone: undoing money is a refund, and this
