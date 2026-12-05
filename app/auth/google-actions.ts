@@ -18,7 +18,9 @@ import { redirect } from 'next/navigation';
 
 import { getStaffContextDetailed } from '@/lib/db/staff';
 import { homeForRole } from '@/lib/db/team';
+import { authActionLimitedMessage } from '@/lib/auth-action-budget';
 import { googleCallbackRedirectTo } from '@/lib/google-auth';
+import { consumeAuthActionBudgetForCaller, reportAuthActionBudgetUnavailable } from '@/lib/server/auth-action-rate-limit';
 import { formatIncidentLogLine } from '@/lib/monitoring-incidents';
 import { operationalIncidents } from '@/lib/incident-registry';
 import { createOwnerWorkspace } from '@/lib/owner-workspace';
@@ -69,6 +71,19 @@ export async function signInWithGoogleAction(formData: FormData): Promise<void> 
   }
 
   let url: string | null = null;
+
+  // One click is one request to Supabase Auth and one redirect to Google. It is
+  // charged per caller so a page stuck in a loop, or a script filling the form,
+  // cannot spend the project's Auth quota. A limiter that cannot answer lets
+  // the attempt through and tells operators instead of blocking sign-in.
+  const budget = await consumeAuthActionBudgetForCaller('googleStart');
+  if (!budget.allowed) {
+    if (budget.reason === 'limited') {
+      fail(backPath, authActionLimitedMessage('googleStart', budget.retryAfterSeconds));
+    }
+    reportAuthActionBudgetUnavailable('googleStart');
+  }
+
   try {
     const { data, error } = await supabase.auth.signInWithOAuth({
       provider: 'google',

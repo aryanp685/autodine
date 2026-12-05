@@ -35,6 +35,11 @@ import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { formatIncidentLogLine } from '@/lib/monitoring-incidents';
 import { operationalIncidents } from '@/lib/incident-registry';
 import { signInLimitedMessage } from '@/lib/sign-in-attempt-budget';
+import { authActionLimitedMessage } from '@/lib/auth-action-budget';
+import {
+  consumeAuthActionBudgetForCaller,
+  reportAuthActionBudgetUnavailable,
+} from '@/lib/server/auth-action-rate-limit';
 import {
   consumeSignInAttemptBudgetForCaller,
   releaseSignInAttemptBudgetForCaller,
@@ -158,10 +163,14 @@ async function rollbackSignup(
 }
 
 export async function signUpAction(formData: FormData): Promise<void> {
-  const fullName = String(formData.get('fullName') ?? '').trim();
-  const restaurantName = String(formData.get('restaurantName') ?? '').trim();
+  // Lengths are capped here because the body limit is 6 MB: without this a
+  // single request can carry a name that reaches the database, the confirmation
+  // email and every screen that prints it. The Google signup path already
+  // applies the same caps (app/auth/google-actions.ts).
+  const fullName = String(formData.get('fullName') ?? '').trim().slice(0, 120);
+  const restaurantName = String(formData.get('restaurantName') ?? '').trim().slice(0, 120);
   const email = normalizeAuthEmail(formData.get('email'));
-  const phone = String(formData.get('phone') ?? '').trim();
+  const phone = String(formData.get('phone') ?? '').trim().slice(0, 32);
   const password = String(formData.get('password') ?? '');
   const agreed = formData.get('agree') === 'on';
 
@@ -423,6 +432,18 @@ export async function requestPasswordResetAction(formData: FormData): Promise<vo
   const origin = await requestOrigin();
   if (!origin) {
     fail('/forgot-password', 'Password reset is not available from this address. Open the site on its usual domain and try again.');
+  }
+
+  // Each allowed request sends an email. The address budget stops one machine
+  // filling many inboxes and the account budget stops one inbox being filled
+  // from many machines. The message is the same whatever was typed, so it
+  // cannot be used to learn whether the address exists.
+  const budget = await consumeAuthActionBudgetForCaller('passwordReset', email);
+  if (!budget.allowed) {
+    if (budget.reason === 'limited') {
+      fail('/forgot-password', authActionLimitedMessage('passwordReset', budget.retryAfterSeconds));
+    }
+    reportAuthActionBudgetUnavailable('passwordReset');
   }
 
   // The link is built from the request's own host, so a reset started on a
