@@ -181,3 +181,32 @@ export function signB2Request({ method, url, payloadHash, accessKeyId, secretAcc
     authorization: `AWS4-HMAC-SHA256 Credential=${accessKeyId}/${scope}, SignedHeaders=${signedHeaderNames.join(';')}, Signature=${signature}`,
   };
 }
+
+/**
+ * The reason B2 gave for a refused request, from the S3-style XML error body.
+ *
+ * A bare "HTTP 403" is not actionable: the operator cannot tell a bad key from
+ * a key without write permission from an endpoint/region mismatch. B2 names the
+ * cause in `<Code>`/`<Message>` (e.g. `AccessDenied: ...`), so keep exactly
+ * those two fields, no request id, no endpoint, nothing echoed from the
+ * request, one line, bounded length. Returns null when the body is not an
+ * error document (an HTML edge page, an empty HEAD body).
+ */
+export function b2ErrorReason(bodyText) {
+  const raw = String(bodyText ?? '');
+  if (!raw) return null;
+  const field = (tag) => {
+    const match = raw.match(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`, 'i'));
+    return match ? match[1] : '';
+  };
+  const clean = (value) => String(value)
+    .replace(/[\x00-\x1f\x7f]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .replace(/<[^>]*>/g, '')
+    .trim()
+    .slice(0, 200);
+  const code = clean(field('Code'));
+  const message = clean(field('Message'));
+  if (!code && !message) return null;
+  return [code, message].filter(Boolean).join(': ');
+}
