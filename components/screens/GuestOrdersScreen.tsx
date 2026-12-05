@@ -5,60 +5,60 @@ import { useEffect, useState } from 'react';
 import { GuestFlow } from '@/components/GuestFlow';
 import { GuestTabs } from '@/components/GuestTabs';
 import { GuestLiveStatus } from '@/components/GuestLiveStatus';
+import { SittingBillCard } from '@/components/GuestSittingBill';
+import type { TableSessionBill } from '@/lib/db/table-session-bill';
 import { OrderRecoveryBanner } from '@/components/OrderRecoveryBanner';
 import { guestBrandStyle, type GuestBrandState } from '@/lib/branding/guest-theme';
 import {
   browserStorage,
   forgetLastOrder,
   orderHref,
-  readLastOrder,
+  readOrders,
   type RememberedOrder,
 } from '@/lib/guest-orders';
 
 /**
- * The orders this device knows about.
+ * The tickets this device placed in this sitting.
  *
- * There is exactly one, and the screen says so rather than implying a history
- * it does not have. A guest who has ordered twice sees the newer one; a guest
- * with somebody else's phone sees an empty state. Both of those are the truth.
+ * A guest who orders again is adding to the same bill, so the screen shows
+ * every ticket it remembers — newest first — each with its own live status,
+ * and the sitting's running bill when the table session is still live. The
+ * earlier ticket used to vanish the moment a second one was placed, which read
+ * as if the first order had been cancelled.
  *
  * THREE STATES, ALL DESIGNED
  *
  *   checking   one line of text, not a spinner: the read from storage takes a
  *              frame and a spinner would flash.
  *   none       what to do next, not an apology.
- *   found      the code, when it was placed, and one button to the live order.
- *
- * WHY THE ORDER IS NOT SUMMARISED HERE
- *
- * A total cached in a browser goes stale the moment the guest adds a dish, and
- * a stale total next to a real code is worse than no total. The one place that
- * knows what the order contains is the order page, so this screen hands over
- * to it.
+ *   found      one card per ticket, newest first, plus the sitting bill.
  */
 export function GuestOrdersScreen({
   brandState,
   slug,
   restaurantName,
   tableLabel,
+  sittingBill,
 }: {
   brandState?: GuestBrandState | null;
   slug?: string | null;
   restaurantName?: string | null;
   tableLabel?: string | null;
+  /** The sitting's running bill, when the table session is still live. */
+  sittingBill?: TableSessionBill | null;
 }) {
   const paint = guestBrandStyle(brandState);
   const [state, setState] = useState<'checking' | 'none' | 'found'>('checking');
-  const [order, setOrder] = useState<RememberedOrder | null>(null);
+  const [orders, setOrders] = useState<RememberedOrder[]>([]);
 
   useEffect(() => {
     if (!slug) {
       setState('none');
       return;
     }
-    const found = readLastOrder(browserStorage(), slug);
-    setOrder(found);
-    setState(found ? 'found' : 'none');
+    const found = readOrders(browserStorage(), slug);
+    setOrders(found);
+    setState(found.length > 0 ? 'found' : 'none');
   }, [slug]);
 
   const menuHref = slug ? `/menu?s=${encodeURIComponent(slug)}` : '/menu';
@@ -114,55 +114,59 @@ export function GuestOrdersScreen({
           </div>
         )}
 
-        {state === 'found' && order && slug && (
-          <div className="g-panel px-4 py-4">
-            <dl className="text-[13.5px]">
-              <div className="flex items-baseline justify-between py-1.5">
-                <dt className="text-[11px] font-semibold tracking-[0.09em] text-gink-46 uppercase">Order</dt>
-                <dd className="tnum text-[15px] font-semibold tracking-[0.12em] text-gink">{order.code}</dd>
-              </div>
-              <div className="flex items-baseline justify-between border-t border-hair py-1.5">
-                <dt className="text-[11px] font-semibold tracking-[0.09em] text-gink-46 uppercase">Placed</dt>
-                <dd className="text-gink-64">{formatPlacedAt(order.placedAt)}</dd>
-              </div>
-            </dl>
+        {state === 'found' && orders.length > 0 && slug && (
+          <div className="space-y-3">
+            {sittingBill && sittingBill.lines.length > 0 ? <SittingBillCard bill={sittingBill} variant="bill" /> : null}
 
-            {/* The kitchen's own answer, read from the order the token belongs
-                to. It starts as "checking" because the token lives on this
-                phone, not on the server: there is nothing truthful to server-
-                render here, and guessing "placed" would be a claim nobody made. */}
-            <GuestLiveStatus
-              slug={slug}
-              code={order.code}
-              token={order.token}
-              className="mt-3.5"
-            />
+            {orders.map((order, index) => (
+              <div key={`${order.code}|${order.token}`} className="g-panel px-4 py-4">
+                <dl className="text-[13.5px]">
+                  <div className="flex items-baseline justify-between py-1.5">
+                    <dt className="text-[11px] font-semibold tracking-[0.09em] text-gink-46 uppercase">
+                      Order{orders.length > 1 ? ` ${orders.length - index} of ${orders.length}` : ''}
+                    </dt>
+                    <dd className="tnum text-[15px] font-semibold tracking-[0.12em] text-gink">{order.code}</dd>
+                  </div>
+                  <div className="flex items-baseline justify-between border-t border-hair py-1.5">
+                    <dt className="text-[11px] font-semibold tracking-[0.09em] text-gink-46 uppercase">Placed</dt>
+                    <dd className="text-gink-64">{formatPlacedAt(order.placedAt)}</dd>
+                  </div>
+                </dl>
 
-            <Link
-              href={orderHref(order, slug)}
-              className="g-primary mt-4 flex h-11 items-center justify-center rounded-full text-[13.5px] font-semibold"
-            >
-              Track this order
-            </Link>
+                {/* The kitchen's own answer, read from the order the token belongs
+                    to. It starts as "checking" because the token lives on this
+                    phone, not on the server: there is nothing truthful to server-
+                    render here, and guessing "placed" would be a claim nobody made. */}
+                <GuestLiveStatus slug={slug} code={order.code} token={order.token} className="mt-3.5" />
+
+                <Link
+                  href={orderHref(order, slug)}
+                  className="g-primary mt-4 flex h-11 items-center justify-center rounded-full text-[13.5px] font-semibold"
+                >
+                  Track this order
+                </Link>
+              </div>
+            ))}
+
             <Link
               href={menuHref}
-              className="g-quiet mt-2 flex h-11 items-center justify-center rounded-full text-[13.5px] font-semibold"
+              className="g-quiet flex h-11 items-center justify-center rounded-full text-[13.5px] font-semibold"
             >
               Order something else
             </Link>
 
-            <div className="mt-3 flex items-center justify-between gap-2 text-[11.5px] text-gink-46">
-              <span>Latest order on this phone</span>
+            <div className="mt-1 flex items-center justify-between gap-2 text-[11.5px] text-gink-46">
+              <span>{orders.length > 1 ? `${orders.length} orders on this phone` : 'Order on this phone'}</span>
               <button
                 type="button"
                 className="font-semibold text-[var(--p-accent)] underline underline-offset-2"
                 onClick={() => {
                   forgetLastOrder(browserStorage(), slug);
-                  setOrder(null);
+                  setOrders([]);
                   setState('none');
                 }}
               >
-                Forget it
+                Forget {orders.length > 1 ? 'them' : 'it'}
               </button>
             </div>
           </div>

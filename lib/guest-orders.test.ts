@@ -1,14 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import {
   forgetLastOrder,
+  forgetOrder,
   lastCartKey,
   lastOrderKey,
+  ordersKey,
   orderHref,
   parseRememberedOrder,
   readLastCart,
   readLastOrder,
+  readOrders,
   rememberLastCart,
   rememberLastOrder,
+  REMEMBERED_ORDERS_LIMIT,
   type StorageLike,
 } from './guest-orders';
 
@@ -210,5 +214,90 @@ describe('the remembered cart', () => {
     rememberLastCart(storage, '   ', cart);
 
     expect(storage.data.size).toBe(0);
+  });
+});
+
+/**
+ * A sitting's second ticket used to overwrite the first on the guest's own
+ * screen, so their bill looked halved the moment they added a dish. The list is
+ * what makes every ticket visible at once.
+ */
+describe('the sitting’s tickets', () => {
+  const first = { code: 'MA-AAA111', token: 'tok-a', placedAt: '2026-12-05T12:00:00.000Z' };
+  const second = { code: 'MA-BBB222', token: 'tok-b', placedAt: '2026-12-05T12:20:00.000Z' };
+
+  it('keeps both, newest first', () => {
+    const storage = memory();
+    rememberLastOrder(storage, 'spice', first);
+    rememberLastOrder(storage, 'spice', second);
+
+    expect(readOrders(storage, 'spice')).toEqual([second, first]);
+    expect(readLastOrder(storage, 'spice')).toEqual(second);
+  });
+
+  it('re-placing the same ticket moves it to the front instead of duplicating it', () => {
+    const storage = memory();
+    rememberLastOrder(storage, 'spice', first);
+    rememberLastOrder(storage, 'spice', second);
+    rememberLastOrder(storage, 'spice', first);
+
+    expect(readOrders(storage, 'spice')).toEqual([first, second]);
+  });
+
+  it('reads a phone that ordered before this build, from the single-entry key', () => {
+    const storage = memory({ [lastOrderKey('spice')]: JSON.stringify(first) });
+
+    expect(readOrders(storage, 'spice')).toEqual([first]);
+  });
+
+  it(`caps the list at ${REMEMBERED_ORDERS_LIMIT} tickets`, () => {
+    const storage = memory();
+    for (let index = 0; index < REMEMBERED_ORDERS_LIMIT + 4; index += 1) {
+      rememberLastOrder(storage, 'spice', {
+        code: `MA-${index}`,
+        token: `tok-${index}`,
+        placedAt: '2026-12-05T12:00:00.000Z',
+      });
+    }
+
+    const list = readOrders(storage, 'spice');
+    expect(list).toHaveLength(REMEMBERED_ORDERS_LIMIT);
+    expect(list[0].code).toBe(`MA-${REMEMBERED_ORDERS_LIMIT + 3}`);
+  });
+
+  it('drops junk and duplicates rather than trusting what it finds', () => {
+    const storage = memory({
+      [ordersKey('spice')]: JSON.stringify([first, { code: '' }, second, first, 'nonsense']),
+    });
+
+    expect(readOrders(storage, 'spice')).toEqual([first, second]);
+  });
+
+  it('forgetting one ticket keeps the rest of the sitting', () => {
+    const storage = memory();
+    rememberLastOrder(storage, 'spice', first);
+    rememberLastOrder(storage, 'spice', second);
+
+    forgetOrder(storage, 'spice', second);
+
+    expect(readOrders(storage, 'spice')).toEqual([first]);
+    expect(readLastOrder(storage, 'spice')).toEqual(first);
+  });
+
+  it('forgetting the last ticket clears both keys', () => {
+    const storage = memory();
+    rememberLastOrder(storage, 'spice', first);
+
+    forgetOrder(storage, 'spice', first);
+
+    expect(storage.data).toEqual({});
+    expect(readOrders(storage, 'spice')).toEqual([]);
+  });
+
+  it('survives storage that throws on every call', () => {
+    expect(() => rememberLastOrder(locked, 'spice', first)).not.toThrow();
+    expect(readOrders(locked, 'spice')).toEqual([]);
+    expect(readLastOrder(locked, 'spice')).toBeNull();
+    expect(() => forgetOrder(locked, 'spice', first)).not.toThrow();
   });
 });

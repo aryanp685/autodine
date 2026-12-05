@@ -20,10 +20,18 @@ export function sittingItemCount(bill: TableSessionBill): number {
   return bill.lines.reduce((sum, line) => sum + line.qty, 0);
 }
 
-export function SittingBillCard({ bill }: { bill?: TableSessionBill | null }) {
+export function SittingBillCard({
+  bill,
+  variant = 'cart',
+}: {
+  bill?: TableSessionBill | null;
+  /** `cart` names the earlier tickets beside a new one; `bill` is the sitting's own bill. */
+  variant?: 'cart' | 'bill';
+}) {
   if (!bill || bill.lines.length === 0) return null;
 
   const count = sittingItemCount(bill);
+  const asBill = variant === 'bill';
 
   return (
     <section
@@ -39,13 +47,13 @@ export function SittingBillCard({ bill }: { bill?: TableSessionBill | null }) {
           <path d="M4 18h16M6 18V9.5a6 6 0 0 1 12 0V18" strokeLinecap="round" strokeLinejoin="round" />
           <path d="M9.5 11.5h5" strokeLinecap="round" />
         </svg>
-        Already at your table
+        {asBill ? 'Your bill this sitting' : 'Already at your table'}
       </h2>
       <p className="mt-1 mb-2.5 text-[12px] leading-[1.5] text-gink-64">
-        {count === 1 ? 'One dish' : `${count} dishes`} ordered earlier in this sitting. It stays on
-        the same bill.
+        {asBill
+          ? `Every ticket in this sitting, added up: ${count === 1 ? 'one dish' : `${count} dishes`}. The counter settles it as one bill.`
+          : `${count === 1 ? 'One dish' : `${count} dishes`} ordered earlier in this sitting. It stays on the same bill.`}
       </p>
-
       <ul className="divide-y divide-hair">
         {bill.lines.map((line, index) => (
           <li
@@ -73,7 +81,7 @@ export function SittingBillCard({ bill }: { bill?: TableSessionBill | null }) {
       </ul>
 
       <div className="mt-2 flex items-baseline justify-between border-t border-hair pt-2.5">
-        <span className="text-[13px] font-semibold text-gink-80">Ordered earlier</span>
+        <span className="text-[13px] font-semibold text-gink-80">{asBill ? 'Sitting total' : 'Ordered earlier'}</span>
         <span className="g-forest-text tnum text-[17px] font-bold">
           {inr(paiseToRupees(bill.totalPaise))}
         </span>

@@ -18,6 +18,7 @@ import {
 } from '@/components/GuestDecor';
 import { guestBrandStyle, type GuestBrandState } from '@/lib/branding/guest-theme';
 import { OrderStatusRefresh } from '@/components/OrderStatusRefresh';
+import type { TableSessionBill } from '@/lib/db/table-session-bill';
 import { CallWaiterButton } from '@/components/CallWaiterButton';
 import { GoogleReviewInvite } from '@/components/GoogleReviewInvite';
 import { GUEST_CHANGE_WINDOW_MS, type OrderScreenData } from '@/lib/db/order-screen';
@@ -261,6 +262,7 @@ export function OrderPlacedScreen({
   slug,
   canCallWaiter = false,
   cartClearing = false,
+  sittingBill = null,
 }: {
   brandState?: GuestBrandState | null;
   data: OrderScreenData | null;
@@ -272,6 +274,8 @@ export function OrderPlacedScreen({
   canCallWaiter?: boolean;
   /** The just-placed cart must finish clearing before the next-round CTA navigates. */
   cartClearing?: boolean;
+  /** The sitting's running bill, so a follow-up ticket does not hide the first. */
+  sittingBill?: TableSessionBill | null;
 }) {
   const paint = guestBrandStyle(brandState);
   if (!data) {
@@ -536,6 +540,22 @@ export function OrderPlacedScreen({
               </dd>
             </div>
           </dl>
+
+          {/* A sitting's second ticket is not a second bill: the counter settles
+              every ticket together, so the guest sees the running total here
+              rather than a number that looks like their first order was lost. */}
+          {sittingBill && sittingBill.totalPaise > data.totalPaise ? (
+            <Link
+              href={slug ? `/menu/orders?s=${encodeURIComponent(slug)}` : '/menu/orders'}
+              className="mt-2.5 flex items-baseline justify-between rounded-2xl px-3 py-2.5 text-[12.5px] font-semibold text-gink-80"
+              style={{ backgroundColor: 'var(--g-chip-bg)' }}
+            >
+              <span>This sitting, all tickets together</span>
+              <span className="g-forest-text tnum text-[15px] font-bold">
+                {inr(paiseToRupees(sittingBill.totalPaise))}
+              </span>
+            </Link>
+          ) : null}
 
           {cancelled ? (
             <p className="mt-2.5 text-[11.5px] font-semibold leading-[1.45] text-gink">

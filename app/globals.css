@@ -747,6 +747,12 @@ select::-ms-expand { display: none; }
 [data-flow-root] .g-accent-text {
   color: var(--brand-primary, var(--g-cta-text));
 }
+
+/* The current tab label is 11px, so it needs the ink-safe brand colour, not the
+   raw brand colour that a pale palette would fail 4.5:1 against. */
+[data-flow-root] .g-tab-active {
+  color: var(--brand-primary-ink, var(--p-ink-80));
+}
 [data-flow-root] .g-accent-bg {
   background-color: var(--brand-primary, var(--g-cta));
   color: var(--brand-primary-ink, var(--p-on-ink));
