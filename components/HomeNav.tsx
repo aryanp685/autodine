@@ -98,7 +98,7 @@ export function HomeNav({
         'sticky top-0 z-50 transition-[background-color,border-color,box-shadow,backdrop-filter] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]',
         onHeroTop
           ? 'border-b border-transparent bg-transparent'
-          : 'border-b border-[#ECE2D4]/90 bg-[#FBF8F2]/95 shadow-[0_10px_30px_-24px_rgba(32,24,14,0.22)] backdrop-blur-xl',
+          : 'border-b border-[#E8D7C1]/90 bg-[#FDF2E4]/95 shadow-[0_10px_30px_-24px_rgba(32,24,14,0.18)] backdrop-blur-xl',
       ].join(' ')}
       data-scrolled={scrolled ? '' : undefined}
     >
@@ -159,8 +159,8 @@ export function HomeNav({
               className={[
                 'hidden h-9 items-center justify-center whitespace-nowrap rounded-full px-3.5 text-[12.5px] font-semibold transition-all duration-200 md:inline-flex lg:h-10 lg:px-5 lg:text-[13.5px]',
                 onHeroTop
-                  ? 'border border-[#E2D5C2] bg-[#FBF8F2]/90 text-[#172B23] backdrop-blur-sm hover:border-[#D4C2AA] hover:bg-white'
-                  : 'border border-transparent bg-transparent text-[#172B23] hover:bg-[#F2E9DB] hover:text-[#172B23]',
+                  ? 'border border-[#E2D5C2] bg-[#FDF2E4]/90 text-[#172B23] backdrop-blur-sm hover:border-[#D4C2AA] hover:bg-white'
+                  : 'border border-transparent bg-transparent text-[#172B23] hover:bg-[#F3E2CC] hover:text-[#172B23]',
               ].join(' ')}
             >
               Sign in
@@ -190,8 +190,8 @@ export function HomeNav({
             className={[
               'grid size-10 shrink-0 place-items-center rounded-full border transition-colors duration-200 md:hidden',
               onHeroTop
-                ? 'border-[#E2D5C2] bg-[#FBF8F2]/90 text-[#172B23] backdrop-blur-sm hover:bg-white'
-                : 'border-[#E2D5C2] bg-white/80 text-[#172B23] hover:bg-[#F2E9DB]',
+                ? 'border-[#E2D5C2] bg-[#FDF2E4]/90 text-[#172B23] backdrop-blur-sm hover:bg-white'
+                : 'border-[#E2D5C2] bg-white/80 text-[#172B23] hover:bg-[#F3E2CC]',
             ].join(' ')}
           >
             <span aria-hidden="true" className="relative block h-[11px] w-4">
@@ -223,7 +223,7 @@ export function HomeNav({
           <motion.nav
             id="home-nav-menu"
             aria-label="Primary (mobile)"
-            className="mx-3 mb-3 overflow-hidden rounded-[24px] border border-[#ECE2D4] bg-[#FBF8F2]/98 px-2 py-2 shadow-[0_24px_50px_-30px_rgba(28,27,24,0.28)] backdrop-blur-xl sm:mx-5 md:hidden"
+            className="mx-3 mb-3 overflow-hidden rounded-[24px] border border-[#E8D7C1] bg-[#FDF2E4]/98 px-2 py-2 shadow-[0_24px_50px_-30px_rgba(28,27,24,0.28)] backdrop-blur-xl sm:mx-5 md:hidden"
             initial={reduce ? false : { height: 0, opacity: 0, y: -6 }}
             animate={{ height: 'auto', opacity: 1, y: 0 }}
             exit={reduce ? undefined : { height: 0, opacity: 0, y: -6 }}
