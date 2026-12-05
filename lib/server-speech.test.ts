@@ -15,7 +15,7 @@ import {
 } from './tts-voices';
 import { createServerSpeech, type ServerSpeechEnv } from './server-speech';
 import { createDualSpeech } from './dual-speech';
-import { createKitchenSpeech, type SpeechEnv, type SpeechOutcome, type UtteranceLike } from './speech';
+import { type SpeechOutcome } from './speech';
 
 
 /**
@@ -102,10 +102,14 @@ describe('tts-voices', () => {
   });
 
   it('findEdgeVoice returns the voice for a known name', () => {
-    const voice = findEdgeVoice('hi-IN-MadhurNeural');
+    const voice = findEdgeVoice('hi-IN-SwaraNeural');
     expect(voice).not.toBeNull();
     expect(voice?.lang).toBe('hi-IN');
-    expect(voice?.gender).toBe('Male');
+    expect(voice?.gender).toBe('Female');
+  });
+
+  it('findEdgeVoice refuses the removed male voice', () => {
+    expect(findEdgeVoice('hi-IN-MadhurNeural')).toBeNull();
   });
 
   it('findEdgeVoice returns null for an unknown voice', () => {
@@ -115,7 +119,7 @@ describe('tts-voices', () => {
 
   it('toVoiceLike converts an EdgeVoice to VoiceLike shape', () => {
     const like = toVoiceLike(EDGE_HINDI_VOICES[0]);
-    expect(like.name).toBe('hi-IN-MadhurNeural');
+    expect(like.name).toBe('hi-IN-SwaraNeural');
     expect(like.lang).toBe('hi-IN');
     expect(like.localService).toBe(false);
     expect(like.default).toBe(false);
@@ -126,26 +130,20 @@ describe('tts-voices', () => {
   });
 
   it('DEFAULT_PITCH is the default voice\'s natural pitch', () => {
-    // -4Hz: barely-there warmth. The old -20Hz baritone was a style choice
-    // that pushed the model out of its natural range — "natural human tone"
-    // means staying close to the voice's own pitch.
-    expect(DEFAULT_PITCH).toBe('-4Hz');
+    // The female voice speaks at its own pitch; the old male -20Hz baritone
+    // pushed a model out of its natural range.
+    expect(DEFAULT_PITCH).toBe('+0Hz');
     expect(defaultPitchFor(DEFAULT_EDGE_VOICE)).toBe(DEFAULT_PITCH);
   });
 
-  it('EDGE_HINDI_VOICES is exactly one male and one female Hindi voice', () => {
-    // The Read Aloud service serves exactly these two hi-IN voices; the
-    // kitchen offers both characters and nothing else.
-    expect(EDGE_HINDI_VOICES).toHaveLength(2);
-    for (const v of EDGE_HINDI_VOICES) {
-      expect(v.lang).toBe('hi-IN');
-    }
-    expect(EDGE_HINDI_VOICES.filter((v) => v.gender === 'Male')).toHaveLength(1);
-    expect(EDGE_HINDI_VOICES.filter((v) => v.gender === 'Female')).toHaveLength(1);
+  it('EDGE_HINDI_VOICES is exactly one female Hindi voice', () => {
+    // The kitchen announces in one voice only (owner decision 2026-12-05).
+    expect(EDGE_HINDI_VOICES).toHaveLength(1);
+    expect(EDGE_HINDI_VOICES[0].lang).toBe('hi-IN');
+    expect(EDGE_HINDI_VOICES[0].gender).toBe('Female');
   });
 
   it('each voice carries its own natural pitch', () => {
-    expect(defaultPitchFor('hi-IN-MadhurNeural')).toBe('-4Hz');
     expect(defaultPitchFor('hi-IN-SwaraNeural')).toBe('+0Hz');
     // Unknown names fall back to the default voice's pitch.
     expect(defaultPitchFor('hi-IN-NonExistentNeural')).toBe(DEFAULT_PITCH);
@@ -160,8 +158,9 @@ describe('tts-voices', () => {
   });
 
   it('voiceLabel shows the Hindi character label for catalogue voices', () => {
-    expect(voiceLabel('hi-IN-MadhurNeural')).toBe('माधुर (पुरुष)');
     expect(voiceLabel('hi-IN-SwaraNeural')).toBe('स्वरा (स्त्री)');
+    // A name no longer in the catalogue is shown as it is.
+    expect(voiceLabel('hi-IN-MadhurNeural')).toBe('hi-IN-MadhurNeural');
     expect(voiceLabel('Google हिन्दी')).toBe('Google हिन्दी');
   });
 });
@@ -231,33 +230,34 @@ describe('createServerSpeech', () => {
     expect(engine.unavailable()).toBe(false);
   });
 
-  it('voiceName() returns the default Edge TTS voice', () => {
+  it('voiceName() returns the default (only) Edge TTS voice', () => {
     const env = makeMockEnv();
     const engine = createServerSpeech(env);
-    expect(engine.voiceName()).toBe('hi-IN-MadhurNeural');
+    expect(engine.voiceName()).toBe('hi-IN-SwaraNeural');
   });
 
   it('hindiVoices() returns the Edge TTS catalogue', () => {
     const env = makeMockEnv();
     const engine = createServerSpeech(env);
     const voices = engine.hindiVoices();
-    expect(voices.length).toBeGreaterThan(0);
-    expect(voices[0].name).toBe('hi-IN-MadhurNeural');
+    expect(voices.length).toBe(1);
+    expect(voices[0].name).toBe('hi-IN-SwaraNeural');
     expect(voices[0].lang).toBe('hi-IN');
   });
 
-  it('setVoiceName() accepts known Edge TTS voices', () => {
+  it('setVoiceName() accepts the female Edge TTS voice', () => {
     const env = makeMockEnv();
     const engine = createServerSpeech(env);
     expect(engine.setVoiceName('hi-IN-SwaraNeural')).toBe(true);
     expect(engine.voiceName()).toBe('hi-IN-SwaraNeural');
   });
 
-  it('setVoiceName() rejects unknown voices', () => {
+  it('setVoiceName() rejects unknown and removed male voices', () => {
     const env = makeMockEnv();
     const engine = createServerSpeech(env);
     expect(engine.setVoiceName('hi-IN-NonExistentNeural')).toBe(false);
-    expect(engine.voiceName()).toBe('hi-IN-MadhurNeural'); // unchanged
+    expect(engine.setVoiceName('hi-IN-MadhurNeural')).toBe(false);
+    expect(engine.voiceName()).toBe('hi-IN-SwaraNeural'); // unchanged
   });
 
   it('setVoiceName(null) resets to default', () => {
@@ -265,7 +265,7 @@ describe('createServerSpeech', () => {
     const engine = createServerSpeech(env);
     engine.setVoiceName('hi-IN-SwaraNeural');
     expect(engine.setVoiceName(null)).toBe(true);
-    expect(engine.voiceName()).toBe('hi-IN-MadhurNeural');
+    expect(engine.voiceName()).toBe('hi-IN-SwaraNeural');
   });
 
   it('setRateScale() stores the scale for next speak', () => {
@@ -314,25 +314,26 @@ describe('createServerSpeech', () => {
     // The danda stays: it is a real Hindi full stop and the service
     // pauses on it — punctuation is the pacing inside a continuous clip.
     expect(call.text).toBe('नमस्ते।');
-    expect(call.voice).toBe('hi-IN-MadhurNeural');
-    expect(call.pitch).toBe('-4Hz'); // male voice's natural pitch
+    expect(call.voice).toBe('hi-IN-SwaraNeural');
+    expect(call.pitch).toBe('+0Hz'); // the female voice's natural pitch
     expect(call.rate).toMatch(/^[+-]\d+%$/);
   });
 
-  it('speak() sends the explicitly selected male character to the TTS request', async () => {
+  it('speak() refuses a stale male character and speaks in the female voice', async () => {
     const env = makeMockEnv();
     const engine = createServerSpeech(env, { startTimeoutMs: 5000, completionTimeoutMs: 5000 });
 
-    // This is the value selected and persisted by the kitchen picker. Assert
-    // the engine's actual fetch payload, not only voiceName() or UI state.
-    expect(engine.setVoiceName('hi-IN-MadhurNeural')).toBe(true);
+    // A persisted male choice from the earlier two-voice picker is refused;
+    // the engine announces in the female voice rather than falling silent.
+    expect(engine.setVoiceName('hi-IN-MadhurNeural')).toBe(false);
+    expect(engine.voiceName()).toBe('hi-IN-SwaraNeural');
     engine.speak('नमस्ते।', vi.fn());
     await new Promise((resolve) => setTimeout(resolve, 600));
 
     expect(env.fetchCalls).toHaveLength(1);
     expect(env.fetchCalls[0]).toMatchObject({
-      voice: 'hi-IN-MadhurNeural',
-      pitch: '-4Hz',
+      voice: 'hi-IN-SwaraNeural',
+      pitch: '+0Hz',
     });
   });
 
@@ -530,53 +531,29 @@ describe('createDualSpeech', () => {
     expect(onEnd).toHaveBeenCalledWith({ status: 'completed', completedSegments: 1, totalSegments: 1 });
   });
 
-  it('does not play a female device voice when the selected male Edge voice fails', () => {
-    const server = makeMockEngine({
-      speak: (_text, onEnd) => onEnd({
-        status: 'failed',
-        reason: 'TTS relay returned 503',
-        completedSegments: 0,
-        totalSegments: 1,
-      }),
+  it('falls back to the female device voice when the server voice fails', () => {
+    const serverSpeak = vi.fn((_text: string, onEnd: (o: SpeechOutcome) => void) =>
+      onEnd({ status: 'failed', reason: 'TTS relay returned 503', completedSegments: 0, totalSegments: 1 }),
+    );
+    const browserSpeak = vi.fn((_text: string, onEnd: (o: SpeechOutcome) => void) =>
+      onEnd({ status: 'completed', completedSegments: 1, totalSegments: 1 }),
+    );
+    const server = makeMockEngine({ speak: serverSpeak });
+    const browser = makeMockEngine({
+      speak: browserSpeak,
+      voiceName: 'Lekha',
+      hindiVoices: [toVoiceLike(EDGE_HINDI_VOICES[0])],
     });
-    const browserSpeak = vi.fn();
-    const browserEnv: SpeechEnv = {
-      synthesis: {
-        speak: browserSpeak,
-        cancel: vi.fn(),
-        getVoices: () => [{ name: 'Lekha', lang: 'hi-IN', localService: true }],
-        speaking: false,
-      },
-      createUtterance: (_text): UtteranceLike => ({
-        voice: null,
-        lang: '',
-        rate: 1,
-        pitch: 1,
-        volume: 1,
-        onstart: null,
-        onend: null,
-        onerror: null,
-      }),
-      chime: vi.fn(),
-      setTimer: () => 1,
-      clearTimer: () => {},
-    };
-    const browser = createKitchenSpeech(browserEnv);
-    const dual = createDualSpeech(server as never, browser);
+    const dual = createDualSpeech(server as never, browser as never);
 
-    // The Edge catalogue accepts this selection even though the device does
-    // not have it. If Edge TTS fails, the device must not substitute Lekha.
-    expect(dual.setVoiceName('hi-IN-MadhurNeural')).toBe(true);
-    let outcome: SpeechOutcome | undefined;
-    dual.speak('नमस्ते।', (result) => { outcome = result; });
+    // A persisted male Edge choice can still arrive from the old picker. The
+    // server engine refuses it and the browser engine holds the female voice;
+    // either way, an announcement is never left silent. Female-only means one
+    // voice, not "no voice".
+    dual.speak('नमस्ते।', vi.fn());
 
-    expect(browserSpeak).not.toHaveBeenCalled();
-    expect(outcome).toMatchObject({
-      status: 'failed',
-      reason: 'No Hindi voice matching the selected character is available',
-    });
-    expect(dual.voiceName()).toBeNull();
-    expect(dual.available()).toBe(false);
+    expect(serverSpeak).toHaveBeenCalledTimes(1);
+    expect(browserSpeak).toHaveBeenCalledTimes(1);
   });
 
   it('uses browser directly when server is already failed', () => {

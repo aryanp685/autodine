@@ -28,8 +28,17 @@ describe('hindiNumber', () => {
     expect(hindiNumber(99)).toBe('निन्यानवे');
   });
 
-  it('reads a large count digit by digit rather than inventing a phrase', () => {
-    expect(hindiNumber(125)).toBe('एक दो पाँच');
+  it('composes hundreds and thousands the way Hindi says them', () => {
+    // A menu writes "500ml" and "1L"; the voice says "पाँच सौ मिलीलीटर".
+    expect(hindiNumber(125)).toBe('एक सौ पच्चीस');
+    expect(hindiNumber(500)).toBe('पाँच सौ');
+    expect(hindiNumber(105)).toBe('एक सौ पाँच');
+    expect(hindiNumber(2000)).toBe('दो हज़ार');
+    expect(hindiNumber(1250)).toBe('एक हज़ार दो सौ पचास');
+  });
+
+  it('reads a lakh-scale count digit by digit rather than inventing a phrase', () => {
+    expect(hindiNumber(125000)).toBe('एक दो पाँच शून्य शून्य शून्य');
   });
 
   it('never returns nonsense for a value it cannot express', () => {
@@ -163,7 +172,9 @@ describe('spokenName', () => {
 describe('noteToDevanagari', () => {
   it('puts the negation where Hindi puts it', () => {
     expect(noteToDevanagari('no onion')).toBe('प्याज़ नहीं');
-    expect(noteToDevanagari('no onions, no garlic')).toBe('प्याज़ नहीं, लहसुन नहीं');
+    // Two negations join with और, the way one person says them aloud.
+    expect(noteToDevanagari('no onions, no garlic')).toBe('प्याज़ नहीं और लहसुन नहीं');
+    expect(noteToDevanagari('no onion in the gravy')).toBe('ग्रेवी में प्याज़ नहीं');
   });
 
   it('says a quantity as an instruction, not a label', () => {

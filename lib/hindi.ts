@@ -61,15 +61,30 @@ const HI_NUMBERS: readonly string[] = [
 /**
  * A number as a Hindi word.
  *
- * Up to ninety-nine there is a word for it. Above that the number is read
- * digit by digit, which is how a large count is said aloud in a kitchen
- * anyway ("one two five plates") and is far more reliable than composing
- * "एक सौ पच्चीस" and hoping the engine agrees.
+ * Up to ninety-nine there is a word for it. Hundreds and thousands compose
+ * normally ("पाँच सौ", "दो हज़ार") because a menu writes "500ml" and "1L";
+ * above that the number is read digit by digit, which is how a large count is
+ * said aloud in a kitchen anyway ("one two five plates") and is far more
+ * reliable than composing a long lakh figure and hoping the engine agrees.
  */
 export function hindiNumber(n: number): string {
   const rounded = Math.round(n);
   if (!Number.isFinite(rounded) || rounded < 0) return String(n);
   if (rounded < 100) return HI_NUMBERS[rounded];
+  if (rounded < 1000) {
+    const hundreds = Math.floor(rounded / 100);
+    const rest = rounded % 100;
+    return `${HI_NUMBERS[hundreds]} सौ${rest ? ` ${HI_NUMBERS[rest]}` : ''}`;
+  }
+  if (rounded < 100000) {
+    const thousands = Math.floor(rounded / 1000);
+    const rest = rounded % 1000;
+    const head =
+      thousands < 100
+        ? `${HI_NUMBERS[thousands]} हज़ार`
+        : `${HI_NUMBERS[Math.floor(thousands / 100)]} सौ ${HI_NUMBERS[thousands % 100]} हज़ार`;
+    return rest ? `${head} ${hindiNumber(rest)}` : head;
+  }
   return [...String(rounded)].map((digit) => HI_NUMBERS[Number(digit)] ?? digit).join(' ');
 }
 
@@ -207,6 +222,15 @@ const WORDS: Record<string, string> = {
   'pieces': 'पीस', 'extra': 'एक्स्ट्रा', 'plain': 'प्लेन', 'special': 'स्पेशल',
   'fresh': 'फ़्रेश', 'hot': 'गरम', 'cold': 'ठंडा', 'spicy': 'तीखा', 'mild': 'माइल्ड',
   'salty': 'नमकीन', 'dry': 'ड्राई', 'gravy': 'ग्रेवी',
+  // Units a menu writes next to a number: "500ml" is spoken as words, never
+  // as "म्ल".
+  'ml': 'मिलीलीटर', 'millilitre': 'मिलीलीटर', 'milliliter': 'मिलीलीटर',
+  'l': 'लीटर', 'ltr': 'लीटर', 'litre': 'लीटर', 'liter': 'लीटर',
+  'gm': 'ग्राम', 'g': 'ग्राम', 'gram': 'ग्राम', 'grams': 'ग्राम',
+  'kg': 'किलो', 'kgs': 'किलो', 'pcs': 'पीस', 'pc': 'पीस',
+  // Allergy and diet notes the kitchen meets daily.
+  'food': 'खाना', 'peanut': 'मूँगफली', 'peanuts': 'मूँगफली',
+  'dairy': 'डेयरी', 'gluten': 'ग्लूटेन', 'nuts': 'मेवे', 'nut': 'मेवा',
 
   // ---- the guest's note
   'no': 'नो', 'without': 'विदाउट', 'less': 'कम', 'more': 'ज़्यादा', 'please': 'प्लीज़',
@@ -491,9 +515,13 @@ function longSoloOf(letter: string): string | null {
  * kitchen hears it wrong all evening.
  */
 function convert(text: string): { text: string; guessed: string[] } {
+  // A unit glued to its number ("500ml", "1L") is split first, so the number
+  // and the unit are each looked up as words: "पाँच सौ मिलीलीटर", never
+  // "पाँच शून्य शून्यम्ल".
+  const measured = text.replace(/(\d)\s*(ml|ltr|litre|liter|kg|kgs|gm|g|pcs|pc|l)\b/gi, '$1 $2');
   // Numbers first: "2 Butter Naan" has to become "दो Butter Naan" before the
   // word pass, or the digits stay digits.
-  const numbered = text.replace(/\d+/g, (digits) => hindiNumber(Number(digits)));
+  const numbered = measured.replace(/\d+/g, (digits) => hindiNumber(Number(digits)));
 
   // Phrase pass. Done on the whole string, longest phrase first, so "butter
   // naan" is never split into two lookups. An entry is only replaced inside
@@ -610,9 +638,26 @@ function toInstruction(text: string): string {
     text
       // Courtesies and framing verbs are not part of the instruction.
       .replace(/\b(?:please|pls|plz|kindly|thank you|thanks|thx)\b/gi, '')
+      // "make it quick" is one instruction. Stripping "make" alone leaves a
+      // bare "it quick", which the transliterator turns into "क्विक".
+      .replace(/\bmake\s+it\s+quick(?:ly)?\b/gi, 'जल्दी बनाना')
+      .replace(/\b(?:quick|quickly)\b/gi, 'जल्दी')
       .replace(/\bmake(?:\s+it)?\b/gi, '')
       // "don't add onion" → "onion मत डालना".
       .replace(/\bdon'?t\s+(?:add|put|use|include)\s+([a-z]+)/gi, '$1 मत डालना')
+      // A negation with a place reads place-first in Hindi: "no onion in the
+      // gravy" is "ग्रेवी में प्याज़ नहीं", never "प्याज़ नहीं में ग्रेवी".
+      .replace(
+        /\b(no|not|without)\s+([a-z]+)\s+(?:in|on)\s+(?:the\s+)?([a-z]+)/gi,
+        (_m, neg: string, what: string, where: string) =>
+          `${where} में ${what} ${neg.toLowerCase() === 'without' ? 'के बिना' : 'नहीं'}`,
+      )
+      // Two negations in one note join with और: "no onion, no garlic" →
+      // "प्याज़ नहीं और लहसुन नहीं" -- not two sentences read as one gasp.
+      .replace(
+        /\b(?:no|not)\s+([a-z]+)\s*,?\s+(?:and\s+)?(?:no|not)\s+([a-z]+)/gi,
+        (_m, first: string, second: string) => `${first} नहीं और ${second} नहीं`,
+      )
       // "no more butter" → "बटर और नहीं" -- a quantity inside a negation.
       .replace(new RegExp(`\\b(?:no|not|without)\\s+(?:more|extra)\\s+(${DISHES})\\b`, 'gi'), '$1 और नहीं')
       .replace(/\b(?:no|not|without)\s+(?:more|extra)\s+([a-z]+)/gi, '$1 और नहीं')
@@ -648,9 +693,20 @@ const NOTE_REWRITES: [RegExp, string][] = [
   // Whole phrases, so the word-level rules below cannot mangle them into
   // transliterated gibberish ("on the side" must never reach the voice as
   // "ऑन थे साइड" -- a note is an instruction, not sounds).
+  [/\bring\s+(?:the\s+)?bell\b/gi, 'बेल बजाइए'],
   [/\bon the side\b/gi, 'अलग से देना है'],
   [/\bpack (?:it )?separately\b/gi, 'अलग से पैक करना'],
   [/\basap\b/gi, 'जल्दी करना है'],
+  [/\bas soon as possible\b/gi, 'जल्द से जल्द'],
+  [/\bcall\s+(?:me|us)\b/gi, 'मुझे बुलाइए'],
+  [/\bwait(?:\s+for)?\s+(?:the\s+)?([a-z]+)/gi, '$1 का इंतज़ार करना'],
+  // Place phrases, before the bare prepositions below: Hindi takes the place
+  // first and the postposition after it ("ग्रेवी में"), not "में ग्रेवी".
+  [/\bin\s+(?:the\s+)?([a-z]+)/gi, '$1 में'],
+  [/\bon\s+(?:the\s+)?([a-z]+)/gi, '$1 पर'],
+  // Articles have no spoken Hindi form. Left in, "the" reaches the voice as
+  // "थे", which sounds like a word the guest never said.
+  [/\b(?:the|a|an)\b/gi, ''],
   // Clause words.
   [/\band\b/gi, 'और'],
   [/\bor\b/gi, 'या'],
