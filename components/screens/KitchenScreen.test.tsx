@@ -34,6 +34,35 @@ vi.mock('@/lib/supabase/client', () => ({
 }));
 
 describe('Kitchen board', () => {
+  it('draws one card when the payload repeats the same order', () => {
+    // A repeated ticket used to draw the order twice, and Playwright's strict
+    // mode caught the two cards: every action on that order became ambiguous.
+    const ticket = {
+      id: 'order-dup',
+      code: 'MA-DUP01',
+      table: 'T1',
+      placedAt: '7:42 pm',
+      placedAtIso: new Date().toISOString(),
+      ageMin: 1,
+      state: 'new' as const,
+      items: [{ qty: 1, name: 'Tea', veg: true }],
+    };
+    const html = renderToStaticMarkup(
+      <Kitchen
+        data={{
+          restaurantName: 'Maddi',
+          restaurantId: 'r-1',
+          cancelled: [],
+          role: 'kitchen',
+          canAdvance: false,
+          tickets: [ticket, { ...ticket }],
+        }}
+      />,
+    );
+
+    expect(html.split('data-state="new"').length - 1).toBe(1);
+  });
+
   it('counts every plate on the pass, not only the ones still cooking', () => {
     const html = renderToStaticMarkup(<Kitchen />);
 

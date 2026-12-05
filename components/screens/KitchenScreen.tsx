@@ -924,10 +924,18 @@ export function Kitchen({
 
   /* ---------------------------------------------------------------- the board */
 
+  /* One order, one card — enforced twice on purpose. The database read already
+   * deduplicates by id, but a payload that repeats a ticket (a stale render
+   * merged with a fresh one, or a stream that replays a row) drew the same
+   * order in two cards and made every action on it ambiguous. */
+  const seenTickets = new Set<string>();
   const base: BoardTicket[] = (live
     ? (data?.tickets ?? []).map(fromLive)
     : kitchenOrders.map(fromDemo)
   ).filter((ticket) => {
+    const key = ticket.orderId ?? ticket.key;
+    if (seenTickets.has(key)) return false;
+    seenTickets.add(key);
     if (ticket.orderId) return !cancelled.includes(ticket.orderId);
     return !demoCancelled.includes(ticket.key);
   });
