@@ -260,7 +260,6 @@ export function PricingScreen({
         </section>
 
         <section aria-labelledby="included-heading" className="relative px-5 py-14 sm:px-8 sm:py-18">
-          <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_72%_60%_at_50%_50%,rgba(241,231,214,0.52)_0%,rgba(251,248,242,0)_78%)]" />
           <div className="relative mx-auto grid max-w-[1116px] gap-9 lg:grid-cols-[0.8fr_1.2fr] lg:gap-20">
             <div data-reveal>
               <p className="inline-flex items-center gap-2 rounded-full border border-[#F4D6B8] bg-[#FFF1E3] px-3.5 py-1.5 text-[10.5px] font-bold tracking-[0.14em] text-[#B95308] uppercase">

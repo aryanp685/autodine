@@ -1659,13 +1659,13 @@ select::-ms-expand { display: none; }
  * white on forest 12.0:1, espresso on saffron 5.0:1, saffron-strong on cream
  * 5.0:1, saffron-soft on forest 4.8:1. */
 .public-landing {
-  /* Unified AutoDine warm ivory + orange editorial palette: one continuous
-     ivory canvas from hero through footer, crisp white cards, and soft
-     warm borders matching the post-sign-in dashboard. */
-  --color-ink: #fbf8f2;
-  --color-ink-soft: #f5efe4;
+  /* Unified AutoDine warm cream + orange editorial palette: one continuous
+     warm cream canvas from navbar & hero through every section and footer,
+     crisp white cards, and soft warm borders matching the hero reference. */
+  --color-ink: #fdf2e4;
+  --color-ink-soft: #f6e7d4;
   --color-ink-card: #ffffff;
-  --color-ink-line: #ece2d4;
+  --color-ink-line: #ead8c2;
   --color-forest: #1c5c3d;
   --color-forest-strong: #15452d;
   --color-forest-soft: #eef5f0;
@@ -1675,15 +1675,12 @@ select::-ms-expand { display: none; }
   --color-cream: #172b23;
   --color-mute: #4f5951;
   --color-mute-dim: #6f746c;
-  --public-tint: #f6efe3;
-  --public-tint-deep: #ede3d1;
+  --public-tint: #f8ebda;
+  --public-tint-deep: #f0dfc8;
   --public-orange-soft: #fff1e3;
   --public-orange-line: #f4d6b8;
   --public-orange-ink: #b95308;
   background-color: var(--color-ink);
-  background-image:
-    radial-gradient(ellipse 68% 40% at 86% 0%, color-mix(in oklab, var(--color-brass) 5%, transparent), transparent 70%);
-  background-repeat: no-repeat;
 }
 
 /* Shared editorial display voice matching the AutoDine dashboard. */
@@ -1694,17 +1691,17 @@ select::-ms-expand { display: none; }
   text-wrap: balance;
 }
 
-/* The three-screen gallery stays on the exact same continuous warm ivory
+/* The three-screen gallery stays on the exact same continuous warm cream
    canvas, using crisp white cards and a whisper-soft cream highlight card
    instead of heavy tinted blocks. */
 .screens-band {
   --screens-card: #ffffff;
-  --screens-surface: #fbf8f2;
-  --screens-line: #ece2d4;
+  --screens-surface: #fdf2e4;
+  --screens-line: #ead8c2;
   --screens-tile: #fff1e3;
   --screens-peach: #ffffff;
-  --screens-peach-deep: #f8f0e2;
-  --screens-track: #efe5d5;
+  --screens-peach-deep: #faeede;
+  --screens-track: #f1e1cc;
 }
 
 /* A leaf that breathes. Position lives on the wrapper, motion on the `rotate`

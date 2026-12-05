@@ -852,14 +852,9 @@ export function HowItWorksSection() {
     <section
       id="how"
       aria-labelledby="how-heading"
-      className="relative scroll-mt-20 overflow-x-clip bg-[#FBF8F2] pb-16 pt-4 text-[#172B23] sm:pb-20 sm:pt-6 lg:pb-22 lg:pt-8"
+      className="relative scroll-mt-20 overflow-x-clip bg-ink pb-16 pt-4 text-[#172B23] sm:pb-20 sm:pt-6 lg:pb-22 lg:pt-8"
     >
-      {/* Whisper-soft warm cream radial cushion fading completely to #FBF8F2 */}
-      <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
-        <div className="absolute inset-x-0 top-[56%] h-[540px] -translate-y-1/2 bg-[radial-gradient(ellipse_70%_58%_at_50%_50%,rgba(242,232,216,0.52)_0%,rgba(251,248,242,0)_76%)]" />
-      </div>
-
-      {/* Subtle decorative corner ornaments kept gentle on the continuous ivory canvas */}
+      {/* Subtle decorative corner ornaments kept gentle on the continuous warm cream canvas */}
       <BotanicalCorner className="pointer-events-none absolute -left-8 top-2 z-10 hidden h-32 w-32 rotate-[92deg] opacity-30 lg:block" />
       <ClocheLineArt className="pointer-events-none absolute bottom-2 -left-10 z-0 hidden h-24 w-40 opacity-30 lg:block" />
       <BotanicalCorner className="pointer-events-none absolute bottom-0 -right-8 z-0 hidden h-34 w-34 -rotate-12 opacity-30 lg:block" />
@@ -875,7 +870,7 @@ export function HowItWorksSection() {
       {/* --------------------------------------------------- TOP BANNER */}
       <div className="relative">
         {/* Desktop right-side warm bokeh tabletop photo feathered softly on ALL
-            four sides into #FBF8F2 so there is zero sharp colour break or seam */}
+            four sides into #FDF2E4 so there is zero sharp colour break or seam */}
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-y-0 right-0 hidden w-[66%] overflow-hidden lg:block"
@@ -891,21 +886,21 @@ export function HowItWorksSection() {
             className="absolute inset-0"
             style={{
               background:
-                'linear-gradient(to right, #FBF8F2 0%, #FBF8F2 18%, rgba(251,248,242,0.9) 32%, rgba(251,248,242,0.42) 50%, rgba(251,248,242,0.16) 76%, #FBF8F2 100%)',
+                'linear-gradient(to right, #FDF2E4 0%, #FDF2E4 18%, rgba(253,242,228,0.9) 32%, rgba(253,242,228,0.42) 50%, rgba(253,242,228,0.16) 76%, #FDF2E4 100%)',
             }}
           />
           <div
             className="absolute inset-x-0 top-0 h-32"
             style={{
               background:
-                'linear-gradient(to bottom, #FBF8F2 0%, rgba(251,248,242,0.72) 48%, transparent 100%)',
+                'linear-gradient(to bottom, #FDF2E4 0%, rgba(253,242,228,0.72) 48%, transparent 100%)',
             }}
           />
           <div
             className="absolute inset-x-0 bottom-0 h-32"
             style={{
               background:
-                'linear-gradient(to top, #FBF8F2 0%, rgba(251,248,242,0.76) 46%, transparent 100%)',
+                'linear-gradient(to top, #FDF2E4 0%, rgba(253,242,228,0.76) 46%, transparent 100%)',
             }}
           />
         </div>
@@ -1045,7 +1040,7 @@ export function HowItWorksSection() {
                   {!isLast ? (
                     <span
                       aria-hidden="true"
-                      className="pointer-events-none absolute -bottom-[11px] left-[23.5px] z-30 size-[10px] rounded-full bg-[#E87516] ring-2 ring-[#FBF8F2] sm:-bottom-[12px] sm:left-[31.5px] lg:hidden"
+                      className="pointer-events-none absolute -bottom-[11px] left-[23.5px] z-30 size-[10px] rounded-full bg-[#E87516] ring-2 ring-[#FDF2E4] sm:-bottom-[12px] sm:left-[31.5px] lg:hidden"
                     />
                   ) : null}
 
