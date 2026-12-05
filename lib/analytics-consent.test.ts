@@ -8,6 +8,7 @@ import {
   clearAnalyticsCookies,
   consentModeSignals,
   gtagLoaded,
+  isConsentBannerPath,
   loadGoogleAnalytics,
   measurementId,
   readConsent,
@@ -131,6 +132,21 @@ describe('loadGoogleAnalytics', () => {
     const head = (w.document as unknown as { head: { appendChild: ReturnType<typeof vi.fn> } }).head;
     loadGoogleAnalytics('G-ABC1234567', true, w);
     expect(head.appendChild).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('isConsentBannerPath', () => {
+  it('asks on the public site and the policy pages', () => {
+    for (const path of ['/', '/pricing', '/cookies', '/privacy', '/terms', '/cookies/']) {
+      expect(isConsentBannerPath(path)).toBe(true);
+    }
+  });
+
+  it('stays off the staff app and the guest ordering flow, where it would cover the buttons people tap', () => {
+    for (const path of ['/dashboard', '/dashboard/kitchen', '/m/t/abc', '/menu', '/login', '/bill/x']) {
+      expect(isConsentBannerPath(path)).toBe(false);
+    }
+    expect(isConsentBannerPath(null)).toBe(false);
   });
 });
 

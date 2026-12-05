@@ -1,12 +1,13 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { track, ga4EventName, setAnalyticsSink, type AnalyticsEvent, type AnalyticsEventName } from '@/lib/analytics';
 import {
   applyConsentSignals,
   clearAnalyticsCookies,
   gtagLoaded,
+  isConsentBannerPath,
   loadGoogleAnalytics,
   measurementId,
   readConsent,
@@ -50,6 +51,7 @@ function forwardToGtag(event: AnalyticsEvent) {
  */
 export function Analytics() {
   useAnalytics();
+  const pathname = usePathname();
   const [choice, setChoice] = useState<ConsentChoice>(null);
   const [resolved, setResolved] = useState(false);
   const [reopened, setReopened] = useState(false);
@@ -91,6 +93,7 @@ export function Analytics() {
     window.dispatchEvent(new Event(CONSENT_CHANGED_EVENT));
   };
 
+  if (!isConsentBannerPath(pathname)) return null;
   if (!shouldShowConsentBanner({ resolved, choice, reopened })) return null;
   return (
     <ConsentBanner
@@ -111,8 +114,26 @@ function ConsentBanner({
   onKeep?: () => void;
 }) {
   const returning = current !== null;
+  const panel = useRef<HTMLDivElement>(null);
+
+  // The panel is a fixed overlay, so without this the last lines of a page sit
+  // underneath it. Reserve exactly its height while it is open.
+  useEffect(() => {
+    const element = panel.current;
+    if (!element) return;
+    const previous = document.body.style.paddingBottom;
+    const reserve = () => {
+      document.body.style.paddingBottom = `${element.offsetHeight + 24}px`;
+    };
+    reserve();
+    return () => {
+      document.body.style.paddingBottom = previous;
+    };
+  }, [returning]);
+
   return (
     <div
+      ref={panel}
       role="region"
       aria-label="Cookie consent"
       onKeyDown={(event) => {

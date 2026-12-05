@@ -182,6 +182,24 @@ export function clearAnalyticsCookies(doc: Document = document): void {
  * agree. This is a named function because a regression here once meant the
  * banner could never appear at all (the unresolved branch hid it too).
  */
+/**
+ * Routes that ask for cookie consent.
+ *
+ * The banner belongs on the pages a visitor reads before deciding anything: the
+ * public site and the policy pages. It is deliberately absent from the staff
+ * app and from the guest ordering flow, where a fixed overlay sat on top of the
+ * buttons people tap ("Place order", counter settlement) and swallowed the
+ * clicks. Nothing is lost by that: analytics only loads after a grant, so pages
+ * outside this list send nothing to measure and have nothing to ask for.
+ */
+const CONSENT_BANNER_PATHS = ['/', '/pricing', '/cookies', '/privacy', '/terms'];
+
+export function isConsentBannerPath(pathname: string | null): boolean {
+  if (!pathname) return false;
+  const path = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname;
+  return CONSENT_BANNER_PATHS.includes(path);
+}
+
 export function shouldShowConsentBanner(input: {
   resolved: boolean;
   choice: { analytics: boolean } | null;
