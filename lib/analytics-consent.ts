@@ -1,0 +1,145 @@
+'use client';
+
+/**
+ * Google Analytics 4 behind Consent Mode v2.
+ *
+ * WHY THIS EXISTS
+ *
+ * AutoDine's analytics previously emitted to the console in demo mode and did
+ * nothing in production, so there was no measurement and nothing to consent
+ * to. This file is the production sink, and it is built around three rules the
+ * privacy notes require:
+ *
+ * 1. Nothing loads before consent. The gtag script is injected only after the
+ *    visitor grants analytics_storage, and Consent Mode defaults are denied
+ *    before that (so even a reload mid-choice sends no cookies).
+ * 2. A refusal is a real signal, not an absence. It is remembered in
+ *    localStorage with a version and a date, so the banner does not return on
+ *    every page and the choice can be audited and re-asked when the policy
+ *    version changes.
+ * 3. The measurement ID never reaches a build that has none: without
+ *    NEXT_PUBLIC_GA4_MEASUREMENT_ID the whole module is inert, which is also
+ *    what keeps demo and preview environments from sending anything.
+ */
+
+export const CONSENT_STORAGE_KEY = 'autodine.consent.v1';
+
+/** Bump when the consent text or the purpose list changes; re-asks everyone. */
+export const CONSENT_POLICY_VERSION = 1;
+
+/** How long a recorded choice stands before it is asked again (about 6 months). */
+export const CONSENT_MAX_AGE_SECONDS = 60 * 60 * 24 * 182;
+
+export type ConsentState = {
+  analytics: boolean;
+  version: number;
+  decidedAt: string;
+};
+
+export type ConsentModeSignals = {
+  analytics_storage: 'granted' | 'denied';
+  ad_storage: 'granted' | 'denied';
+  ad_user_data: 'granted' | 'denied';
+  ad_personalization: 'granted' | 'denied';
+};
+
+type ConsentStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+
+export function measurementId(): string | null {
+  const id = process.env.NEXT_PUBLIC_GA4_MEASUREMENT_ID?.trim();
+  return id ? id : null;
+}
+
+function validState(value: unknown): ConsentState | null {
+  if (!value || typeof value !== 'object') return null;
+  const candidate = value as Partial<ConsentState>;
+  if (typeof candidate.analytics !== 'boolean') return null;
+  if (candidate.version !== CONSENT_POLICY_VERSION) return null;
+  if (typeof candidate.decidedAt !== 'string' || Number.isNaN(Date.parse(candidate.decidedAt))) {
+    return null;
+  }
+  const age = (Date.now() - Date.parse(candidate.decidedAt)) / 1000;
+  if (!Number.isFinite(age) || age < 0 || age > CONSENT_MAX_AGE_SECONDS) return null;
+  return { analytics: candidate.analytics, version: CONSENT_POLICY_VERSION, decidedAt: candidate.decidedAt };
+}
+
+/** The stored choice, or null when this visitor has not decided (or must re-decide). */
+export function readConsent(storage?: ConsentStorage): ConsentState | null {
+  try {
+    const raw = (storage ?? window.localStorage).getItem(CONSENT_STORAGE_KEY);
+    return raw ? validState(JSON.parse(raw)) : null;
+  } catch {
+    // A corrupt or blocked record is the same as no answer: ask again.
+    return null;
+  }
+}
+
+export function writeConsent(
+  analytics: boolean,
+  storage?: ConsentStorage,
+): ConsentState {
+  const state: ConsentState = {
+    analytics,
+    version: CONSENT_POLICY_VERSION,
+    decidedAt: new Date().toISOString(),
+  };
+  try {
+    (storage ?? window.localStorage).setItem(CONSENT_STORAGE_KEY, JSON.stringify(state));
+  } catch {
+    // Storage can be full or disabled; the choice then lives for this page only.
+  }
+  return state;
+}
+
+/** Consent Mode v2 signals. Only analytics is ever granted by this banner; ad signals stay denied because AutoDine runs no ad features. */
+export function consentModeSignals(analytics: boolean): ConsentModeSignals {
+  return {
+    analytics_storage: analytics ? 'granted' : 'denied',
+    ad_storage: 'denied',
+    ad_user_data: 'denied',
+    ad_personalization: 'denied',
+  };
+}
+
+type GtagWindow = Window & {
+  dataLayer?: unknown[];
+  gtag?: (...args: unknown[]) => void;
+};
+
+/** True when a gtag.js queue is present (loaded by us or, in theory, something else). */
+export function gtagLoaded(w: Window = window): boolean {
+  return typeof (w as GtagWindow).gtag === 'function' && Array.isArray((w as GtagWindow).dataLayer);
+}
+
+/** Inject gtag.js with denied defaults, then set the granted signals. Idempotent. */
+export function loadGoogleAnalytics(measurement: string, analytics: boolean, w: Window = window): void {
+  if (gtagLoaded(w)) return;
+  const win = w as GtagWindow;
+  const script = w.document.createElement('script');
+  script.async = true;
+  script.src = `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(measurement)}`;
+  w.document.head.appendChild(script);
+
+  win.dataLayer = win.dataLayer || [];
+  // The exact stub gtag.js documents; calls made before the real script
+  // arrives are queued in dataLayer and replayed by it.
+  win.gtag = function gtag(...args: unknown[]) {
+    win.dataLayer!.push(args);
+  };
+  win.gtag('js', new Date());
+  win.gtag('consent', 'default', {
+    analytics_storage: 'denied',
+    ad_storage: 'denied',
+    ad_user_data: 'denied',
+    ad_personalization: 'denied',
+  });
+  win.gtag('consent', 'update', consentModeSignals(analytics));
+  win.gtag('config', measurement, { anonymize_ip: true, send_page_view: false });
+}
+
+/** Update Consent Mode signals for a changed choice. */
+export function applyConsentSignals(analytics: boolean, w: Window = window): void {
+  const win = w as GtagWindow;
+  if (!win.gtag) return;
+  win.gtag('consent', 'update', consentModeSignals(analytics));
+}
