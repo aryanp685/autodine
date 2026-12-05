@@ -77,7 +77,7 @@ export function LoginScreen({ error, notice, next }: { error?: string; notice?: 
           labelRight={
             <Link
               href="/forgot-password"
-              className="font-medium text-[var(--auth-accent-ink)] transition-colors hover:text-[var(--auth-accent-strong)]"
+              className="font-medium text-[var(--auth-accent-ink)] transition-colors hover:text-[var(--auth-accent-ink-strong)]"
             >
               Reset your password
             </Link>
@@ -96,7 +96,7 @@ export function LoginScreen({ error, notice, next }: { error?: string; notice?: 
           <Link
             href="/terms"
             prefetch={false}
-            className="font-medium text-[var(--auth-accent-ink)] transition-colors hover:text-[var(--auth-accent-strong)]"
+            className="font-medium text-[var(--auth-accent-ink)] transition-colors hover:text-[var(--auth-accent-ink-strong)]"
           >
             Terms of Service
           </Link>{' '}
@@ -104,7 +104,7 @@ export function LoginScreen({ error, notice, next }: { error?: string; notice?: 
           <Link
             href="/privacy"
             prefetch={false}
-            className="font-medium text-[var(--auth-accent-ink)] transition-colors hover:text-[var(--auth-accent-strong)]"
+            className="font-medium text-[var(--auth-accent-ink)] transition-colors hover:text-[var(--auth-accent-ink-strong)]"
           >
             Privacy Policy
           </Link>

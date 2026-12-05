@@ -83,7 +83,7 @@ export function LegalPage({
             </Link>
             <Link
               href="/signup"
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-[#EEDBC3] bg-[#FDF7ED] px-4 py-1.5 text-[13px] font-semibold text-[#C95D0A] shadow-[0_3px_12px_-6px_rgba(165,98,32,0.22)] transition-all hover:border-[#E5C39C] hover:bg-[#FFF4E3] hover:text-[#B54E04]"
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-[#EEDBC3] bg-[#FDF7ED] px-4 py-1.5 text-[13px] font-semibold text-[#AC4E0B] shadow-[0_3px_12px_-6px_rgba(165,98,32,0.22)] transition-all hover:border-[#E5C39C] hover:bg-[#FFF4E3] hover:text-[#B54E04]"
             >
               <span>Create account</span>
               <span aria-hidden="true">→</span>
@@ -142,7 +142,7 @@ export function LegalPage({
             {titleAccent ? (
               <>
                 {' '}
-                <span className="italic text-[#EE7623]">{titleAccent}</span>
+                <span className="italic text-[#C2410C]">{titleAccent}</span>
               </>
             ) : null}
           </h1>
@@ -158,7 +158,7 @@ export function LegalPage({
                   key={item.label}
                   className="rounded-2xl border border-[#ECE2D4] bg-[#FFFEFC] px-4 py-3.5 shadow-[0_6px_22px_-16px_rgba(44,30,14,0.18)]"
                 >
-                  <dt className="m-0 text-[11px] font-semibold tracking-[0.06em] text-[#C95D0A] uppercase">
+                  <dt className="m-0 text-[11px] font-semibold tracking-[0.06em] text-[#AC4E0B] uppercase">
                     {item.label}
                   </dt>
                   <dd className="m-0 mt-1 break-words text-[11.5px] font-semibold leading-snug text-[#102E24] sm:text-[13.5px]">
@@ -172,7 +172,7 @@ export function LegalPage({
           <div className="mt-6 flex items-start gap-3 rounded-2xl border border-[#EEDBC3] bg-[#FDF7ED] px-4 py-3 text-[13px] leading-[1.55] text-[#3F4E47]">
             <span
               aria-hidden="true"
-              className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-full bg-[#EE7623]/15 text-[#C95D0A]"
+              className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-full bg-[#EE7623]/15 text-[#AC4E0B]"
             >
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
                 <circle cx="12" cy="12" r="10" />
@@ -185,7 +185,7 @@ export function LegalPage({
               This document sits alongside our{' '}
               <Link
                 href={companion.href}
-                className="font-semibold text-[#C95D0A] underline decoration-[#EEDBC3] underline-offset-4 transition-colors hover:text-[#B54E04] hover:decoration-[#C95D0A]"
+                className="font-semibold text-[#AC4E0B] underline decoration-[#EEDBC3] underline-offset-4 transition-colors hover:text-[#B54E04] hover:decoration-[#AC4E0B]"
               >
                 {companion.label}
               </Link>
@@ -201,15 +201,15 @@ export function LegalPage({
         {toc.length > 0 ? (
           <nav
             aria-label="Jump to section"
-            className="mb-6 flex gap-2 overflow-x-auto pb-2 lg:hidden"
+            className="mb-6 flex flex-wrap gap-2 pb-2 lg:hidden"
           >
             {toc.map((item) => (
               <a
                 key={item.id}
                 href={`#${item.id}`}
-                className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[#E6DAC8] bg-[#FFFEFC] px-3.5 py-1.5 text-[12px] font-medium text-[#102E24] transition-colors hover:border-[#EE7623] hover:text-[#C95D0A]"
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[#E6DAC8] bg-[#FFFEFC] px-3.5 py-1.5 text-[12px] font-medium text-[#102E24] transition-colors hover:border-[#EE7623] hover:text-[#AC4E0B]"
               >
-                <span className="text-[11px] font-semibold text-[#EE7623]">{item.number}</span>
+                <span className="text-[11px] font-semibold text-[#AC4E0B]">{item.number}</span>
                 <span>{item.title}</span>
               </a>
             ))}
@@ -241,7 +241,7 @@ export function LegalPage({
                           href={`#${item.id}`}
                           className="group flex items-start gap-2.5 rounded-xl px-2 py-1.5 text-[12.5px] leading-snug font-medium text-[#3F4E47] transition-colors hover:bg-[#FAF6F0] hover:text-[#102E24]"
                         >
-                          <span className="mt-0.5 shrink-0 font-mono text-[10.5px] font-semibold text-[#EE7623]">
+                          <span className="mt-0.5 shrink-0 font-mono text-[10.5px] font-semibold text-[#AC4E0B]">
                             {item.number}
                           </span>
                           <span className="group-hover:text-[#102E24]">{item.title}</span>
@@ -252,7 +252,7 @@ export function LegalPage({
                 </nav>
 
                 <div className="rounded-2xl border border-[#EEDBC3] bg-[#FDF7ED] p-4">
-                  <p className="text-[11px] font-semibold tracking-[0.1em] text-[#C95D0A] uppercase">
+                  <p className="text-[11px] font-semibold tracking-[0.1em] text-[#AC4E0B] uppercase">
                     Privacy &amp; grievance contact
                   </p>
                   <p className="mt-1.5 text-[13px] font-semibold text-[#102E24]">
@@ -260,7 +260,7 @@ export function LegalPage({
                   </p>
                   <a
                     href={`mailto:${SITE_CONTACT.email}`}
-                    className="mt-1 inline-block break-all text-[12.5px] font-medium text-[#C95D0A] underline decoration-[#EEDBC3] underline-offset-3 transition-colors hover:text-[#B54E04]"
+                    className="mt-1 inline-block break-all text-[12.5px] font-medium text-[#AC4E0B] underline decoration-[#EEDBC3] underline-offset-3 transition-colors hover:text-[#B54E04]"
                   >
                     {SITE_CONTACT.email}
                   </a>
@@ -281,7 +281,7 @@ export function LegalPage({
             <section className="rounded-[22px] border border-[#EEDBC3] bg-[#FDF7ED] p-6 sm:p-7">
               <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
                 <div>
-                  <p className="text-[11px] font-semibold tracking-[0.12em] text-[#C95D0A] uppercase">
+                  <p className="text-[11px] font-semibold tracking-[0.12em] text-[#AC4E0B] uppercase">
                     Legal, privacy &amp; grievance desk
                   </p>
                   <h2 className="mt-1.5 text-[18px] font-bold tracking-[-0.02em] text-[#102E24]">
@@ -292,7 +292,7 @@ export function LegalPage({
                     billing questions, or grievances to{' '}
                     <a
                       href={`mailto:${SITE_CONTACT.email}`}
-                      className="font-semibold text-[#C95D0A] underline decoration-[#EEDBC3] underline-offset-3 hover:text-[#B54E04]"
+                      className="font-semibold text-[#AC4E0B] underline decoration-[#EEDBC3] underline-offset-3 hover:text-[#B54E04]"
                     >
                       {SITE_CONTACT.email}
                     </a>
@@ -304,7 +304,7 @@ export function LegalPage({
                 <div className="flex flex-wrap items-center gap-2.5 sm:shrink-0 sm:flex-col sm:items-stretch">
                   <a
                     href={`mailto:${SITE_CONTACT.email}`}
-                    className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-full bg-[#EE7623] px-5 py-2 text-[13px] font-semibold text-white shadow-[0_10px_22px_-12px_rgba(238,118,35,0.75)] transition-all hover:-translate-y-px hover:bg-[#D86414]"
+                    className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-full bg-[#C2410C] px-5 py-2 text-[13px] font-semibold text-white shadow-[0_10px_22px_-12px_rgba(194,65,12,0.7)] transition-all hover:-translate-y-px hover:bg-[#A8410A]"
                   >
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                       <rect x="3" y="5" width="18" height="14" rx="2.5" />
@@ -314,7 +314,7 @@ export function LegalPage({
                   </a>
                   <Link
                     href={companion.href}
-                    className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-full border border-[#E6DAC8] bg-[#FFFEFC] px-4 py-1.5 text-[12.5px] font-semibold text-[#102E24] transition-colors hover:border-[#EE7623] hover:text-[#C95D0A]"
+                    className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-full border border-[#E6DAC8] bg-[#FFFEFC] px-4 py-1.5 text-[12.5px] font-semibold text-[#102E24] transition-colors hover:border-[#EE7623] hover:text-[#AC4E0B]"
                   >
                     <span>Read {companion.label}</span>
                     <span aria-hidden="true">→</span>
@@ -357,21 +357,21 @@ export function LegalSection({
         {number ? (
           <span
             aria-hidden="true"
-            className="grid size-9 shrink-0 place-items-center rounded-xl border border-[#F3D8BE] bg-[#FFF4E8] text-[12px] font-bold text-[#C95D0A]"
+            className="grid size-9 shrink-0 place-items-center rounded-xl border border-[#F3D8BE] bg-[#FFF4E8] text-[12px] font-bold text-[#AC4E0B]"
           >
             {icon ?? number}
           </span>
         ) : null}
         <div className="min-w-0 flex-1">
           {number ? (
-            <p className="text-[11px] font-semibold tracking-[0.12em] text-[#C95D0A] uppercase">
+            <p className="text-[11px] font-semibold tracking-[0.12em] text-[#AC4E0B] uppercase">
               Section {number}
             </p>
           ) : null}
           <h2 className="mt-0.5 text-[18px] font-bold tracking-[-0.02em] text-[#102E24] sm:text-[19px]">
             {title}
           </h2>
-          <div className="mt-3 space-y-3 text-[14.5px] leading-[1.72] text-[#3F4E47] [&_a]:font-medium [&_a]:text-[#C95D0A] [&_a]:underline [&_a]:decoration-[#EEDBC3] [&_a]:underline-offset-3 [&_a:hover]:text-[#B54E04] [&_ul]:m-0 [&_ul]:list-disc [&_ul]:space-y-1.5 [&_ul]:pl-5">
+          <div className="mt-3 space-y-3 text-[14.5px] leading-[1.72] text-[#3F4E47] [&_a]:font-medium [&_a]:text-[#AC4E0B] [&_a]:underline [&_a]:decoration-[#EEDBC3] [&_a]:underline-offset-3 [&_a:hover]:text-[#B54E04] [&_ul]:m-0 [&_ul]:list-disc [&_ul]:space-y-1.5 [&_ul]:pl-5">
             {children}
           </div>
         </div>

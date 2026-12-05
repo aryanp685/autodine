@@ -126,7 +126,7 @@ export function SignupScreen({ error }: { error?: string }) {
             <Link
               href="/terms"
               prefetch={false}
-              className="font-medium text-[var(--auth-accent-ink)] transition-colors hover:text-[var(--auth-accent-strong)]"
+              className="font-medium text-[var(--auth-accent-ink)] transition-colors hover:text-[var(--auth-accent-ink-strong)]"
             >
               Terms of Service
             </Link>{' '}
@@ -134,7 +134,7 @@ export function SignupScreen({ error }: { error?: string }) {
             <Link
               href="/privacy"
               prefetch={false}
-              className="font-medium text-[var(--auth-accent-ink)] transition-colors hover:text-[var(--auth-accent-strong)]"
+              className="font-medium text-[var(--auth-accent-ink)] transition-colors hover:text-[var(--auth-accent-ink-strong)]"
             >
               Privacy Policy
             </Link>
