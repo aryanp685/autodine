@@ -463,8 +463,39 @@ describe.skipIf(!URL_VALUE)('native PostgreSQL commercial boundary regression', 
     expect(del).toMatch(/from public\.table_waiter_calls c where c\.table_id = p_table_id/);
     const kitchen=await def('public.claim_kitchen_order_announcement(uuid)');
     expect(kitchen).toMatch(/kitchen_announcement_status = 'announced'/);
+    // Claimability follows the announcement, not the prep column: a ticket the
+    // board has already accepted must not lose its read-out.
+    expect(kitchen).not.toMatch(/prep_status = 'new'/);
+    expect(kitchen).toMatch(/prep_status <> 'cancelled'/);
+    expect(kitchen).toMatch(/kitchen_announcement_status is distinct from 'announced'/);
     const waiter=await def('public.claim_table_waiter_call_announcement(uuid)');
     expect(waiter.match(/announcement_claimed_at < statement_timestamp\(\) - interval '2 minutes'/g)).toHaveLength(2);
+  });
+
+  it('announces a follow-up ticket in the same sitting after the board has accepted it', async () => {
+    const f=await fixture();
+    const code=(await db.query('select place_public_order($1,$2::jsonb,null,$3,$4::uuid,null) code',
+      [f.slug,JSON.stringify([{itemId:f.item,qty:1}]),f.sessionToken,randomUUID()])).rows[0].code;
+    const ticket=(await db.query('select id,prep_status,table_session_id,order_session_id from orders where restaurant_id=$1 and code=$2',[f.restaurant,code])).rows[0];
+    // The second round of a sitting is its own ticket, not an edit of the first.
+    expect(ticket.order_session_id).toBe(f.sitting);
+    expect(ticket.table_session_id).not.toBeNull();
+    expect(ticket.id).not.toBe(f.order);
+    expect(ticket.prep_status).toBe('new');
+
+    const claim=(id:string)=>asStaff(f.kitchen,async()=>(await db.query('select claim_kitchen_order_announcement($1) ok',[id])).rows[0].ok);
+
+    // The kitchen accepts the add-on before the announcer's next claim.
+    await db.query("update orders set prep_status='preparing' where id=$1",[ticket.id]);
+    expect(await claim(ticket.id)).toBe(true);
+
+    // One ticket, one announcement.
+    await db.query("update orders set kitchen_announcement_status='announced' where id=$1",[ticket.id]);
+    expect(await claim(ticket.id)).toBe(false);
+
+    // A cancelled ticket is never read out.
+    await db.query("update orders set kitchen_announcement_status=null,prep_status='cancelled' where id=$1",[ticket.id]);
+    expect(await claim(ticket.id)).toBe(false);
   });
 
   it('keeps online intent and settlement executable only by the service role, not guests or staff', async () => {
