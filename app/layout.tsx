@@ -18,7 +18,7 @@ function siteOrigin(): string {
   const configured = process.env.SITE_URL?.trim() || process.env.NEXT_PUBLIC_SITE_URL?.trim();
   if (configured) return configured.replace(/\/+$/, '');
   const vercel = process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim();
-  return vercel ? `https://${vercel.replace(/\/+$/, '')}` : 'https://autodine.app';
+  return vercel ? `https://${vercel.replace(/\/+$/, '')}` : 'https://autodine.in';
 }
 
 export const metadata: Metadata = {
