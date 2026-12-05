@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useCart } from '@/components/CartProvider';
+import { useOnlineStatus } from '@/lib/use-online-status';
 import { browserStorage, rememberLastCart, rememberLastOrder } from '@/lib/guest-orders';
 import {
   clearPendingOrderAttempt,
@@ -38,8 +39,20 @@ export function OrderRecoveryBanner({
   const [attempt, setAttempt] = useState<PendingOrderAttempt | null>(null);
   const [checking, setChecking] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const online = useOnlineStatus();
 
   const cleanSlug = slug?.trim() ?? '';
+
+  // The device's own network state, shown before any fetch is attempted: when
+  // the wifi drops this is what tells the guest the draft is safe, instead of
+  // waiting for the next failed request to say it.
+  useEffect(() => {
+    if (online === false) {
+      setNotice('You are offline. Your pending order stays visible here and will check again when the connection returns.');
+    } else if (online === true && notice?.startsWith('You are offline')) {
+      setNotice(null);
+    }
+  }, [online, notice]);
 
   const checkServer = useCallback(
     async (target: PendingOrderAttempt) => {

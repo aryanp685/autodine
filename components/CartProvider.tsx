@@ -111,8 +111,23 @@ export function CartProvider({
       try {
         if (next.length === 0) window.localStorage.removeItem(key);
         else window.localStorage.setItem(key, serialiseCart(next));
-      } catch {
-        // Nothing useful to do. The cart still works for this page view.
+      } catch (error) {
+        // The comment above stays true: the cart still works for this page
+        // view. What is new is the signal -- quota and blocked storage are
+        // different failure stories for the monitoring feed, and neither one
+        // ever includes the cart contents.
+        const name = typeof error === 'object' && error !== null && 'name' in error
+          ? (error as { name?: string }).name
+          : undefined;
+        const reason = name === 'QuotaExceededError' ? 'quota' : 'blocked';
+        console.warn(
+          `[autodine:alert] ${JSON.stringify({
+            event: 'cart_storage_unavailable',
+            kind: 'cart_storage_unavailable',
+            severity: 'warning',
+            reason,
+          })}`,
+        );
       }
     },
     [key]
