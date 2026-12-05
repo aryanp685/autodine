@@ -81,7 +81,7 @@ function Eyebrow({ children, tone = 'dark' }: { children: string; tone?: 'dark' 
     <p
       className={`inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-[10.5px] font-bold uppercase tracking-[0.14em] ${
         tone === 'dark'
-          ? 'border border-[#F4D6B8] bg-[#FFF1E3] text-[#B95308]'
+          ? 'border border-[#F4D6B8] bg-[#FFF1E3] text-[var(--public-orange-ink)]'
           : 'border border-white/25 bg-white/10 text-white'
       }`}
     >
@@ -313,7 +313,7 @@ function Hero() {
           >
             <AuthHandoffLink
               href="/signup"
-              className="group inline-flex min-h-[48px] shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-full bg-[linear-gradient(180deg,#F57C20_0%,#E86A12_100%)] px-6 text-[14px] font-semibold text-white shadow-[0_14px_26px_-12px_rgba(232,106,18,0.62)] transition-[filter,transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:brightness-[1.04] hover:shadow-[0_18px_30px_-12px_rgba(232,106,18,0.68)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#E87516] motion-reduce:transition-none motion-reduce:hover:translate-y-0 sm:min-h-[50px] sm:px-6 sm:text-[14.5px] lg:px-5 lg:text-[13.5px] xl:min-h-[52px] xl:gap-2.5 xl:px-8 xl:text-[15px]"
+              className="group inline-flex min-h-[48px] shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-full bg-[linear-gradient(180deg,#BE570C_0%,#A8480A_100%)] px-6 text-[14px] font-semibold text-white shadow-[0_14px_26px_-12px_rgba(232,106,18,0.62)] transition-[filter,transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:brightness-[1.04] hover:shadow-[0_18px_30px_-12px_rgba(232,106,18,0.68)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#E87516] motion-reduce:transition-none motion-reduce:hover:translate-y-0 sm:min-h-[50px] sm:px-6 sm:text-[14.5px] lg:px-5 lg:text-[13.5px] xl:min-h-[52px] xl:gap-2.5 xl:px-8 xl:text-[15px]"
             >
               Start {TRIAL_DAYS}-day trial
               <span
@@ -325,11 +325,11 @@ function Hero() {
             </AuthHandoffLink>
             <Link
               href="/#how"
-              className="group inline-flex min-h-[48px] shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-full border border-[#DFD1BE] bg-[#FFFDF9]/95 px-5 text-[14px] font-semibold text-[#172B23] shadow-[0_4px_14px_-8px_rgba(23,43,35,0.14)] transition-colors duration-200 hover:border-[#E87516]/55 hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#E87516] sm:min-h-[50px] sm:px-5 sm:text-[14.5px] lg:px-4 lg:text-[13.5px] xl:min-h-[52px] xl:gap-2.5 xl:px-6 xl:text-[15px]"
+              className="group inline-flex min-h-[48px] shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-full border border-[#DFD1BE] bg-[#FFFDF9] px-5 text-[14px] font-semibold text-[#172B23] shadow-[0_4px_14px_-8px_rgba(23,43,35,0.14)] transition-colors duration-200 hover:border-[#E87516]/55 hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#E87516] sm:min-h-[50px] sm:px-5 sm:text-[14.5px] lg:px-4 lg:text-[13.5px] xl:min-h-[52px] xl:gap-2.5 xl:px-6 xl:text-[15px]"
             >
               <span
                 aria-hidden="true"
-                className="grid size-6 shrink-0 place-items-center rounded-full border border-[#E87516]/65 bg-[#FFF4E8] text-[#E87516] transition-transform duration-200 group-hover:scale-105 motion-reduce:transition-none"
+                className="grid size-6 shrink-0 place-items-center rounded-full border border-[#E87516]/65 bg-[#FFF4E8] text-[#B4530F] transition-transform duration-200 group-hover:scale-105 motion-reduce:transition-none"
               >
                 <svg viewBox="0 0 12 12" width="8" height="8" fill="currentColor">
                   <path d="M4.3 2.7 9.3 6 4.3 9.3V2.7Z" />
@@ -476,7 +476,7 @@ function Problem() {
             >
               Service is not slow.
               <br />
-              The <span className="text-[#E87516]">hand-offs</span> are.
+              The <span className="text-[#C8600F]">hand-offs</span> are.
             </h2>
 
             <p
@@ -578,7 +578,7 @@ function Problem() {
                           aria-hidden="true"
                           className="flex shrink-0 items-center gap-1.5 pt-0.5 sm:gap-2"
                         >
-                          <span className="text-[13px] font-bold tabular-nums text-[#E87516] sm:text-[14px]">
+                          <span className="text-[13px] font-bold tabular-nums text-[#B4530F] sm:text-[14px]">
                             {String(index + 1).padStart(2, '0')}
                           </span>
                           <svg
@@ -816,7 +816,7 @@ function Features() {
               <Eyebrow>Built around service</Eyebrow>
               <h2 id="features-heading" className="display mt-4 max-w-[16ch] text-[clamp(1.9rem,6vw,2.75rem)] leading-[1.06] text-[#172B23] sm:mt-5 lg:mt-6 lg:text-[clamp(2.25rem,3.4vw,3.25rem)]" data-reveal>
                 Less to pass around.<br />
-                <span className="text-[#E87516]">More time for the <em className="font-normal italic">room.</em></span>
+                <span className="text-[#C8600F]">More time for the <em className="font-normal italic">room.</em></span>
               </h2>
               <div data-rule className="rule-draw mt-5 h-px w-16 sm:mt-6" aria-hidden="true" />
             </div>
@@ -946,12 +946,12 @@ function Close() {
 
         <div className="mx-auto max-w-[1260px] px-4 pb-18 pt-14 text-center sm:px-6 sm:pb-20 sm:pt-18 lg:px-8 lg:pb-20 lg:pt-20">
           <h2 id="close-heading" data-reveal className="display mx-auto max-w-[20ch] text-[clamp(2rem,7vw,3.6rem)] leading-[1.06] text-[#172B23]">
-            Give your next service a <em className="font-normal italic text-[#E87516]">clearer flow.</em>
+            Give your next service a <em className="font-normal italic text-[#C8600F]">clearer flow.</em>
           </h2>
           <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:mt-9 sm:flex-row sm:flex-wrap" data-reveal>
             <AuthHandoffLink
               href="/signup"
-              className="inline-flex h-12 w-full max-w-[280px] items-center justify-center gap-2 rounded-full bg-brass px-7 text-[14px] font-semibold text-white shadow-[0_14px_28px_-14px_rgba(232,117,22,0.72)] transition-[background-color,transform] duration-300 hover:-translate-y-0.5 hover:bg-brass-strong focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brass motion-reduce:transition-none motion-reduce:hover:translate-y-0 sm:w-auto sm:max-w-none"
+              className="inline-flex h-12 w-full max-w-[280px] items-center justify-center gap-2 rounded-full bg-[#B4530F] px-7 text-[14px] font-semibold text-white shadow-[0_14px_28px_-14px_rgba(232,117,22,0.72)] transition-[background-color,transform] duration-300 hover:-translate-y-0.5 hover:bg-[#9C4409] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brass motion-reduce:transition-none motion-reduce:hover:translate-y-0 sm:w-auto sm:max-w-none"
             >
               Start {TRIAL_DAYS}-day trial <span aria-hidden="true">→</span>
             </AuthHandoffLink>

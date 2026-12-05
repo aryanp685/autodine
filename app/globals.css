@@ -1679,7 +1679,7 @@ select::-ms-expand { display: none; }
   --public-tint-deep: #f0dfc8;
   --public-orange-soft: #fff1e3;
   --public-orange-line: #f4d6b8;
-  --public-orange-ink: #b95308;
+  --public-orange-ink: #ac4b06;
   background-color: var(--color-ink);
 }
 
