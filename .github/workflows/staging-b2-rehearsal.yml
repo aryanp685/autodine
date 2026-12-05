@@ -138,9 +138,9 @@ jobs:
           100755 blob 35cfbb3dee583e2b9d87e9a14e23ca65941f2642	.github/actions/postgres-client/install-client.sh
           100755 blob ff890e80ccd94b353e96ef903884d68a589ce78f	.github/actions/postgres-client/verify-client.sh
           100644 blob d7defa59ed60dc1187f348771265c56fd06bddd9	package-lock.json
-          100644 blob 3e6721213ccdc6b539e98e4038e1bd09499db860	package.json
-          100644 blob cf5326d1ada5681e5b4af4895be3d8da96a2b51d	scripts/backup/b2-owner-checklist.test.mjs
-          100644 blob 5b657cc7577aaa63ba0ba8cf284f6d52c51bd7c3	scripts/backup/b2-upload.test.mjs
+          100644 blob e6c18aabe734fbd995c76ef172013c579d7cad3d	package.json
+          100644 blob 049d2adeec05e18d2ee35ebeda008e7747525a95	scripts/backup/b2-owner-checklist.test.mjs
+          100644 blob 06ea38a85906d4ec704db0dd13f5efed1b18b23b	scripts/backup/b2-upload.test.mjs
           100644 blob 8fce2f5b0a7890174d84660f306c3fc2d0755ccf	scripts/backup/backup-logical.mjs
           100644 blob 31850aef84926d2e1f161a66312cedfa2134317d	scripts/backup/backup-mode.test.mjs
           100644 blob 045f016307b163395790fb3dcc1d49c7e762623c	scripts/backup/backup-source.test.mjs
@@ -150,12 +150,14 @@ jobs:
           100644 blob 9fdcef5533f5f48732bb009822804e2a582f8c0d	scripts/backup/compare-rehearsal-manifests.test.mjs
           100644 blob ce0c9d19878d841b58ed084442b01094487356fb	scripts/backup/download-b2.mjs
           100644 blob cb7893470016c166ccb0e906ac7aa6a3d7ed89d0	scripts/backup/dump-order.test.mjs
+          100644 blob 08a32881345ba412be8f273d9451b45a2a62d404	scripts/backup/integrity-audit.test.mjs
           100644 blob 56c8cbcfc852b0c8d033030a4cff07e0da85b685	scripts/backup/lib-b2-read.mjs
-          100644 blob 644ca4d7fc3b425780436d0f92b75837b39b94da	scripts/backup/lib-b2.mjs
+          100644 blob 2665f488cb4beefc87a5c29fbc24aee73e2efc33	scripts/backup/lib-b2.mjs
           100644 blob aa0899f196e7278a3be10f6a0bd05e63541e7f23	scripts/backup/lib-backup-mode.mjs
           100644 blob b99e1d42f44d9a872d0d72598ed61a28584d72f7	scripts/backup/lib-backup-source.mjs
           100644 blob 8094474fe5d4323013fa76dd0576e58a82201469	scripts/backup/lib-crypto.mjs
           100644 blob 389754287f3a7ddbfd3b5a8379b1d31eca9d0f31	scripts/backup/lib-dump.mjs
+          100644 blob 8c9a340f38dccf327c2055d337afbe2337951108	scripts/backup/lib-integrity-audit.mjs
           100644 blob c30afd406a996b289bf3bf0511bf3c96ad6355bf	scripts/backup/lib-pg-client.mjs
           100644 blob 5b10a49ae6355b516945e4601215723721f8f82f	scripts/backup/lib-pg-client.test.mjs
           100644 blob 24049caa0cd1e6b8a6a98f3ee61c47f0ae6c0057	scripts/backup/lib-restore-target.mjs
@@ -167,13 +169,13 @@ jobs:
           100644 blob 2dd2cdc1a867088ee810c4e77c272f8e6766ff91	scripts/backup/prepare-disposable-restore.mjs
           100644 blob 78cdd0ec0a0666bc5fff41828acd02a0a00aadcc	scripts/backup/prune-b2.mjs
           100644 blob f278c5bfea0b237f5157e86b7f3b1237cbe5946f	scripts/backup/prune-b2.test.mjs
-          100644 blob fd123b1edbf8b8eee10a859c9981327a741ae58b	scripts/backup/restore-logical.mjs
+          100644 blob 04c056ecdd4f23c7e668a10cf1eedf7c6b1cd606	scripts/backup/restore-logical.mjs
           100644 blob 2d16fdd496697751e12f8b60a5449ea54594df1e	scripts/backup/restore-target.test.mjs
           100644 blob 42bd98327de5fcbb4ef4ed8f921c7f7a4a452228	scripts/backup/run-scheduled.mjs
           100644 blob 8b562420e36088b4240148e2c09c3e0b82a2bb9f	scripts/backup/run-scheduled.test.mjs
           100644 blob 5c559d087c2cd5cf7ca153ef36d2ba8f18bfc4da	scripts/backup/selftest.mjs
           100644 blob c47793f88fb2dab104ea8bc617e8fbd9e5537db6	scripts/backup/staging-rehearsal-wiring.test.mjs
-          100644 blob 4deb0fa6dcbd51d7b3132f7c38d003b6b3af2d9a	scripts/backup/upload-b2.mjs
+          100644 blob b794b711abcffc698af7f747675ae9988f704eb7	scripts/backup/upload-b2.mjs
           100644 blob 365a07fcc17afd57b8276d60b8c88e6bc4f9da68	scripts/backup/validate-staging-source.mjs
           100644 blob c6134e56f402d2f9aca0b8dd70de5a8b41a52057	scripts/backup/verify-backup-file.mjs
           100644 blob 305ea6cbc2816c66efa3c786bdb2677cb90c292c	scripts/backup/verify-backup-file.test.mjs

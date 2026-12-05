@@ -117,8 +117,12 @@ jobs:
         env:
           AUTODINE_RESTORE_TARGET_URL: postgresql://postgres:drill-${{ github.run_id }}@127.0.0.1:5432/drill
         run: |
+          set -o pipefail
           start="$(date +%s)"
-          node scripts/backup/restore-logical.mjs --file "$DRILL_ARTIFACT" --confirm-empty-db
+          # tee keeps the machine-readable verdict (row counts, or the exact
+          # foreign keys the restored rows violate) in the drill evidence even
+          # when the restore fails; pipefail still fails the step.
+          node scripts/backup/restore-logical.mjs --file "$DRILL_ARTIFACT" --confirm-empty-db | tee "$DRILL_DIR/restore-audit.json"
           end="$(date +%s)"
           echo "RESTORE_SECONDS=$((end - start))" >> "$GITHUB_ENV"
 
@@ -150,6 +154,7 @@ jobs:
           name: restore-drill-${{ github.run_id }}
           path: |
             .restore-drill/download-report.json
+            .restore-drill/restore-audit.json
             .restore-drill/restore-report.json
           if-no-files-found: ignore
           retention-days: 35

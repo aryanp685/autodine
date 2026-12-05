@@ -15,6 +15,8 @@
  *   - never prints the target URL, the user name or the password.
  * After restore it prints a verification report (table/function/policy counts
  * and row totals) — treat it as a smoke check, not as proof of completeness.
+ * A restore that fails on a constraint prints the violated foreign keys and
+ * says whether the source data (not the backup) is the problem.
  */
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -22,6 +24,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import pg from 'pg';
 import { decryptBuffer, sha256 } from './lib-crypto.mjs';
+import { auditForeignKeyViolations, parseConstraintFailures, parseRestoreErrors, reapplyFailedConstraints } from './lib-integrity-audit.mjs';
 import { restoreTargetDecision } from './lib-restore-target.mjs';
 import { resolvePgClient } from './lib-pg-client.mjs';
 
@@ -98,7 +101,35 @@ try {
       // composite action has pinned a directory the absolute path of the
       // VERIFIED binary is used and the version is re-checked here.
       const pgRestore = resolvePgClient('pg_restore', { required: true });
-      execFileSync(pgRestore.path, ['--no-owner', `--schema=${schema}`, '--dbname', targetUrl, dumpPath], { stdio: ['ignore', 'ignore', 'inherit'] });
+      let restoreError = null;
+      try {
+        execFileSync(pgRestore.path, ['--no-owner', `--schema=${schema}`, '--dbname', targetUrl, dumpPath], { stdio: ['ignore', 'ignore', 'pipe'] });
+      } catch (err) {
+        if (err.stderr) process.stderr.write(String(err.stderr));
+        restoreError = err;
+      }
+      if (restoreError) {
+        // pg_restore stops at the first post-data constraint it cannot add and
+        // says nothing about WHY the source had that data. Audit the restored
+        // rows so the report names the violated constraints instead of an
+        // opaque exit code. Never relaxes the gate: still exits 1.
+        const restoreErrors = parseRestoreErrors(restoreError.stderr);
+        const constraintFailures = parseConstraintFailures(restoreError.stderr);
+        await reapplyFailedConstraints(client, constraintFailures);
+        const audit = await auditForeignKeyViolations(client, schema, { includeUnvalidated: true });
+        const verdict = audit.violations.length > 0
+          ? 'the backup is a faithful copy; the SOURCE database itself contains rows that violate validated foreign keys — repair the source (owner approval required for any Production data change) before this gate can pass'
+          : 'the restore failed for a reason other than foreign-key integrity — see restoreErrors';
+        process.stdout.write(JSON.stringify({
+          ok: false,
+          stage: 'restore',
+          verdict,
+          restoreErrors,
+          constraintFailures: constraintFailures.map(({ table, constraint, detail }) => ({ table, constraint, detail })),
+          integrityAudit: audit,
+        }, null, 2) + '\n');
+        fail(`${restoreErrors.length} restore error(s), ${audit.violations.length} foreign-key violation(s) in the restored data — ${verdict}`);
+      }
     } finally {
       rmSync(tmp, { recursive: true, force: true });
     }
@@ -127,6 +158,11 @@ try {
   }
   report.tables = tables.rows[0].n; report.functions = fns.rows[0].n; report.policies = pols.rows[0].n;
   report.triggers = triggers.rows[0].n; report.rlsTables = rls.rows[0].n; report.rows = userTables.rows.length <= 200 ? exactRows : 'skipped (>200 tables)';
+  // A clean restore should also be a consistent one: pgs restored from a
+  // NOT VALID constraint could still hold orphans, so say it out loud.
+  const integrity = await auditForeignKeyViolations(client, schema);
+  report.foreignKeyViolations = integrity.violations;
+  report.unvalidatedConstraints = integrity.unvalidatedConstraints.length;
   report.verdict = report.tables > 0 ? 'restored (smoke check only — compare row counts and run app-level checks against a restored copy before relying on it)' : 'EMPTY RESTORE — investigate';
   process.stdout.write(JSON.stringify({ ok: report.tables > 0, report }, null, 2) + '\n');
 } finally {
