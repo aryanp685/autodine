@@ -1768,8 +1768,8 @@ select::-ms-expand { display: none; }
   --p-ink: #102e24;
   --p-ink-64: #3f4e47;
   --p-ink-46: #68726c;
-  --p-accent: #ee7623;
-  --p-accent-strong: #d86414;
+  --p-accent: #c2410c;
+  --p-accent-strong: #a3370a;
   --p-on-accent: #ffffff;
   --p-accent-soft: #fff2e6;
   --p-accent-wash: rgba(238, 118, 35, 0.06);
@@ -1781,7 +1781,12 @@ select::-ms-expand { display: none; }
   --auth-accent-strong: #d86414;
   --auth-accent-soft: #fff2e6;
   --auth-accent-bright: #f59b47;
-  --auth-accent-ink: #c95d0a;
+  /* Text and filled-action tones are one step deeper than the decorative
+     orange so small print and white-on-orange both clear WCAG AA. */
+  --auth-accent-ink: #ac4e0b;
+  --auth-accent-ink-strong: #9c4408;
+  --auth-btn: #c2410c;
+  --auth-btn-hover: #a8410a;
   --auth-pill-bg: #fdf7ed;
   --auth-pill-border: #eedbc3;
   --auth-pill-hover-bg: #fff4e3;

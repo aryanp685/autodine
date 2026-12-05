@@ -5,7 +5,7 @@ import type { ReactNode } from 'react';
 import { BrandLockup } from '@/components/BrandMark';
 
 export const authButtonClass =
-  'inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full bg-[var(--auth-accent)] px-6 py-2.5 text-[14px] font-semibold tracking-[-0.005em] text-white shadow-[0_12px_26px_-14px_rgba(238,118,35,0.78)] transition-[background-color,transform,box-shadow] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-px hover:bg-[var(--auth-accent-strong)] hover:shadow-[0_16px_30px_-14px_rgba(216,100,20,0.78)] focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-[var(--auth-accent-ink)] disabled:cursor-not-allowed disabled:opacity-55 disabled:shadow-none disabled:hover:translate-y-0 motion-reduce:transition-none motion-reduce:hover:translate-y-0';
+  'inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full bg-[var(--auth-btn)] px-6 py-2.5 text-[14px] font-semibold tracking-[-0.005em] text-white shadow-[0_12px_26px_-14px_rgba(194,65,12,0.6)] transition-[background-color,transform,box-shadow] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-px hover:bg-[var(--auth-btn-hover)] hover:shadow-[0_16px_30px_-14px_rgba(168,65,10,0.6)] focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-[var(--auth-accent-ink)] disabled:cursor-not-allowed disabled:opacity-55 disabled:shadow-none disabled:hover:translate-y-0 motion-reduce:transition-none motion-reduce:hover:translate-y-0';
 
 const TRUST_PILLARS = [
   {
@@ -177,7 +177,7 @@ export function AuthShell({
               </span>
               <Link
                 href={action.href}
-                className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-full border border-[var(--auth-pill-border)] bg-[var(--auth-pill-bg)]/95 px-4 py-1.5 text-[12.5px] font-semibold text-[var(--auth-accent-ink)] shadow-[0_3px_12px_-6px_rgba(165,98,32,0.22)] transition-all hover:border-[var(--auth-pill-hover-border)] hover:bg-[var(--auth-pill-hover-bg)] hover:text-[var(--auth-accent-strong)] sm:min-h-[40px] sm:px-5 sm:text-[13.5px]"
+                className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-full border border-[var(--auth-pill-border)] bg-[var(--auth-pill-bg)]/95 px-4 py-1.5 text-[12.5px] font-semibold text-[var(--auth-accent-ink)] shadow-[0_3px_12px_-6px_rgba(165,98,32,0.22)] transition-all hover:border-[var(--auth-pill-hover-border)] hover:bg-[var(--auth-pill-hover-bg)] hover:text-[var(--auth-accent-ink-strong)] sm:min-h-[40px] sm:px-5 sm:text-[13.5px]"
               >
                 <span>{action.label}</span>
                 <span aria-hidden="true" className="text-[14px] leading-none">
@@ -281,7 +281,7 @@ export function AuthShell({
                 <Link
                   href="/terms"
                   prefetch={false}
-                  className="font-medium text-[var(--auth-accent-ink)] transition-colors hover:text-[var(--auth-accent-strong)]"
+                  className="font-medium text-[var(--auth-accent-ink)] transition-colors hover:text-[var(--auth-accent-ink-strong)]"
                 >
                   Terms of Service
                 </Link>
@@ -289,7 +289,7 @@ export function AuthShell({
                 <Link
                   href="/privacy"
                   prefetch={false}
-                  className="font-medium text-[var(--auth-accent-ink)] transition-colors hover:text-[var(--auth-accent-strong)]"
+                  className="font-medium text-[var(--auth-accent-ink)] transition-colors hover:text-[var(--auth-accent-ink-strong)]"
                 >
                   Privacy Policy
                 </Link>
