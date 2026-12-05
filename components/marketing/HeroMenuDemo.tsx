@@ -405,7 +405,7 @@ export function HeroSceneShowcase({ className = '' }: { className?: string }) {
         alt="AutoDine wooden Scan to Order QR table stand beside a smartphone displaying The Urban Table digital menu in a sunlit restaurant"
         fill
         priority
-        sizes="(min-width: 1280px) 860px, (min-width: 1024px) 64vw, 76vw"
+        sizes="(min-width: 1280px) 860px, (min-width: 1024px) 64vw, 100vw"
         className="pointer-events-none object-contain object-right-bottom"
       />
 
