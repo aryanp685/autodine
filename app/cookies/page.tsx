@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { LegalPage, LegalSection } from '@/components/LegalPage';
+import { CookieSettings } from '@/components/CookieSettings';
 import { SITE_CONTACT } from '@/lib/site-contact';
 import { CONSENT_MAX_AGE_SECONDS, CONSENT_POLICY_VERSION } from '@/lib/consent-constants';
 
@@ -64,9 +65,17 @@ export default function CookiesPage() {
 
       <LegalSection id="changing-your-choice" number="03" title="Changing your choice">
         <p>
-          Clear this site&apos;s storage in your browser settings, or delete the{' '}
-          <code>autodine.consent</code> entry, and the banner will ask again on your next visit. You
-          can also email {SITE_CONTACT.email} and we will note your objection on the account.
+          Your current choice is shown below, and this control works from any page of the site
+          (there is also a <strong>Cookie settings</strong> link in the footer). Turn analytics on or
+          off at any time; turning it off withdraws consent, stops every event, and removes the
+          Google Analytics cookies a previous grant created. The choice is remembered for about{' '}
+          {CHOICE_MONTHS} months, after which the banner asks again.
+        </p>
+        <CookieSettings variant="inline" className="mt-4" />
+        <p className="mt-4">
+          You can also clear this site&apos;s storage in your browser settings and the banner will
+          ask again on your next visit, or email {SITE_CONTACT.email} and we will note your objection
+          on the account.
         </p>
       </LegalSection>
 

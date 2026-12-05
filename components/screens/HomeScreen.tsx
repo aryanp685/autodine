@@ -12,6 +12,7 @@ import { HowItWorksSection } from '@/components/marketing/HowItWorksSection';
 import { AuthHandoffLink } from '@/components/AuthHandoffLink';
 import { CornerGarden, Sprig } from '@/components/marketing/Botanical';
 import { TRIAL_DAYS } from '@/lib/trial';
+import { CookieSettings } from '@/components/CookieSettings';
 
 /**
  * The landing page.
@@ -890,7 +891,7 @@ function Pricing() {
               } ${index === 2 ? 'md:col-span-2 md:mx-auto md:w-full md:max-w-[420px] lg:col-span-1 lg:max-w-none' : ''}`}
             >
               {plan.recommended ? (
-                <span className="absolute -top-3 left-6 rounded-full bg-brass px-3.5 py-1 text-[9.5px] font-bold uppercase tracking-[0.14em] text-white shadow-[0_8px_18px_-10px_rgba(232,117,22,0.8)]">
+                <span className="absolute -top-3 left-6 rounded-full bg-brass px-3.5 py-1 text-[9.5px] font-bold uppercase tracking-[0.14em] text-[#1F1712] shadow-[0_8px_18px_-10px_rgba(232,117,22,0.8)]">
                   Most popular
                 </span>
               ) : null}
@@ -919,7 +920,7 @@ function Pricing() {
                 href={`/pricing#plan-${plan.id}`}
                 className={`mt-7 inline-flex h-11 items-center justify-center rounded-full text-[13px] font-semibold transition-colors duration-300 focus-visible:outline-2 focus-visible:outline-offset-4 ${
                   plan.recommended
-                    ? 'bg-brass text-white shadow-[0_10px_20px_-10px_rgba(232,117,22,0.75)] hover:bg-brass-strong focus-visible:outline-brass'
+                    ? 'bg-brass text-[#1F1712] shadow-[0_10px_20px_-10px_rgba(232,117,22,0.75)] hover:bg-[#F08C3C] focus-visible:outline-brass'
                     : 'border border-[#DFD1BE] bg-[#FDF2E4] text-[#172B23] hover:border-[#E87516]/60 hover:bg-[#FFF1E3] focus-visible:outline-brass'
                 }`}
               >
@@ -970,7 +971,7 @@ function Close() {
           <div className="min-w-0">
             <BrandLockup variant="stacked" height={64} className="sm:hidden" />
             <BrandLockup variant="stacked" height={80} className="hidden sm:block" />
-            <p className="mt-3 max-w-[44ch] text-[12px] leading-relaxed text-mute-dim">
+            <p className="mt-3 max-w-[44ch] text-[12px] leading-relaxed text-[#4A4038]">
               {SITE_CONTACT.line} ·{' '}
               <a href={`mailto:${SITE_CONTACT.email}`} className="break-all rounded-sm underline decoration-[#C9B79C] underline-offset-2 transition-colors hover:text-brass-strong focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brass sm:break-normal">
                 {SITE_CONTACT.email}
@@ -1021,13 +1022,17 @@ function Close() {
                 <li>
                   <Link href="/terms" className={FOOTER_LINK}>Terms</Link>
                 </li>
+                <li>
+                  <Link href="/cookies" className={FOOTER_LINK}>Cookies</Link>
+                </li>
               </ul>
             </div>
           </nav>
         </div>
 
-        <div className="border-t border-[#E2D5C0]/65 py-4 sm:py-5">
-          <p className="m-0 text-[12px] text-mute-dim">© 2026 AutoDine</p>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E2D5C0]/65 py-4 sm:py-5">
+          <p className="m-0 text-[12px] text-[#4A4038]">© 2026 AutoDine</p>
+          <CookieSettings />
         </div>
       </div>
     </footer>

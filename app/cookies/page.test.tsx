@@ -25,4 +25,10 @@ describe('Cookie Policy page', () => {
     expect(months).toBe(6);
     expect(CONSENT_POLICY_VERSION).toBe(1);
   });
+
+  it('offers a control that changes the stored choice', () => {
+    const html = renderToStaticMarkup(<CookiesPage />);
+    expect(html).toContain('Change cookie choice');
+    expect(html).toContain('Your choice on this device');
+  });
 });

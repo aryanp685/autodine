@@ -150,3 +150,43 @@ export function applyConsentSignals(analytics: boolean, w: Window = window): voi
   if (!win.gtag) return;
   win.gtag('consent', 'update', consentModeSignals(analytics));
 }
+
+/**
+ * Expire the GA cookies a previous grant left behind. Withdrawing consent must
+ * not leave the identifiers sitting in the browser even though gtag is denied.
+ * Best effort: cookie deletion can only affect the current path/domain, which
+ * is where gtag writes them.
+ */
+export function clearAnalyticsCookies(doc: Document = document): void {
+  const names = doc.cookie
+    .split(';')
+    .map((part) => part.split('=')[0]?.trim())
+    .filter((name): name is string => Boolean(name));
+  for (const name of names) {
+    if (!/^_(ga|gid|gat)/.test(name)) continue;
+    doc.cookie = `${name}=; Max-Age=0; path=/`;
+    try {
+      doc.cookie = `${name}=; Max-Age=0; path=/; domain=${doc.location.hostname}`;
+    } catch {
+      // Some hosts refuse a domain-scoped delete; the path-scoped one above stands.
+    }
+  }
+}
+
+/**
+ * Whether the consent banner belongs on screen.
+ *
+ * The banner shows when the stored choice has been read and there is none, and
+ * again whenever a page control asks to change the choice. Before the read
+ * finishes it stays hidden so the server markup and the first client render
+ * agree. This is a named function because a regression here once meant the
+ * banner could never appear at all (the unresolved branch hid it too).
+ */
+export function shouldShowConsentBanner(input: {
+  resolved: boolean;
+  choice: { analytics: boolean } | null;
+  reopened: boolean;
+}): boolean {
+  if (!input.resolved) return false;
+  return input.reopened || input.choice === null;
+}

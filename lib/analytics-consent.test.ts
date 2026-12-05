@@ -5,11 +5,13 @@ import {
   CONSENT_MAX_AGE_SECONDS,
   CONSENT_POLICY_VERSION,
   CONSENT_STORAGE_KEY,
+  clearAnalyticsCookies,
   consentModeSignals,
   gtagLoaded,
   loadGoogleAnalytics,
   measurementId,
   readConsent,
+  shouldShowConsentBanner,
   writeConsent,
 } from './analytics-consent';
 
@@ -129,5 +131,33 @@ describe('loadGoogleAnalytics', () => {
     const head = (w.document as unknown as { head: { appendChild: ReturnType<typeof vi.fn> } }).head;
     loadGoogleAnalytics('G-ABC1234567', true, w);
     expect(head.appendChild).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('shouldShowConsentBanner', () => {
+  it('shows the banner once storage has been read and no choice is stored', () => {
+    expect(shouldShowConsentBanner({ resolved: true, choice: null, reopened: false })).toBe(true);
+  });
+
+  it('stays hidden until the stored choice has been read (no hydration flash)', () => {
+    expect(shouldShowConsentBanner({ resolved: false, choice: null, reopened: false })).toBe(false);
+  });
+
+  it('hides after a decision, and shows again when a page control reopens it', () => {
+    expect(shouldShowConsentBanner({ resolved: true, choice: { analytics: false }, reopened: false })).toBe(false);
+    expect(shouldShowConsentBanner({ resolved: true, choice: { analytics: false }, reopened: true })).toBe(true);
+  });
+});
+
+describe('clearAnalyticsCookies', () => {
+  it('expires GA cookies and leaves unrelated ones alone', () => {
+    document.cookie = '_ga=GA1.1.123; path=/';
+    document.cookie = '_gid=abc; path=/';
+    document.cookie = 'autodine.consent=keep; path=/';
+    clearAnalyticsCookies(document);
+    const names = document.cookie.split(';').map((part) => part.split('=')[0].trim());
+    expect(names).not.toContain('_ga');
+    expect(names).not.toContain('_gid');
+    expect(names).toContain('autodine.consent');
   });
 });
