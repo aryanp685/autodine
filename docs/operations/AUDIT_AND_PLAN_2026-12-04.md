@@ -381,3 +381,65 @@ Still open from §6 and §7:
 - §16 acceptance evidence: unchanged — hosted security, migration parity,
   recovery drill, rollback rehearsal and operator approval are all still not
   checked.
+
+---
+
+## 10. Google sign-in / sign-up landed (2026-12-05)
+
+Scope: owner sign-in and sign-up with Google, added to `/login` and `/signup`
+alongside the existing email form. The OAuth exchange stays in Supabase Auth;
+no Google client secret enters this repository.
+
+What the code does, and where:
+
+- `components/auth/GoogleAuthButton.tsx` — the button on both screens, 44px,
+  with a pending state; `components/AuthShell.tsx` places it above an
+  "or continue with email" divider.
+- `app/auth/google-actions.ts` — starts the flow and fails closed with three
+  distinct messages (database not connected, host not allowed, provider
+  refused). No redirect happens when the provider is not configured.
+- `app/auth/callback/route.ts` — completes the exchange on the server, then
+  routes an existing owner to their own home and a brand-new owner to
+  `/signup/complete` (restaurant name plus explicit, unticked DPDP consent).
+- `lib/owner-workspace.ts` — one creation path for email and Google signup:
+  profile, account, 21-day trial, first outlet, starter menu and owner
+  membership. Email signup keeps its rollback; Google signup keeps the identity
+  and asks the owner to retry, because the mailbox is already proven.
+- `docs/SETUP.md` — the operator steps: enable the Google provider in the
+  Supabase project, register
+  `https://<project-ref>.supabase.co/auth/v1/callback` with Google, and add
+  `https://<your-domain>/auth/callback` plus `http://localhost:3000/auth/callback`
+  to the project's redirect URLs.
+
+Checks run on this tree (2026-12-05):
+
+```
+npx vitest run                  279 files passed | 16 skipped, 0 failed (3027 tests)
+npm run test:db:integration     15 files passed, 244 tests, exit 0 (disposable local Postgres)
+npx tsc --noEmit                exit 0
+npx eslint (changed files)      exit 0
+browser 390x844, 1440x900        /login and /signup
+```
+
+The browser pass on both pages: no page errors, no console errors, no failed
+requests, no horizontal overflow, no clipped text, no low-contrast text; the
+Google button is present on both and clicking it round-trips to the server
+action, which answers with the fail-closed message. The two `overlaps` the
+checker reports on these pages are text inside its own box — the rotated
+tagline's two line spans and the inline `Terms of Service` link — nothing is
+covered or cut.
+
+Not verified: a real Google round trip. It needs the provider enabled on a
+non-production Supabase project (the owner step above); until then the button
+only exercises the fail-closed path.
+
+Same pass, kitchen board (gap 7): the demo board was opened at 390x844. It
+states `Demo board · local only` and never claims to be live, so a rehearsal
+screen cannot pass for a real one. No page or console errors and no overflow.
+The checker flags three low-contrast samples on the demo board — the `NEW`
+stage chip and the `Start preparing` / `Cancel` controls — which were not
+measured or changed in this pass.
+
+Still not verified, unchanged: the live stale banner and the aged pill need an
+authenticated kitchen screen against a database; §9/§13 load and per-route
+performance numbers; and every §7 hosted gate. Release status stays **NO-GO**.
