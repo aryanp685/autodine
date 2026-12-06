@@ -147,8 +147,14 @@ jobs:
       - name: Tests
         run: npm test
 
+      - name: Bundle budget contract tests
+        run: npm run test:ci
+
       - name: Build
         run: npm run build
+
+      - name: Verify the built bundle against the budget
+        run: npm run check:bundle
 
   native-database:
     name: clean migrations · SQL boundaries (PG ${{ matrix.postgres }})

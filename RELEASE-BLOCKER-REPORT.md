@@ -43,6 +43,16 @@
   This does **not** clear the performance gate: one vantage point, no
   concurrency, no measurement of `/menu/<slug>` or the staff screens. It does
   show the landing page is never CDN-cached.
+- **Local bundle budget (new, 2026-12-06).** `scripts/ci/check-bundle-budget.mjs`
+  measures the client payload of a production build — total `.next/static`
+  bytes plus each page's client chunks — and fails when it outgrows
+  `scripts/ci/bundle-budget.json`. Calibrated on the 2026-12-06 build:
+  total 3,347,563 B (2,957,934 JS + 389,629 CSS), heaviest routes
+  `/dashboard/branding` 953,669 B and `/menu` 881,216 B; caps are those
+  numbers plus ~8%. CI runs it after `npm run build`; six contract tests cover
+  the pass and every fail-closed path. It is a local regression alarm only:
+  it does not measure hosted latency, capacity or Core Web Vitals, so the
+  performance gate stays open.
 - **Staging (project `juwyhslzchjevqkdvwjm`): still blocked.** The Vault
   Supabase access token reaches only project `rbkqvvzfyzdzismhoozy` (paidflow)
   and returns HTTP 403 on the AutoDine staging project, so even read-only
