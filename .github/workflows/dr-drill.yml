@@ -36,6 +36,9 @@ jobs:
       - name: Backup-file and DR objective verifiers (fixtures)
         run: npm run test:dr
 
+      - name: Integrity-exception record and owner-checklist reconciliation
+        run: npm run test:dr:integrity
+
       - name: Install PostgreSQL 17 client tools (PGDG)
         run: |
           set -o pipefail

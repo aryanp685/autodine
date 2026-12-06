@@ -80,6 +80,9 @@ jobs:
       - name: Backup-file and DR objective verifiers (fixtures)
         run: npm run test:dr
 
+      - name: Integrity-exception record and owner-checklist reconciliation
+        run: npm run test:dr:integrity
+
       # The runner's image ships a pg_dump 16, which cannot dump the PG
       # 17 server these suites run against. A suite that silently takes
       # the custom-format path when a pg_dump is on PATH therefore fails
