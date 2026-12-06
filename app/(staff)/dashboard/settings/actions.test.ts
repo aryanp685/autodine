@@ -1,20 +1,21 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 /**
- * The writes behind Settings → Tax and Settings → Promo codes.
+ * The writes behind Settings → Restaurant details, Tax, Promo codes, bill
+ * charges and guest verification.
  *
- * Two things matter here. A refusal must stay a refusal: a value the screen
- * cannot represent is answered with a sentence, never a stack trace and never
- * a write. And the money unit is the database's, not the form's: a percentage
- * is stored in basis points and a flat discount in paise.
+ * A refusal must stay a refusal: a value the screen cannot represent is
+ * answered with a sentence, never a stack trace and never a write. And the
+ * money unit is the database's, not the form's: a percentage is stored in
+ * basis points and a flat discount in paise.
  */
 
 const mocks = vi.hoisted(() => ({
   staff: { result: null as unknown },
   rpc: vi.fn(async () => ({ data: null, error: null })),
-  update: vi.fn(),
   redirect: vi.fn(),
   revalidate: vi.fn(),
+  state: { currentRow: null as unknown, patches: [] as unknown[], reads: 0 },
 }));
 
 vi.mock('next/navigation', () => ({
@@ -30,12 +31,38 @@ vi.mock('@/lib/db/staff', () => ({
   getStaffContextDetailed: () => Promise.resolve(mocks.staff.result),
 }));
 
-import { saveCouponAction, saveTaxAction } from './actions';
+import {
+  saveBillingDefaultsAction,
+  saveCouponAction,
+  saveDetailsAction,
+  saveGuestVerificationAction,
+  saveTaxAction,
+} from './actions';
+
+/** One chainable builder for the restaurants table: read via maybeSingle, write via await. */
+function table() {
+  const builder: Record<string, unknown> = {};
+  builder.update = (patch: unknown) => {
+    mocks.state.patches.push(patch);
+    return builder;
+  };
+  builder.select = () => builder;
+  builder.eq = () => builder;
+  builder.neq = () => builder;
+  builder.maybeSingle = async () => {
+    const row = mocks.state.reads === 0 ? mocks.state.currentRow : null;
+    mocks.state.reads += 1;
+    return { data: row, error: null };
+  };
+  builder.then = (resolve: (value: unknown) => unknown, reject: (error: unknown) => unknown) =>
+    Promise.resolve({ data: [{ id: 'restaurant-1' }], error: null }).then(resolve, reject);
+  return builder;
+}
 
 function signedIn(role = 'owner') {
   mocks.staff.result = {
     ok: true,
-    context: { role, restaurantId: 'restaurant-1', supabase: { rpc: mocks.rpc, from: mocks.update } },
+    context: { role, restaurantId: 'restaurant-1', supabase: { rpc: mocks.rpc, from: () => table() } },
   };
 }
 
@@ -58,6 +85,20 @@ const coupon = (overrides: Record<string, string> = {}) =>
     ...overrides,
   });
 
+const details = (overrides: Record<string, string> = {}) =>
+  form({
+    name: 'Spice Route',
+    tagline: '',
+    address: '12 Main Road, Indore',
+    phone: '9876543210',
+    gstin: '',
+    fssaiNumber: '',
+    billFooterNote: '',
+    googleReviewUrl: '',
+    slug: 'spice-route',
+    ...overrides,
+  });
+
 function answeredWithError(fragment: string) {
   const url = String(mocks.redirect.mock.calls.at(-1)?.[0] ?? '');
   expect(url).toContain('error=');
@@ -66,6 +107,9 @@ function answeredWithError(fragment: string) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.state.currentRow = null;
+  mocks.state.patches.length = 0;
+  mocks.state.reads = 0;
   signedIn();
 });
 
@@ -106,11 +150,69 @@ describe('saveCouponAction', () => {
   });
 });
 
-describe('saveTaxAction', () => {
-  it('refuses a manager before touching the restaurant row', async () => {
+describe('saveDetailsAction', () => {
+  it('refuses a manager who posts a different GSTIN, before any write', async () => {
+    signedIn('manager');
+    mocks.state.currentRow = { gstin: '27AAAAA0000A1Z5', slug: 'spice-route' };
+    await expect(saveDetailsAction(details({ gstin: '27BBBBB1111B1Z6' }))).rejects.toThrow('redirect:');
+    answeredWithError('Only the owner can change billing or tax configuration.');
+    expect(mocks.state.patches).toHaveLength(0);
+  });
+
+  it('refuses a public address change without the typed confirmation', async () => {
+    mocks.state.currentRow = { gstin: '', slug: 'spice-route' };
+    await expect(saveDetailsAction(details({ slug: 'spice-route-2' }))).rejects.toThrow('redirect:');
+    answeredWithError('Tick the box to confirm');
+    expect(mocks.state.patches).toHaveLength(0);
+  });
+
+  it('saves a confirmed slug change and says the old links stop working', async () => {
+    mocks.state.currentRow = { gstin: '', slug: 'spice-route' };
+    await expect(
+      saveDetailsAction(details({ slug: 'spice-route-2', slugConfirm: 'on' })),
+    ).rejects.toThrow('redirect:');
+    expect(mocks.state.patches).toEqual([
+      expect.objectContaining({ name: 'Spice Route', slug: 'spice-route-2' }),
+    ]);
+    expect(decodeURIComponent(String(mocks.redirect.mock.calls.at(-1)?.[0]))).toContain(
+      'old one no longer work',
+    );
+  });
+});
+
+describe('saveGuestVerificationAction', () => {
+  it('refuses a mode outside the three the product offers', async () => {
+    await expect(saveGuestVerificationAction(form({ guestVerificationMode: 'telepathy' }))).rejects.toThrow(
+      'redirect:',
+    );
+    answeredWithError('not a verification mode');
+    expect(mocks.state.patches).toHaveLength(0);
+  });
+
+  it('writes one of the three offered modes', async () => {
+    await expect(saveGuestVerificationAction(form({ guestVerificationMode: 'scan' }))).rejects.toThrow(
+      'redirect:',
+    );
+    expect(mocks.state.patches).toEqual([{ guest_verification_mode: 'scan' }]);
+  });
+});
+
+describe('billing writes stay with the owner', () => {
+  it('refuses a manager changing the default bill charges', async () => {
+    signedIn('manager');
+    await expect(
+      saveBillingDefaultsAction(
+        form({ serviceChargePercent: '5', packagingChargeRupees: '', deliveryChargeRupees: '', roundOffEnabled: '' }),
+      ),
+    ).rejects.toThrow('redirect:');
+    answeredWithError('Only the owner');
+    expect(mocks.state.patches).toHaveLength(0);
+  });
+
+  it('refuses a manager before touching the restaurant row on the tax rate', async () => {
     signedIn('manager');
     await expect(saveTaxAction(form({ taxRate: '5' }))).rejects.toThrow('redirect:');
     answeredWithError('Only the owner');
-    expect(mocks.update).not.toHaveBeenCalled();
+    expect(mocks.state.patches).toHaveLength(0);
   });
 });
