@@ -1,5 +1,13 @@
 # AutoDine — product completion and release-gate snapshot
 
+## 2026-12-06 — Settings writers pinned; local DB gate made deterministic
+
+- **Settings write coverage (local, commit `e6863c8`).** Every settings writer now has action-level tests: restaurant details, tax, bill charges and guest verification (`d19fc5c`), the GST panel's fail-closed refusals (`7836ebe`), printers (`392664c`) and the create-outlet route (`e6863c8`). Every refusal test also asserts that no write reached the database.
+- **One defect found and fixed (`0cbad3f`).** `saveCouponAction` serialised the promo expiry before validating it, so a malformed date raised a `RangeError` (a 500) and the guard below it was dead code. It now answers "Choose a valid expiry date or leave it blank" and writes nothing.
+- **Disposable-PostgreSQL gate (`f88fa6c`).** `scripts/local-pg/run-integration-tests.mjs` now runs its 15 suites one file at a time. They share one database, and `subscription-billing` replays the migration that recomputes every account's subscription from its restaurants; with parallel workers that re-trialed an expired fixture inside `restaurant-account-link` and failed intermittently (2, then 1, then 0 failures across identical runs). Three consecutive runs after the change: 246/246, exit 0 each.
+- **Checks run today, local only (2026-12-06, commit `e6863c8`):** `npx vitest run` 3,127 passed / 255 skipped / 0 failed; `npx tsc --noEmit` clean; eslint clean on the changed files; browser at 390 and 1280 on `/dashboard/settings` (demo mode, no database) — all nine sections render, interactive, no console errors or overflow. The disabled Save buttons read as low-contrast, which is the disabled styling, not a contrast defect.
+- **Not checked / unchanged:** no settings save has been exercised against a hosted database or staging and no hosted E2E was run, so release status stays **NO-GO** pending the hosted evidence listed below. Migrations `20261205000100` and `20261205000200` remain checked in and unapplied to any hosted database.
+
 ## 2026-12-05 (evening) — Orphan rows are leftovers, not financial history; auth chain confirmed
 
 Supersedes the "Repair needs explicit owner approval" options list in the section below where it says the 9 orders could be rebuilt from the counter ledger.
