@@ -598,6 +598,31 @@ describe('MenuEditorScreen, finding a dish in a menu that grows', () => {
     expect(html).toContain('Show every category');
   });
 
+  it('promises the rows the find bar actually searches', () => {
+    // The bar used to read "Search 5 dishes" while inside a category that only
+    // holds 2, because the count came from the whole menu. It now promises the
+    // category's own rows, and the whole menu only when no category is open.
+    const menu = data({
+      categories: [
+        { id: 'c-1', name: 'Starters', itemCount: 3, sortOrder: 0 },
+        { id: 'c-2', name: 'Breads', itemCount: 3, sortOrder: 1 },
+      ],
+      items: [
+        item('a', 'Paneer Tikka'),
+        item('b', 'Dal Bukhara'),
+        item('f', 'Tomato Shorba'),
+        item('c', 'Garlic Naan', { categoryId: 'c-2' }),
+        item('d', 'Butter Naan', { categoryId: 'c-2' }),
+        item('e', 'Laccha Paratha', { categoryId: 'c-2' }),
+      ],
+    });
+
+    expect(render(menu, undefined, { cat: 'c-1' })).toContain(
+      'placeholder="Search 3 in this category"'
+    );
+    expect(render(menu)).toContain('placeholder="Search 6 dishes"');
+  });
+
   it('narrows the sample board to the category the owner picked', () => {
     // The sample board shows one category by default; a rail click has to win
     // over that default, or the rail looks broken in the demo. The editor

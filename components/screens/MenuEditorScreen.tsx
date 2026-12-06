@@ -323,7 +323,7 @@ export function MenuEditorScreen({
     if (!next || next.category !== row.category) lastInCategory.add(row.id);
   });
 
-  const rows = (() => {
+  const { rows, searchScopeCount } = (() => {
     // The sample board keeps itself to one category unless the owner has asked
     // for a different one from the rail; a chosen category always wins.
     const base = tableRows
@@ -344,11 +344,17 @@ export function MenuEditorScreen({
       return true;
     });
 
-    if (!live || sortOrder === 'menu') return inMenuOrder(narrowed);
-    const byName = [...narrowed].sort((a, b) => a.name.localeCompare(b.name));
-    if (sortOrder === 'name') return byName;
-    const byPrice = [...narrowed].sort((a, b) => a.price - b.price);
-    return sortOrder === 'price-asc' ? byPrice : byPrice.reverse();
+    /* The bar promises the rows it actually searches: inside a category that is
+       that category's dishes, not the whole menu's. The count used to be the
+       menu's, so "Search 40 dishes" sat above a box that only looked at six. */
+    const ordered = (() => {
+      if (!live || sortOrder === 'menu') return inMenuOrder(narrowed);
+      const byName = [...narrowed].sort((a, b) => a.name.localeCompare(b.name));
+      if (sortOrder === 'name') return byName;
+      const byPrice = [...narrowed].sort((a, b) => a.price - b.price);
+      return sortOrder === 'price-asc' ? byPrice : byPrice.reverse();
+    })();
+    return { rows: ordered, searchScopeCount: base.length };
   })();
   const narrowActive = Boolean(q) || showFilter !== 'all' || sortOrder !== 'menu';
 
@@ -642,7 +648,7 @@ export function MenuEditorScreen({
                                     data-move-category="up"
                                     aria-label={`Move category ${c.name} up`}
                                     disabled={index === 0}
-                                    className="grid size-5 place-items-center rounded-full text-gink-46 hover:bg-gink-07 hover:text-gink disabled:opacity-30 disabled:hover:bg-transparent"
+                                    className="grid size-6 place-items-center rounded-full text-gink-46 hover:bg-gink-07 hover:text-gink disabled:opacity-30 disabled:hover:bg-transparent"
                                   >
                                     <Chevron dir="up" />
                                   </button>
@@ -655,7 +661,7 @@ export function MenuEditorScreen({
                                     data-move-category="down"
                                     aria-label={`Move category ${c.name} down`}
                                     disabled={index === liveCategories.length - 1}
-                                    className="grid size-5 place-items-center rounded-full text-gink-46 hover:bg-gink-07 hover:text-gink disabled:opacity-30 disabled:hover:bg-transparent"
+                                    className="grid size-6 place-items-center rounded-full text-gink-46 hover:bg-gink-07 hover:text-gink disabled:opacity-30 disabled:hover:bg-transparent"
                                   >
                                     <Chevron dir="down" />
                                   </button>
@@ -1029,7 +1035,11 @@ export function MenuEditorScreen({
                     name="q"
                     defaultValue={q}
                     className={inputClass.replace('h-11', 'h-9')}
-                    placeholder={`Search ${itemCount} ${itemCount === 1 ? 'dish' : 'dishes'}`}
+                    placeholder={
+                      cat
+                        ? `Search ${searchScopeCount} in this category`
+                        : `Search ${searchScopeCount} ${searchScopeCount === 1 ? 'dish' : 'dishes'}`
+                    }
                     aria-label="Search dishes by name"
                   />
                 </label>
@@ -1128,7 +1138,7 @@ export function MenuEditorScreen({
                                       data-move-item="up"
                                       aria-label={`Move ${i.name} up in its category`}
                                       disabled={firstInCategory.has(i.id)}
-                                      className="grid size-5 place-items-center rounded-full text-gink-46 hover:bg-gink-07 hover:text-gink disabled:opacity-30 disabled:hover:bg-transparent"
+                                      className="grid size-6 place-items-center rounded-full text-gink-46 hover:bg-gink-07 hover:text-gink disabled:opacity-30 disabled:hover:bg-transparent"
                                     >
                                       <Chevron dir="up" />
                                     </button>
@@ -1141,7 +1151,7 @@ export function MenuEditorScreen({
                                       data-move-item="down"
                                       aria-label={`Move ${i.name} down in its category`}
                                       disabled={lastInCategory.has(i.id)}
-                                      className="grid size-5 place-items-center rounded-full text-gink-46 hover:bg-gink-07 hover:text-gink disabled:opacity-30 disabled:hover:bg-transparent"
+                                      className="grid size-6 place-items-center rounded-full text-gink-46 hover:bg-gink-07 hover:text-gink disabled:opacity-30 disabled:hover:bg-transparent"
                                     >
                                       <Chevron dir="down" />
                                     </button>
