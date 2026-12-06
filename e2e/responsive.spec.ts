@@ -46,6 +46,9 @@ const ROUTES: Route[] = [
   { slug: 'guest-cart', path: '/menu/cart', landmark: 'h1', app: true, seed: true },
   { slug: 'guest-checkout', path: '/menu/checkout', landmark: 'h1', app: true, seed: true },
   { slug: 'brand-import', path: '/dashboard/menus/import', landmark: 'h1' },
+  // The owner's most-used screen: the KPI grid, the pipeline bar and the
+  // orders table have to survive 320px without a sideways scroll.
+  { slug: 'dashboard', path: '/dashboard', landmark: 'h1', app: true },
   { slug: 'kitchen', path: '/kitchen', landmark: 'h1', app: true },
   { slug: 'cashier', path: '/cashier', landmark: 'h1', app: true },
 ];
