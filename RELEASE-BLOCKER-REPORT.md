@@ -43,6 +43,11 @@
   This does **not** clear the performance gate: one vantage point, no
   concurrency, no measurement of `/menu/<slug>` or the staff screens. It does
   show the landing page is never CDN-cached.
+- **Preflight contract tests wired (2026-12-06).** `npm run test:hosted:preflight`
+  (8 tests) now runs in CI. One of them was environment-dependent: it assumed
+  the repository secret list is unreadable, but on a workspace with an
+  authenticated `gh` the honest answer is `UNSET`; it now forces the unreadable
+  case instead of depending on who runs it.
 - **PITR evidence input restored (2026-12-06).**
   `docs/pitr-verification-procedure-2026-11-14.md` documents the P1–P6
   procedure behind `scripts/verify-pitr-checklist.mjs` (plan entitlement is
