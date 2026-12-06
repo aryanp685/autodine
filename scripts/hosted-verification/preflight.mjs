@@ -36,7 +36,7 @@ import { fileURLToPath } from 'node:url';
 const REPO = process.env.AUTODINE_PREFLIGHT_REPO || 'aryanp685/autodine';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 /** The branch whose deployments the preflight reports. */
-const HEAD_REF = process.env.AUTODINE_PREFLIGHT_HEAD || 'arena/88c342c2-autodine';
+const HEAD_REF = process.env.AUTODINE_PREFLIGHT_HEAD || 'main';
 
 const argv = process.argv.slice(2);
 const asJson = argv.includes('--json');

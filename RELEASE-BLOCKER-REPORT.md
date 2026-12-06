@@ -43,6 +43,14 @@
   This does **not** clear the performance gate: one vantage point, no
   concurrency, no measurement of `/menu/<slug>` or the staff screens. It does
   show the landing page is never CDN-cached.
+- **PITR evidence input restored (2026-12-06).**
+  `docs/pitr-verification-procedure-2026-11-14.md` documents the P1–P6
+  procedure behind `scripts/verify-pitr-checklist.mjs` (plan entitlement is
+  observed, never assumed; Production read-only; restores only into scratch
+  targets; Storage is not covered). `preflight.mjs` now defaults to `main`
+  instead of the retired Arena branch and rates that package
+  READY-TO-AUTHORIZE — inputs in place, with the mechanism decision and the
+  signature still the owner's.
 - **Local bundle budget (new, 2026-12-06).** `scripts/ci/check-bundle-budget.mjs`
   measures the client payload of a production build — total `.next/static`
   bytes plus each page's client chunks — and fails when it outgrows
