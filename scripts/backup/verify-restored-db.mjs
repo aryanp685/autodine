@@ -35,6 +35,11 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { restoreTargetDecision } from './lib-restore-target.mjs';
+import { loadIntegrityExceptions, matchUnvalidatedConstraints } from './lib-integrity-audit.mjs';
+
+// Owner-approved record of the orphan rows kept by decision 2026-12-06: those
+// constraints come back NOT VALID by design, and nothing else may.
+const EXCEPTIONS_FILE = new URL('./integrity-exceptions.json', import.meta.url);
 // NOTE: `pg` is imported lazily, AFTER the loopback refusal below — the
 // production-connection guard must fire even in a bare environment where
 // dependencies were never installed.
@@ -147,7 +152,14 @@ try {
   const policies = await one(`select count(*)::int as n from pg_policies where schemaname = $1`, [schema]);
   const functions = await one(`select count(*)::int as n from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = $1 and p.prokind in ('f','p') and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')`, [schema]);
   const invalidIndexes = await one(`select count(*)::int as n from pg_index i join pg_class c on c.oid = i.indexrelid join pg_namespace n on n.oid = c.relnamespace where n.nspname = $1 and (not i.indisvalid or not i.indisready or not i.indislive)`, [schema]);
-  const unvalidatedConstraints = await one(`select count(*)::int as n from pg_constraint c join pg_namespace n on n.oid = c.connamespace where n.nspname = $1 and c.contype in ('f', 'c') and not c.convalidated`, [schema]);
+  const unvalidated = (await client.query(`select c.conname as constraint_name, c.contype, cl.relname as table_name from pg_constraint c join pg_class cl on cl.oid = c.conrelid join pg_namespace n on n.oid = c.connamespace where n.nspname = $1 and c.contype in ('f', 'c') and not c.convalidated order by cl.relname, c.conname`, [schema])).rows;
+  // A restored database may carry NOT VALID foreign keys ONLY where the owner
+  // recorded the orphan rows as an audited exception (decision 2026-12-06);
+  // an unvalidated CHECK, or an undocumented foreign key, still fails.
+  const exceptionRecord = loadIntegrityExceptions(opt.exceptions ?? EXCEPTIONS_FILE);
+  const unvalidatedChecks = unvalidated.filter((r) => r.contype === 'c');
+  const exceptionMatch = matchUnvalidatedConstraints(unvalidated.filter((r) => r.contype === 'f'), exceptionRecord);
+  const unvalidatedConstraints = { n: unvalidated.length };
   const tableNames = (await client.query(`select c.relname as tablename from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = $1 and c.relkind = 'r' order by c.relname`, [schema])).rows.map((r) => r.tablename);
   let totalRows = 0;
   for (const t of tableNames) {
@@ -172,7 +184,7 @@ try {
     functions: functions.n === counts.functions,
     totalRows: totalRows === counts.rows,
     indexesValid: invalidIndexes.n === 0,
-    constraintsValidated: unvalidatedConstraints.n === 0,
+    constraintsValidated: unvalidatedChecks.length === 0 && exceptionMatch.ok,
     payments_amount_paise: financialSpotChecks.payments_amount_paise === expectedFinancial.payments_amount_paise,
     subscription_payments_amount_paise: financialSpotChecks.subscription_payments_amount_paise === expectedFinancial.subscription_payments_amount_paise,
   };
@@ -182,7 +194,13 @@ try {
     artifact: path.basename(opt.artifact),
     artifactSha256,
     schemaFingerprint: { tables: tables.n, policies: policies.n, functions: functions.n },
-    catalogHealth: { invalidIndexes: invalidIndexes.n, unvalidatedConstraints: unvalidatedConstraints.n },
+    catalogHealth: { invalidIndexes: invalidIndexes.n, unvalidatedConstraints: unvalidatedConstraints.n, unvalidatedChecks: unvalidatedChecks.length },
+    integrityExceptions: {
+      record: path.basename(String(opt.exceptions ?? EXCEPTIONS_FILE)),
+      documentedUnvalidated: exceptionMatch.documented ?? [],
+      undocumentedUnvalidated: exceptionMatch.undocumented,
+      recordedButRepaired: exceptionMatch.notApplied,
+    },
     totalRows,
     financialSpotChecks,
     manifestExpectations: { counts, financialSpotChecks: expectedFinancial },

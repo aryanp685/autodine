@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "decision": "keep-as-audited-exception",
+  "decidedAt": "2026-12-06",
+  "decidedBy": "owner (chat decision; option (a) of RELEASE-BLOCKER-REPORT.md 2026-12-05)",
+  "source": "Production project bdbaqpevwmgdvghszjno, read-only forensic 2026-12-05; see RELEASE-BLOCKER-REPORT.md",
+  "drillEvidence": "Hosted restore rehearsal (disposable) run 47549415118 — restore-audit.json",
+  "rules": [
+    "Every foreign-key violation in a restored backup must be listed here, or the drill fails.",
+    "A listed constraint may not exceed its maxRows; growth means new damage, not the recorded exception.",
+    "A NOT VALID constraint in a restored database must be listed here, or verification fails."
+  ],
+  "exceptions": [
+    {
+      "table": "item_variants",
+      "constraint": "item_variants_item_id_fkey",
+      "column": "item_id",
+      "references": "items.id",
+      "maxRows": 2,
+      "reason": "Two size variants (Half/Full) left behind by deleted menu item b45039d7-5581-490d-a0eb-e4f56efaecfa. No order, payment, invoice or variant row references them."
+    },
+    {
+      "table": "order_items",
+      "constraint": "order_items_item_id_fkey",
+      "column": "item_id",
+      "references": "items.id",
+      "maxRows": 18,
+      "reason": "18 order lines written while the RI triggers were off; every one points at a deleted menu item. The forensic found 0 payments, 0 order_items_finance, 0 order_status_events, 0 order_reviews and 0 kitchen_announcement_claims for their order ids."
+    },
+    {
+      "table": "order_items",
+      "constraint": "order_items_order_id_fkey",
+      "column": "order_id",
+      "references": "orders.id",
+      "maxRows": 18,
+      "reason": "The same 18 order lines, spread over 9 orders that no longer exist. They are snapshots of a deleted parent, not reconstructable history: there is no ledger, payment or status event to rebuild an order from."
+    }
+  ]
+}

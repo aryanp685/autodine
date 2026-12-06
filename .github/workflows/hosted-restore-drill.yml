@@ -144,6 +144,9 @@ jobs:
             echo "- Restore command duration (not end-to-end RTO): ${RESTORE_SECONDS:-not measured} seconds";
             echo "- End-to-end RTO: measure dispatch to green separately, per the owner checklist";
             echo "- RPO: backup manifest createdAt vs run start — see download-report artifact";
+            if [ -f "$DRILL_DIR/restore-audit.json" ]; then
+              DRILL_DIR="$DRILL_DIR" node -e 'const fs=require("fs");const a=JSON.parse(fs.readFileSync(process.env.DRILL_DIR+"/restore-audit.json","utf8"));if(Array.isArray(a.documentedExceptions))console.log("- Documented integrity exceptions kept (owner decision 2026-12-06): "+a.documentedExceptions.map(e=>e.table+"."+e.constraint+" ("+e.violatingRows+" rows, max "+e.maxRows+")").join(", "));' >> "$GITHUB_STEP_SUMMARY"
+            fi
             echo "- Target: disposable postgres:17 service container (destroyed with the runner)";
           } >> "$GITHUB_STEP_SUMMARY"
 

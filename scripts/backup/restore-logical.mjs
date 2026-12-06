@@ -24,9 +24,13 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import pg from 'pg';
 import { decryptBuffer, sha256 } from './lib-crypto.mjs';
-import { auditForeignKeyViolations, parseConstraintFailures, parseRestoreErrors, reapplyFailedConstraints } from './lib-integrity-audit.mjs';
+import { auditForeignKeyViolations, countFailedStatements, loadIntegrityExceptions, matchDocumentedExceptions, parseConstraintFailures, parseRestoreErrors, reapplyFailedConstraints } from './lib-integrity-audit.mjs';
 import { restoreTargetDecision } from './lib-restore-target.mjs';
 import { resolvePgClient } from './lib-pg-client.mjs';
+
+// Owner-approved record of the orphan rows kept by decision 2026-12-06; see
+// loadIntegrityExceptions() for the matching rules.
+const EXCEPTIONS_FILE = new URL('./integrity-exceptions.json', import.meta.url);
 
 const args = process.argv.slice(2);
 const opt = {};
@@ -112,13 +116,49 @@ try {
         // pg_restore stops at the first post-data constraint it cannot add and
         // says nothing about WHY the source had that data. Audit the restored
         // rows so the report names the violated constraints instead of an
-        // opaque exit code. Never relaxes the gate: still exits 1.
+        // opaque exit code, and compare them with the owner-approved exception
+        // record (scripts/backup/integrity-exceptions.json, decision
+        // 2026-12-06): the gate passes only when every failure is exactly that
+        // recorded set, within its row caps, and nothing else failed.
         const restoreErrors = parseRestoreErrors(restoreError.stderr);
         const constraintFailures = parseConstraintFailures(restoreError.stderr);
+        const failedStatements = countFailedStatements(restoreError.stderr);
         await reapplyFailedConstraints(client, constraintFailures);
         const audit = await auditForeignKeyViolations(client, schema, { includeUnvalidated: true });
+
+        let exceptions = null;
+        let exceptionError = null;
+        try {
+          exceptions = loadIntegrityExceptions(opt.exceptions ?? EXCEPTIONS_FILE);
+        } catch (err) {
+          exceptionError = err.message;
+        }
+        const match = exceptions
+          ? matchDocumentedExceptions(audit.violations, exceptions)
+          : { ok: false, matched: [], undocumented: [], overCap: [], repaired: [] };
+        const onlyConstraintStatementsFailed = failedStatements === constraintFailures.length;
+        const accepted = exceptionError === null
+          && onlyConstraintStatementsFailed
+          && constraintFailures.length > 0
+          && match.ok
+          && match.matched.length > 0;
+
+        if (accepted) {
+          process.stdout.write(JSON.stringify({
+            ok: true,
+            stage: 'restore',
+            verdict: `restored — the backup is a faithful copy; ${match.matched.length} documented integrity exception(s) are present in the source and were carried over as NOT VALID constraints (scripts/backup/integrity-exceptions.json, owner decision 2026-12-06)`,
+            documentedExceptions: match.matched,
+            repairedSinceRecorded: match.repaired,
+            constraintFailures: constraintFailures.map(({ table, constraint, detail }) => ({ table, constraint, detail })),
+            integrityAudit: audit,
+          }, null, 2) + '\n');
+          await client.end();
+          process.exit(0);
+        }
+
         const verdict = audit.violations.length > 0
-          ? 'the backup is a faithful copy; the SOURCE database itself contains rows that violate validated foreign keys — repair the source (owner approval required for any Production data change) before this gate can pass'
+          ? 'the backup is a faithful copy; the SOURCE database itself contains rows that violate validated foreign keys — repair the source (owner approval required for any Production data change) or record the exact damage in scripts/backup/integrity-exceptions.json before this gate can pass'
           : 'the restore failed for a reason other than foreign-key integrity — see restoreErrors';
         process.stdout.write(JSON.stringify({
           ok: false,
@@ -127,6 +167,10 @@ try {
           restoreErrors,
           constraintFailures: constraintFailures.map(({ table, constraint, detail }) => ({ table, constraint, detail })),
           integrityAudit: audit,
+          exceptionRecord: exceptionError
+            ? { error: exceptionError }
+            : { matched: match.matched, undocumented: match.undocumented, overCap: match.overCap, repaired: match.repaired },
+          onlyConstraintStatementsFailed,
         }, null, 2) + '\n');
         fail(`${restoreErrors.length} restore error(s), ${audit.violations.length} foreign-key violation(s) in the restored data — ${verdict}`);
       }

@@ -24,6 +24,8 @@
  * as NOT VALID — a schema-only step that touches no row — so the same audit can
  * report per-constraint row counts on the failure path too.
  */
+import { readFileSync } from 'node:fs';
+
 const quoteIdent = (s) => '"' + String(s).replaceAll('"', '""') + '"';
 
 // Per-constraint scan cap: big enough for a real restaurant chain, small enough
@@ -99,6 +101,137 @@ select count(*)::bigint as n from (
     truncated,
     constraintsChecked: fks.rows.length,
   };
+}
+
+/**
+ * Documented integrity exceptions.
+ *
+ * The owner decided (2026-12-06) to KEEP the orphan rows the 2026-12-05
+ * forensic identified as a documented, audited exception, instead of deleting
+ * financial snapshots. scripts/backup/integrity-exceptions.json is that
+ * record: per constraint, how many rows the source is known to violate, and
+ * why. The drill may pass WITH those rows present, and only with them:
+ *
+ *   - an undocumented violation fails the drill (it is new damage);
+ *   - a documented constraint above its maxRows fails the drill (growth);
+ *   - a documented constraint that no longer violates is reported as
+ *     `repaired` and is NOT a failure — the exception record is simply
+ *     waiting to be trimmed;
+ *   - every NOT VALID constraint in a restored database must be documented,
+ *     otherwise verification fails.
+ *
+ * Read-only: these helpers inspect JSON and report objects, never a database.
+ */
+const REQUIRED_EXCEPTION_FIELDS = ['table', 'constraint', 'references', 'maxRows'];
+
+export function loadIntegrityExceptions(filePath) {
+  let parsed;
+  try {
+    parsed = JSON.parse(readFileSync(filePath, 'utf8'));
+  } catch (err) {
+    throw new Error(`integrity exceptions are missing or not valid JSON (${filePath}): ${err.message}`);
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error(`integrity exceptions must be a JSON object (${filePath})`);
+  }
+  const list = parsed.exceptions;
+  if (!Array.isArray(list) || list.length === 0) {
+    throw new Error(`integrity exceptions carry no exceptions array (${filePath})`);
+  }
+  const seen = new Set();
+  for (const entry of list) {
+    if (!entry || typeof entry !== 'object') throw new Error('integrity exception entry is not an object');
+    for (const field of REQUIRED_EXCEPTION_FIELDS) {
+      if (typeof entry[field] === 'undefined' || entry[field] === null || entry[field] === '') {
+        throw new Error(`integrity exception is missing ${field}: ${JSON.stringify(entry)}`);
+      }
+    }
+    if (!Number.isSafeInteger(entry.maxRows) || entry.maxRows < 0) {
+      throw new Error(`integrity exception ${entry.constraint} has no integer maxRows`);
+    }
+    const key = `${entry.table}|${entry.constraint}`;
+    if (seen.has(key)) throw new Error(`integrity exception listed twice: ${key}`);
+    seen.add(key);
+  }
+  return { ...parsed, exceptions: list };
+}
+
+/**
+ * Compare restored-backup violations with the documented exception record.
+ * `ok` is true only when nothing undocumented and nothing over its cap.
+ */
+export function matchDocumentedExceptions(violations, record) {
+  const documented = new Map((record?.exceptions ?? []).map((e) => [`${e.table}|${e.constraint}`, e]));
+  const matched = [];
+  const undocumented = [];
+  const overCap = [];
+  const hit = new Set();
+  for (const v of violations ?? []) {
+    const key = `${v.table}|${v.constraint}`;
+    const entry = documented.get(key);
+    if (!entry) {
+      undocumented.push({ constraint: v.constraint, table: v.table, violatingRows: v.violatingRows });
+      continue;
+    }
+    hit.add(key);
+    if (Number(v.violatingRows) > entry.maxRows) {
+      overCap.push({
+        constraint: v.constraint,
+        table: v.table,
+        violatingRows: v.violatingRows,
+        maxRows: entry.maxRows,
+      });
+    } else {
+      matched.push({
+        constraint: v.constraint,
+        table: v.table,
+        violatingRows: v.violatingRows,
+        maxRows: entry.maxRows,
+        reason: entry.reason ?? null,
+      });
+    }
+  }
+  const repaired = (record?.exceptions ?? [])
+    .filter((e) => !hit.has(`${e.table}|${e.constraint}`))
+    .map((e) => ({ constraint: e.constraint, table: e.table }));
+  return { ok: undocumented.length === 0 && overCap.length === 0, matched, undocumented, overCap, repaired };
+}
+
+/**
+ * Compare the NOT VALID constraints left in a restored database with the
+ * documented record. `notApplied` entries are improvements (the source was
+ * repaired for them) and do not fail verification; `undocumented` does.
+ */
+export function matchUnvalidatedConstraints(unvalidated, record) {
+  const documentedKeys = new Set((record?.exceptions ?? []).map((e) => `${e.table}|${e.constraint}`));
+  const undocumented = [];
+  const applied = new Set();
+  for (const row of unvalidated ?? []) {
+    const key = `${row.table_name}|${row.constraint_name}`;
+    if (!documentedKeys.has(key)) {
+      undocumented.push({ constraint: row.constraint_name, table: row.table_name });
+    } else {
+      applied.add(key);
+    }
+  }
+  const notApplied = (record?.exceptions ?? [])
+    .filter((e) => !applied.has(`${e.table}|${e.constraint}`))
+    .map((e) => ({ constraint: e.constraint, table: e.table }));
+  const documented = [...applied].map((key) => {
+    const [table, constraint] = key.split('|');
+    return { table, constraint };
+  });
+  return { ok: undocumented.length === 0, documented, undocumented, notApplied };
+}
+
+/**
+ * Number of statements pg_restore tried and failed. One "could not execute
+ * query" block per statement; comparing it with parseConstraintFailures()
+ * proves that NOTHING except foreign keys failed — a dump that also broke an
+ * index or a function must never ride through on the FK exception.
+ */
+export function countFailedStatements(stderr) {
+  return (String(stderr ?? '').match(/pg_restore: error: could not execute query/g) ?? []).length;
 }
 
 /**
