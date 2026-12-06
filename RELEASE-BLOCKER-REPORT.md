@@ -7,7 +7,48 @@
 - **Disposable-PostgreSQL gate (`f88fa6c`).** `scripts/local-pg/run-integration-tests.mjs` now runs its 15 suites one file at a time. They share one database, and `subscription-billing` replays the migration that recomputes every account's subscription from its restaurants; with parallel workers that re-trialed an expired fixture inside `restaurant-account-link` and failed intermittently (2, then 1, then 0 failures across identical runs). Three consecutive runs after the change: 246/246, exit 0 each.
 - **Checks run today, local only (2026-12-06, commit `e6863c8`):** `npx vitest run` 3,127 passed / 255 skipped / 0 failed; `npx tsc --noEmit` clean; `npm run lint` (whole repo) clean; `npm run build` compiles with exit 0 when the production Supabase variables are unset — with them set the deployment-isolation guard refuses the build, by design; browser at 390 and 1280 on `/dashboard/settings` (demo mode, no database) — all nine sections render, interactive, no console errors or overflow. The disabled Save buttons read as low-contrast, which is the disabled styling, not a contrast defect.
 - **Not checked / unchanged:** no settings save has been exercised against a hosted database or staging and no hosted E2E was run, so release status stays **NO-GO** pending the hosted evidence listed below. Migrations `20261205000100` and `20261205000200` remain checked in and unapplied to any hosted database.
+## 2026-12-06 — Orphan rows kept as a documented exception; restore rehearsal passes
 
+- **Decision (owner, 2026-12-06): option (a).** The 2 orphan `item_variants`
+  and 18 orphan `order_items` rows stay in the database as a documented,
+  audited exception. Nothing was deleted; no Production data was touched.
+- **Mechanism:** `scripts/backup/integrity-exceptions.json` is the
+  machine-checked record (constraint, row cap, reason, evidence run). The
+  restore step passes only when every failed statement is one of those
+  constraints and within its cap; a NOT VALID constraint in the restored
+  database must also be listed there. Undocumented damage, growth past a cap,
+  a non-foreign-key failure, or a missing/malformed record all still fail
+  closed. `restore-logical.mjs`, `verify-restored-db.mjs`,
+  `lib-integrity-audit.mjs`; runbook: `docs/backup-restore-runbook.md`.
+- **Evidence — restore rehearsal PASS.** Run
+  [47611256122](https://github.com/aryanp685/autodine/actions/runs/47611256122)
+  on `be20ce8`: job "download -> restore (disposable) -> verify -> cleanup"
+  **success**. The previous run (47549415118) failed at the restore step with
+  exactly 3 foreign-key failures (2 `item_variants`, 18 `order_items` twice).
+  The workflow has no `continue-on-error`, so success means the restore and
+  verification steps both exited 0 through the documented-exception path.
+  Limitation: the run's log and `restore-audit.json` artifact could not be
+  downloaded (GitHub serves them from `productionresultssa0.blob…`, which was
+  not approved in time), so the JSON verdict is not quoted here.
+- **Tests:** `npm run test:dr` — 85 tests, 77 passed, 8 skipped, 0 failed
+  (8 new exception-record tests, including the shipped record itself).
+- **`scripts/backup/b2-owner-checklist.test.mjs` is no longer red.** It skips
+  the checklist assertions when the owner checklist is not published, and its
+  four code/workflow assertions run; it is now part of `test:dr`.
+- **Performance sample (2026-12-06, read-only, no load):** 10 sequential reads
+  of `https://autodine.in/` from this workspace — TTFB 0.30–0.38 s warm
+  (0.80 s first request), total 0.67–0.92 s, HTML 429,552 B,
+  `x-vercel-cache: MISS`, `cache-control: private, no-cache, no-store`.
+  `/cookies` 77,006 B at 0.27 s TTFB; `/api/health` 50 B at 0.65 s first.
+  This does **not** clear the performance gate: one vantage point, no
+  concurrency, no measurement of `/menu/<slug>` or the staff screens. It does
+  show the landing page is never CDN-cached.
+- **Staging (project `juwyhslzchjevqkdvwjm`): still blocked.** The Vault
+  Supabase access token reaches only project `rbkqvvzfyzdzismhoozy` (paidflow)
+  and returns HTTP 403 on the AutoDine staging project, so even read-only
+  catalog inspection is impossible from here. Needs a token from an account in
+  the AutoDine organisation, or a reset staging database password. DDL on
+  staging remains gated as before.
 ## 2026-12-05 (evening) — Orphan rows are leftovers, not financial history; auth chain confirmed
 
 Supersedes the "Repair needs explicit owner approval" options list in the section below where it says the 9 orders could be rebuilt from the counter ledger.
