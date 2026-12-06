@@ -383,9 +383,15 @@ export async function saveCouponAction(formData: FormData): Promise<void> {
   }
 
   const validUntilRaw = String(formData.get('validUntil') ?? '').trim();
-  const validUntil = validUntilRaw ? new Date(`${validUntilRaw}T23:59:59+05:30`).toISOString() : null;
-  if (validUntilRaw && Number.isNaN(Date.parse(validUntil ?? ''))) {
-    fail('Choose a valid expiry date or leave it blank.');
+  let validUntil: string | null = null;
+  if (validUntilRaw) {
+    // Parse before serialising: `toISOString()` throws on an invalid date, and
+    // a thrown RangeError is a stack trace instead of the sentence below.
+    const parsedUntil = new Date(`${validUntilRaw}T23:59:59+05:30`);
+    if (Number.isNaN(parsedUntil.getTime())) {
+      fail('Choose a valid expiry date or leave it blank.');
+    }
+    validUntil = parsedUntil.toISOString();
   }
 
   const description = String(formData.get('description') ?? '').trim().slice(0, 120);
