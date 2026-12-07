@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { OwnerFrame } from '@/components/owner/OwnerFrame';
-import { WriteLockContext } from '@/components/owner/write-lock';
+import { WriteLockProvider } from '@/components/owner/write-lock';
 import type { DashboardSection } from '@/components/shell-links';
 import type { OutletBar } from '@/lib/outlets';
 import { RouteSkeleton } from '@/components/RouteSkeleton';
@@ -81,7 +81,7 @@ export function OwnerPage({
    */
   return (
     <OwnerFrame active={active} outlet={outlet} signOut={signOut} wide={wide}>
-      <WriteLockContext.Provider value={locked}>{children}</WriteLockContext.Provider>
+      <WriteLockProvider locked={locked}>{children}</WriteLockProvider>
     </OwnerFrame>
   );
 }

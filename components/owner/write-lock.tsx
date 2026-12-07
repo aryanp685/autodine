@@ -14,9 +14,18 @@
  * other screen is unchanged by this file existing.
  */
 
-import { createContext, useContext } from 'react';
+import { createContext, useContext, type ReactNode } from 'react';
 
 export const WriteLockContext = createContext(false);
+
+/**
+ * The provider has to live in this client module: a context object is
+ * `undefined` when a server component tries to render `.Provider` from a
+ * `'use client'` file (which took the menu page down once).
+ */
+export function WriteLockProvider({ locked, children }: { locked: boolean; children: ReactNode }) {
+  return <WriteLockContext.Provider value={locked}>{children}</WriteLockContext.Provider>;
+}
 
 export function useWriteLocked(): boolean {
   return useContext(WriteLockContext);
