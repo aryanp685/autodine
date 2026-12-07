@@ -335,42 +335,39 @@ export function OrdersScreen({
           <Link
             href={href(rangeKey, 'open', query, dates)}
             className="ledger-stat"
-            aria-label="In service"
-            aria-describedby="orders-stat-open-note"
           >
             <div className="staff-kpi-row">
               <KpiIcon name="receipt" tone="forest" />
               <div className="staff-kpi-body">
-                <span className="ledger-stat-label">In service</span>
+                <span className="ledger-stat-label">In service</span>{' '}
                 <strong className="ledger-stat-value tnum">{openCount}</strong>
+                {/* The name comes from the content, not an aria-label: the
+                    label and number are separate nodes, and an override that
+                    named only the label dropped the count. The explicit spaces
+                    keep the computed name "In service 4 open orders" instead of
+                    "In service4open orders". */}
+                <span className="sr-only">open orders</span>
               </div>
             </div>
             <KpiWave tone="green" variant="a" id="ord-wave-open" />
-            <span id="orders-stat-open-note" className="sr-only">
-              {openCount} open orders
-            </span>
           </Link>
           <Link
             href={href(rangeKey, 'delayed', query, dates)}
             className="ledger-stat"
             data-tone={delayedCount > 0 ? 'due' : undefined}
-            aria-label="Needs attention"
-            aria-describedby="orders-stat-delayed-note"
           >
             <div className="staff-kpi-row">
               <KpiIcon name="alert" tone={delayedCount > 0 ? 'due' : 'orange'} />
               <div className="staff-kpi-body">
-                <span className="ledger-stat-label">Needs attention</span>
+                <span className="ledger-stat-label">Needs attention</span>{' '}
                 <strong className="ledger-stat-value tnum">{delayedCount}</strong>
                 {delayedCount > 0 ? (
                   <span className="ledger-stat-note">delayed</span>
                 ) : null}
+                <span className="sr-only">delayed or not yet acknowledged</span>
               </div>
             </div>
             <KpiWave tone="orange" variant="b" id="ord-wave-delayed" />
-            <span id="orders-stat-delayed-note" className="sr-only">
-              {delayedCount} delayed or unacknowledged
-            </span>
           </Link>
           {canViewFinance ? (
             <div
@@ -399,39 +396,31 @@ export function OrdersScreen({
               href={href(rangeKey, 'settled', query, dates)}
               className="ledger-stat"
               data-tone="calm"
-              aria-label="Paid at counter"
-              aria-describedby="orders-stat-settled-note"
             >
               <div className="staff-kpi-row">
                 <KpiIcon name="check" tone="orange" />
                 <div className="staff-kpi-body">
-                  <span className="ledger-stat-label">Paid at counter</span>
+                  <span className="ledger-stat-label">Paid at counter</span>{' '}
                   <strong className="ledger-stat-value tnum">{settledCount}</strong>
+                  <span className="sr-only">settled at the counter</span>
                 </div>
               </div>
               <KpiWave tone="orange" variant="d" id="ord-wave-settled" />
-              <span id="orders-stat-settled-note" className="sr-only">
-                {settledCount} settled at the counter
-              </span>
             </Link>
           ) : (
             <Link
               href={href(rangeKey, 'cancelled', query, dates)}
               className="ledger-stat"
-              aria-label="Cancelled"
-              aria-describedby="orders-stat-cancelled-note"
             >
               <div className="staff-kpi-row">
                 <KpiIcon name="eyeOff" tone="pine" />
                 <div className="staff-kpi-body">
-                  <span className="ledger-stat-label">Cancelled</span>
+                  <span className="ledger-stat-label">Cancelled</span>{' '}
                   <strong className="ledger-stat-value tnum">{cancelledCount}</strong>
+                  <span className="sr-only">cancelled orders</span>
                 </div>
               </div>
               <KpiWave tone="orange" variant="d" id="ord-wave-cancelled" />
-              <span id="orders-stat-cancelled-note" className="sr-only">
-                {cancelledCount} cancelled
-              </span>
             </Link>
           )}
         </section>
@@ -506,24 +495,34 @@ export function OrdersScreen({
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
-            {visibleFilters.map((f) => (
-              <Link
-                key={f.key}
-                href={href(rangeKey, f.key, query, dates)}
-                aria-current={activeFilter === f.key ? 'true' : undefined}
-                className={`${chipClass(activeFilter === f.key)} gap-1.5`}
-              >
-                {f.label}
-                <span
-                  className={[
-                    'tnum text-[11.5px]',
-                    activeFilter === f.key ? 'text-[var(--p-on-ink)] opacity-80' : 'text-gink-46',
-                  ].join(' ')}
+            {/* Phones get one scrolling row of status chips instead of three
+                wrapped rows: the wrapped version pushed the first order ticket
+                below a 390x844 fold, and settling a bill is what this screen is
+                for. Focus still scrolls each chip into view as Tab moves. */}
+            <div
+              role="group"
+              aria-label="Filter orders by status"
+              className="-mx-1 flex flex-nowrap items-center gap-1.5 overflow-x-auto px-1 py-0.5 [scrollbar-width:thin] sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:py-0"
+            >
+              {visibleFilters.map((f) => (
+                <Link
+                  key={f.key}
+                  href={href(rangeKey, f.key, query, dates)}
+                  aria-current={activeFilter === f.key ? 'true' : undefined}
+                  className={`${chipClass(activeFilter === f.key)} shrink-0 gap-1.5`}
                 >
-                  {filterCounts[f.key]}
-                </span>
-              </Link>
-            ))}
+                  {f.label}
+                  <span
+                    className={[
+                      'tnum text-[11.5px]',
+                      activeFilter === f.key ? 'text-[var(--p-on-ink)] opacity-80' : 'text-gink-46',
+                    ].join(' ')}
+                  >
+                    {filterCounts[f.key]}
+                  </span>
+                </Link>
+              ))}
+            </div>
 
             <form
               method="get"
@@ -603,7 +602,7 @@ export function OrdersScreen({
                         const outstanding = Math.max(0, (order.totalPaise ?? 0) - (order.paidPaise ?? 0));
                         const cancelled = order.prepStatus === 'cancelled';
                         return (
-                          <Tr key={order.id} className={cancelled ? 'opacity-55' : undefined}>
+                          <Tr key={order.id} className={cancelled ? 'bg-paper-deep' : undefined}>
                             <Td className="tnum whitespace-nowrap text-gink-64">
                               {dateTimeInZone(timezone, order.placedAt)}
                             </Td>
@@ -785,7 +784,7 @@ export function OrdersScreen({
                   const outstanding = Math.max(0, (order.totalPaise ?? 0) - (order.paidPaise ?? 0));
                   const cancelled = order.prepStatus === 'cancelled';
                   return (
-                    <li key={order.id} className={['px-4 py-3', cancelled ? 'opacity-55' : ''].join(' ')}>
+                    <li key={order.id} className={['px-4 py-3', cancelled ? 'bg-paper-deep' : ''].join(' ')}>
                       <div className="flex items-baseline justify-between gap-3">
                         <span className="text-[13px] font-semibold text-gink">
                           {live && !blocked ? (
@@ -921,7 +920,7 @@ export function OrdersScreen({
                 {orders.length > 0 && narrowed ? (
                   <Link
                     href={href(rangeKey, 'all', '', dates)}
-                    className="mt-2 inline-block text-[12.5px] font-medium text-[var(--p-accent)] underline decoration-[color-mix(in_oklab,var(--p-accent)_35%,transparent)] underline-offset-2 hover:decoration-[var(--p-accent)]"
+                    className="mt-2 inline-block text-[12.5px] font-medium text-[var(--p-accent-deep)] underline decoration-[color-mix(in_oklab,var(--p-accent-deep)_35%,transparent)] underline-offset-2 hover:decoration-[var(--p-accent-deep)]"
                   >
                     Show all {orders.length} in this range
                   </Link>

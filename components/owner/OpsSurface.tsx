@@ -40,7 +40,9 @@ export const OPS_SURFACE_STYLE: CSSProperties = {
   '--p-ink': '#172b23',
   '--p-ink-80': 'rgba(23, 43, 35, 0.86)',
   '--p-ink-64': 'rgba(23, 43, 35, 0.72)',
-  '--p-ink-46': 'rgba(23, 43, 35, 0.58)',
+  /* 0.68, not 0.58: this ink carries 11.5px table captions on white and on
+     paper, where 0.58 measured 3.8:1. 0.68 measures 5.2:1 on either. */
+  '--p-ink-46': 'rgba(23, 43, 35, 0.68)',
   '--p-ink-28': 'rgba(23, 43, 35, 0.36)',
   '--p-ink-12': 'rgba(23, 43, 35, 0.14)',
   '--p-ink-07': 'rgba(23, 43, 35, 0.065)',

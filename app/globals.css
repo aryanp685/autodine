@@ -1307,6 +1307,23 @@ select::-ms-expand { display: none; }
 }
 .shell-field::-webkit-search-decoration { display: none; }
 
+/* The pill that holds it, not the input, is what lights up. This lives here
+   rather than in the component's class string because the `focus-within:`
+   utilities it used to carry never resolved (Tailwind read the arbitrary
+   `ring-[var(--p-accent-deep)]` as a width, so the ring stayed transparent and
+   the pill never changed colour): the control had no visible focus at all. */
+.shell-search {
+  transition:
+    background-color 160ms var(--o-ease),
+    box-shadow 160ms var(--o-ease);
+}
+.shell-search:focus-within {
+  background: var(--p-card);
+  box-shadow:
+    var(--p-shadow-1),
+    0 0 0 2px var(--p-accent-deep);
+}
+
 /* ---- a file picker -----------------------------------------------------
    Picking a file and sending it are two steps, but they must not look like two
    competing buttons. The upload control is in the DOM from the first paint (so
@@ -4744,7 +4761,9 @@ a.ledger-stat:focus-visible { outline: 2px solid var(--overview-color-38); outli
   --p-ink: #172b23;
   --p-ink-80: rgba(23, 43, 35, 0.86);
   --p-ink-64: rgba(23, 43, 35, 0.72);
-  --p-ink-46: rgba(23, 43, 35, 0.58);
+  /* 0.68, not 0.58: this ink carries 11.5px table captions on white and on
+     paper, where 0.58 measured 3.8:1. 0.68 measures 5.2:1 on either. */
+  --p-ink-46: rgba(23, 43, 35, 0.68);
   --p-ink-28: rgba(23, 43, 35, 0.36);
   --p-ink-12: rgba(23, 43, 35, 0.14);
   --p-ink-07: rgba(23, 43, 35, 0.065);
@@ -4781,7 +4800,7 @@ a.ledger-stat:focus-visible { outline: 2px solid var(--overview-color-38); outli
   --p-ink: #172b23 !important;
   --p-ink-80: rgba(23, 43, 35, 0.86) !important;
   --p-ink-64: rgba(23, 43, 35, 0.72) !important;
-  --p-ink-46: rgba(23, 43, 35, 0.58) !important;
+  --p-ink-46: rgba(23, 43, 35, 0.68) !important;
   --p-accent: #e87516 !important;
   --p-accent-strong: #d4640d !important;
   --p-accent-soft: #fff1e6 !important;
