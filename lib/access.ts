@@ -27,6 +27,26 @@ export type RestaurantEntitlement = {
   outlets?: OutletEntitlement;
 };
 
+/**
+ * Why a signed-in member cannot change the menu, or null when they can.
+ *
+ * Mirrors the database exactly: `items`/`categories`/`menus` write policies
+ * require an owner or manager (`has_restaurant_role`) AND a writable account
+ * (`restaurant_can_write`). Used by the editor (to disable its forms and name
+ * the reason) and by its server actions (so a refused write reads as a
+ * sentence, not as "new row violates row-level security policy"). An unreadable
+ * entitlement counts as writable: the database still decides, and a failed
+ * status read must not lock an owner out.
+ */
+export function writeLockReason(
+  role: string | null | undefined,
+  entitlement: Pick<RestaurantEntitlement, 'canWrite'> | null | undefined
+): 'role' | 'plan' | null {
+  if (role !== 'owner' && role !== 'manager') return 'role';
+  if (entitlement && !entitlement.canWrite) return 'plan';
+  return null;
+}
+
 /** Detailed billing state, returned only to Owner/Manager. */
 export type RestaurantAccess = RestaurantEntitlement & {
   /** 'trial' | 'starter' | 'professional' | 'business', or anything the DB says. */

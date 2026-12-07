@@ -59,6 +59,7 @@ function data(over: Partial<MenuEditorData> = {}): MenuEditorData {
     menus: [{ id: 'm-1', name: 'Main menu', published: false, categoryCount: 0 }],
     items: [],
     categories: [],
+    readOnlyReason: null,
     ...over,
   };
 }

@@ -31,6 +31,7 @@
 
 import { useFormStatus } from 'react-dom';
 import { btn, type BtnSize, type BtnTone } from '@/components/owner/chrome';
+import { useWriteLocked } from '@/components/owner/write-lock';
 
 export function SubmitButton({
   children,
@@ -57,11 +58,12 @@ export function SubmitButton({
   className?: string;
 } & Omit<React.ComponentProps<'button'>, 'type' | 'className' | 'children' | 'disabled'>) {
   const { pending } = useFormStatus();
+  const locked = useWriteLocked();
 
   return (
     <button
       type="submit"
-      disabled={disabled || pending}
+      disabled={disabled || pending || locked}
       aria-busy={pending || undefined}
       className={(bare ? className : `${btn(tone, size)} ${className}`).trim()}
       {...rest}

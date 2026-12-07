@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { OwnerFrame } from '@/components/owner/OwnerFrame';
+import { WriteLockContext } from '@/components/owner/write-lock';
 import type { DashboardSection } from '@/components/shell-links';
 import type { OutletBar } from '@/lib/outlets';
 import { RouteSkeleton } from '@/components/RouteSkeleton';
@@ -53,6 +54,7 @@ export function OwnerPage({
   signOut,
   children,
   wide = false,
+  locked = false,
 }: {
   active?: DashboardSection;
   outlet?: OutletBar | null;
@@ -60,6 +62,12 @@ export function OwnerPage({
   children: ReactNode;
   /** Report tables need the full width; a settings form does not. */
   wide?: boolean;
+  /**
+   * This page may not save (wrong role, or the account's plan gate is closed).
+   * Every SubmitButton/ConfirmSubmit inside disables itself. A display hint:
+   * the database still refuses the write.
+   */
+  locked?: boolean;
 }) {
   /*
    * WHOSE JOB IS THE FRAME
@@ -73,7 +81,7 @@ export function OwnerPage({
    */
   return (
     <OwnerFrame active={active} outlet={outlet} signOut={signOut} wide={wide}>
-      {children}
+      <WriteLockContext.Provider value={locked}>{children}</WriteLockContext.Provider>
     </OwnerFrame>
   );
 }
