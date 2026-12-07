@@ -11,6 +11,7 @@ import {
   type DiscoveredBridgePrinter,
 } from '@/lib/print-bridge';
 import type { PrinterSummary } from '@/lib/db/printers';
+import { KOT_STATIONS, kotStationLabel } from '@/lib/kot';
 import {
   deletePrinterAction,
   reportPrinterStatusAction,
@@ -27,6 +28,7 @@ type Props = {
 
 const ROLE_LABEL: Record<PrinterSummary['role'], string> = {
   counter: 'Counter',
+  kitchen: 'Kitchen',
   office: 'Office',
   bar: 'Bar / Pass',
   other: 'Other',
@@ -272,6 +274,8 @@ export function PrintingDevicesPanel({ printers, canEdit, live, restaurantName }
                       {printer.status === 'connected' ? 'Connected' : printer.status === 'offline' ? 'Offline' : 'Untested'}
                     </Tag>
                     {printer.isDefault ? <Tag tone="live">Default</Tag> : null}
+                    {printer.stationKey ? <Tag tone="neutral">{kotStationLabel(printer.stationKey)}</Tag> : null}
+                    {printer.autoPrintKot ? <Tag tone="live">Auto KOT</Tag> : null}
                     {printer.autoPrintOnClose ? <Tag tone="neutral">Auto-print on close</Tag> : null}
                   </div>
                   <p className="mt-0.5 mb-0 text-[11.5px] text-gink-46">
@@ -315,7 +319,7 @@ export function PrintingDevicesPanel({ printers, canEdit, live, restaurantName }
         )}
 
         <form action={savePrinterAction} className="flex flex-col gap-4 border-t border-hair pt-4">
-          <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
             <Field label="Printer name" htmlFor="printer-name" hint="For example: Counter 80mm">
               <input
                 id="printer-name"
@@ -331,9 +335,20 @@ export function PrintingDevicesPanel({ printers, canEdit, live, restaurantName }
             <Field label="Area" htmlFor="printer-role">
               <select id="printer-role" name="role" className={inputClass} defaultValue="counter" disabled={disabled}>
                 <option value="counter">Counter / Billing</option>
-                <option value="office">Office / Back desk</option>
-                <option value="bar">Bar / Service pass</option>
+                <option value="kitchen">Kitchen (KOT)</option>
+                <option value="bar">Bar / Pass</option>
+                <option value="office">Office</option>
                 <option value="other">Other</option>
+              </select>
+            </Field>
+            <Field label="KOT station" htmlFor="printer-station">
+              <select id="printer-station" name="stationKey" className={inputClass} defaultValue="" disabled={disabled}>
+                <option value="">All stations</option>
+                {KOT_STATIONS.map((s) => (
+                  <option key={s.key} value={s.key}>
+                    {s.label}
+                  </option>
+                ))}
               </select>
             </Field>
             <Field label="Printer format" htmlFor="printer-type">
@@ -448,6 +463,10 @@ export function PrintingDevicesPanel({ printers, canEdit, live, restaurantName }
             <label className="inline-flex items-center gap-2">
               <input type="checkbox" name="autoPrintOnClose" defaultChecked disabled={disabled} />
               Auto-print bill when session closes
+            </label>
+            <label className="inline-flex items-center gap-2">
+              <input type="checkbox" name="autoPrintKot" disabled={disabled || printerType !== 'thermal'} />
+              Auto-print new KOT
             </label>
           </div>
 

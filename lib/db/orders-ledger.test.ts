@@ -167,7 +167,8 @@ describe('getOrdersScreenData', () => {
     });
     expect(ordersQuery?.order).toEqual({ column: 'placed_at', ascending: false });
     expect(ordersQuery?.limit).toBe(REPORT_ORDER_LIMIT + 1);
-    expect(fake.calls.map((call) => call.table)).toEqual(['orders', 'dining_tables']);
+    expect(fake.calls.map((call) => call.table)).toEqual(['orders', 'dining_tables', 'kitchen_tickets']);
+    expect(fake.calls[2]?.selection).not.toMatch(/price|paise|tax|total|payment/i);
     expect(fake.rpc).not.toHaveBeenCalled();
     expect(mocks.reportLoader).not.toHaveBeenCalled();
   });
@@ -243,12 +244,15 @@ describe('getOrdersScreenData', () => {
       canExport: true,
       orders: [fullOrder],
     });
-    expect(fake.calls).toHaveLength(1);
+    expect(fake.calls.map((c) => c.table)).toEqual(['orders', 'kitchen_tickets']);
     expect(fake.calls[0]).toMatchObject({
       table: 'orders',
       selection: 'id, updated_at, hold_required, confirmed_at, kitchen_announcement_status',
     });
     expect(fake.calls[0]?.filters).toContainEqual({
+      method: 'eq', column: 'restaurant_id', value: 'restaurant-1',
+    });
+    expect(fake.calls[1]?.filters).toContainEqual({
       method: 'eq', column: 'restaurant_id', value: 'restaurant-1',
     });
   });

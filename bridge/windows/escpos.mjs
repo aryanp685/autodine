@@ -147,6 +147,114 @@ export function encodeEscPosReceipt(job) {
   return Buffer.concat(chunks);
 }
 
+/**
+ * Pure ESC/POS binary encoder for AutoDine KOT slips (58mm / 80mm).
+ * Intentionally carries ZERO prices, taxes, or payment details.
+ */
+export function encodeEscPosKot(job) {
+  const cols = job?.widthMm === 58 ? 32 : 48;
+  const sep = '-'.repeat(cols);
+  const dbl = '='.repeat(cols);
+  const chunks = [];
+
+  const toAscii = (str) => String(str ?? '').replace(/[^\x20-\x7e]/g, ' ').trim();
+  const text = (str) => chunks.push(Buffer.from(`${str}\n`, 'ascii'));
+  const raw = (bytes) => chunks.push(Buffer.from(bytes));
+
+  // Initialize printer
+  raw([ESC, 0x40]);
+
+  if (job.isReprint) {
+    raw([ESC, 0x61, 0x01, ESC, 0x45, 0x01]);
+    text(`*** REPRINT #${Math.max(2, Number(job.copyNumber ?? 2))} ***`);
+    raw([ESC, 0x45, 0x00, ESC, 0x61, 0x00]);
+  }
+
+  const typeBanner =
+    job.ticketType === 'void'
+      ? '** CANCEL KOT **'
+      : job.ticketType === 'modified'
+        ? '** MODIFIED KOT **'
+        : job.ticketType === 'addon'
+          ? '** ADD-ON KOT **'
+          : '** NEW KOT **';
+
+  raw([ESC, 0x61, 0x01, ESC, 0x45, 0x01]);
+  // Double height + bold for instant pass legibility
+  raw([GS, 0x21, 0x01]);
+  text(typeBanner);
+  raw([GS, 0x21, 0x00]);
+  if (job.stationLabel) {
+    text(`[ ${toAscii(job.stationLabel).toUpperCase()} ]`.slice(0, cols));
+  }
+  raw([ESC, 0x45, 0x00, ESC, 0x61, 0x00]);
+  text(dbl);
+
+  raw([ESC, 0x45, 0x01]);
+  text(padRow(toAscii(job.kotCode || 'KOT'), `Ord: ${toAscii(job.orderCode || '')}`, cols));
+  const tbl = toAscii(job.tableLabel || 'Counter');
+  const ch = toAscii(job.channelLabel || '');
+  text(padRow(ch && ch !== tbl ? `${tbl} (${ch})` : tbl, toAscii(job.createdAtLabel || ''), cols));
+  raw([ESC, 0x45, 0x00]);
+  text(sep);
+
+  for (const item of job.items ?? []) {
+    const delta = Number(item.qtyDelta ?? 0);
+    const absQty = Math.abs(delta);
+    const qtyPrefix =
+      job.ticketType === 'void'
+        ? `CANCEL ${absQty}x`
+        : job.ticketType === 'modified'
+          ? delta > 0
+            ? `+${absQty}x`
+            : `-${absQty}x`
+          : `${absQty}x`;
+    const vegTag = item.isVeg === true ? ' [V]' : item.isVeg === false ? ' [NV]' : '';
+    const removeTag = job.ticketType === 'modified' && delta < 0 ? ' (REMOVE)' : '';
+    const lineText = `${qtyPrefix} ${toAscii(item.name)}${vegTag}${removeTag}`;
+
+    raw([ESC, 0x45, 0x01]);
+    // Wrap long dish lines cleanly at column width
+    for (let i = 0; i < lineText.length; i += cols) {
+      text(lineText.slice(i, i + cols));
+    }
+    raw([ESC, 0x45, 0x00]);
+
+    const mods = [item.variant, ...(Array.isArray(item.addons) ? item.addons : [])]
+      .map(toAscii)
+      .filter(Boolean)
+      .join(', ');
+    if (mods) {
+      const modLine = `   (${mods})`;
+      for (let i = 0; i < modLine.length; i += cols) {
+        text(modLine.slice(i, i + cols));
+      }
+    }
+  }
+
+  text(sep);
+  if (job.note && toAscii(job.note)) {
+    raw([ESC, 0x45, 0x01]);
+    const noteText = `NOTE: ${toAscii(job.note)}`;
+    for (let i = 0; i < noteText.length; i += cols) {
+      text(noteText.slice(i, i + cols));
+    }
+    raw([ESC, 0x45, 0x00]);
+    text(sep);
+  }
+
+  if (job.restaurantName) {
+    raw([ESC, 0x61, 0x01]);
+    text(toAscii(job.restaurantName).slice(0, cols));
+    raw([ESC, 0x61, 0x00]);
+  }
+  raw([LF, LF, LF]);
+
+  // Partial cut (GS V 66 0)
+  raw([GS, 0x56, 0x42, 0x00]);
+  return Buffer.concat(chunks);
+}
+
 export function encodeTestSlip(paperWidth = '80mm', restaurantName = 'AutoDine') {
   return encodeEscPosReceipt({
     invoiceId: 'test-print',

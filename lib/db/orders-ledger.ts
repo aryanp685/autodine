@@ -9,6 +9,8 @@
  */
 
 import { getStaffContextDetailed } from './staff';
+import { loadKotRefsForOrders } from './kot';
+import type { KotCompactRef } from '@/lib/kot';
 import {
   normalizeKotHandoffStatus,
   type KotHandoffStatus,
@@ -35,6 +37,7 @@ export type OrderLedgerSafeRow = Pick<
   kitchenAnnouncementStatus?: string | null;
   kotHandoffStatus?: KotHandoffStatus;
   kotHandoffRef?: string | null;
+  kots?: KotCompactRef[];
 };
 
 /** Full finance fields are present only for Owner/Manager report-backed rows. */
@@ -137,10 +140,19 @@ export async function getOrdersScreenData(
         });
       }
     }
+    const kotsByOrder = await loadKotRefsForOrders(
+      context.supabase,
+      context.restaurantId,
+      report.report.orders.map((o) => o.id),
+    );
     return {
       timezone: report.timezone,
       range: report.range,
-      orders: report.report.orders.map((order) => ({ ...order, ...operationalState.get(order.id) })),
+      orders: report.report.orders.map((order) => ({
+        ...order,
+        ...operationalState.get(order.id),
+        ...(kotsByOrder.has(order.id) ? { kots: kotsByOrder.get(order.id) } : {}),
+      })),
       ordersTruncated: report.ordersTruncated,
       canViewFinance: true,
       canExport: true,
@@ -227,6 +239,12 @@ export async function getOrdersScreenData(
     for (const table of tables ?? []) tableLabels.set(table.id, table.label);
   }
 
+  const kotsByOrder = await loadKotRefsForOrders(
+    supabase,
+    restaurantId,
+    selected.map((o) => o.id),
+  );
+
   return {
     timezone,
     range,
@@ -236,6 +254,7 @@ export async function getOrdersScreenData(
       placedAt: order.placed_at,
       prepStatus: order.prep_status,
       tableLabel: order.table_id ? (tableLabels.get(order.table_id) ?? null) : null,
+      ...(kotsByOrder.has(order.id) ? { kots: kotsByOrder.get(order.id) } : {}),
       ...(modeA
         ? {
             kotHandoffStatus: normalizeKotHandoffStatus(order.kot_handoff_status),

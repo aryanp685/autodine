@@ -76,6 +76,7 @@ const INTEGRATION_SUITES = [
   'lib/db/subscription-billing.integration.test.ts',
   'lib/db/kitchen-read-index.integration.test.ts',
   'lib/db/kitchen-sold-out.integration.test.ts',
+  'lib/db/kot.integration.test.ts',
   'lib/db/notification-outbox.integration.test.ts',
 ];
 

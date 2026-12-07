@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
-import { encodeEscPosReceipt } from './escpos.mjs';
+import { encodeEscPosKot, encodeEscPosReceipt } from './escpos.mjs';
 import { createPrintBridgeServer } from './server.mjs';
 
 function makeTmpDir() {
@@ -164,9 +164,106 @@ describe('AutoDine Windows Print Bridge', () => {
       assert.equal(status, 'completed');
       assert.equal(dispatchCount, 2); // 1 failed + 1 retry succeeded
       assert.equal(printedBuffers.length, 1);
+
+      // 6. POST /print-kot queues, deduplicates, and prints zero-price KOT bytes
+      const kotBody = JSON.stringify({
+        ticketId: 'kot-001',
+        kotCode: 'KOT-014A',
+        ticketType: 'addon',
+        stationKey: 'tandoor',
+        stationLabel: 'Tandoor',
+        orderCode: 'AD-402',
+        tableLabel: 'Table 5',
+        channelLabel: 'Dine-in',
+        restaurantName: 'Test Kitchen',
+        createdAtLabel: '8:15 pm',
+        note: 'Extra spicy',
+        widthMm: 80,
+        isReprint: false,
+        copyNumber: 1,
+        items: [
+          { name: 'Garlic Naan', qtyDelta: 2, variant: null, addons: ['Extra Butter'], isVeg: true },
+        ],
+      });
+      const k1 = await fetch(`${base}/print-kot`, {
+        method: 'POST',
+        headers: {
+          Origin: 'https://autodine-preview.vercel.app',
+          'content-type': 'application/json',
+          'x-autodine-bridge-token': pairingToken,
+          'idempotency-key': 'kot:kot-001:copy-1',
+        },
+        body: kotBody,
+      });
+      assert.equal(k1.status, 202);
+      const kj1 = await k1.json();
+
+      const kDup = await fetch(`${base}/print-kot`, {
+        method: 'POST',
+        headers: {
+          Origin: 'https://autodine-preview.vercel.app',
+          'content-type': 'application/json',
+          'x-autodine-bridge-token': pairingToken,
+          'idempotency-key': 'kot:kot-001:copy-1',
+        },
+        body: kotBody,
+      });
+      const kjDup = await kDup.json();
+      assert.equal(kjDup.jobId, kj1.jobId);
+      assert.equal(kjDup.deduplicated, true);
+
+      let kotStatus = 'queued';
+      for (let i = 0; i < 20; i += 1) {
+        await new Promise((r) => setTimeout(r, 100));
+        const jr = await fetch(`${base}/jobs/${kj1.jobId}`, {
+          headers: { 'x-autodine-bridge-token': pairingToken },
+        });
+        const jj = await jr.json();
+        kotStatus = jj.status;
+        if (kotStatus === 'completed' || kotStatus === 'failed') break;
+      }
+      assert.equal(kotStatus, 'completed');
+      const kotAscii = printedBuffers[1].toString('ascii');
+      assert.ok(kotAscii.includes('** ADD-ON KOT **'));
+      assert.ok(kotAscii.includes('[ TANDOOR ]'));
+      assert.ok(kotAscii.includes('KOT-014A'));
+      assert.ok(kotAscii.includes('2x Garlic Naan [V]'));
+      assert.ok(kotAscii.includes('(Extra Butter)'));
+      assert.ok(kotAscii.includes('NOTE: Extra spicy'));
+      assert.ok(!kotAscii.includes('GST') && !kotAscii.includes('TOTAL'));
     } finally {
       server.close();
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
+  });
+
+  it('encodes 58mm modified & reprint KOT slips with REMOVE deltas, zero prices, and partial cut', () => {
+    const buf = encodeEscPosKot({
+      ticketId: 'kot-002',
+      kotCode: 'KOT-015',
+      ticketType: 'modified',
+      stationKey: 'kitchen',
+      stationLabel: 'Main Kitchen',
+      orderCode: 'AD-403',
+      tableLabel: 'Table 2',
+      channelLabel: 'Dine-in',
+      restaurantName: 'Spice House',
+      createdAtLabel: '8:30 pm',
+      widthMm: 58,
+      isReprint: true,
+      copyNumber: 2,
+      items: [
+        { name: 'Paneer Tikka', qtyDelta: 1, variant: 'Full', addons: [], isVeg: true },
+        { name: 'Dal Makhani', qtyDelta: -2, variant: null, addons: [], isVeg: true },
+      ],
+    });
+    const ascii = buf.toString('ascii');
+    assert.ok(ascii.includes('*** REPRINT #2 ***'));
+    assert.ok(ascii.includes('** MODIFIED KOT **'));
+    assert.ok(ascii.includes('[ MAIN KITCHEN ]'));
+    assert.ok(ascii.includes('+1x Paneer Tikka [V]'));
+    assert.ok(ascii.includes('-2x Dal Makhani [V] (REMOVE)'));
+    // Ends with partial cut GS V 66 0
+    assert.deepEqual([...buf.subarray(buf.length - 4)], [0x1d, 0x56, 0x42, 0x00]);
   });
 });

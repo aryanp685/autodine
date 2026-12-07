@@ -22,6 +22,7 @@ import { DASHBOARD_LINKS } from '@/components/shell-links';
 const ROUTES: Record<string, { dir: string; key: string }> = {
   overview: { dir: 'app/(staff)/dashboard', key: 'overview' },
   orders: { dir: 'app/(staff)/dashboard/orders', key: 'orders' },
+  kot: { dir: 'app/(staff)/dashboard/kot', key: 'kot' },
   menus: { dir: 'app/(staff)/dashboard/menus', key: 'menus' },
   import: { dir: 'app/(staff)/dashboard/menus/import', key: 'import' },
   branding: { dir: 'app/(staff)/dashboard/branding', key: 'branding' },

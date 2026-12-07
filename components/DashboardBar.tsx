@@ -646,6 +646,12 @@ const ICONS: Record<DashboardSection, ReactNode> = {
       <path d="M14.5 3.5v4h4M8.5 12h7M8.5 15.5h5" strokeLinecap="round" />
     </svg>
   ),
+  kot: (
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round">
+      <path d="M6 3.5h12v17l-2.5-1.5L13 20.5 11 19 8.5 20.5 6 19z" />
+      <path d="M9 8.5h6M9 12h6M9 15.5h3.5" strokeLinecap="round" />
+    </svg>
+  ),
   branding: (
     <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8">
       <circle cx="12" cy="12" r="7.5" />

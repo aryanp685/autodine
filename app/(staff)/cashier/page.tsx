@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { Cashier } from '@/components/screens/CashierScreen';
 import { DashboardBar } from '@/components/DashboardBar';
 import { AutoRefresh } from '@/components/owner/AutoRefresh';
+import { KotAutoPrintWatcher } from '@/components/kot/KotAutoPrintWatcher';
 import { getCashierScreenData } from '@/lib/db/cashier-screen';
 import { getOutletBar } from '@/lib/db/outlet-bar';
 
@@ -61,6 +62,7 @@ export default async function CashierPage({
         left open overnight does not query a database for no one.
       */}
       <AutoRefresh enabled={Boolean(data) && !data?.blocked} seconds={20} />
+      <KotAutoPrintWatcher enabled={Boolean(data) && !data?.blocked} />
       <Cashier
         data={data ?? undefined}
         focus={focus}

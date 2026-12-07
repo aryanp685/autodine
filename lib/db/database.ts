@@ -23,6 +23,9 @@ import type {
   ItemAddon,
   ItemAddonGroup,
   ItemVariant,
+  KitchenTicketItemRow,
+  KitchenTicketPrintRow,
+  KitchenTicketRow,
   Menu,
   Order,
   OrderChannel,
@@ -231,6 +234,9 @@ export type Database = {
         created_at: string;
       }>;
       restaurant_printers: Table<RestaurantPrinter>;
+      kitchen_tickets: Table<KitchenTicketRow>;
+      kitchen_ticket_items: Table<KitchenTicketItemRow>;
+      kitchen_ticket_prints: Table<KitchenTicketPrintRow>;
       menus: Table<Menu>;
       categories: Table<Category>;
       items: Table<
@@ -1596,8 +1602,34 @@ export type Database = {
           p_network_port?: number | null;
           p_is_default?: boolean;
           p_auto_print_on_close?: boolean;
+          p_station_key?: string | null;
+          p_auto_print_kot?: boolean;
         };
         Returns: RestaurantPrinter;
+      };
+      ensure_order_kots: {
+        Args: { p_order_id: string };
+        Returns: { order_id: string; created: number };
+      };
+      claim_kot_auto_print: {
+        Args: { p_ticket_id: string };
+        Returns: { claimed: boolean; reason?: string; ticket_id?: string; copy_number?: number };
+      };
+      record_kot_print: {
+        Args: {
+          p_ticket_id: string;
+          p_channel: string;
+          p_ok: boolean;
+          p_printer_id?: string | null;
+          p_printer_name?: string | null;
+          p_error?: string | null;
+        };
+        Returns: {
+          ticket_id: string;
+          print_count: number;
+          is_reprint: boolean;
+          auto_print_status: string;
+        };
       };
       delete_restaurant_printer: {
         Args: { p_printer_id: string };

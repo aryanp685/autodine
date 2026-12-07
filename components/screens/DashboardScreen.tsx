@@ -304,6 +304,7 @@ export function Dashboard({
           ? {}
           : {
               href: `/bill/${o.id}`,
+              kotHref: `/kot/${encodeURIComponent(o.id)}?scope=order`,
               ...(canCollect && paymentState(o.paymentStatus) === 'pending'
                 ? { collectHref: `/cashier?order=${encodeURIComponent(o.id)}` }
                 : {}),
@@ -1155,6 +1156,8 @@ type OrderRow = {
   totalPaise: number;
   /** The ticket itself, when this row is a real order the reader may open. */
   href?: string;
+  /** Printable KOT slip route for this order. */
+  kotHref?: string;
   /** Counter settlement for a ticket that is still owed, when allowed. */
   collectHref?: string;
 };
@@ -1315,14 +1318,28 @@ function OrderTable({ rows }: { rows: OrderRow[] }) {
                 <td className="hidden text-gink-64 tabular-nums md:table-cell">{itemLabel}</td>
                 <td className="whitespace-nowrap tabular-nums">
                   <Money value={o.totalPaise} strong />
-                  {o.collectHref ? (
-                    <Link
-                      href={o.collectHref}
-                      className="mt-0.5 block text-[11.5px] font-semibold text-[var(--dash-orange-deep)] no-underline transition-colors duration-150 hover:text-[var(--dash-ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--p-accent)]"
-                    >
-                      <span aria-hidden="true">Collect →</span>
-                      <span className="sr-only">Collect payment for {o.code}</span>
-                    </Link>
+                  {o.collectHref || o.kotHref ? (
+                    <span className="mt-0.5 flex items-center gap-2.5 text-[11.5px]">
+                      {o.collectHref ? (
+                        <Link
+                          href={o.collectHref}
+                          className="font-semibold text-[var(--dash-orange-deep)] no-underline transition-colors duration-150 hover:text-[var(--dash-ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--p-accent)]"
+                        >
+                          <span aria-hidden="true">Collect →</span>
+                          <span className="sr-only">Collect payment for {o.code}</span>
+                        </Link>
+                      ) : null}
+                      {o.kotHref ? (
+                        <Link
+                          href={o.kotHref}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="font-medium text-gink-64 no-underline transition-colors duration-150 hover:text-[var(--dash-ink)]"
+                        >
+                          KOT
+                        </Link>
+                      ) : null}
+                    </span>
                   ) : null}
                 </td>
                 <td className="tnum hidden whitespace-nowrap text-gink-64 sm:table-cell">

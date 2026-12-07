@@ -113,6 +113,8 @@ describe('savePrinterAction', () => {
       p_network_port: null,
       p_is_default: true,
       p_auto_print_on_close: true,
+      p_station_key: null,
+      p_auto_print_kot: false,
     });
     expect(decodeURIComponent(String(mocks.redirect.mock.calls.at(-1)?.[0]))).toContain('Saved printer');
   });

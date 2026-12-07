@@ -112,6 +112,8 @@ export type EditorCategory = {
   itemCount: number;
   /** Position in the menu — the order the rail and the guest menu use. */
   sortOrder: number;
+  /** KOT routing station (kitchen, tandoor, bar, beverages, desserts, counter). */
+  kitchenStation?: string;
 };
 
 /** One menu, as the editor's tab bar needs it. */
@@ -233,10 +235,10 @@ export async function getMenuEditorData(preferredMenuId?: string): Promise<MenuE
   // Separate queries rather than an embedded select: lib/db/database.ts is
   // hand-written and does not declare every relationship, so an embed such as
   // categories(name) resolves to a SelectQueryError and will not compile.
-  const [categoriesResult, itemsResult, allCategoriesResult] = await Promise.all([
+  const [categoriesPrimary, itemsResult, allCategoriesResult] = await Promise.all([
     supabase
       .from('categories')
-      .select('id, name, sort_order')
+      .select('id, name, sort_order, kitchen_station')
       .eq('restaurant_id', restaurantId)
       .eq('menu_id', menu.id)
       .order('sort_order', { ascending: true }),
@@ -254,6 +256,16 @@ export async function getMenuEditorData(preferredMenuId?: string): Promise<MenuE
     // tab bar. Cheap: two columns, and a menu list is small.
     supabase.from('categories').select('id, menu_id').eq('restaurant_id', restaurantId),
   ]);
+
+  const categoriesResult =
+    categoriesPrimary.error?.code === '42703'
+      ? await supabase
+          .from('categories')
+          .select('id, name, sort_order')
+          .eq('restaurant_id', restaurantId)
+          .eq('menu_id', menu.id)
+          .order('sort_order', { ascending: true })
+      : categoriesPrimary;
 
   if (categoriesResult.error) {
     throw new Error(`Could not load categories: ${categoriesResult.error.message}`);
@@ -421,6 +433,8 @@ export async function getMenuEditorData(preferredMenuId?: string): Promise<MenuE
       name: row.name as string,
       itemCount: countByCategory.get(row.id as string) ?? 0,
       sortOrder: Number(row.sort_order ?? 0),
+      kitchenStation:
+        ((row as { kitchen_station?: string | null }).kitchen_station ?? 'kitchen').trim() || 'kitchen',
     })),
     items: items.map((row) => ({
       id: row.id as string,

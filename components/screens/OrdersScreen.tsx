@@ -5,6 +5,7 @@ import { SignInPrompt } from '@/components/SignInPrompt';
 import { AutoRefresh } from '@/components/owner/AutoRefresh';
 import { OpsSurface } from '@/components/owner/OpsSurface';
 import { KpiIcon, KpiWave } from '@/components/owner/KpiGlyph';
+import { OrderKotPrintButton } from '@/components/kot/KotPrintButton';
 import { demoReport, resolveRange } from '@/lib/db/reports';
 import type { OrderLedgerRow, OrdersLedgerScreenData } from '@/lib/db/orders-ledger';
 import { dateTimeInZone } from '@/lib/db/time';
@@ -584,6 +585,7 @@ export function OrdersScreen({
                         <Th>Reference</Th>
                         <Th>Table</Th>
                         <Th>Kitchen</Th>
+                        <Th>KOT</Th>
                         {isModeA ? <Th>POS handoff</Th> : null}
                         {canViewFinance ? (
                           <>
@@ -641,6 +643,49 @@ export function OrdersScreen({
                                 ) : null}
                               </div>
                             </Td>
+                            {live && !blocked ? (
+                              <Td>
+                                {order.holdRequired && !order.confirmedAt ? (
+                                  <span className="text-[11.5px] text-gink-46">Held</span>
+                                ) : (
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    {order.kots && order.kots.length > 0 ? (
+                                      <Link
+                                        href={`/kot/${encodeURIComponent(order.id)}?scope=order`}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="font-mono text-[11.5px] font-medium text-gink underline decoration-hair-strong underline-offset-2 tabular-nums"
+                                      >
+                                        {order.kots.length === 1
+                                          ? order.kots[0].kotCode
+                                          : `${order.kots[0].kotCode} +${order.kots.length - 1}`}
+                                      </Link>
+                                    ) : null}
+                                    <OrderKotPrintButton
+                                      orderId={order.id}
+                                      printedCount={
+                                        order.kots?.every((k) => k.printCount > 0) &&
+                                        order.kots.length > 0
+                                          ? 1
+                                          : 0
+                                      }
+                                      label={
+                                        order.kots?.every((k) => k.printCount > 0) &&
+                                        order.kots.length > 0
+                                          ? 'Reprint'
+                                          : 'Print'
+                                      }
+                                      tone="quiet"
+                                      live={live && !blocked}
+                                    />
+                                  </div>
+                                )}
+                              </Td>
+                            ) : (
+                              <Td>
+                                <span className="text-[11.5px] text-gink-46">—</span>
+                              </Td>
+                            )}
                             {isModeA ? (
                               <Td>
                                 {cancelled ? (
@@ -800,26 +845,55 @@ export function OrdersScreen({
                       </div>
 
                       {canViewFinance ? (
-                        <div className="mt-2 flex items-center justify-between gap-3">
+                        <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
                           <span className="text-[13.5px] font-semibold text-gink">
                             <Money value={order.totalPaise ?? 0} />
                           </span>
-                          {outstanding > 0 && !cancelled ? (
-                            <Link
-                              href={`/cashier?order=${encodeURIComponent(live && !blocked ? order.id : order.code)}`}
-                              title={`Take payment for ${order.code} at the counter`}
-                              className={`${btn('ghost', 'sm')} orders-collect`}
-                            >
-                              Collect <Money value={outstanding} />
-                            </Link>
-                          ) : (
-                            <span className="text-[11.5px] text-gink-46">
-                              {cancelled ? 'Not collectable' : 'Settled'}
-                            </span>
-                          )}
+                          <div className="flex items-center gap-1.5">
+                            {live && !blocked && !(order.holdRequired && !order.confirmedAt) ? (
+                              <OrderKotPrintButton
+                                orderId={order.id}
+                                printedCount={
+                                  order.kots?.every((k) => k.printCount > 0) &&
+                                  order.kots.length > 0
+                                    ? 1
+                                    : 0
+                                }
+                                label={order.kots?.[0]?.kotCode ? `KOT · ${order.kots[0].kotCode}` : 'KOT'}
+                                tone="quiet"
+                                live
+                              />
+                            ) : null}
+                            {outstanding > 0 && !cancelled ? (
+                              <Link
+                                href={`/cashier?order=${encodeURIComponent(live && !blocked ? order.id : order.code)}`}
+                                title={`Take payment for ${order.code} at the counter`}
+                                className={`${btn('ghost', 'sm')} orders-collect`}
+                              >
+                                Collect <Money value={outstanding} />
+                              </Link>
+                            ) : (
+                              <span className="text-[11.5px] text-gink-46">
+                                {cancelled ? 'Not collectable' : 'Settled'}
+                              </span>
+                            )}
+                          </div>
                         </div>
                       ) : !cancelled && live && !blocked ? (
-                        <div className="mt-2 flex justify-end">
+                        <div className="mt-2 flex items-center justify-end gap-1.5">
+                          {!(order.holdRequired && !order.confirmedAt) ? (
+                            <OrderKotPrintButton
+                              orderId={order.id}
+                              printedCount={
+                                order.kots?.every((k) => k.printCount > 0) &&
+                                order.kots.length > 0
+                                  ? 1
+                                  : 0
+                              }
+                              tone="quiet"
+                              live
+                            />
+                          ) : null}
                           <Link
                             href={`/cashier?order=${encodeURIComponent(order.id)}`}
                             title={`Open ${order.code} at the counter`}
