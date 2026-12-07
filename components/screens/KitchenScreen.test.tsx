@@ -27,6 +27,8 @@ vi.mock('@/app/(staff)/kitchen/actions', () => ({
   recordKitchenAnnouncementResultAction: async () => ({ ok: true }),
   recordTableWaiterCallAnnouncementAction: async () => ({ ok: true }),
   resolveTableWaiterCallAction: async () => ({ ok: true }),
+  loadSoldOutMenuAction: async () => ({ ok: true, menu: { dishes: [], readOnlyReason: null } }),
+  setItemSoldOutAction: async () => ({ ok: true, name: 'Dish', available: false }),
 }));
 
 vi.mock('@/lib/supabase/client', () => ({

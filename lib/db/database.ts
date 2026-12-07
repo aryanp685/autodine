@@ -682,6 +682,11 @@ export type Database = {
         Args: { p_order_id: string };
         Returns: boolean;
       };
+      /** Migration 20261207000100. The one item write a kitchen member may make. */
+      set_item_sold_out: {
+        Args: { p_item: string; p_sold_out: boolean };
+        Returns: { id: string; name: string; available: boolean };
+      };
       record_kitchen_announcement_result: {
         Args: { p_order_id: string; p_status: 'announced' | 'failed'; p_failure_reason?: string | null };
         Returns: boolean;

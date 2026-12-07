@@ -5,6 +5,7 @@ import { forwardRef, useCallback, useEffect, useMemo, useRef, useState } from 'r
 import { useRouter } from 'next/navigation';
 import { kitchenOrders, restaurant, type KitchenOrder } from '@/lib/demo-data';
 import { VegMark } from '@/components/ui';
+import { SoldOutPanel } from '@/components/kitchen/SoldOutPanel';
 import {
   Dot,
   Empty,
@@ -2096,6 +2097,8 @@ export function Kitchen({
             {waiterCallError ? <p role="alert" className="px-3.5 py-2 text-[12.5px] text-gink-64">{waiterCallError}</p> : null}
           </Panel>
         )}
+
+        {live && <SoldOutPanel />}
 
         {live && (data?.cancelled.length ?? 0) > 0 && (
           <Panel title="Recent cancellations" meta="Kept for recovery · last 15 minutes" bodyClassName="">
