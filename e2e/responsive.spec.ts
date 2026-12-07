@@ -54,6 +54,9 @@ const ROUTES: Route[] = [
   { slug: 'dashboard', path: '/dashboard', landmark: 'h1', app: true },
   { slug: 'kitchen', path: '/kitchen', landmark: 'h1', app: true },
   { slug: 'cashier', path: '/cashier', landmark: 'h1', app: true },
+  // The floor plan: one card per table, the QR column and the guest code panel
+  // have to hold together from 320px to 1440px.
+  { slug: 'tables', path: '/dashboard/tables', landmark: 'h1', app: true },
 ];
 
 async function assertNoSidewaysScroll(page: Page, where: string) {
