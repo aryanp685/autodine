@@ -45,6 +45,9 @@ const ROUTES: Route[] = [
   { slug: 'guest-menu', path: '/menu', landmark: 'h1', app: true },
   { slug: 'guest-cart', path: '/menu/cart', landmark: 'h1', app: true, seed: true },
   { slug: 'guest-checkout', path: '/menu/checkout', landmark: 'h1', app: true, seed: true },
+  /* The screen the guest flow ends on: every ticket, newest first, plus the
+     sitting bill. It was the one guest screen with no width sweep. */
+  { slug: 'guest-orders', path: '/menu/orders', landmark: 'h1', app: true },
   { slug: 'brand-import', path: '/dashboard/menus/import', landmark: 'h1' },
   // The owner's most-used screen: the KPI grid, the pipeline bar and the
   // orders table have to survive 320px without a sideways scroll.

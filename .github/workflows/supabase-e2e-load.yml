@@ -19,7 +19,7 @@ on:
   # A pull request that touches the ordering path or the schema underneath it
   # gets the load probe, because query cost is exactly what a new index, filter
   # or RLS predicate changes, and a regression found after merge is found on
-  # guests. This is the SHORT profile: the 5,000-guest run, the 65 hermetic
+  # guests. This is the SHORT profile: the 5,000-guest run, the 66 hermetic
   # tests and the 49-conversation integration suite stay on main, where a
   # 90-minute budget is affordable.
   pull_request:
@@ -37,7 +37,7 @@ permissions:
 jobs:
   disposable-supabase:
     if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request' || !contains(github.event.head_commit.message, '[skip-supabase-e2e]') }}
-    name: ${{ github.event_name == 'pull_request' && 'PR load probe (short profile)' || '65 hermetic + 49 Supabase-backed E2E, then synthetic load and Kitchen polling' }}
+    name: ${{ github.event_name == 'pull_request' && 'PR load probe (short profile)' || '66 hermetic + 49 Supabase-backed E2E, then synthetic load and Kitchen polling' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     env:
@@ -57,15 +57,15 @@ jobs:
         if: github.event_name != 'pull_request'
         run: npx playwright install --with-deps chromium
 
-      - name: Run all hermetic Playwright tests (65)
+      - name: Run all hermetic Playwright tests (66)
         if: github.event_name != 'pull_request'
         run: |
           mkdir -p test-results/supabase-e2e
           npm run e2e:demo
 
-      - name: Require 65 hermetic passes with no skips or retries
+      - name: Require 66 hermetic passes with no skips or retries
         if: always() && github.event_name != 'pull_request'
-        run: node scripts/e2e/assert-playwright-results.mjs test-results/supabase-e2e/demo-results.json 65
+        run: node scripts/e2e/assert-playwright-results.mjs test-results/supabase-e2e/demo-results.json 66
 
       - name: Retain hermetic HTML report
         if: always() && github.event_name != 'pull_request'
