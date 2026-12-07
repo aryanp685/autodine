@@ -1,4 +1,4 @@
-# Production migration manifest — 2026-11-14 (all 133 files accounted for; updated 2026-12-04)
+# Production migration manifest — 2026-11-14 (all 136 files accounted for; updated 2026-12-07)
 
 **Generated from `supabase/migrations/` on branch `arena/9b120325-autodine`;
 extended 2026-11-16 on `arena/2670dd12-autodine`; extended 2026-11-19 on
@@ -164,6 +164,7 @@ without separate written authorization each.
 | `20261204050000` | `order_replay_flag` | `place_public_order` and `place_public_order_attempt` return an explicit `replayed` boolean, so a guest-token retry is distinguishable from a fresh placement without comparing cookies. Idempotency and replay protection are unchanged. | Added 2026-12-04; pending explicit owner authorization for hosted production apply. |
 | `20261205000100` | `table_session_bill` | `get_table_session_bill(slug, session_token)` returns the sitting's running bill — every ticket the session has placed, added up, with tax — so a guest adding a dish sees one bill instead of a halved one. Reads only; no table altered. | Added 2026-12-05; pending explicit owner authorization for hosted production apply. |
 | `20261205000200` | `announcement_claim_after_accept` | A kitchen announcement claim survives the kitchen accepting the ticket, so a follow-up ticket in the same sitting is still read out instead of being refused silently. Function-only change; claim rows are unchanged. | Added 2026-12-05; pending explicit owner authorization for hosted production apply. |
+| `20261207000100` | `kitchen_sold_out` | `set_item_sold_out(item, sold_out)` lets an owner, manager or kitchen member flip `items.is_available` for one dish, idempotently, behind `restaurant_can_write`. SECURITY DEFINER so a kitchen tablet can change exactly one boolean — prices, names and photos stay owner/manager only. Cashier refused. | Added 2026-12-07; pending explicit owner authorization for hosted production apply. |
 
 ## Owner-operation (never applied automatically — separate on purpose)
 
