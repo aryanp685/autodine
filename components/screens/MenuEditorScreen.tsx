@@ -688,7 +688,7 @@ export function MenuEditorScreen({
                                     type="submit"
                                     data-move-category="up"
                                     aria-label={`Move category ${c.name} up`}
-                                    disabled={index === 0}
+                                    disabled={index === 0 || readOnly}
                                     className="grid size-6 place-items-center rounded-full text-gink-46 hover:bg-gink-07 hover:text-gink disabled:opacity-30 disabled:hover:bg-transparent"
                                   >
                                     <Chevron dir="up" />
@@ -701,7 +701,7 @@ export function MenuEditorScreen({
                                     type="submit"
                                     data-move-category="down"
                                     aria-label={`Move category ${c.name} down`}
-                                    disabled={index === liveCategories.length - 1}
+                                    disabled={index === liveCategories.length - 1 || readOnly}
                                     className="grid size-6 place-items-center rounded-full text-gink-46 hover:bg-gink-07 hover:text-gink disabled:opacity-30 disabled:hover:bg-transparent"
                                   >
                                     <Chevron dir="down" />
@@ -716,7 +716,8 @@ export function MenuEditorScreen({
                                 <button
                                   type="submit"
                                   aria-label={`Delete category ${c.name}`}
-                                  className="ml-0.5 grid size-6 place-items-center rounded-full text-[13px] leading-none text-gink-46 hover:bg-gink-07 hover:text-gink"
+                                  disabled={readOnly}
+                                  className="ml-0.5 grid size-6 place-items-center rounded-full text-[13px] leading-none text-gink-46 hover:bg-gink-07 hover:text-gink disabled:opacity-30 disabled:hover:bg-transparent"
                                 >
                                   ×
                                 </button>
@@ -743,7 +744,8 @@ export function MenuEditorScreen({
                           <button
                             type="submit"
                             aria-label={`Remove category ${name}`}
-                            className="inline-flex h-9 items-center rounded-[var(--p-r-control)] border border-[color-mix(in_oklab,var(--p-accent)_42%,transparent)] bg-accent-soft px-3 text-[12.5px] font-medium text-[var(--p-accent)] transition-colors hover:border-[var(--p-accent)]"
+                            disabled={readOnly}
+                            className="inline-flex h-9 items-center rounded-[var(--p-r-control)] border border-[color-mix(in_oklab,var(--p-accent)_42%,transparent)] bg-accent-soft px-3 text-[12.5px] font-medium text-[var(--p-accent)] transition-colors hover:border-[var(--p-accent)] disabled:opacity-40 disabled:hover:border-[color-mix(in_oklab,var(--p-accent)_42%,transparent)]"
                           >
                             {name} ✓
                           </button>
@@ -755,7 +757,8 @@ export function MenuEditorScreen({
                           <button
                             type="submit"
                             aria-label={`Add category ${name}`}
-                            className="inline-flex h-9 items-center rounded-full bg-[color-mix(in_oklab,var(--p-ink)_7%,transparent)] px-3.5 text-[12.5px] font-medium text-gink-64 transition-colors hover:bg-[color-mix(in_oklab,var(--p-ink)_11%,transparent)] hover:text-gink"
+                            disabled={readOnly}
+                            className="inline-flex h-9 items-center rounded-full bg-[color-mix(in_oklab,var(--p-ink)_7%,transparent)] px-3.5 text-[12.5px] font-medium text-gink-64 transition-colors hover:bg-[color-mix(in_oklab,var(--p-ink)_11%,transparent)] hover:text-gink disabled:opacity-40 disabled:hover:bg-[color-mix(in_oklab,var(--p-ink)_7%,transparent)] disabled:hover:text-gink-64"
                           >
                             + {name}
                           </button>
@@ -1182,7 +1185,7 @@ export function MenuEditorScreen({
                                       type="submit"
                                       data-move-item="up"
                                       aria-label={`Move ${i.name} up in its category`}
-                                      disabled={firstInCategory.has(i.id)}
+                                      disabled={firstInCategory.has(i.id) || readOnly}
                                       className="grid size-6 place-items-center rounded-full text-gink-46 hover:bg-gink-07 hover:text-gink disabled:opacity-30 disabled:hover:bg-transparent"
                                     >
                                       <Chevron dir="up" />
@@ -1195,7 +1198,7 @@ export function MenuEditorScreen({
                                       type="submit"
                                       data-move-item="down"
                                       aria-label={`Move ${i.name} down in its category`}
-                                      disabled={lastInCategory.has(i.id)}
+                                      disabled={lastInCategory.has(i.id) || readOnly}
                                       className="grid size-6 place-items-center rounded-full text-gink-46 hover:bg-gink-07 hover:text-gink disabled:opacity-30 disabled:hover:bg-transparent"
                                     >
                                       <Chevron dir="down" />
@@ -1331,7 +1334,8 @@ export function MenuEditorScreen({
                                     data-row-delete
                                     aria-label={`Delete ${i.name}`}
                                     title={`Delete ${i.name}`}
-                                    className="grid size-6 place-items-center rounded-full text-[13.5px] leading-none text-gink-46 transition-colors hover:bg-[var(--p-due)]/8 hover:text-[var(--p-due)]"
+                                    disabled={readOnly}
+                                    className="grid size-6 place-items-center rounded-full text-[13.5px] leading-none text-gink-46 transition-colors hover:bg-[var(--p-due)]/8 hover:text-[var(--p-due)] disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-gink-46"
                                   >
                                     ×
                                   </button>
@@ -1508,7 +1512,8 @@ export function MenuEditorScreen({
                               data-remove-portion
                               aria-label={`Remove the ${v.name} portion`}
                               title={`Remove ${v.name}`}
-                              className="grid size-6 place-items-center rounded-full text-[13px] leading-none text-gink-46 hover:bg-gink-07 hover:text-gink"
+                              disabled={readOnly}
+                              className="grid size-6 place-items-center rounded-full text-[13px] leading-none text-gink-46 hover:bg-gink-07 hover:text-gink disabled:opacity-30 disabled:hover:bg-transparent"
                             >
                               ×
                             </button>
@@ -1590,7 +1595,8 @@ export function MenuEditorScreen({
                             type="submit"
                             aria-label={`Remove the ${group.name} group`}
                             title={`Remove ${group.name}`}
-                            className="grid size-6 place-items-center rounded-full text-[13px] leading-none text-gink-46 hover:bg-gink-07 hover:text-gink"
+                            disabled={readOnly}
+                            className="grid size-6 place-items-center rounded-full text-[13px] leading-none text-gink-46 hover:bg-gink-07 hover:text-gink disabled:opacity-30 disabled:hover:bg-transparent"
                           >
                             ×
                           </button>
@@ -1616,7 +1622,8 @@ export function MenuEditorScreen({
                                   type="submit"
                                   aria-label={`Remove ${addon.name}`}
                                   title={`Remove ${addon.name}`}
-                                  className="grid size-6 place-items-center rounded-full text-[13px] leading-none text-gink-46 hover:bg-gink-07 hover:text-gink"
+                                  disabled={readOnly}
+                                  className="grid size-6 place-items-center rounded-full text-[13px] leading-none text-gink-46 hover:bg-gink-07 hover:text-gink disabled:opacity-30 disabled:hover:bg-transparent"
                                 >
                                   ×
                                 </button>

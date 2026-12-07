@@ -1015,6 +1015,52 @@ describe('MenuEditorScreen filters and the dish form', () => {
   });
 });
 
+describe('MenuEditorScreen, a read-only account', () => {
+  const tag = (html: string, label: string) =>
+    html.match(new RegExp(`<button[^>]*aria-label="${label}"[^>]*>`))?.[0] ?? '';
+
+  /** The attribute, not the `disabled:` class names in the class list. */
+  const isDisabled = (markup: string) => /\sdisabled(?:="")?(?=[\s>])/.test(markup);
+
+  const board = data({
+    readOnlyReason: 'role',
+    categories: [
+      { id: 'c-1', name: 'Starters', itemCount: 2, sortOrder: 0 },
+      { id: 'c-2', name: 'Mains', itemCount: 0, sortOrder: 1 },
+    ],
+    items: [
+      item('it-1', 'Paneer Tikka'),
+      item('it-2', 'Dal Bukhara', { sortOrder: 1 }),
+    ],
+  });
+
+  it('disables every write control on the board, not just the save buttons', () => {
+    // The move arrows, the delete crosses and the preset chips are plain
+    // submit buttons, so they used to stay live on a read-only page and fail
+    // only after the round trip.
+    const html = render(board);
+
+    for (const label of [
+      'Move category Starters down',
+      'Move category Mains up',
+      'Delete category Mains',
+      'Add category Breads',
+      'Move Paneer Tikka down in its category',
+      'Move Dal Bukhara up in its category',
+      'Delete Paneer Tikka',
+    ]) {
+      expect(isDisabled(tag(html, label)), label).toBe(true);
+    }
+  });
+
+  it('leaves the same controls live when the account can write', () => {
+    const html = render({ ...board, readOnlyReason: null });
+
+    expect(isDisabled(tag(html, 'Delete category Mains'))).toBe(false);
+    expect(isDisabled(tag(html, 'Delete Paneer Tikka'))).toBe(false);
+  });
+});
+
 describe('the masthead counters', () => {
   it('counts availability from the same dishes as the dish count', () => {
     // The sample board holds all of the fixture's dishes, but only the curries
