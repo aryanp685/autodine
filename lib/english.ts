@@ -26,6 +26,9 @@
 /** How the dish should come OUT -- made, never added. Exported for the item clause in announce.ts, which sorts add-ons the same way. */
 export const QUALITY_WORDS: ReadonlySet<string> = new Set([
   'spicy', 'crispy', 'crunchy', 'hot', 'warm', 'sweet', 'salty', 'soft', 'fresh',
+  // Diet notes describe how the dish comes out, so they trail the name
+  // ("मसाला डोसा, जैन") instead of being served "with jain".
+  'jain', 'vegan',
 ]);
 
 /**

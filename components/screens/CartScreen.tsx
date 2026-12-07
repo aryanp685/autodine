@@ -7,6 +7,8 @@ import { ClocheSketch } from '@/components/GuestDecor';
 import { GuestFlow } from '@/components/GuestFlow';
 import { GuestTabs } from '@/components/GuestTabs';
 import { OrderRecoveryBanner } from '@/components/OrderRecoveryBanner';
+import { SittingBillCard, sittingItemCount } from '@/components/GuestSittingBill';
+import type { TableSessionBill } from '@/lib/db/table-session-bill';
 import { guestBrandStyle, type GuestBrandState } from '@/lib/branding/guest-theme';
 import { useCart } from '@/components/CartProvider';
 import { inr } from '@/lib/demo-data';
@@ -15,7 +17,7 @@ import { paiseToRupees } from '@/lib/money';
 import { priceCart, type MenuItemPrice } from '@/lib/cart-pricing';
 import { gstLabel, type GstMode } from '@/lib/pricing';
 
-function Totals({ subtotalPaise, taxablePaise, taxPaise, totalPaise, taxRateBps, mode = 'off', compact }: {
+function Totals({ subtotalPaise, taxablePaise, taxPaise, totalPaise, taxRateBps, mode = 'off', compact, priorTotalPaise, priorItemCount }: {
   subtotalPaise: number;
   taxablePaise: number;
   taxPaise: number;
@@ -25,9 +27,18 @@ function Totals({ subtotalPaise, taxablePaise, taxPaise, totalPaise, taxRateBps,
   /** Which approved GST mode priced this bill. */
   mode?: GstMode;
   compact?: boolean;
+  /**
+   * What the sitting already owes from earlier tickets. The counter settles the
+   * sitting as one bill, so the headline total must be the two together -- a
+   * guest reading only this order's amount would hand over too little.
+   */
+  priorTotalPaise?: number;
+  priorItemCount?: number;
 }) {
   const regular = mode === 'regular';
   const composition = mode === 'composition';
+  const prior = priorTotalPaise && priorTotalPaise > 0 ? priorTotalPaise : 0;
+  const runningTotal = totalPaise + prior;
 
   return (
     <dl className={compact ? 'text-[13px]' : 'text-[14px]'}>
@@ -56,12 +67,32 @@ function Totals({ subtotalPaise, taxablePaise, taxPaise, totalPaise, taxRateBps,
           </div>
         </>
       )}
+      {prior > 0 && (
+        <div className="mt-1 flex items-baseline justify-between py-1.5 text-[14px] text-gink-64">
+          <dt>
+            Already ordered
+            {priorItemCount ? ` (${priorItemCount} ${priorItemCount === 1 ? 'item' : 'items'})` : ''}
+          </dt>
+          <dd className="tnum">{inr(paiseToRupees(prior))}</dd>
+        </div>
+      )}
       <div className="mt-2.5 flex items-baseline justify-between border-t border-hair pt-3">
         <dt className="g-serif text-[18px] font-bold text-gink">
-          <span>Total</span> <span className="text-[14.5px] font-semibold text-gink-64">payable</span>
+          <span>{prior > 0 ? 'Running bill' : 'Total'}</span>{' '}
+          <span className="text-[14.5px] font-semibold text-gink-64">
+            {prior > 0 ? 'this sitting' : 'payable'}
+          </span>
         </dt>
-        <dd className="g-forest-text tnum text-[26px] leading-none font-bold">{inr(paiseToRupees(totalPaise))}</dd>
+        <dd className="g-forest-text tnum text-[26px] leading-none font-bold">
+          {inr(paiseToRupees(prior > 0 ? runningTotal : totalPaise))}
+        </dd>
       </div>
+      {prior > 0 && (
+        <p className="mt-2 text-[11.5px] leading-[1.45] text-gink-46">
+          This order {inr(paiseToRupees(totalPaise))} plus{' '}
+          {inr(paiseToRupees(prior))} already on your table. The counter settles both together.
+        </p>
+      )}
       {regular && (
         <p className="mt-2.5 text-[11.5px] leading-[1.45] text-gink-46">
           Prices include GST.
@@ -103,6 +134,7 @@ export function Cart({
   placedError,
   placedErrorCode,
   needsCode = false,
+  tableBill,
 }: {
   brandState?: GuestBrandState | null;
   slug?: string;
@@ -141,6 +173,12 @@ export function Cart({
    * connection from a missing column.
    */
   placedErrorCode?: string;
+  /**
+   * What this sitting has already ordered, read with the guest's own session
+   * token on the server. Null when there is no open sitting or nothing has been
+   * placed yet -- the cards simply do not render.
+   */
+  tableBill?: TableSessionBill | null;
 }) {
   const paint = guestBrandStyle(brandState);
   const cart = useCart();
@@ -520,6 +558,8 @@ export function Cart({
             for a cart the browser had not read yet. It renders now only when
             there is a real, priced bill to show: the empty state and the
             loading state each explain themselves above. */}
+        <SittingBillCard bill={tableBill} />
+
         {cart.ready && priced.lines.length > 0 ? (
         <>
           <motion.section
@@ -543,6 +583,8 @@ export function Cart({
               totalPaise={totalPaise}
               taxRateBps={taxRateBps}
               mode={gstMode}
+              priorTotalPaise={tableBill?.totalPaise}
+              priorItemCount={tableBill ? sittingItemCount(tableBill) : undefined}
             />
           </motion.section>
           <p className="mt-4 flex items-center justify-center gap-1.5 text-[12px] text-gink-46">

@@ -688,6 +688,11 @@ export type Database = {
         Args: { p_order_id: string };
         Returns: boolean;
       };
+      /** Migration 20261207000100. The one item write a kitchen member may make. */
+      set_item_sold_out: {
+        Args: { p_item: string; p_sold_out: boolean };
+        Returns: { id: string; name: string; available: boolean };
+      };
       record_kitchen_announcement_result: {
         Args: { p_order_id: string; p_status: 'announced' | 'failed'; p_failure_reason?: string | null };
         Returns: boolean;
@@ -1303,6 +1308,19 @@ export type Database = {
        */
       get_public_order: {
         Args: { p_slug: string; p_code: string; p_token: string };
+        Returns: unknown;
+      };
+      /**
+       * Migration 20261205000100. The sitting's running bill, as the guest.
+       *
+       * Same credential as current_table_session: a live, unrevoked session
+       * token whose hash matches, on an active restaurant with this slug.
+       * Returns null for anything else, so a screen renders no bill rather
+       * than someone else's. Lines and money are shaped by TableSessionBill in
+       * lib/db/table-session-bill.ts.
+       */
+      get_table_session_bill: {
+        Args: { p_slug: string; p_session_token: string };
         Returns: unknown;
       };
       /**

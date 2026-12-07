@@ -26,6 +26,8 @@ const mocks = vi.hoisted(() => ({
   homeForRole: vi.fn(),
   consumeSignInAttemptBudgetForCaller: vi.fn(),
   releaseSignInAttemptBudgetForCaller: vi.fn(),
+  consumeAuthActionBudgetForCaller: vi.fn(),
+  reportAuthActionBudgetUnavailable: vi.fn(),
 }));
 
 vi.mock('next/headers', () => ({ cookies: mocks.cookies }));
@@ -38,6 +40,10 @@ vi.mock('@/lib/db/team', () => ({ homeForRole: mocks.homeForRole }));
 vi.mock('@/lib/server/sign-in-rate-limit', () => ({
   consumeSignInAttemptBudgetForCaller: mocks.consumeSignInAttemptBudgetForCaller,
   releaseSignInAttemptBudgetForCaller: mocks.releaseSignInAttemptBudgetForCaller,
+}));
+vi.mock('@/lib/server/auth-action-rate-limit', () => ({
+  consumeAuthActionBudgetForCaller: mocks.consumeAuthActionBudgetForCaller,
+  reportAuthActionBudgetUnavailable: mocks.reportAuthActionBudgetUnavailable,
 }));
 vi.mock('@/lib/slug', () => ({ slugify: mocks.slugify, uniqueSlug: mocks.uniqueSlug }));
 
@@ -108,6 +114,7 @@ beforeEach(() => {
   mocks.signInWithPassword.mockResolvedValue({ error: null });
   mocks.consumeSignInAttemptBudgetForCaller.mockResolvedValue({ allowed: true });
   mocks.releaseSignInAttemptBudgetForCaller.mockResolvedValue(undefined);
+  mocks.consumeAuthActionBudgetForCaller.mockResolvedValue({ allowed: true });
   mocks.getUser.mockResolvedValue({ data: { user: { id: 'user-1', email: 'owner@example.test' } } });
   mocks.updateUser.mockResolvedValue({ error: null });
   mocks.signOut.mockResolvedValue({ error: null });
@@ -328,6 +335,62 @@ describe('owner signup confirmation recovery', () => {
       },
     );
     expect(mocks.redirect).toHaveBeenCalledWith('/signup/confirmation-pending');
+  });
+});
+
+describe('auth action budgets', () => {
+  it('refuses a reset without asking Supabase when the caller is over the limit', async () => {
+    mocks.consumeAuthActionBudgetForCaller.mockResolvedValueOnce({
+      allowed: false,
+      reason: 'limited',
+      retryAfterSeconds: 600,
+    });
+
+    await expect(requestPasswordResetAction(form())).rejects.toThrow(/Too%20many%20reset%20emails/);
+
+    expect(mocks.consumeAuthActionBudgetForCaller).toHaveBeenCalledWith(
+      'passwordReset',
+      'owner@example.test',
+    );
+    expect(mocks.resetPasswordForEmail).not.toHaveBeenCalled();
+  });
+
+  it('lets the reset through and reports it when the limiter cannot answer', async () => {
+    mocks.consumeAuthActionBudgetForCaller.mockResolvedValueOnce({
+      allowed: false,
+      reason: 'unavailable',
+      retryAfterSeconds: null,
+    });
+
+    await expect(requestPasswordResetAction(form())).rejects.toThrow(/^REDIRECT:/);
+
+    expect(mocks.reportAuthActionBudgetUnavailable).toHaveBeenCalledWith('passwordReset');
+    expect(mocks.resetPasswordForEmail).toHaveBeenCalledTimes(1);
+  });
+
+  it('caps overlong signup fields before they reach Auth and the database', async () => {
+    mocks.getSupabaseAdmin.mockReturnValue(signupAdmin());
+    mocks.signUp.mockResolvedValueOnce({
+      data: {
+        user: { id: 'new-owner', identities: [{ identity_id: 'identity-1' }] },
+        session: null,
+      },
+      error: null,
+    });
+    const long = 'S'.repeat(400);
+    const oversized = signupForm();
+    oversized.set('fullName', long);
+    oversized.set('restaurantName', long);
+    oversized.set('phone', '9'.repeat(80));
+
+    await expect(signUpAction(oversized)).rejects.toThrow(/^REDIRECT:/);
+
+    const [, rpcArgs] = mocks.createAccountWithRestaurant.mock.calls[0];
+    expect(rpcArgs.p_name).toHaveLength(120);
+    expect(mocks.profileUpsert).toHaveBeenCalledWith(
+      { id: 'new-owner', full_name: 'S'.repeat(120), phone: '9'.repeat(32) },
+      { onConflict: 'id' },
+    );
   });
 });
 

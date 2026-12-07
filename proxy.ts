@@ -73,7 +73,23 @@ export async function proxy(request: NextRequest) {
   // Touching the user refreshes the session cookie when it is near expiry.
   const {
     data: { user },
+    error: userError,
   } = await supabase.auth.getUser();
+
+  // A refresh that fails for a reason other than "not signed in" is the
+  // signal operators need: auth errors are the normal flow (expired token,
+  // signed out elsewhere), while an unexpected error means the edge cannot
+  // reach the auth server at all and every owner is about to be logged out.
+  if (userError) {
+    console.warn(
+      `[autodine:alert] ${JSON.stringify({
+        event: 'session_refresh_failed',
+        kind: 'session_refresh_failed',
+        severity: 'error',
+        status: (userError as { status?: number }).status ?? null,
+      })}`,
+    );
+  }
 
   if (!user) {
     const url = request.nextUrl.clone();

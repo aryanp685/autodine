@@ -59,6 +59,7 @@ function data(over: Partial<MenuEditorData> = {}): MenuEditorData {
     menus: [{ id: 'm-1', name: 'Main menu', published: false, categoryCount: 0 }],
     items: [],
     categories: [],
+    readOnlyReason: null,
     ...over,
   };
 }
@@ -598,6 +599,31 @@ describe('MenuEditorScreen, finding a dish in a menu that grows', () => {
     expect(html).toContain('Show every category');
   });
 
+  it('promises the rows the find bar actually searches', () => {
+    // The bar used to read "Search 5 dishes" while inside a category that only
+    // holds 2, because the count came from the whole menu. It now promises the
+    // category's own rows, and the whole menu only when no category is open.
+    const menu = data({
+      categories: [
+        { id: 'c-1', name: 'Starters', itemCount: 3, sortOrder: 0 },
+        { id: 'c-2', name: 'Breads', itemCount: 3, sortOrder: 1 },
+      ],
+      items: [
+        item('a', 'Paneer Tikka'),
+        item('b', 'Dal Bukhara'),
+        item('f', 'Tomato Shorba'),
+        item('c', 'Garlic Naan', { categoryId: 'c-2' }),
+        item('d', 'Butter Naan', { categoryId: 'c-2' }),
+        item('e', 'Laccha Paratha', { categoryId: 'c-2' }),
+      ],
+    });
+
+    expect(render(menu, undefined, { cat: 'c-1' })).toContain(
+      'placeholder="Search 3 in this category"'
+    );
+    expect(render(menu)).toContain('placeholder="Search 6 dishes"');
+  });
+
   it('narrows the sample board to the category the owner picked', () => {
     // The sample board shows one category by default; a rail click has to win
     // over that default, or the rail looks broken in the demo. The editor
@@ -986,6 +1012,52 @@ describe('MenuEditorScreen filters and the dish form', () => {
     // The add form's category default follows `?cat=`, so a dish typed while
     // the table is filtered to Desserts lands in Desserts.
     expect(html).toContain('<option value="c-2" selected="">Desserts</option>');
+  });
+});
+
+describe('MenuEditorScreen, a read-only account', () => {
+  const tag = (html: string, label: string) =>
+    html.match(new RegExp(`<button[^>]*aria-label="${label}"[^>]*>`))?.[0] ?? '';
+
+  /** The attribute, not the `disabled:` class names in the class list. */
+  const isDisabled = (markup: string) => /\sdisabled(?:="")?(?=[\s>])/.test(markup);
+
+  const board = data({
+    readOnlyReason: 'role',
+    categories: [
+      { id: 'c-1', name: 'Starters', itemCount: 2, sortOrder: 0 },
+      { id: 'c-2', name: 'Mains', itemCount: 0, sortOrder: 1 },
+    ],
+    items: [
+      item('it-1', 'Paneer Tikka'),
+      item('it-2', 'Dal Bukhara', { sortOrder: 1 }),
+    ],
+  });
+
+  it('disables every write control on the board, not just the save buttons', () => {
+    // The move arrows, the delete crosses and the preset chips are plain
+    // submit buttons, so they used to stay live on a read-only page and fail
+    // only after the round trip.
+    const html = render(board);
+
+    for (const label of [
+      'Move category Starters down',
+      'Move category Mains up',
+      'Delete category Mains',
+      'Add category Breads',
+      'Move Paneer Tikka down in its category',
+      'Move Dal Bukhara up in its category',
+      'Delete Paneer Tikka',
+    ]) {
+      expect(isDisabled(tag(html, label)), label).toBe(true);
+    }
+  });
+
+  it('leaves the same controls live when the account can write', () => {
+    const html = render({ ...board, readOnlyReason: null });
+
+    expect(isDisabled(tag(html, 'Delete category Mains'))).toBe(false);
+    expect(isDisabled(tag(html, 'Delete Paneer Tikka'))).toBe(false);
   });
 });
 

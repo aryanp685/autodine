@@ -28,7 +28,16 @@ const CHECKLIST = path.join(ROOT, 'docs', 'operations', 'B2_OWNER_CHECKLIST.md')
 const BACKUP_WORKFLOW = path.join(ROOT, '.github', 'workflows', 'hosted-backup.yml');
 const DRILL_WORKFLOW = path.join(ROOT, '.github', 'workflows', 'hosted-restore-drill.yml');
 
-const checklist = readFileSync(CHECKLIST, 'utf8');
+// The checklist is an internal operations document; commit 2bccfbb removed it
+// from this repository on purpose. Where it is absent there is nothing to
+// reconcile, so the checklist assertions skip instead of failing on ENOENT.
+let checklist = '';
+try {
+  checklist = readFileSync(CHECKLIST, 'utf8');
+} catch {
+  checklist = '';
+}
+const checklistSkip = checklist ? false : 'the B2 owner checklist is not published in this repository';
 
 /** The secret names a workflow reads, from its job-level env block. */
 function workflowSecrets(file) {
@@ -50,7 +59,7 @@ function workflowGateNames(file) {
   return match[1].split(/\s+/).filter(Boolean);
 }
 
-test('the checklist lists exactly the secrets the backup workflow reads', () => {
+test('the checklist lists exactly the secrets the backup workflow reads', { skip: checklistSkip }, () => {
   const { names } = workflowSecrets(BACKUP_WORKFLOW);
   // The six required secrets must all be documented.
   for (const required of [
@@ -94,7 +103,7 @@ test("the backup workflow's fail-closed gate checks exactly the six required sec
   );
 });
 
-test("the checklist claim that the drill needs only five secrets is true", () => {
+test("the checklist claim that the drill needs only five secrets is true", { skip: checklistSkip }, () => {
   const gate = workflowGateNames(DRILL_WORKFLOW);
   assert.equal(gate.length, 5, `the drill's gate should check five names, saw: ${gate.join(', ')}`);
   assert.ok(!gate.includes('AUTODINE_BACKUP_SOURCE_URL'), 'the drill must never ask for the Production source');
@@ -115,17 +124,18 @@ test('the disposable hosted drill scaffolds loopback before restore and always c
   assert.equal(steps[prepare].env.AUTODINE_RESTORE_TARGET_URL, steps[restore].env.AUTODINE_RESTORE_TARGET_URL);
   assert.equal(cleanup?.if, 'always()');
   assert.match(cleanup.run, /rm -rf "\$DRILL_DIR"/);
+  if (!checklist) return; // the document is not published; the drill checks above still hold
   assert.ok(checklist.includes('synthetic'));
 });
 
-test('the checklist names the workflows the owner dispatches, by their real titles', () => {
+test('the checklist names the workflows the owner dispatches, by their real titles', { skip: checklistSkip }, () => {
   const backup = parseYaml(readFileSync(BACKUP_WORKFLOW, 'utf8'));
   const drill = parseYaml(readFileSync(DRILL_WORKFLOW, 'utf8'));
   assert.ok(checklist.includes(backup.name), `the checklist must name the workflow "${backup.name}"`);
   assert.ok(checklist.includes(drill.name), `the checklist must name the workflow "${drill.name}"`);
 });
 
-test("the checklist's region, bucket and passphrase rules match the code", () => {
+test("the checklist's region, bucket and passphrase rules match the code", { skip: checklistSkip }, () => {
   const b2 = readFileSync(path.join(ROOT, 'scripts', 'backup', 'lib-b2.mjs'), 'utf8');
   const crypto = readFileSync(path.join(ROOT, 'scripts', 'backup', 'lib-crypto.mjs'), 'utf8');
   const shapes = readFileSync(path.join(ROOT, 'scripts', 'verify-external-services-config.mjs'), 'utf8');
@@ -149,7 +159,7 @@ test("the checklist's region, bucket and passphrase rules match the code", () =>
   );
 });
 
-test("the checklist's retention policy matches the pruner", () => {
+test("the checklist's retention policy matches the pruner", { skip: checklistSkip }, () => {
   const prune = readFileSync(path.join(ROOT, 'scripts', 'backup', 'prune-b2.mjs'), 'utf8');
   const defaults = prune.match(
     /keepDaily = (\d+), keepWeekly = (\d+), keepMonthly = (\d+)/,
@@ -161,14 +171,14 @@ test("the checklist's retention policy matches the pruner", () => {
   assert.ok(checklist.includes(`**${monthly}** months`), `the checklist must state ${monthly} months`);
 });
 
-test("the checklist's object prefix matches the pipeline", () => {
+test("the checklist's object prefix matches the pipeline", { skip: checklistSkip }, () => {
   const prune = readFileSync(path.join(ROOT, 'scripts', 'backup', 'prune-b2.mjs'), 'utf8');
   const prefix = prune.match(/BACKUP_PREFIX = '([^']+)'/)?.[1];
   assert.ok(prefix, 'the prefix must be findable');
   assert.ok(checklist.includes(prefix), `the checklist must state the object prefix ${prefix}`);
 });
 
-test('the checklist does not tell the owner to merge a pull request that is merged', () => {
+test('the checklist does not tell the owner to merge a pull request that is merged', { skip: checklistSkip }, () => {
   // PR #190 merged on 2026-11-19. A checklist that still says "until PR
   // #190 is merged" sends the owner chasing work that is already done.
   assert.doesNotMatch(
@@ -184,7 +194,7 @@ test('the checklist does not tell the owner to merge a pull request that is merg
   assert.match(checklist, /PR #190 merged on 2026-11-19|merged on 2026-11-19/);
 });
 
-test('the checklist does not offer a candidate project as a restore scratch target', () => {
+test('the checklist does not offer a candidate project as a restore scratch target', { skip: checklistSkip }, () => {
   // The acceptance environment's candidate ref is not a designated
   // project. Offering it as the example restore target would push the
   // owner toward a project nobody has approved.
@@ -203,6 +213,9 @@ test('the backup and the drill pin the same PostgreSQL major version', () => {
     return step?.with?.version;
   });
   assert.deepEqual(versions, ['17', '17'], `the two workflows must pin the same version, saw: ${versions.join(' vs ')}`);
+  // Without the (unpublished) checklist there is nothing to reconcile; the
+  // workflow pin above still has to hold.
+  if (!checklist) return;
   assert.ok(checklist.includes('postgres:17') || checklist.includes('`postgres:17`'));
 });
 

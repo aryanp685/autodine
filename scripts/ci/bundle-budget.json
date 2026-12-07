@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "measuredWith": "next build (Next 16.4), raw bytes of .next/static plus per-page page_client-reference-manifest chunks",
+  "measuredAt": "2026-12-06",
+  "note": "A route uses its own cap when listed, otherwise defaultRouteMaxBytes. Caps are the 2026-12-06 build plus ~8% headroom: they are a regression alarm, not a target. Raising one needs a reason in the commit message; shrinking a payload should lower it in the same change.",
+  "totalMaxBytes": 3620000,
+  "defaultRouteMaxBytes": 420000,
+  "routes": {
+    "/dashboard/branding": 1030000,
+    "/menu": 960000,
+    "/menu/item": 960000,
+    "/dashboard/menus": 880000,
+    "/dashboard/subscription": 880000,
+    "/dashboard/menus/import": 590000,
+    "/dashboard/branding/preview": 480000
+  }
+}

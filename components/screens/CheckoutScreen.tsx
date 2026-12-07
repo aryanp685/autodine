@@ -6,6 +6,8 @@ import { useRef } from 'react';
 import { DishPhoto } from '@/components/DishPhoto';
 import { CashierIcon, CrownMark, SparkLines, UtensilsIcon } from '@/components/GuestDecor';
 import { GuestFlow } from '@/components/GuestFlow';
+import { SittingBillCard, sittingItemCount } from '@/components/GuestSittingBill';
+import type { TableSessionBill } from '@/lib/db/table-session-bill';
 import { guestBrandStyle, type GuestBrandState } from '@/lib/branding/guest-theme';
 import { PlaceOrderButton } from '@/components/PlaceOrderButton';
 import { AttemptToken } from '@/components/AttemptToken';
@@ -34,6 +36,7 @@ export function Checkout({
   taxRateBps,
   gstMode = 'off',
   items,
+  tableBill,
 }: {
   brandState?: GuestBrandState | null;
   slug?: string;
@@ -44,6 +47,8 @@ export function Checkout({
   taxRateBps?: number;
   gstMode?: GstMode;
   items: MenuItemPrice[];
+  /** Earlier tickets in this sitting; the counter settles them as one bill. */
+  tableBill?: TableSessionBill | null;
 }) {
   const paint = guestBrandStyle(brandState);
   const cart = useCart();
@@ -188,6 +193,8 @@ export function Checkout({
 
         <div className="flex flex-col gap-3.5">
           {/* Unified Order Summary + Bill Breakdown Card */}
+          <SittingBillCard bill={tableBill} />
+
           <section className="g-panel overflow-hidden rounded-[24px]">
             <div className="flex items-center justify-between gap-2 px-5 pt-4 pb-2.5">
               <h2 className="g-serif flex items-center gap-2 text-[19px] font-bold text-gink">
@@ -251,6 +258,15 @@ export function Checkout({
             </ul>
 
             <dl className="border-t border-hair px-5 pt-3 pb-3.5 text-[14px]">
+              {tableBill && tableBill.totalPaise > 0 && (
+                <div className="flex items-baseline justify-between py-1 text-gink-64">
+                  <dt>
+                    Already ordered ({sittingItemCount(tableBill)}{' '}
+                    {sittingItemCount(tableBill) === 1 ? 'item' : 'items'})
+                  </dt>
+                  <dd className="tnum font-semibold">{inr(paiseToRupees(tableBill.totalPaise))}</dd>
+                </div>
+              )}
               {regular ? (
                 <>
                   <div className="flex items-baseline justify-between py-1 text-gink-80">
@@ -282,11 +298,23 @@ export function Checkout({
               className="flex items-baseline justify-between border-t border-hair px-5 py-3.5"
               style={{ backgroundColor: 'var(--g-total-band)' }}
             >
-              <dt className="g-serif text-[20px] font-bold text-gink">Total payable</dt>
+              <dt className="g-serif text-[20px] font-bold text-gink">
+                {tableBill && tableBill.totalPaise > 0 ? 'Running bill' : 'Total payable'}
+              </dt>
               <dd className="g-forest-text tnum text-[26px] leading-none font-bold">
-                {inr(paiseToRupees(totalPaise))}
+                {inr(paiseToRupees(totalPaise + (tableBill?.totalPaise ?? 0)))}
               </dd>
             </dl>
+            {tableBill && tableBill.totalPaise > 0 && (
+              <p
+                className="px-5 pb-3 text-[11px] leading-[1.4] text-gink-46"
+                style={{ backgroundColor: 'var(--g-total-band)' }}
+              >
+                This order {inr(paiseToRupees(totalPaise))} plus{' '}
+                {inr(paiseToRupees(tableBill.totalPaise))} already on your table — settled
+                together at the counter.
+              </p>
+            )}
 
             {regular || composition ? (
               <p

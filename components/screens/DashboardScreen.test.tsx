@@ -22,6 +22,17 @@ import type { DashboardScreenData } from '@/lib/db/dashboard-screen';
  */
 
 function live(over: Partial<DashboardScreenData> = {}): DashboardScreenData {
+  const orders: DashboardScreenData['orders'] = over.orders ?? [
+    {
+      id: 'o1',
+      code: 'MA-1',
+      table: 'T1',
+      placedAt: '2026-10-21T10:00:00Z',
+      paymentStatus: 'paid',
+      prepStatus: 'served',
+      totalPaise: 50_740,
+    },
+  ];
   return {
     restaurantName: 'maddi',
     timezone: 'Asia/Kolkata',
@@ -32,17 +43,11 @@ function live(over: Partial<DashboardScreenData> = {}): DashboardScreenData {
       averageTicketPaise: 51_920,
       openOrders: 1,
     },
-    orders: [
-      {
-        id: 'o1',
-        code: 'MA-1',
-        table: 'T1',
-        placedAt: '2026-10-21T10:00:00Z',
-        paymentStatus: 'paid',
-        prepStatus: 'served',
-        totalPaise: 50_740,
-      },
-    ],
+    orders,
+    pipelineRows: orders.map((order) => ({
+      prepStatus: order.prepStatus,
+      paymentStatus: order.paymentStatus,
+    })),
     topItems: [{ name: 'koko', qty: 2, revenuePaise: 92_000 }],
     activeSessions: [],
     canMarkPaid: true,
@@ -80,6 +85,30 @@ describe('Dashboard money', () => {
     expect(html).toContain('href="/dashboard/orders"');
     expect(html).toContain('href="/dashboard/reports"');
   });
+
+  it('badges the day with every paid order, not only the eight in the table', () => {
+    const pipelineRows = Array.from({ length: 12 }, (_, i) => ({
+      prepStatus: 'served',
+      paymentStatus: i < 9 ? 'paid' : 'pending',
+    }));
+
+    const html = renderToStaticMarkup(
+      <Dashboard
+        data={live({
+          stats: {
+            ordersToday: 12,
+            revenueTodayPaise: 600_000,
+            averageTicketPaise: 50_000,
+            openOrders: 3,
+          },
+          pipelineRows,
+        })}
+      />,
+    );
+
+    expect(html).toContain('9/12 paid');
+    expect(html).not.toContain('1/12 paid');
+  });
 });
 
 /**
@@ -98,6 +127,7 @@ const EMPTY: DashboardScreenData = {
   tagline: 'North Indian, since 1998',
   stats: { ordersToday: 0, revenueTodayPaise: 0, averageTicketPaise: 0, openOrders: 0 },
   orders: [],
+  pipelineRows: [],
   topItems: [],
   activeSessions: [],
   canMarkPaid: false,
@@ -284,6 +314,26 @@ describe('Dashboard chart scale', () => {
     // ...and the quiet hour sits near the floor in the second chart only.
     expect(yOf(flat, 2)).toBeLessThan(10);
     expect(yOf(dying, 2)).toBeGreaterThan(110);
+  });
+
+  it('labels the value scale so the height of the line reads as money', () => {
+    const html = renderToStaticMarkup(
+      <Dashboard data={live({ hourlyPaise: [0, 10_000, 84_500] })} />,
+    );
+
+    const from = html.indexOf('data-chart-scale');
+    expect(from).toBeGreaterThan(-1);
+    const scale = html.slice(from, html.indexOf('</div>', from));
+    // Top of the axis is the day's peak and the floor is zero: the two numbers
+    // every point between them is drawn against.
+    expect(scale).toContain('₹845');
+    expect(scale).toContain('₹0');
+  });
+
+  it('leaves the sample shape without a money axis, since its numbers are invented', () => {
+    const html = renderToStaticMarkup(<Dashboard />);
+
+    expect(html).not.toContain('data-chart-scale');
   });
 });
 

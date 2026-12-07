@@ -22,6 +22,7 @@ describe('sitemap', () => {
       'https://autodine.example/pricing',
       'https://autodine.example/terms',
       'https://autodine.example/privacy',
+      'https://autodine.example/cookies',
     ]);
   });
 

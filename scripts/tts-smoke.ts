@@ -115,10 +115,14 @@ async function probeVoiceList(): Promise<void> {
       const ours = EDGE_HINDI_VOICES.map((v) => ({ name: v.name, gender: v.gender }));
       note(`probe1 live hi-IN voices ${JSON.stringify(live)}`);
       note(`probe1 shipped hi-IN voices ${JSON.stringify(ours)}`);
-      const liveNames = live.map((v) => v.name).sort().join(',');
-      const ourNames = ours.map((v) => v.name).sort().join(',');
-      if (liveNames !== ourNames) {
-        fail(`shipped voice catalogue is stale — live [${liveNames}] vs shipped [${ourNames}]`);
+      const liveNames = live.map((v) => v.name);
+      const missing = ours.filter((voice) => !liveNames.includes(voice.name)).map((voice) => voice.name);
+      if (missing.length > 0) {
+        fail(`shipped voice catalogue is stale — the service no longer serves [${missing.join(',')}]`);
+      }
+      const notShipped = liveNames.filter((name) => !ours.some((voice) => voice.name === name));
+      if (notShipped.length > 0) {
+        note(`probe1 not shipped by the app (single-voice catalogue): [${notShipped.join(',')}]`);
       }
       for (const voice of live) {
         if (voiceGender(voice.name) !== voice.gender) {

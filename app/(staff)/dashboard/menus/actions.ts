@@ -19,6 +19,7 @@
 import { revalidatePath } from 'next/cache';
 import { cookies, headers } from 'next/headers';
 import { redirect } from 'next/navigation';
+import { writeLockReason } from '@/lib/access';
 import { getStaffContextDetailed } from '@/lib/db/staff';
 import { rupeesToPaise } from '@/lib/money';
 import { PRESET_CATEGORIES, normaliseCategoryName } from '@/lib/menu-presets';
@@ -104,12 +105,30 @@ function fail(message: string, next: string = MENUS_PATH): never {
   return redirectFail(message, next);
 }
 
-async function currentRestaurant() {
+async function currentRestaurant({ write = true }: { write?: boolean } = {}) {
   // One resolver, cookie included: with several outlets on one account an
   // `.limit(1)` here would write into the lowest restaurant id while the
   // screen was showing another -- a silent write into the wrong tenant.
   const staff = await getStaffContextDetailed();
   if (!staff.ok) return null;
+
+  /*
+   * Every action below is a write unless it says `write: false`. RLS enforces
+   * the same rule (`has_restaurant_role(owner|manager)` AND
+   * `restaurant_can_write`), but it reports a refusal as "new row violates
+   * row-level security policy", which an owner cannot act on. Check the same
+   * two facts first so the message names the real reason. The screen hides
+   * these forms already; this is the guard for a stale tab or a direct post.
+   */
+  if (write) {
+    const lock = writeLockReason(staff.context.role, staff.context.entitlement);
+    if (lock === 'plan') {
+      fail('Your plan has ended, so the menu is read-only. Renew the plan to make changes.');
+    }
+    if (lock === 'role') {
+      fail('Only an owner or manager can change the menu.');
+    }
+  }
 
   return {
     supabase: staff.context.supabase,
@@ -166,7 +185,8 @@ async function resolveCategoryId(ctx: Ctx, raw: FormDataEntryValue | null): Prom
  * would save into the wrong menu, which is the bug this whole change is about.
  */
 export async function selectMenuAction(formData: FormData): Promise<void> {
-  const ctx = await currentRestaurant();
+  // Reading a different menu is not an edit: a cook may switch and look.
+  const ctx = await currentRestaurant({ write: false });
   if (!ctx) fail('You need to be signed in to edit the menu.');
 
   const menuId = String(formData.get('menuId') ?? '').trim();
@@ -1316,7 +1336,10 @@ export async function bulkAddItemsAction(formData: FormData): Promise<void> {
 export async function generateDescriptionsAction(
   payload: { id: string; existing?: string; detail?: string }[]
 ): Promise<DescribeResult[]> {
-  const ctx = await currentRestaurant();
+  // Writes nothing; it returns text for review, and its own role check below
+  // answers per dish. A lapsed plan must still be told why in that shape
+  // rather than by a redirect out of a data-returning action.
+  const ctx = await currentRestaurant({ write: false });
   const clean = (value: unknown): string => String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, 300);
   const entries = (payload ?? [])
     .map((entry) => ({
@@ -1448,7 +1471,8 @@ export async function generateTranslationsAction(payload: {
   language: LanguageCode;
   targets: { id: string; kind: 'item' | 'category' }[];
 }): Promise<TranslateResult[]> {
-  const ctx = await currentRestaurant();
+  // Translation generation writes nothing; see generateDescriptionsAction.
+  const ctx = await currentRestaurant({ write: false });
   const language: LanguageCode = payload?.language === 'gu' ? 'gu' : payload?.language === 'ta' ? 'ta' : payload?.language === 'te' ? 'te' : payload?.language === 'mr' ? 'mr' : 'hi';
   const wanted = (payload?.targets ?? [])
     .map((entry) => ({

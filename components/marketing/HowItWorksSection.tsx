@@ -909,7 +909,7 @@ export function HowItWorksSection() {
           <div className="grid items-center gap-6 sm:grid-cols-[1.02fr_0.98fr] sm:gap-6 lg:grid-cols-[1.02fr_0.98fr] lg:gap-4">
             {/* Left headline block (shared single semantic h2) */}
             <div className="relative z-10 min-w-0 sm:pb-2 lg:pb-16 lg:pr-4">
-              <p className="inline-flex items-center gap-2 rounded-full border border-[#F4D6B8] bg-[#FFF1E3] px-3.5 py-1.5 text-[10.5px] font-bold uppercase tracking-[0.14em] text-[#B95308]">
+              <p className="inline-flex items-center gap-2 rounded-full border border-[#F4D6B8] bg-[#FFF1E3] px-3.5 py-1.5 text-[10.5px] font-bold uppercase tracking-[0.14em] text-[var(--public-orange-ink)]">
                 <span aria-hidden="true" className="size-1.5 rounded-full bg-[#E87516]" />
                 How it works
               </p>
@@ -922,7 +922,7 @@ export function HowItWorksSection() {
                 From Scan to Service —
                 <br />
                 in Just{' '}
-                <span className="text-[#E87516]">
+                <span className="text-[#C8600F]">
                   4 Simple Steps.
                 </span>
               </h2>

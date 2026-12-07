@@ -53,6 +53,18 @@ Adding this guard changed nothing in Vercel. Until the steps below are done, eve
 
 Leaving the Supabase variables unset for Preview has not been tried; expect operational routes to answer 503.
 
+## A workspace that holds production credentials
+
+A cloud workspace (this agent, a developer laptop with the vault exported) can legitimately hold the production Supabase variables. That environment still must not build against production. For a hermetic verification build, strip only those variables for the one command:
+
+```bash
+env -u NEXT_PUBLIC_SUPABASE_URL -u NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY \
+    -u NEXT_PUBLIC_SUPABASE_ANON_KEY -u SUPABASE_SECRET_KEY \
+    -u SUPABASE_SERVICE_ROLE_KEY npm run build
+```
+
+`scripts/isolated-next.mjs` then prints that it is running a hermetic demo build (no database), and the guard still refuses the build if a production variable survives. Never set `AUTODINE_TEST_DEMO_BUILD` outside CI, and never ship the flag in a deployment.
+
 ## What this does not do
 
 - It checks names, not credentials. New-style keys (`sb_publishable_…`, `sb_secret_…`) carry no project ref, so for those only the URL identifies the project.

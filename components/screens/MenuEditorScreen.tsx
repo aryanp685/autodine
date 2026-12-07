@@ -25,6 +25,7 @@ import {
   Td,
   Tr,
   Dot,
+  Notice,
 } from '@/components/owner/chrome';
 import { SubmitButton } from '@/components/owner/SubmitButton';
 import { OpsSurface } from '@/components/owner/OpsSurface';
@@ -60,6 +61,25 @@ import { AiDescriptionField } from '@/components/AiDescriptionField';
 import { EnhancePanel } from '@/components/EnhancePanel';
 import { PronunciationField } from '@/components/PronunciationField';
 import { DishPhotoField } from '@/components/DishPhotoField';
+import type { ReactNode } from 'react';
+
+/**
+ * Wraps the writes on a read-only menu so they cannot be submitted.
+ *
+ * A disabled <fieldset> disables every nested form control (inputs, selects,
+ * submits) and leaves links alone, so a cook or a lapsed account can still
+ * filter, switch menus and read the editor while Add/Save/Delete are plainly
+ * off instead of failing with a raw row-level-security message. `contents`
+ * keeps the wrapper out of the grid layout.
+ */
+function WriteGate({ readOnly, children }: { readOnly: boolean; children: ReactNode }) {
+  if (!readOnly) return <>{children}</>;
+  return (
+    <fieldset disabled className="contents" data-read-only="true">
+      {children}
+    </fieldset>
+  );
+}
 
 /**
  * Shared page structure; styled by the locked design system.
@@ -109,6 +129,13 @@ export function MenuEditorScreen({
   // hidden for them, so whatever this resolves to is never rendered -- it is
   // kept non-null so the form's shape and its types stay unchanged.
   const blocked = data?.blocked;
+  /*
+   * Why saving is off, if it is. Only the database-configured screen can be
+   * read-only: the demo rows are already inert, and a lapsed plan on sample
+   * data would be a fictional warning.
+   */
+  const readOnlyReason = live ? (data?.readOnlyReason ?? null) : null;
+  const readOnly = readOnlyReason !== null;
   /*
    * The category the sample board shows: the one picked in the rail, or the one
    * the selected sample dish belongs to. Without the second half, opening a
@@ -324,7 +351,7 @@ export function MenuEditorScreen({
     if (!next || next.category !== row.category) lastInCategory.add(row.id);
   });
 
-  const rows = (() => {
+  const { rows, searchScopeCount } = (() => {
     // The sample board keeps itself to one category unless the owner has asked
     // for a different one from the rail; a chosen category always wins.
     const base = tableRows
@@ -345,11 +372,17 @@ export function MenuEditorScreen({
       return true;
     });
 
-    if (!live || sortOrder === 'menu') return inMenuOrder(narrowed);
-    const byName = [...narrowed].sort((a, b) => a.name.localeCompare(b.name));
-    if (sortOrder === 'name') return byName;
-    const byPrice = [...narrowed].sort((a, b) => a.price - b.price);
-    return sortOrder === 'price-asc' ? byPrice : byPrice.reverse();
+    /* The bar promises the rows it actually searches: inside a category that is
+       that category's dishes, not the whole menu's. The count used to be the
+       menu's, so "Search 40 dishes" sat above a box that only looked at six. */
+    const ordered = (() => {
+      if (!live || sortOrder === 'menu') return inMenuOrder(narrowed);
+      const byName = [...narrowed].sort((a, b) => a.name.localeCompare(b.name));
+      if (sortOrder === 'name') return byName;
+      const byPrice = [...narrowed].sort((a, b) => a.price - b.price);
+      return sortOrder === 'price-asc' ? byPrice : byPrice.reverse();
+    })();
+    return { rows: ordered, searchScopeCount: base.length };
   })();
   const narrowActive = Boolean(q) || showFilter !== 'all' || sortOrder !== 'menu';
 
@@ -382,7 +415,7 @@ export function MenuEditorScreen({
   const menuState = !live ? 'Preview' : data?.published ? 'Live to guests' : 'Draft';
 
   return (
-    <OwnerPage active="menus" outlet={outlet} wide>
+    <OwnerPage active="menus" outlet={outlet} wide locked={readOnly}>
       <OpsSurface>
       <header className="overview-welcome menu-hero">
         <div className="overview-welcome-copy">
@@ -518,26 +551,28 @@ export function MenuEditorScreen({
                 </form>
               );
             })}
-            <form action={createMenuAction} className="flex items-center gap-1.5">
-              <input
-                type="text"
-                name="name"
-                className={inputSm('w-[132px] max-w-full text-[12.5px]')}
-                placeholder="New menu"
-                aria-label="Name for a new menu"
-                maxLength={40}
-                required
-              />
-              {/* A labelled control, not a 32px circle with a plus in it.
-                  Creating a menu is a real write; it should look like one. */}
-              <SubmitButton
-                aria-label="Add this menu"
-                pendingLabel="Adding…"
-                tone="ghost"
-              >
-                Add
-              </SubmitButton>
-            </form>
+            <WriteGate readOnly={readOnly}>
+              <form action={createMenuAction} className="flex items-center gap-1.5">
+                <input
+                  type="text"
+                  name="name"
+                  className={inputSm('w-[132px] max-w-full text-[12.5px]')}
+                  placeholder="New menu"
+                  aria-label="Name for a new menu"
+                  maxLength={40}
+                  required
+                />
+                {/* A labelled control, not a 32px circle with a plus in it.
+                    Creating a menu is a real write; it should look like one. */}
+                <SubmitButton
+                  aria-label="Add this menu"
+                  pendingLabel="Adding…"
+                  tone="ghost"
+                >
+                  Add
+                </SubmitButton>
+              </form>
+            </WriteGate>
           </>
         ) : (
           <span className="text-[12.5px] font-medium text-gink">Main menu</span>
@@ -566,12 +601,14 @@ export function MenuEditorScreen({
           className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-[var(--p-r-block)] border border-hair bg-card px-4 py-2.5"
         >
           <span className="text-[12.5px] text-gink-64">{notice ?? 'Item deleted.'}</span>
-          <form action={restoreItemAction}>
-            <input type="hidden" name="undo" value={undo} />
-            <button type="submit" className={btn('ghost', 'sm')}>
-              Undo
-            </button>
-          </form>
+          <WriteGate readOnly={readOnly}>
+            <form action={restoreItemAction}>
+              <input type="hidden" name="undo" value={undo} />
+              <button type="submit" className={btn('ghost', 'sm')}>
+                Undo
+              </button>
+            </form>
+          </WriteGate>
         </div>
       ) : (
         notice && (
@@ -584,6 +621,16 @@ export function MenuEditorScreen({
             <span className="text-[12.5px] text-gink-64">{notice}</span>
           </div>
         )
+      )}
+
+      {readOnly && (
+        <div className="mb-5" data-banner="read-only">
+          <Notice tone="plain" label="Read-only account">
+            {readOnlyReason === 'plan'
+              ? 'Your subscription has ended, so nothing on this menu can be saved until it is renewed. Guests see exactly what is published now.'
+              : 'You can read this menu. Adding, saving and publishing need an owner or manager sign-in.'}
+          </Notice>
+        </div>
       )}
 
       {!blocked && (
@@ -642,8 +689,8 @@ export function MenuEditorScreen({
                                     type="submit"
                                     data-move-category="up"
                                     aria-label={`Move category ${c.name} up`}
-                                    disabled={index === 0}
-                                    className="grid size-5 place-items-center rounded-full text-gink-46 hover:bg-gink-07 hover:text-gink disabled:opacity-30 disabled:hover:bg-transparent"
+                                    disabled={index === 0 || readOnly}
+                                    className="grid size-6 place-items-center rounded-full text-gink-46 hover:bg-gink-07 hover:text-gink disabled:opacity-30 disabled:hover:bg-transparent"
                                   >
                                     <Chevron dir="up" />
                                   </button>
@@ -655,8 +702,8 @@ export function MenuEditorScreen({
                                     type="submit"
                                     data-move-category="down"
                                     aria-label={`Move category ${c.name} down`}
-                                    disabled={index === liveCategories.length - 1}
-                                    className="grid size-5 place-items-center rounded-full text-gink-46 hover:bg-gink-07 hover:text-gink disabled:opacity-30 disabled:hover:bg-transparent"
+                                    disabled={index === liveCategories.length - 1 || readOnly}
+                                    className="grid size-6 place-items-center rounded-full text-gink-46 hover:bg-gink-07 hover:text-gink disabled:opacity-30 disabled:hover:bg-transparent"
                                   >
                                     <Chevron dir="down" />
                                   </button>
@@ -675,7 +722,8 @@ export function MenuEditorScreen({
                                 <button
                                   type="submit"
                                   aria-label={`Delete category ${c.name}`}
-                                  className="ml-0.5 grid size-6 place-items-center rounded-full text-[13px] leading-none text-gink-46 hover:bg-gink-07 hover:text-gink"
+                                  disabled={readOnly}
+                                  className="ml-0.5 grid size-6 place-items-center rounded-full text-[13px] leading-none text-gink-46 hover:bg-gink-07 hover:text-gink disabled:opacity-30 disabled:hover:bg-transparent"
                                 >
                                   ×
                                 </button>
@@ -702,7 +750,8 @@ export function MenuEditorScreen({
                           <button
                             type="submit"
                             aria-label={`Remove category ${name}`}
-                            className="inline-flex h-9 items-center rounded-[var(--p-r-control)] border border-[color-mix(in_oklab,var(--p-accent)_42%,transparent)] bg-accent-soft px-3 text-[12.5px] font-medium text-[var(--p-accent)] transition-colors hover:border-[var(--p-accent)]"
+                            disabled={readOnly}
+                            className="inline-flex h-9 items-center rounded-[var(--p-r-control)] border border-[color-mix(in_oklab,var(--p-accent)_42%,transparent)] bg-accent-soft px-3 text-[12.5px] font-medium text-[var(--p-accent)] transition-colors hover:border-[var(--p-accent)] disabled:opacity-40 disabled:hover:border-[color-mix(in_oklab,var(--p-accent)_42%,transparent)]"
                           >
                             {name} ✓
                           </button>
@@ -714,7 +763,8 @@ export function MenuEditorScreen({
                           <button
                             type="submit"
                             aria-label={`Add category ${name}`}
-                            className="inline-flex h-9 items-center rounded-full bg-[color-mix(in_oklab,var(--p-ink)_7%,transparent)] px-3.5 text-[12.5px] font-medium text-gink-64 transition-colors hover:bg-[color-mix(in_oklab,var(--p-ink)_11%,transparent)] hover:text-gink"
+                            disabled={readOnly}
+                            className="inline-flex h-9 items-center rounded-full bg-[color-mix(in_oklab,var(--p-ink)_7%,transparent)] px-3.5 text-[12.5px] font-medium text-gink-64 transition-colors hover:bg-[color-mix(in_oklab,var(--p-ink)_11%,transparent)] hover:text-gink disabled:opacity-40 disabled:hover:bg-[color-mix(in_oklab,var(--p-ink)_7%,transparent)] disabled:hover:text-gink-64"
                           >
                             + {name}
                           </button>
@@ -1001,7 +1051,11 @@ export function MenuEditorScreen({
                   const blank = data.items
                     .filter((i) => !i.desc)
                     .map((i) => ({ id: i.id, name: i.name }));
-                  return blank.length > 0 ? <EnhancePanel items={blank} /> : null;
+                  return blank.length > 0 ? (
+                    <WriteGate readOnly={readOnly}>
+                      <EnhancePanel items={blank} />
+                    </WriteGate>
+                  ) : null;
                 })()}
               </>
             )}
@@ -1035,7 +1089,11 @@ export function MenuEditorScreen({
                     name="q"
                     defaultValue={q}
                     className={inputClass.replace('h-11', 'h-9')}
-                    placeholder={`Search ${itemCount} ${itemCount === 1 ? 'dish' : 'dishes'}`}
+                    placeholder={
+                      cat
+                        ? `Search ${searchScopeCount} in this category`
+                        : `Search ${searchScopeCount} ${searchScopeCount === 1 ? 'dish' : 'dishes'}`
+                    }
                     aria-label="Search dishes by name"
                   />
                 </label>
@@ -1133,8 +1191,8 @@ export function MenuEditorScreen({
                                       type="submit"
                                       data-move-item="up"
                                       aria-label={`Move ${i.name} up in its category`}
-                                      disabled={firstInCategory.has(i.id)}
-                                      className="grid size-5 place-items-center rounded-full text-gink-46 hover:bg-gink-07 hover:text-gink disabled:opacity-30 disabled:hover:bg-transparent"
+                                      disabled={firstInCategory.has(i.id) || readOnly}
+                                      className="grid size-6 place-items-center rounded-full text-gink-46 hover:bg-gink-07 hover:text-gink disabled:opacity-30 disabled:hover:bg-transparent"
                                     >
                                       <Chevron dir="up" />
                                     </button>
@@ -1146,8 +1204,8 @@ export function MenuEditorScreen({
                                       type="submit"
                                       data-move-item="down"
                                       aria-label={`Move ${i.name} down in its category`}
-                                      disabled={lastInCategory.has(i.id)}
-                                      className="grid size-5 place-items-center rounded-full text-gink-46 hover:bg-gink-07 hover:text-gink disabled:opacity-30 disabled:hover:bg-transparent"
+                                      disabled={lastInCategory.has(i.id) || readOnly}
+                                      className="grid size-6 place-items-center rounded-full text-gink-46 hover:bg-gink-07 hover:text-gink disabled:opacity-30 disabled:hover:bg-transparent"
                                     >
                                       <Chevron dir="down" />
                                     </button>
@@ -1282,7 +1340,8 @@ export function MenuEditorScreen({
                                     data-row-delete
                                     aria-label={`Delete ${i.name}`}
                                     title={`Delete ${i.name}`}
-                                    className="grid size-6 place-items-center rounded-full text-[13.5px] leading-none text-gink-46 transition-colors hover:bg-[var(--p-due)]/8 hover:text-[var(--p-due)]"
+                                    disabled={readOnly}
+                                    className="grid size-6 place-items-center rounded-full text-[13.5px] leading-none text-gink-46 transition-colors hover:bg-[var(--p-due)]/8 hover:text-[var(--p-due)] disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-gink-46"
                                   >
                                     ×
                                   </button>
@@ -1341,7 +1400,7 @@ export function MenuEditorScreen({
                   itemId={selected.id}
                   dishName={selected.name}
                   imageUrl={data?.items.find((i) => i.id === selected.id)?.img ?? null}
-                  disabled={!live}
+                  disabled={!live || readOnly}
                 />
               )}
 
@@ -1357,15 +1416,17 @@ export function MenuEditorScreen({
                 <PronunciationField
                   name={selected.name}
                   spoken={selectedSpoken}
-                  disabled={!live}
+                  disabled={!live || readOnly}
                 />
 
                 <Field label="Description">
-                  <AiDescriptionField
-                    itemId={selected.id}
-                    defaultValue={selectedDesc}
-                    configured={Boolean(live && enhanceConfigured)}
-                  />
+                  <WriteGate readOnly={readOnly}>
+                    <AiDescriptionField
+                      itemId={selected.id}
+                      defaultValue={selectedDesc}
+                      configured={Boolean(live && enhanceConfigured)}
+                    />
+                  </WriteGate>
                 </Field>
 
                 {live && liveCategories.length > 0 && (
@@ -1457,7 +1518,8 @@ export function MenuEditorScreen({
                               data-remove-portion
                               aria-label={`Remove the ${v.name} portion`}
                               title={`Remove ${v.name}`}
-                              className="grid size-6 place-items-center rounded-full text-[13px] leading-none text-gink-46 hover:bg-gink-07 hover:text-gink"
+                              disabled={readOnly}
+                              className="grid size-6 place-items-center rounded-full text-[13px] leading-none text-gink-46 hover:bg-gink-07 hover:text-gink disabled:opacity-30 disabled:hover:bg-transparent"
                             >
                               ×
                             </button>
@@ -1539,7 +1601,8 @@ export function MenuEditorScreen({
                             type="submit"
                             aria-label={`Remove the ${group.name} group`}
                             title={`Remove ${group.name}`}
-                            className="grid size-6 place-items-center rounded-full text-[13px] leading-none text-gink-46 hover:bg-gink-07 hover:text-gink"
+                            disabled={readOnly}
+                            className="grid size-6 place-items-center rounded-full text-[13px] leading-none text-gink-46 hover:bg-gink-07 hover:text-gink disabled:opacity-30 disabled:hover:bg-transparent"
                           >
                             ×
                           </button>
@@ -1565,7 +1628,8 @@ export function MenuEditorScreen({
                                   type="submit"
                                   aria-label={`Remove ${addon.name}`}
                                   title={`Remove ${addon.name}`}
-                                  className="grid size-6 place-items-center rounded-full text-[13px] leading-none text-gink-46 hover:bg-gink-07 hover:text-gink"
+                                  disabled={readOnly}
+                                  className="grid size-6 place-items-center rounded-full text-[13px] leading-none text-gink-46 hover:bg-gink-07 hover:text-gink disabled:opacity-30 disabled:hover:bg-transparent"
                                 >
                                   ×
                                 </button>

@@ -36,6 +36,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { btn, type BtnSize, type BtnTone } from '@/components/owner/chrome';
+import { useWriteLocked } from '@/components/owner/write-lock';
 
 export function ConfirmSubmit({
   children,
@@ -59,6 +60,7 @@ export function ConfirmSubmit({
 } & Omit<React.ComponentProps<'button'>, 'type' | 'onClick' | 'className' | 'children'>) {
   const [armed, setArmed] = useState(false);
   const confirmRef = useRef<HTMLButtonElement>(null);
+  const locked = useWriteLocked();
 
   useEffect(() => {
     if (armed) confirmRef.current?.focus();
@@ -68,6 +70,7 @@ export function ConfirmSubmit({
     return (
       <button
         type="button"
+        disabled={locked}
         onClick={() => setArmed(true)}
         className={`${btn(tone, size)} ${className}`.trim()}
       >
@@ -89,7 +92,13 @@ export function ConfirmSubmit({
       <span role="status" className="text-[11.5px] font-medium text-gink">
         {question}
       </span>
-      <button ref={confirmRef} type="submit" className={btn(tone, size)} {...rest}>
+      <button
+        ref={confirmRef}
+        type="submit"
+        className={btn(tone, size)}
+        {...rest}
+        disabled={locked}
+      >
         {confirmLabel}
       </button>
       <button type="button" className={btn('quiet', size)} onClick={() => setArmed(false)}>

@@ -31,6 +31,7 @@ function live(over: Partial<DashboardScreenData> = {}): DashboardScreenData {
     tagline: null,
     stats: { ordersToday: 1, revenueTodayPaise: 50_740, averageTicketPaise: 50_740, openOrders: 0 },
     orders: [order()],
+    pipelineRows: [{ prepStatus: 'served', paymentStatus: 'paid' }],
     topItems: [],
     activeSessions: [],
     canMarkPaid: true,

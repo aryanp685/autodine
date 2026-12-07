@@ -68,7 +68,11 @@ test('no configuration value is ever printed, in either mode', () => {
 });
 
 test('a name that IS set locally is reported as SET, without its value', () => {
-  const result = run(['--json'], { BREVO_API_KEY: 'xkeysib-example-not-real' });
+  // The repository list must be genuinely unreadable for the UNKNOWN assertion
+  // to mean anything: on a workspace with an authenticated `gh` the list is
+  // readable, and an absent name is then honestly UNSET. An invalid token makes
+  // the read fail, which is the case this test is about.
+  const result = run(['--json'], { BREVO_API_KEY: 'xkeysib-example-not-real', GITHUB_TOKEN: 'invalid', GH_TOKEN: 'invalid' });
   const report = JSON.parse(result.stdout);
   const entry = report.names.email.find((n) => n.name === 'BREVO_API_KEY');
   assert.equal(entry.local, 'SET');

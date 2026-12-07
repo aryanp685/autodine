@@ -30,6 +30,9 @@ describe('noteToEnglish', () => {
   it('says a quality word alone as "make it"', () => {
     expect(noteToEnglish('spicy')).toBe('Make it spicy');
     expect(noteToEnglish('crispy')).toBe('Make it crispy');
+    // Diet notes are quality words on purpose (lib/english.ts:29-31): the dish
+    // comes out Jain, so it is "made" Jain rather than served with it.
+    expect(noteToEnglish('Jain')).toBe('Make it Jain');
   });
 
   it('keeps a negation as the guest wrote it, because it is already an order', () => {
@@ -44,8 +47,7 @@ describe('noteToEnglish', () => {
 
   it('leaves a note it does not understand exactly as written', () => {
     // The honest fallback: a mangled guess is worse than the guest's own
-    // words -- "Jain" is a fact, not a verb to invent.
-    expect(noteToEnglish('Jain')).toBe('Jain');
+    // words.
     expect(noteToEnglish('cut into small pieces')).toBe('Cut into small pieces');
   });
 });

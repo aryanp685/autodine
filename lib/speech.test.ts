@@ -182,31 +182,32 @@ describe('voiceScore', () => {
 
   it('demotes the audibly robotic engines', () => {
     expect(voiceScore({ name: 'eSpeak Hindi', lang: 'hi-IN' })).toBeLessThan(
-      voiceScore({ name: 'Ravi', lang: 'hi-IN' }),
+      voiceScore({ name: 'Google हिन्दी', lang: 'hi-IN' }),
     );
   });
 
-  it('down-ranks known female voice names', () => {
+  it('up-ranks known female voice names', () => {
     const female = voiceScore({ name: 'Lekha', lang: 'hi-IN' });
     const male = voiceScore({ name: 'Ravi', lang: 'hi-IN' });
     const neutral = voiceScore({ name: 'Google हिन्दी', lang: 'hi-IN' });
-    // A known female name scores below both a male name and a neutral name.
-    expect(female).toBeLessThan(male);
-    expect(female).toBeLessThan(neutral);
+    // The kitchen is female-only: a known female name outranks both a male
+    // name and a name with no gender hint.
+    expect(female).toBeGreaterThan(male);
+    expect(female).toBeGreaterThan(neutral);
   });
 
-  it('up-ranks known male voice names', () => {
+  it('down-ranks known male voice names', () => {
     const male = voiceScore({ name: 'Madhur', lang: 'hi-IN' });
     const neutral = voiceScore({ name: 'Google हिन्दी', lang: 'hi-IN' });
-    expect(male).toBeGreaterThan(neutral);
+    expect(male).toBeLessThan(neutral);
   });
 
-  it('prefers a male voice over a female voice when both are installed', () => {
+  it('prefers a female voice over a male voice when both are installed', () => {
     const voices: VoiceLike[] = [
       { name: 'Lekha', lang: 'hi-IN', localService: true },
       { name: 'Ravi', lang: 'hi-IN', localService: false },
     ];
-    expect(pickHindiVoice(voices)?.name).toBe('Ravi');
+    expect(pickHindiVoice(voices)?.name).toBe('Lekha');
   });
 
   it('prefers a female voice when the target character is female', () => {
@@ -342,10 +343,9 @@ describe('speaking', () => {
     fake.setVoices(hindi);
     engine.refreshVoices();
     expect(engine.available()).toBe(true);
-    // Google हिन्दी is picked over Lekha: Lekha is a known female voice name
-    // and is down-ranked. Google हिन्दी has no gender hint, so it is neutral
-    // and wins on the google-vendor bonus alone.
-    expect(engine.voiceName()).toBe('Google हिन्दी');
+    // Lekha is a known female voice and the kitchen is female-only, so it
+    // outranks the gender-neutral Google हिन्दी.
+    expect(engine.voiceName()).toBe('Lekha');
   });
 
   it('recovers from a wedged engine instead of dying quietly', () => {
@@ -512,42 +512,38 @@ describe('voices the operator can choose between', () => {
     expect(engine.setVoiceName(null)).toBe(true);
   });
 
-  it('never reuses a previously selected female device voice as fallback for male Madhur', () => {
+  it('refuses a male Edge choice and keeps the female device voice as fallback', () => {
     const fake = env({ voices: [{ name: 'Lekha', lang: 'hi-IN', localService: true }] });
     const engine = createKitchenSpeech(fake.env);
 
-    // Reproduce the UI path: a female device voice was active, then the user
-    // chose the server's male Madhur voice. The server model is not installed
-    // in Web Speech, so the browser must not keep the stale forced female.
+    // Female-only: a female device voice is active, then a stale stored male
+    // Edge choice (Madhur) arrives. The male name is refused and the engine
+    // keeps announcing in the female voice instead of falling silent.
     expect(engine.setVoiceName('Lekha')).toBe(true);
     expect(engine.setVoiceName('hi-IN-MadhurNeural')).toBe(false);
-    expect(engine.voiceName()).toBeNull();
-    expect(engine.available()).toBe(false);
+    expect(engine.voiceName()).toBe('Lekha');
+    expect(engine.available()).toBe(true);
 
-    let outcome: SpeechOutcome | undefined;
-    engine.speak('नया ऑर्डर।', (result) => { outcome = result; });
-
-    expect(fake.spoken).toHaveLength(0);
-    expect(outcome).toMatchObject({
-      status: 'failed',
-      reason: 'No Hindi voice matching the selected character is available',
-    });
+    engine.speak('नया ऑर्डर।', () => {});
+    fake.flush();
+    expect(fake.spoken).toHaveLength(1);
+    expect(fake.spoken[0].voice?.name).toBe('Lekha');
   });
 
-  it('uses a matching male device voice when server Madhur is unavailable', () => {
+  it('falls back to the female device voice when server Madhur is refused', () => {
     const fake = env({ voices: [
       { name: 'Lekha', lang: 'hi-IN', localService: true },
       { name: 'Ravi', lang: 'hi-IN', localService: true },
     ] });
     const engine = createKitchenSpeech(fake.env);
 
-    // The Edge voice is not a browser voice, but a known male device voice is
-    // a safe fallback for the selected male character.
+    // Madhur is a male name: refused outright. The male device voice is never
+    // a candidate; the female device voice speaks instead.
     expect(engine.setVoiceName('hi-IN-MadhurNeural')).toBe(false);
-    expect(engine.voiceName()).toBe('Ravi');
+    expect(engine.voiceName()).toBe('Lekha');
     engine.speak('नया ऑर्डर।', () => {});
     fake.flush();
-    expect(fake.spoken[0].voice?.name).toBe('Ravi');
+    expect(fake.spoken[0].voice?.name).toBe('Lekha');
   });
 
   it('drops a stored voice preference when that voice disappears', () => {

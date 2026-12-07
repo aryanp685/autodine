@@ -48,12 +48,15 @@ export function CodeDisplay({
   expiresAt,
   windowSeconds,
   restaurantName,
+  serverNow,
 }: {
   code: string;
   /** When these digits stop working, from the database's own answer. */
   expiresAt: string;
   windowSeconds: number;
   restaurantName: string;
+  /** The server's clock at render time; see CodeExpiry for why this matters. */
+  serverNow?: string;
 }) {
   const router = useRouter();
   const [left, setLeft] = useState<number | null>(null);
@@ -62,20 +65,27 @@ export function CodeDisplay({
     const boundary = Date.parse(expiresAt);
     if (Number.isNaN(boundary)) return;
 
+    // This screen lives on a wall tablet, the device most likely to drift.
+    // Count from the server's reading rather than the device's.
+    const server = serverNow ? Date.parse(serverNow) : NaN;
+    const offset = Number.isNaN(server) ? 0 : server - Date.now();
+    const now = () => Date.now() + offset;
+
+    setLeft(boundary - now());
     // A second of ticking, and one navigation after the boundary. The extra
     // 800ms is slack for the next window to exist in the database before the
     // refreshed render asks for it.
-    const tick = setInterval(() => setLeft(boundary - Date.now()), 1000);
+    const tick = setInterval(() => setLeft(boundary - now()), 1000);
     const refreshAt = setTimeout(
       () => router.refresh(),
-      Math.max(boundary - Date.now() + 800, 800),
+      Math.max(boundary - now() + 800, 800),
     );
 
     return () => {
       clearInterval(tick);
       clearTimeout(refreshAt);
     };
-  }, [expiresAt, router]);
+  }, [expiresAt, serverNow, router]);
 
   const minutes = Math.max(1, Math.round(windowSeconds / 60));
   const endingSoon = left !== null && left <= 30_000;

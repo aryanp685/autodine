@@ -5,6 +5,7 @@ import { ClearCartOnOrder } from '@/components/ClearCartOnOrder';
 import { RememberOrder } from '@/components/RememberOrder';
 import { OrderPlacedScreen } from '@/components/screens/OrderPlacedScreen';
 import { getOrderScreenData } from '@/lib/db/order-screen';
+import { getTableSessionBill } from '@/lib/db/table-session-bill';
 import { loadTableAccess } from '@/lib/table-access';
 
 // Not "Order placed": this page also renders the state of a link that could
@@ -58,6 +59,14 @@ export default async function OrderPage({
    */
   const placed = Boolean(data) && data?.prepStatus !== 'cancelled' && justPlaced === '1';
 
+  /* The sitting's running bill, only for the order the guest just placed and
+     only while the scan is live: it turns a follow-up ticket from "your bill
+     halved" into "this is what the counter will settle". */
+  const sittingBill =
+    placed && s && access.status === 'verified'
+      ? await getTableSessionBill(s, access.session.token).catch(() => null)
+      : null;
+
   return (
     <CartProvider slug={s}>
       <ClearCartOnOrder clear={placed} slug={s} />
@@ -76,6 +85,7 @@ export default async function OrderPage({
         slug={s}
         canCallWaiter={access.status === 'verified'}
         cartClearing={placed}
+        sittingBill={sittingBill}
         brandState={data?.brandState}
       />
     </CartProvider>

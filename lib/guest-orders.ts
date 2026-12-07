@@ -52,6 +52,28 @@ export function lastOrderKey(slug: string): string {
 }
 
 /**
+ * Every ticket this device placed in the sitting, newest first.
+ *
+ * WHY A LIST AND NOT JUST THE LAST ONE
+ *
+ * A guest who orders again is placing a second ticket on the same bill, not
+ * replacing the first. Keeping only the last order made the earlier bill
+ * disappear from the customer's own screen the moment they added a dish --
+ * they saw the follow-up ticket's bill and nothing else, while the counter was
+ * settling both. The list is what lets the Orders tab show every ticket with
+ * its own live status, and the running total when a table session is live.
+ *
+ * Still a device fact, never a server one: no account, no history, and it is
+ * capped so a shared phone cannot grow it without bound.
+ */
+export function ordersKey(slug: string): string {
+  return `ad_orders:${slug.trim().toLowerCase()}`;
+}
+
+/** How many tickets one device remembers. A sitting is one meal, not a year. */
+export const REMEMBERED_ORDERS_LIMIT = 10;
+
+/**
  * Read a stored value back into an order, or give up.
  *
  * Anything unexpected -- a different shape from an older build, a half-written
@@ -68,6 +90,11 @@ export function parseRememberedOrder(raw: string | null): RememberedOrder | null
     return null;
   }
 
+  return normaliseRememberedOrder(value);
+}
+
+/** The same checks, for an entry that came out of an already-parsed list. */
+export function normaliseRememberedOrder(value: unknown): RememberedOrder | null {
   if (!value || typeof value !== 'object') return null;
 
   const candidate = value as Record<string, unknown>;
@@ -83,13 +110,38 @@ export function parseRememberedOrder(raw: string | null): RememberedOrder | null
   return { code, token, placedAt };
 }
 
-export function readLastOrder(storage: StorageLike | null | undefined, slug: string): RememberedOrder | null {
-  if (!storage) return null;
+/** Every remembered ticket, newest first, with junk dropped rather than trusted. */
+export function readOrders(storage: StorageLike | null | undefined, slug: string): RememberedOrder[] {
+  if (!storage) return [];
   try {
-    return parseRememberedOrder(storage.getItem(lastOrderKey(slug)));
+    const raw = storage.getItem(ordersKey(slug));
+    if (raw) {
+      const parsed: unknown = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        const seen = new Set<string>();
+        const list: RememberedOrder[] = [];
+        for (const entry of parsed) {
+          const order = normaliseRememberedOrder(entry);
+          if (!order) continue;
+          const id = `${order.code}|${order.token}`;
+          if (seen.has(id)) continue;
+          seen.add(id);
+          list.push(order);
+          if (list.length >= REMEMBERED_ORDERS_LIMIT) break;
+        }
+        if (list.length > 0) return list;
+      }
+    }
+    // A phone that ordered before this build only has the single-entry key.
+    const legacy = parseRememberedOrder(storage.getItem(lastOrderKey(slug)));
+    return legacy ? [legacy] : [];
   } catch {
-    return null;
+    return [];
   }
+}
+
+export function readLastOrder(storage: StorageLike | null | undefined, slug: string): RememberedOrder | null {
+  return readOrders(storage, slug)[0] ?? null;
 }
 
 /** Returns whether it stuck, so a caller can warn instead of pretending. */
@@ -101,6 +153,13 @@ export function rememberLastOrder(
   if (!storage) return false;
   try {
     storage.setItem(lastOrderKey(slug), JSON.stringify(order));
+  } catch {
+    return false;
+  }
+  try {
+    const id = `${order.code}|${order.token}`;
+    const rest = readOrders(storage, slug).filter((entry) => `${entry.code}|${entry.token}` !== id);
+    storage.setItem(ordersKey(slug), JSON.stringify([order, ...rest].slice(0, REMEMBERED_ORDERS_LIMIT)));
     return true;
   } catch {
     return false;
@@ -109,10 +168,33 @@ export function rememberLastOrder(
 
 export function forgetLastOrder(storage: StorageLike | null | undefined, slug: string): void {
   if (!storage) return;
+  for (const key of [ordersKey(slug), lastOrderKey(slug)]) {
+    try {
+      storage.removeItem(key);
+    } catch {
+      // Nothing to do: the entry is already unreachable if removal fails.
+    }
+  }
+}
+
+/** Drop one ticket from the list, keeping the rest of the sitting. */
+export function forgetOrder(
+  storage: StorageLike | null | undefined,
+  slug: string,
+  order: Pick<RememberedOrder, 'code' | 'token'>,
+): void {
+  if (!storage) return;
+  const id = `${order.code}|${order.token}`;
+  const rest = readOrders(storage, slug).filter((entry) => `${entry.code}|${entry.token}` !== id);
   try {
-    storage.removeItem(lastOrderKey(slug));
+    if (rest.length > 0) {
+      storage.setItem(ordersKey(slug), JSON.stringify(rest));
+      storage.setItem(lastOrderKey(slug), JSON.stringify(rest[0]));
+    } else {
+      forgetLastOrder(storage, slug);
+    }
   } catch {
-    // Nothing to do: the entry is already unreachable if removal fails.
+    // A failed write leaves the list as it was, which is the safe outcome.
   }
 }
 

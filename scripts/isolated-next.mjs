@@ -10,7 +10,8 @@
  * so `npm run build` passes there; but a developer machine or cloud workspace
  * that legitimately holds production credentials in its environment (for
  * example injected from a secret vault) would fail the guard on every hermetic
- * test build even though the build never reads them.
+ * test build even though the build never reads them. Strip those variables for
+ * the one command; docs/preview-isolation.md shows the exact line.
  *
  * THE RULE, UNCHANGED
  *

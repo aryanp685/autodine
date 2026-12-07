@@ -98,7 +98,7 @@ export function HomeNav({
         'sticky top-0 z-50 transition-[background-color,border-color,box-shadow,backdrop-filter] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]',
         onHeroTop
           ? 'border-b border-transparent bg-transparent'
-          : 'border-b border-[#E8D7C1]/90 bg-[#FDF2E4]/95 shadow-[0_10px_30px_-24px_rgba(32,24,14,0.18)] backdrop-blur-xl',
+          : 'border-b border-[#E8D7C1]/90 bg-[#FDF2E4] shadow-[0_10px_30px_-24px_rgba(32,24,14,0.18)] backdrop-blur-xl',
       ].join(' ')}
       data-scrolled={scrolled ? '' : undefined}
     >
@@ -170,7 +170,7 @@ export function HomeNav({
             <AuthHandoffLink
               href={cta.href}
               prefetch={false}
-              className="group inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-[#E87516] px-3.5 text-[12.5px] font-semibold text-white shadow-[0_8px_18px_-6px_rgba(232,117,22,0.48)] transition-[background-color,transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:bg-[#D1640C] hover:shadow-[0_12px_22px_-6px_rgba(209,100,12,0.52)] active:translate-y-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#E87516] motion-reduce:transition-none motion-reduce:hover:translate-y-0 sm:h-10 sm:gap-2 sm:px-4 sm:text-[13px] lg:h-[42px] lg:px-6 lg:text-[13.5px]"
+              className="group inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-[#B4530F] px-3.5 text-[12.5px] font-semibold text-white shadow-[0_8px_18px_-6px_rgba(232,117,22,0.48)] transition-[background-color,transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:bg-[#9C4409] hover:shadow-[0_12px_22px_-6px_rgba(209,100,12,0.52)] active:translate-y-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#E87516] motion-reduce:transition-none motion-reduce:hover:translate-y-0 sm:h-10 sm:gap-2 sm:px-4 sm:text-[13px] lg:h-[42px] lg:px-6 lg:text-[13.5px]"
             >
               {cta.label}
               <span

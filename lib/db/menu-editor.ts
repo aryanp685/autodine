@@ -23,6 +23,7 @@
  */
 
 import { cookies } from 'next/headers';
+import { writeLockReason } from '@/lib/access';
 import { chooseMenu } from '@/lib/menu-select';
 import { getStaffContextDetailed } from './staff';
 import { publicAssetUrl } from '@/lib/storage/assets';
@@ -133,6 +134,15 @@ export type MenuEditorData = {
   menus: EditorMenu[];
   categories: EditorCategory[];
   items: EditorItem[];
+  /**
+   * Why this caller cannot save, or null when they can. Mirrors the database:
+   * items/categories/menus writes need owner or manager (`has_restaurant_role`)
+   * and a writable account (`restaurant_can_write`). Without it a lapsed
+   * account, or a cook signed in on a shared till, was offered forms whose save
+   * then failed with a raw row-level-security message. The screen disables the
+   * writes and says which of the two it is; RLS still decides.
+   */
+  readOnlyReason: 'role' | 'plan' | null;
   /** Set when the caller has no restaurant to show. See lib/db/staff.ts. */
   blocked?: 'signed-out' | 'no-membership';
 };
@@ -168,11 +178,15 @@ export async function getMenuEditorData(preferredMenuId?: string): Promise<MenuE
       menus: [],
       categories: [],
       items: [],
+      readOnlyReason: null,
       blocked: staff.reason,
     };
   }
 
-  const { supabase, restaurantId, restaurantName } = staff.context;
+  const { supabase, restaurantId, restaurantName, role, entitlement } = staff.context;
+  // A hint, never the gate: the database checks the same two things on every
+  // write, and the screen's actions check it again before touching a row.
+  const readOnlyReason = writeLockReason(role, entitlement);
 
   /**
    * Every menu, drafts included -- this is the editor, and a draft is exactly
@@ -211,6 +225,7 @@ export async function getMenuEditorData(preferredMenuId?: string): Promise<MenuE
       menus: [],
       categories: [],
       items: [],
+      readOnlyReason,
     };
   }
 
@@ -412,6 +427,7 @@ export async function getMenuEditorData(preferredMenuId?: string): Promise<MenuE
     menuName: menu.name as string,
     menus,
     published: Boolean(menu.is_published),
+    readOnlyReason,
     categories: (categoriesResult.data ?? []).map((row) => ({
       id: row.id as string,
       name: row.name as string,

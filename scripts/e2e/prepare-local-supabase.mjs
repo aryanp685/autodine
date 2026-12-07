@@ -89,7 +89,7 @@ try {
   // flow, the coupon-use release and the sign-in attempt refund joined the
   // chain (the release guard in scripts/release/verify-release-readiness.mjs
   // carries the same number).
-  const expectedRepositoryMigrations = 134;
+  const expectedRepositoryMigrations = 137;
   const requiredBoundaryMigrations = [
     '20261112000500_role_scoped_order_reads.sql',
     '20261112000600_cap_subscription_history_ceiling.sql',

@@ -245,6 +245,23 @@ describe('getDashboardScreenData', () => {
     expect(data?.orders.length).toBe(RECENT_ORDER_LIMIT);
     // Stats still count the whole day, not just the rendered page.
     expect(data?.stats.ordersToday).toBe(30);
+    // So do the pipeline and the "paid" badges, which read this reduced set.
+    expect(data?.pipelineRows.length).toBe(30);
+  });
+
+  it('counts settled orders the trimmed table has scrolled past', async () => {
+    const many = Array.from({ length: 12 }, (_, i) =>
+      order(String(i), { payment_status: i < 9 ? 'paid' : 'pending' }),
+    );
+    mocks.staff.result = signedIn(fakeSupabase({ orders_finance: many, payments: [] }));
+
+    const data = await getDashboardScreenData();
+    const paid = (data?.pipelineRows ?? []).filter((row) => row.paymentStatus === 'paid');
+
+    // Nine of the twelve orders are paid, but the table only holds eight rows,
+    // so a badge that counted the table could never report more than eight.
+    expect(data?.orders.length).toBe(RECENT_ORDER_LIMIT);
+    expect(paid.length).toBe(9);
   });
 
   it('closes the day on the restaurant\'s own midnight, not a hardcoded zone', async () => {

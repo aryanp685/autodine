@@ -19,18 +19,25 @@ import {
   normalizeProsodyHz,
   normalizeProsodyPercent,
   rateToProsody,
+  resolveEdgeVoice,
   toVoiceLike,
   voiceGender,
   voiceLabel,
 } from './tts-voices';
 
 describe('EDGE_HINDI_VOICES catalogue', () => {
-  it('serves exactly one male and one female hi-IN voice — the complete Read Aloud offering', () => {
-    expect(EDGE_HINDI_VOICES).toHaveLength(2);
-    expect(new Set(EDGE_HINDI_VOICES.map((v) => v.name)).size).toBe(2);
+  it('serves exactly one hi-IN voice, and it is female (owner decision 2026-12-05)', () => {
+    expect(EDGE_HINDI_VOICES).toHaveLength(1);
+    expect(EDGE_HINDI_VOICES[0].name).toBe('hi-IN-SwaraNeural');
     expect(EDGE_HINDI_VOICES.every((v) => v.lang === 'hi-IN')).toBe(true);
-    const genders = EDGE_HINDI_VOICES.map((v) => v.gender).sort();
-    expect(genders).toEqual(['Female', 'Male']);
+    expect(EDGE_HINDI_VOICES.every((v) => v.gender === 'Female')).toBe(true);
+  });
+
+  it('resolveEdgeVoice always lands on the female voice, even for a stale male name', () => {
+    expect(resolveEdgeVoice(undefined).gender).toBe('Female');
+    expect(resolveEdgeVoice('hi-IN-MadhurNeural').name).toBe('hi-IN-SwaraNeural');
+    expect(resolveEdgeVoice('hi-IN-NonExistentNeural').name).toBe('hi-IN-SwaraNeural');
+    expect(resolveEdgeVoice('hi-IN-SwaraNeural').name).toBe('hi-IN-SwaraNeural');
   });
 
   it('every default voice exists and matches the default pitch rule', () => {
@@ -54,11 +61,11 @@ describe('EDGE_HINDI_VOICES catalogue', () => {
 
 describe('findEdgeVoice / toVoiceLike / labels and gender', () => {
   it('round-trips catalogue voices and rejects unknown names', () => {
-    expect(findEdgeVoice('hi-IN-MadhurNeural')?.gender).toBe('Male');
     expect(findEdgeVoice('hi-IN-SwaraNeural')?.gender).toBe('Female');
+    expect(findEdgeVoice('hi-IN-MadhurNeural')).toBeNull();
     expect(findEdgeVoice('nope')).toBeNull();
     expect(defaultPitchFor('nope')).toBe(DEFAULT_PITCH);
-    expect(toVoiceLike(EDGE_HINDI_VOICES[0])).toMatchObject({ name: 'hi-IN-MadhurNeural', lang: 'hi-IN', localService: false });
+    expect(toVoiceLike(EDGE_HINDI_VOICES[0])).toMatchObject({ name: 'hi-IN-SwaraNeural', lang: 'hi-IN', localService: false });
   });
 
   it('voiceGender infers from catalogue first, then name hints, else null', () => {
@@ -70,7 +77,7 @@ describe('findEdgeVoice / toVoiceLike / labels and gender', () => {
   });
 
   it('voiceLabel returns the catalogue label, or the raw name for device voices', () => {
-    expect(voiceLabel('hi-IN-MadhurNeural')).toBe(EDGE_HINDI_VOICES[0].label);
+    expect(voiceLabel('hi-IN-SwaraNeural')).toBe(EDGE_HINDI_VOICES[0].label);
     expect(voiceLabel('SomeDeviceVoice')).toBe('SomeDeviceVoice');
   });
 });

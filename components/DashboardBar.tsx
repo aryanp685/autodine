@@ -387,6 +387,9 @@ export function DashboardBar({
 
             {signOut && (
               <form action={signOutAction} className="mt-2.5 flex justify-center border-t border-rail-line pt-2">
+                {/* Shared counter tablet: signing out also revokes the refresh
+                    token, so an exported session cannot keep refreshing. */}
+                <input type="hidden" name="scope" value="everywhere" />
                 <button
                   type="submit"
                   className="inline-flex w-auto cursor-pointer items-center justify-center gap-1.5 rounded-full px-3 py-1.5 text-[12.5px] font-semibold text-rail-ink transition-colors duration-150 hover:bg-[var(--p-rail-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"

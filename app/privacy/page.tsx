@@ -7,6 +7,8 @@ export const metadata: Metadata = {
   title: 'Privacy Policy · AutoDine',
   description:
     'How AutoDine (autodine.in) collects, uses, shares, safeguards, and retains restaurant and table-ordering data, plus how to exercise privacy rights.',
+  alternates: { canonical: '/privacy' },
+  openGraph: { title: 'Privacy Policy · AutoDine', url: '/privacy' },
 };
 
 const TOC = [
@@ -174,6 +176,14 @@ export default function PrivacyPage() {
           <em>&ldquo;Consent Withdrawal Request&rdquo;</em> and your restaurant name.
         </p>
         <p>
+          <strong className="font-semibold text-[#102E24]">Analytics cookies:</strong> The site uses
+          Google Analytics 4 only after you accept the cookie banner (see the{' '}
+          <a href="/cookies" className="font-semibold underline underline-offset-2">Cookie Policy</a>).
+          Refusing keeps the strictly necessary session cookies and sends no analytics events; the
+          choice itself is stored on your device, never on our servers, and stands for about six
+          months before we ask again.
+        </p>
+        <p>
           After verifying your identity as the account holder, we will stop processing personal data
           that relies on your consent. Please note that withdrawing consent for core account data
           means we may no longer be able to provide active access to your AutoDine workspace, and
@@ -250,6 +260,12 @@ export default function PrivacyPage() {
             operational reliability.
           </li>
           <li>
+            <strong className="font-semibold text-[#102E24]">Google (Analytics 4):</strong>{' '}
+            aggregate, anonymised product measurement — loaded only after the cookie banner is
+            accepted, with IP anonymisation on and no advertising signals (see the{' '}
+            <a href="/cookies" className="font-semibold underline underline-offset-2">Cookie Policy</a>).
+          </li>
+          <li>
             <strong className="font-semibold text-[#102E24]">Transactional email providers:</strong>{' '}
             delivering account verification emails, password reset links, and important service
             notices.
@@ -259,9 +275,7 @@ export default function PrivacyPage() {
           Like most web services, AutoDine and its hosting providers use essential cookies or local
           browser storage (for sign-in sessions, active table sessions, and cart state) and may
           generate routine server, security, or diagnostic logs (such as IP address, browser type,
-          request path, and timestamps) to keep the service working reliably and prevent abuse. If
-          optional product analytics or third-party measurement tools are introduced or enabled in
-          the future, we will update this policy before relying on them.
+          request path, and timestamps) to keep the service working reliably and prevent abuse.
         </p>
         <p>
           We may also disclose information where required by applicable law, court order, or valid

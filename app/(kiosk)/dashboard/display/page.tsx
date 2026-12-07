@@ -78,6 +78,7 @@ export default async function DisplayPage() {
       expiresAt={row.expires_at}
       windowSeconds={row.window_seconds ?? 600}
       restaurantName={restaurantName}
+      serverNow={new Date().toISOString()}
     />
   );
 }

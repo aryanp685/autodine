@@ -364,7 +364,7 @@ export function Pill({ children, tone = 'outline' }: { children: React.ReactNode
        a dashboard row and a "Paid" in a bill read the same. */
     sage: 'bg-[var(--p-live-soft)] text-[var(--p-live)]',
     alert: 'bg-[var(--p-due-soft)] text-[var(--p-due)]',
-    blue: 'bg-[var(--p-accent-soft)] text-[var(--p-accent-strong)]',
+    blue: 'bg-[var(--p-accent-soft)] text-[var(--p-accent-deep)]',
     sand: 'bg-paper-deep text-gink-64',
     ink: 'bg-gink text-onink',
     outline: 'border border-hair-strong bg-transparent text-gink-46',

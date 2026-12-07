@@ -70,10 +70,12 @@ const INTEGRATION_SUITES = [
   'lib/db/report-sales.integration.test.ts',
   'lib/db/account-link-audit.integration.test.ts',
   'lib/db/owner-billing-guard.integration.test.ts',
+  'lib/db/owner-workspace.integration.test.ts',
   'lib/db/restaurant-account-link.integration.test.ts',
   'lib/db/menu-publish-brand.integration.test.ts',
   'lib/db/subscription-billing.integration.test.ts',
   'lib/db/kitchen-read-index.integration.test.ts',
+  'lib/db/kitchen-sold-out.integration.test.ts',
   'lib/db/kot.integration.test.ts',
   'lib/db/notification-outbox.integration.test.ts',
 ];
@@ -187,7 +189,16 @@ try {
   delete env.DATABASE_URL;
 
   console.log(`Running ${INTEGRATION_SUITES.length} PostgreSQL-gated suites against the disposable database.`);
-  await run(process.execPath, ['node_modules/vitest/vitest.mjs', 'run', ...INTEGRATION_SUITES], env);
+  // One worker, on purpose. The suites share one database, and at least one of
+  // them replays the migration that recomputes every account's subscription
+  // from its restaurants — under parallel workers that re-trialed another
+  // suite's expired fixture mid-test (observed as a flaky
+  // `restaurant-account-link` failure). Serial files keep the gate honest.
+  await run(
+    process.execPath,
+    ['node_modules/vitest/vitest.mjs', 'run', '--no-file-parallelism', ...INTEGRATION_SUITES],
+    env,
+  );
   console.log('All PostgreSQL-gated integration suites passed.');
 } catch (error) {
   console.error(`INTEGRATION-DB FAILURE: ${error instanceof Error ? error.message : error}`);

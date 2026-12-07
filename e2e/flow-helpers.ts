@@ -126,7 +126,11 @@ export async function recordAnnouncements(page: Page): Promise<void> {
       paused: false,
       onvoiceschanged: null,
       getVoices: () => [
-        { name: 'Madhur (Hindi)', lang: 'hi-IN', localService: true, default: true },
+        // The app ships one Hindi voice and refuses a male one, so the fixture
+        // offers that female voice; Madhur stays in the list to prove the male
+        // voice is skipped rather than chosen.
+        { name: 'hi-IN-SwaraNeural', lang: 'hi-IN', localService: true, default: true },
+        { name: 'Madhur (Hindi)', lang: 'hi-IN', localService: true, default: false },
         { name: 'Google US English', lang: 'en-US', localService: false, default: false },
       ],
       speak(utterance: { text?: string; onstart?: (() => void) | null; onend?: (() => void) | null }) {

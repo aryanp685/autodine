@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { OwnerFrame } from '@/components/owner/OwnerFrame';
+import { WriteLockProvider } from '@/components/owner/write-lock';
 import type { DashboardSection } from '@/components/shell-links';
 import type { OutletBar } from '@/lib/outlets';
 import { RouteSkeleton } from '@/components/RouteSkeleton';
@@ -53,6 +54,7 @@ export function OwnerPage({
   signOut,
   children,
   wide = false,
+  locked = false,
 }: {
   active?: DashboardSection;
   outlet?: OutletBar | null;
@@ -60,6 +62,12 @@ export function OwnerPage({
   children: ReactNode;
   /** Report tables need the full width; a settings form does not. */
   wide?: boolean;
+  /**
+   * This page may not save (wrong role, or the account's plan gate is closed).
+   * Every SubmitButton/ConfirmSubmit inside disables itself. A display hint:
+   * the database still refuses the write.
+   */
+  locked?: boolean;
 }) {
   /*
    * WHOSE JOB IS THE FRAME
@@ -73,7 +81,7 @@ export function OwnerPage({
    */
   return (
     <OwnerFrame active={active} outlet={outlet} signOut={signOut} wide={wide}>
-      {children}
+      <WriteLockProvider locked={locked}>{children}</WriteLockProvider>
     </OwnerFrame>
   );
 }
@@ -752,7 +760,7 @@ export function Tag({ tone = 'neutral', children }: { tone?: PillTone; children:
    */
   const tones: Record<PillTone, string> = {
     live: 'bg-[var(--p-live-soft)] text-[var(--p-live)]',
-    work: 'bg-[var(--p-accent-soft)] text-[var(--p-accent-strong)]',
+    work: 'bg-[var(--p-accent-soft)] text-[var(--p-accent-deep)]',
     due: 'bg-[var(--p-due-soft)] text-[var(--p-due)]',
     failed: 'bg-[var(--p-due-soft)] text-[var(--p-due)]',
     neutral: 'bg-paper-deep text-gink-64',

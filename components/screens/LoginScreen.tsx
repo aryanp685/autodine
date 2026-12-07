@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { LoginSubmit } from '@/components/LoginSubmit';
 import { AuthShell } from '@/components/AuthShell';
 import { AuthField } from '@/components/auth/AuthField';
+import { AuthOrDivider, GoogleAuthButton } from '@/components/auth/GoogleAuthButton';
 import { signInAction } from '@/app/auth/actions';
 
 /**
@@ -20,7 +21,7 @@ export function LoginScreen({ error, notice, next }: { error?: string; notice?: 
       title={
         <>
           Sign in to your
-          <span className="mt-0.5 block text-[var(--auth-accent)]">restaurant</span>
+          <span className="mt-0.5 block text-[var(--auth-accent-ink)]">restaurant</span>
         </>
       }
       lede="Streamline your restaurant with smart ordering, easy management and powerful analytics."
@@ -54,6 +55,9 @@ export function LoginScreen({ error, notice, next }: { error?: string; notice?: 
           <span>{error}</span>
         </div>
       ) : null}
+
+      <GoogleAuthButton mode="signin" next={next} />
+      <AuthOrDivider />
 
       <form className="flex flex-col gap-4" action={signInAction}>
         {next && <input type="hidden" name="next" value={next} />}

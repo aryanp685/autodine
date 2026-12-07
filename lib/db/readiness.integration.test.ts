@@ -69,6 +69,14 @@ async function asStaff<T>(user: string, work: () => Promise<T>): Promise<T> {
     return await work();
   } finally { await db.query('rollback'); }
 }
+/** The guest door: the anon role, with no claims, as the menu page calls it. */
+async function asGuest<T>(work: () => Promise<T>): Promise<T> {
+  await db.query('begin');
+  try {
+    await db.query('set local role anon');
+    return await work();
+  } finally { await db.query('rollback'); }
+}
 async function withActor<T>(user: string, work: () => Promise<T>): Promise<T> {
   await db.query("select set_config('request.jwt.claim.sub',$1,false)",[user]);
   try { return await work(); }
@@ -463,8 +471,69 @@ describe.skipIf(!URL_VALUE)('native PostgreSQL commercial boundary regression', 
     expect(del).toMatch(/from public\.table_waiter_calls c where c\.table_id = p_table_id/);
     const kitchen=await def('public.claim_kitchen_order_announcement(uuid)');
     expect(kitchen).toMatch(/kitchen_announcement_status = 'announced'/);
+    // Claimability follows the announcement, not the prep column: a ticket the
+    // board has already accepted must not lose its read-out.
+    expect(kitchen).not.toMatch(/prep_status = 'new'/);
+    expect(kitchen).toMatch(/prep_status <> 'cancelled'/);
+    expect(kitchen).toMatch(/kitchen_announcement_status is distinct from 'announced'/);
     const waiter=await def('public.claim_table_waiter_call_announcement(uuid)');
     expect(waiter.match(/announcement_claimed_at < statement_timestamp\(\) - interval '2 minutes'/g)).toHaveLength(2);
+  });
+
+  it('announces a follow-up ticket in the same sitting after the board has accepted it', async () => {
+    const f=await fixture();
+    const code=(await db.query('select place_public_order($1,$2::jsonb,null,$3,$4::uuid,null) code',
+      [f.slug,JSON.stringify([{itemId:f.item,qty:1}]),f.sessionToken,randomUUID()])).rows[0].code;
+    const ticket=(await db.query('select id,prep_status,table_session_id,order_session_id from orders where restaurant_id=$1 and code=$2',[f.restaurant,code])).rows[0];
+    // The second round of a sitting is its own ticket, not an edit of the first.
+    expect(ticket.order_session_id).toBe(f.sitting);
+    expect(ticket.table_session_id).not.toBeNull();
+    expect(ticket.id).not.toBe(f.order);
+    expect(ticket.prep_status).toBe('new');
+
+    const claim=(id:string)=>asStaff(f.kitchen,async()=>(await db.query('select claim_kitchen_order_announcement($1) ok',[id])).rows[0].ok);
+
+    // The kitchen accepts the add-on before the announcer's next claim.
+    await db.query("update orders set prep_status='preparing' where id=$1",[ticket.id]);
+    expect(await claim(ticket.id)).toBe(true);
+
+    // One ticket, one announcement.
+    await db.query("update orders set kitchen_announcement_status='announced' where id=$1",[ticket.id]);
+    expect(await claim(ticket.id)).toBe(false);
+
+    // A cancelled ticket is never read out.
+    await db.query("update orders set kitchen_announcement_status=null,prep_status='cancelled' where id=$1",[ticket.id]);
+    expect(await claim(ticket.id)).toBe(false);
+  });
+
+  it('shows one running bill for a sitting the guest keeps ordering into', async () => {
+    const f=await fixture();
+    const code=(await db.query('select place_public_order($1,$2::jsonb,null,$3,$4::uuid,null) code',
+      [f.slug,JSON.stringify([{itemId:f.item,qty:1}]),f.sessionToken,randomUUID()])).rows[0].code;
+
+    const read=(slug:string,token:string)=>asGuest(async()=>
+      (await db.query('select get_table_session_bill($1,$2) bill',[slug,token])).rows[0].bill);
+
+    // Counter price, both rounds: 2 x 12500 first, then 1 x 12500.
+    const bill=await read(f.slug,f.sessionToken);
+    expect(bill.lines.map((l:{line_total_paise:number})=>l.line_total_paise).sort((a:number,b:number)=>a-b)).toEqual([12500,25000]);
+    expect(bill.lines.map((l:{order_code:string})=>l.order_code)).toContain(code);
+    expect(bill.subtotal_paise).toBe(37500);
+    expect(bill.tax_paise).toBe(0);
+    expect(bill.total_paise).toBe(37500);
+
+    // The token is the only door: a guessed token or another table reads nothing.
+    expect(await read(f.slug,'b'.repeat(64))).toBeNull();
+    const other=await fixture();
+    expect(await read(other.slug,other.sessionToken)).not.toBeNull();
+    expect(await read(f.slug,other.sessionToken)).toBeNull();
+    expect(await read(other.slug,f.sessionToken)).toBeNull();
+
+    // A cancelled ticket is not part of what the guest pays.
+    await db.query("update orders set prep_status='cancelled' where restaurant_id=$1 and code=$2",[f.restaurant,code]);
+    const settled=await read(f.slug,f.sessionToken);
+    expect(settled.lines).toHaveLength(1);
+    expect(settled.total_paise).toBe(25000);
   });
 
   it('keeps online intent and settlement executable only by the service role, not guests or staff', async () => {

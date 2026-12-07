@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { Notice, Segmented, SwitchTrack, Tag, btn, chipClass, inputClass } from './chrome';
 import { PageMotion } from './PageMotion';
 
@@ -154,7 +156,8 @@ describe('the owner kit, after the redesign', () => {
     expect(live).not.toContain('--p-accent');
 
     const work = renderToStaticMarkup(<Tag tone="work">Editing</Tag>);
-    expect(work).toContain('--p-accent');
+    // The deep shade: the strong one measures 3.4:1 on the soft pill at 11.5px.
+    expect(work).toContain('text-[var(--p-accent-deep)]');
   });
 
   it('paints a chosen chip as a filled accent pill, never an outlined box', () => {
@@ -162,7 +165,10 @@ describe('the owner kit, after the redesign', () => {
     // A selected filter is an on-state, and the accent is what this surface
     // uses for a state. Filled, not tinted-with-a-blue-border: on a row of
     // three the fill is what the eye finds without reading.
-    expect(on).toContain('bg-[var(--p-accent)]');
+    //
+    // The deep shade, because white on the owner theme's #e87516 accent is
+    // 3.0:1 and this text is 12.5px; the deep shade is 5.2:1.
+    expect(on).toContain('bg-[var(--p-accent-deep)]');
     expect(on).toContain('text-[var(--p-on-ink)]');
     expect(on).not.toContain('bg-gink');
 
@@ -224,5 +230,26 @@ describe('Notice, and the margin a caller asks for', () => {
   it('keeps the 16px rhythm when the caller says nothing', () => {
     const html = renderToStaticMarkup(<Notice tone="plain">Anything.</Notice>);
     expect(html).toMatch(/class="[^"]*\bmb-4\b/);
+  });
+});
+
+/**
+ * OwnerPage is a server component, and a context object exported from a
+ * `'use client'` file is `undefined` on that side of the boundary -- rendering
+ * `.Provider` from here took the whole menu page down with "Element type is
+ * invalid". Only the client wrapper may touch the context.
+ */
+describe('OwnerPage and the write lock', () => {
+  const source = readFileSync(join(process.cwd(), 'components/owner/chrome.tsx'), 'utf8');
+  const lock = readFileSync(join(process.cwd(), 'components/owner/write-lock.tsx'), 'utf8');
+
+  it('renders the client wrapper, never the context itself', () => {
+    expect(source).toContain('<WriteLockProvider');
+    expect(source).not.toMatch(/\bWriteLockContext\b/);
+    expect(source).not.toMatch(/\.Provider\b/);
+  });
+
+  it('keeps the wrapper on the client side', () => {
+    expect(lock.startsWith("'use client';")).toBe(true);
   });
 });

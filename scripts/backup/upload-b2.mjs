@@ -21,7 +21,7 @@
  */
 import { readFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
-import { b2ConfigFromEnv, b2ObjectKey, signB2Request, sha256Hex } from './lib-b2.mjs';
+import { b2ConfigFromEnv, b2ErrorReason, b2ObjectKey, signB2Request, sha256Hex } from './lib-b2.mjs';
 
 const args = process.argv.slice(2);
 const opt = {};
@@ -99,26 +99,35 @@ async function signedFetch(method, objectKey, body, extraHeaders = {}) {
   return fetch(url, { method, headers, body, redirect: 'error', signal: AbortSignal.timeout(120000) });
 }
 
+/** ` (Code: Message)` when B2 explained itself, empty otherwise. The bucket is
+ * named because a 403 is most often "this key may not write to that bucket". */
+async function failureSuffix(response) {
+  let reason = null;
+  try { reason = b2ErrorReason(await response.text()); } catch { reason = null; }
+  const where = `bucket ${config.bucket}`;
+  return reason ? ` — ${where}: ${reason}` : ` — ${where}`;
+}
+
 try {
   const put = await signedFetch('PUT', key, bytes, {
     'content-type': 'application/octet-stream',
     'x-amz-meta-sha256': actualSha,
   });
   if (!put.ok) {
-    process.stderr.write(`upload-b2: artifact PUT failed with HTTP ${put.status}; remote state is unverified\n`);
+    process.stderr.write(`upload-b2: artifact PUT failed with HTTP ${put.status}${await failureSuffix(put)}; remote state is unverified\n`);
     process.exit(1);
   }
   if (manifest) {
     const manifestBody = Buffer.from(JSON.stringify(manifest, null, 2) + '\n');
     const putManifest = await signedFetch('PUT', manifestKey, manifestBody, { 'content-type': 'application/json' });
     if (!putManifest.ok) {
-      process.stderr.write(`upload-b2: manifest PUT failed with HTTP ${putManifest.status}; remote pair is unverified and may be partial\n`);
+      process.stderr.write(`upload-b2: manifest PUT failed with HTTP ${putManifest.status}${await failureSuffix(putManifest)}; remote pair is unverified and may be partial\n`);
       process.exit(1);
     }
   }
   const head = await signedFetch('HEAD', key);
   if (!head.ok) {
-    process.stderr.write(`upload-b2: HEAD verification failed with HTTP ${head.status}\n`);
+    process.stderr.write(`upload-b2: HEAD verification failed with HTTP ${head.status}${await failureSuffix(head)}\n`);
     process.exit(1);
   }
   const remoteSha = head.headers.get('x-amz-meta-sha256');

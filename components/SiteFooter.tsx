@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { BrandLockup } from '@/components/BrandMark';
+import { CookieSettings } from '@/components/CookieSettings';
 import { SITE_CONTACT } from '@/lib/site-contact';
 
 /* ============================================================================
@@ -39,6 +40,7 @@ const COLUMNS = [
     items: [
       { label: 'Privacy', href: '/privacy' },
       { label: 'Terms', href: '/terms' },
+      { label: 'Cookies', href: '/cookies' },
     ],
   },
 ];
@@ -100,6 +102,7 @@ export function SiteFooter({
 
         <div className="mt-14 flex flex-wrap items-center justify-between gap-2 border-t border-[#E4D7C2] pt-5 text-[11px] tracking-[0.02em] text-mute-dim">
           <span>{fineLeft}</span>
+          <CookieSettings />
           <span>{fineRight}</span>
         </div>
 

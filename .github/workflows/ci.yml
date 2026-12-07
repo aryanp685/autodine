@@ -42,6 +42,9 @@ jobs:
       - name: Release readiness invariants (offline, fail-closed)
         run: npm run verify:release
 
+      - name: Hosted preflight contract tests (read-only)
+        run: npm run test:hosted:preflight
+
       - name: Preview/production isolation self-test
         run: npm run isolation:verify
 
@@ -79,6 +82,9 @@ jobs:
 
       - name: Backup-file and DR objective verifiers (fixtures)
         run: npm run test:dr
+
+      - name: Integrity-exception record and owner-checklist reconciliation
+        run: npm run test:dr:integrity
 
       # The runner's image ships a pg_dump 16, which cannot dump the PG
       # 17 server these suites run against. A suite that silently takes
@@ -144,8 +150,14 @@ jobs:
       - name: Tests
         run: npm test
 
+      - name: Bundle budget contract tests
+        run: npm run test:ci
+
       - name: Build
         run: npm run build
+
+      - name: Verify the built bundle against the budget
+        run: npm run check:bundle
 
   native-database:
     name: clean migrations · SQL boundaries (PG ${{ matrix.postgres }})

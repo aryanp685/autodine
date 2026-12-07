@@ -45,9 +45,20 @@ const ROUTES: Route[] = [
   { slug: 'guest-menu', path: '/menu', landmark: 'h1', app: true },
   { slug: 'guest-cart', path: '/menu/cart', landmark: 'h1', app: true, seed: true },
   { slug: 'guest-checkout', path: '/menu/checkout', landmark: 'h1', app: true, seed: true },
+  /* The screen the guest flow ends on: every ticket, newest first, plus the
+     sitting bill. It was the one guest screen with no width sweep. */
+  { slug: 'guest-orders', path: '/menu/orders', landmark: 'h1', app: true },
   { slug: 'brand-import', path: '/dashboard/menus/import', landmark: 'h1' },
+  // The owner's most-used screen: the KPI grid, the pipeline bar and the
+  // orders table have to survive 320px without a sideways scroll.
+  { slug: 'dashboard', path: '/dashboard', landmark: 'h1', app: true },
   { slug: 'kitchen', path: '/kitchen', landmark: 'h1', app: true },
   { slug: 'cashier', path: '/cashier', landmark: 'h1', app: true },
+  // The floor plan: one card per table, the QR column and the guest code panel
+  // have to hold together from 320px to 1440px.
+  { slug: 'tables', path: '/dashboard/tables', landmark: 'h1', app: true },
+  // The money screen: KPI row, day chart, ledger tables and the Z-report.
+  { slug: 'reports', path: '/dashboard/reports', landmark: 'h1', app: true },
 ];
 
 async function assertNoSidewaysScroll(page: Page, where: string) {
@@ -422,4 +433,22 @@ test('responsive: a cashier can settle a bill on a phone', async ({ page }) => {
 
   await assertNoSidewaysScroll(page, 'cashier settled @ 390px');
   await page.screenshot({ path: 'responsive-artifacts/cashier-settled-390.png', fullPage: true });
+});
+
+test('responsive: the reports custom range shows a whole date at 320px', async ({ page }) => {
+  // A native date field clips its own value without growing a scrollWidth, so
+  // the overflow pass cannot see it. At 320px the crumb, From, To and Apply
+  // shared one row and the year was cut to "12/01/20".
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.goto('/dashboard/reports');
+  await waitForAppReady(page);
+
+  const widths = await page
+    .locator('form input[type="date"]')
+    .evaluateAll((inputs) => inputs.map((input) => (input as HTMLInputElement).clientWidth));
+
+  expect(widths).toHaveLength(2);
+  for (const width of widths) expect(width).toBeGreaterThanOrEqual(120);
+
+  await assertNoSidewaysScroll(page, 'reports custom range @ 320px');
 });

@@ -74,6 +74,7 @@ export function AuthField({
   icon,
   autoComplete,
   placeholder,
+  defaultValue,
   required = false,
   minLength,
   hint,
@@ -92,6 +93,8 @@ export function AuthField({
   icon?: FieldIcon;
   autoComplete?: string;
   placeholder?: string;
+  /** Fills the input on first render; the owner can still edit it. */
+  defaultValue?: string;
   required?: boolean;
   minLength?: number;
   hint?: string;
@@ -108,7 +111,7 @@ export function AuthField({
   const describedBy = `${id}-help`;
   const [revealed, setRevealed] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [value, setValue] = useState('');
+  const [value, setValue] = useState(defaultValue ?? '');
   const [touched, setTouched] = useState(false);
 
   const glyph = resolveIcon(icon, type, name);
@@ -165,6 +168,7 @@ export function AuthField({
           type={type === 'password' && revealed ? 'text' : type}
           autoComplete={autoComplete}
           placeholder={placeholder}
+          defaultValue={defaultValue}
           required={required}
           minLength={minLength}
           inputMode={inputMode}

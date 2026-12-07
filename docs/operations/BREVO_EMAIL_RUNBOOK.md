@@ -2,7 +2,7 @@
 
 **Provider decision (owner, 2026-11-16): Brevo is AutoDine's transactional email provider. Free plan first (300 sends/day). No other email provider is to be introduced without approval.** The earlier Resend plan (`docs/operations/EMAIL_DELIVERABILITY_RUNBOOK.md`) is superseded by this document.
 
-**Domain state: the owner has no custom domain yet.** Everything in §1–§4 works without one. Branded production delivery does **not** exist until §5 is completed after a domain purchase — nothing in §1–§4 should be described as branded delivery.
+**Domain state (2026-12-05): the owner bought `autodine.in` and production now serves from `https://autodine.in`.** Everything in §1–§4 still works on the existing senders. Branded production delivery does **not** exist until §5 completes the Brevo domain authentication for `autodine.in` — nothing in §1–§4 should be described as branded delivery.
 
 **Activation status (2026-11-16):** owner has created the Brevo credentials (API key `AutoDine-Preview`; SMTP username + SMTP key — values held only by the owner, never in chat/git). Step-by-step owner execution: `docs/operations/BREVO_ACTIVATION_OWNER_CHECKLIST.md`. Agent-side hosted configuration performed: Vercel Preview `AUTODINE_EMAIL_PROVIDER=brevo` (plain, non-secret; set via connector, verified). Everything else is owner-dashboard work (secrets) plus one deployment gate: the Brevo code is uncommitted and no deployment may happen without explicit approval, so no live send/receive verification has occurred yet — delivery must not be claimed until Step E of the checklist completes.
 
@@ -56,7 +56,7 @@ Vercel → project **`new`** → Settings → Environment Variables, **Preview**
 
 Redeploy Preview (env applies to new deployments), then:
 
-**Webhook (Brevo dashboard):** create a **Transactional** webhook pointing at `https://<existing app origin>/api/email/brevo/webhook` with **Bearer auth** token = the same `BREVO_WEBHOOK_SECRET` (or a custom header `x-autodine-webhook-secret` with that value). Subscribe: `delivered`, `hardBounce`, `softBounce`, `deferred`, `spam`, `blocked`, `error`, `invalidEmail`, `unsubscribed`. Brevo does not sign payloads; this shared secret + the receiver's fixed-vocabulary handling is the protection, so keep the secret long and private.
+**Webhook (Brevo dashboard):** create a **Transactional** webhook pointing at `https://autodine.in/api/email/brevo/webhook` (production; use the matching origin for staging/preview) with **Bearer auth** token = the same `BREVO_WEBHOOK_SECRET` (or a custom header `x-autodine-webhook-secret` with that value). Subscribe: `delivered`, `hardBounce`, `softBounce`, `deferred`, `spam`, `blocked`, `error`, `invalidEmail`, `unsubscribed`. Brevo does not sign payloads; this shared secret + the receiver's fixed-vocabulary handling is the protection, so keep the secret long and private.
 
 ## 4. Supabase Auth mail via Brevo SMTP (test project first)
 
@@ -66,13 +66,15 @@ Per project — settings never carry across projects. Start with the non-product
    Sender email = the §1 verified sender (later `accounts@your-domain`); Sender name `AutoDine`.
    Host `smtp-relay.brevo.com` · Port `587` (STARTTLS; `465` SSL also works) · Username = Brevo **SMTP login** · Password = Brevo **SMTP key** (not the API key). Save.
 2. **Authentication → Rate Limits:** enabling custom SMTP raises the email cap from the platform **2/hr** to 30/hr; set it deliberately for testing.
-3. **Authentication → URL Configuration:** Site URL + redirect allow-list must include the exact app origin you test from (the existing `*.vercel.app` deployment origin). Auth links are built from the request origin and return to `/auth/confirm`; an origin missing here is the classic "link lands nowhere".
+3. **Authentication → URL Configuration:** Site URL + redirect allow-list must include the exact app origin you test from — production is `https://autodine.in` (also add `https://www.autodine.in` and `https://autodine.in/**`), plus whichever preview/local origins you test from. Auth links are built from the request origin and return to `/auth/confirm`; an origin missing here is the classic "link lands nowhere". A custom hostname does not contain the project ref, so an allow-list entry is the only thing that admits it.
 4. **Authentication → Emails → Templates (optional polish):** paste `docs/operations/email-templates/confirmation.html` / `recovery.html` (subjects in-file). Defaults also work; never hand-edit `{{ .ConfirmationURL }}`.
 5. Test with controlled mailboxes only: signup → confirmation link → dashboard; resend confirmation; forgot password → reset link → new password → sign-in; staff invite → join signup → confirmation → sign-in → accept. Production project `bdbaqpevwmgdvghszjno` repeats this only under the separate production-activation approval (and after the `mailer_autoconfirm` decision).
 
-## 5. Later: custom domain purchase + authentication (branded delivery)
+## 5. Custom domain authentication in Brevo (branded delivery)
 
-1. Buy the domain at any registrar (owner action). In Brevo: **Settings → Senders, Domains, IPs → Domains → Add a domain** — enter the exact domain your senders will use (root domain, or a subdomain such as `updates.<domain>` if you prefer mail reputation separated; senders must then be `@updates.<domain>`).
+The domain is bought: `autodine.in` (owner, 2026-12-05), and production serves from it. The remaining work is Brevo domain authentication, which is DNS-side and owner-only.
+
+1. In Brevo: **Settings → Senders, Domains, IPs → Domains → Add a domain** — enter `autodine.in` (root domain, unless you prefer a subdomain such as `updates.autodine.in` for separated mail reputation; senders must then be `@updates.autodine.in`).
 2. Brevo shows the DNS records to add **at your domain's DNS host** (registrar/Cloudflare; exact names/values from Brevo — copy/paste):
    - **Brevo code** — `TXT`, host = the domain (`@`), value = Brevo's code (proves ownership).
    - **DKIM** — either 1 `TXT` or 2 `CNAME` records (`brevo1._domainkey…`, `brevo2._domainkey…`) with Brevo's values (signs the mail).

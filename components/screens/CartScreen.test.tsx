@@ -102,6 +102,48 @@ describe('the cart bill', () => {
     expect(html).toContain('no longer');
     expect(html).toContain('not on the bill');
   });
+
+  it('adds the sitting’s earlier tickets to this order instead of hiding them', () => {
+    // Two dishes still to be placed, and one ticket that has already gone to
+    // the kitchen: the counter settles the sitting, so the headline must be
+    // the two together -- ₹985 for this order plus ₹515 already ordered.
+    setLines([{ itemId: 'i1', qty: 2 }]);
+
+    const html = renderToStaticMarkup(
+      <Cart
+        slug="maddi"
+        restaurantName="Maddi"
+        taxRateBps={500}
+        items={items}
+        tableBill={{
+          lines: [
+            {
+              orderCode: 'A1',
+              name: 'Paneer Tikka',
+              qty: 1,
+              unitPricePaise: 49000,
+              lineTotalPaise: 49000,
+              isVeg: true,
+              variant: null,
+              addons: null,
+            },
+          ],
+          subtotalPaise: 49000,
+          taxPaise: 2450,
+          totalPaise: 51450,
+        }}
+      />,
+    );
+
+    expect(html).toContain('Already at your table');
+    expect(html).toContain('Paneer Tikka');
+    expect(html).toContain('Already ordered');
+    expect(html).toContain('Running bill');
+    // 98,490 paise this order + 51,450 already on the table = 149,940 paise,
+    // shown the way the rest of the bill rounds: ₹1,499.
+    expect(html).toContain('₹1,499');
+    expect(html).toContain('The counter settles both together');
+  });
 });
 
 describe('the cart actions', () => {

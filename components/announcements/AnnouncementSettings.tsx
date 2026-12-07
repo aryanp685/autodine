@@ -28,10 +28,9 @@ export function AnnouncementSettings() {
     );
   }
 
-  const { settings, setSettings, hindiVoices, englishVoices, voiceState, voiceName, voiceAvailable, testVoice, enableSound } = ctx;
+  const { settings, setSettings, voiceState, voiceName, voiceAvailable, testVoice, enableSound } = ctx;
 
   const lang = settings.lang;
-  const voices = lang === 'en' ? englishVoices : hindiVoices;
 
   return (
     <section aria-labelledby="announcement-settings-heading" className="rounded-[var(--p-r-card)] border border-hair bg-card">
@@ -92,39 +91,21 @@ export function AnnouncementSettings() {
           />
         </div>
 
-        {/* 3. Voice selection */}
+        {/* 3. Voice — female only, so there is nothing to choose */}
         <div className="flex items-center justify-between gap-4">
           <div className="min-w-0">
             <p className="text-sm font-medium text-gink">Voice</p>
             <p className="text-xs text-gink-46">
               {voiceState === 'starting'
-                ? 'Detecting voices…'
+                ? 'Detecting voice…'
                 : voiceState === 'ready'
                   ? voiceName
-                    ? `${voiceName} · ready`
-                    : 'Ready'
-                  : 'No voice on this device — install a system voice or check network'}
+                    ? `Female voice · ${voiceName} · ready`
+                    : 'Female voice · ready'
+                  : 'No female voice on this device — check network or system voices'}
             </p>
           </div>
-          {voices.length > 0 ? (
-            <select
-              aria-label="Voice"
-              value={settings.voiceName ?? ''}
-              onChange={(e) => setSettings({ voiceName: e.target.value || null })}
-              className="h-9 max-w-[200px] rounded-[var(--p-r-control)] border border-hair-strong bg-card px-2.5 pr-7 text-xs text-gink focus:border-[var(--p-accent)] focus:outline-none"
-            >
-              <option value="">Auto</option>
-              {voices.map((v) => (
-                <option key={v.name} value={v.name}>
-                  {v.name} {v.lang ? `· ${v.lang}` : ''}
-                </option>
-              ))}
-            </select>
-          ) : (
-            <span className="text-xs text-gink-46">
-              {voiceState === 'no-voice' ? 'No voice available' : 'Auto'}
-            </span>
-          )}
+          <span className="text-xs text-gink-46">Female only</span>
         </div>
 
         {/* 4. Test voice */}

@@ -717,7 +717,7 @@ export function ReportsScreen({
               </div>
 
               <form
-                className="grid grid-cols-[1fr_1fr_auto] items-end gap-x-2 gap-y-1.5 border-hair sm:flex sm:flex-wrap xl:border-l xl:pl-4"
+                className="grid grid-cols-2 items-end gap-x-2 gap-y-1.5 border-hair sm:flex sm:flex-wrap xl:border-l xl:pl-4"
                 method="get"
                 action="/dashboard/reports"
               >
@@ -734,7 +734,7 @@ export function ReportsScreen({
                     </span>
                   )}
                 </span>
-                <label className="flex min-w-0 flex-col gap-1 text-[10.5px] font-medium tracking-[0.06em] text-gink-46 uppercase sm:w-[140px] sm:shrink-0">
+                <label className="col-span-full flex min-w-0 flex-col gap-1 text-[10.5px] font-medium tracking-[0.06em] text-gink-46 uppercase min-[360px]:col-span-1 sm:w-[140px] sm:shrink-0">
                   From
                   <input
                     type="date"
@@ -745,7 +745,7 @@ export function ReportsScreen({
                     className={inputClass}
                   />
                 </label>
-                <label className="flex min-w-0 flex-col gap-1 text-[10.5px] font-medium tracking-[0.06em] text-gink-46 uppercase sm:w-[140px] sm:shrink-0">
+                <label className="col-span-full flex min-w-0 flex-col gap-1 text-[10.5px] font-medium tracking-[0.06em] text-gink-46 uppercase min-[360px]:col-span-1 sm:w-[140px] sm:shrink-0">
                   To
                   <input
                     type="date"
@@ -756,7 +756,12 @@ export function ReportsScreen({
                     className={inputClass}
                   />
                 </label>
-                <button type="submit" className={btn('ghost', 'sm')}>
+                {/* Its own row on a phone: side by side with two date fields,
+                    the year in each native date input was clipped. */}
+                <button
+                  type="submit"
+                  className={`${btn('ghost', 'sm')} col-span-full justify-center sm:col-span-1`}
+                >
                   Apply
                 </button>
               </form>

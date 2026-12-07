@@ -196,10 +196,7 @@ export function Dashboard({
   const orders = live ? (data?.orders ?? []) : [];
 
   const pipelineRows = live
-    ? orders.map((order) => ({
-        prepStatus: order.prepStatus,
-        paymentStatus: order.paymentStatus,
-      }))
+    ? (data?.pipelineRows ?? [])
     : recentOrders.map((order) => ({
         prepStatus: order.state.toLowerCase(),
         paymentStatus: demoPaymentState(order.payment),
@@ -942,20 +939,37 @@ export function Dashboard({
                 <div className="mt-4 border-t border-[var(--p-line-soft)] pt-4">
                   {chartable && chartHasValue ? (
                     <div className="text-[var(--dash-forest)]" data-chart>
-                      <ChartMotion>
-                        <Sparkline
-                          data={hourly}
-                          width={520}
-                          height={120}
-                          baseline="zero"
-                          area
-                          areaGradient
-                          strokeWidth={2.4}
-                          label="Revenue by hour of the day"
-                          className="h-auto w-full"
-                          markIndex={hasPeak ? peakIndex : undefined}
-                        />
-                      </ChartMotion>
+                      <div className="flex items-stretch gap-2">
+                        {live ? (
+                          <div
+                            className="flex shrink-0 flex-col justify-between py-0.5 text-right text-[10px] leading-none text-gink-46 tabular-nums"
+                            data-chart-scale
+                          >
+                            <span>
+                              <Money value={hourly[peakIndex]} />
+                            </span>
+                            <span>
+                              <Money value={0} />
+                            </span>
+                          </div>
+                        ) : null}
+                        <div className="min-w-0 flex-1">
+                          <ChartMotion>
+                            <Sparkline
+                              data={hourly}
+                              width={520}
+                              height={120}
+                              baseline="zero"
+                              area
+                              areaGradient
+                              strokeWidth={2.4}
+                              label="Revenue by hour of the day"
+                              className="h-auto w-full"
+                              markIndex={hasPeak ? peakIndex : undefined}
+                            />
+                          </ChartMotion>
+                        </div>
+                      </div>
                       {live ? (
                         <>
                           <div className="mt-1.5 flex items-baseline justify-between gap-3">

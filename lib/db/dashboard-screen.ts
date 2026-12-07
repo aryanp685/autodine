@@ -83,6 +83,20 @@ export type DashboardTopItem = {
   revenuePaise: number;
 };
 
+/**
+ * One order reduced to the two fields the summary panels count.
+ *
+ * WHY IT IS SEPARATE FROM `orders`
+ *
+ * `orders` is trimmed to what the table shows. Counting the pipeline and the
+ * "paid" badges off those rows reported a forty-order lunch as eight tickets
+ * and the eight most recent payments as the whole day's takings.
+ */
+export type DashboardPipelineRow = {
+  prepStatus: string;
+  paymentStatus: string;
+};
+
 export type DashboardStats = {
   ordersToday: number;
   revenueTodayPaise: number;
@@ -105,6 +119,11 @@ export type DashboardScreenData = {
   stats: DashboardStats;
   /** Most recent first, already trimmed to what the table renders. */
   orders: DashboardOrder[];
+  /**
+   * Every order placed today in the restaurant's zone, including the ones the
+   * table above leaves out. Summary panels count this, never `orders`.
+   */
+  pipelineRows: DashboardPipelineRow[];
   /** Empty when there is nothing to rank -- never padded with sample rows. */
   topItems: DashboardTopItem[];
   /** Live, open table sittings. Demo data never invents billable sessions. */
@@ -309,6 +328,7 @@ export async function getDashboardScreenData(): Promise<DashboardScreenData | nu
       tagline: null,
       stats: { ordersToday: 0, revenueTodayPaise: 0, averageTicketPaise: 0, openOrders: 0 },
       orders: [],
+      pipelineRows: [],
       topItems: [],
       activeSessions: [],
       canMarkPaid: false,
@@ -384,6 +404,7 @@ export async function getDashboardScreenData(): Promise<DashboardScreenData | nu
       tagline: staff.context.tagline,
       stats: { ordersToday: 0, revenueTodayPaise, averageTicketPaise: 0, openOrders: 0 },
       orders: [],
+      pipelineRows: [],
       topItems: [],
       activeSessions,
       canMarkPaid,
@@ -491,6 +512,10 @@ export async function getDashboardScreenData(): Promise<DashboardScreenData | nu
         ...(count !== undefined ? { itemCount: count } : {}),
       };
     }),
+    pipelineRows: rows.map((row) => ({
+      prepStatus: row.prep_status,
+      paymentStatus: row.payment_status,
+    })),
     topItems: [...topItems.values()]
       .sort((a, b) => b.qty - a.qty || b.revenuePaise - a.revenuePaise)
       .slice(0, TOP_ITEM_LIMIT),

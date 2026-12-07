@@ -25,37 +25,31 @@ export type EdgeVoice = {
 };
 
 /**
- * The kitchen voice catalogue: ONE male, ONE female.
+ * The kitchen voice catalogue: the female character only.
  *
- * That is not a restriction invented here — it is the complete Hindi
- * offering of the Microsoft Read Aloud service (verified against its live
- * voice list): exactly two hi-IN voices, both GA, both tagged
- * "Friendly, Positive" (conversational, not news-reader).
+ * Microsoft Read Aloud serves exactly two hi-IN voices — Madhur (male) and
+ * Swara (female). The owner chose female-only, so Swara is the whole
+ * catalogue; Aarav/Kunal/Rehaan from Azure's broader voice list were never
+ * served by this endpoint and must not reappear.
  *
- * - Madhur (male): warm, mature, friendly. The kitchen's default character.
  * - Swara (female): friendly, positive, clear.
  *
- * An earlier catalogue listed Aarav/Kunal/Rehaan from Azure's broader
- * voice list; the Read Aloud endpoint does not serve them, so selecting one
- * could never produce audio. Only voices this service actually serves may
- * appear here.
+ * Only voices this service actually serves may appear here.
  *
  * The Nagpuri slang lives in the words (lib/voice-personality.ts), not in
- * these models — both characters speak the same desi text; their
- * naturalness comes from neural delivery, expressive punctuation, and
- * each voice staying close to its own natural pitch.
+ * these models — the voice speaks the desi text; its naturalness comes from
+ * neural delivery, expressive punctuation, and staying close to its own
+ * natural pitch.
+ *
+ * ONE VOICE, FEMALE ONLY (owner decision, 2026-12-05)
+ *
+ * Swara is the only kitchen character. Madhur is deliberately absent: the
+ * board must never announce in a male voice, so no male name is accepted by
+ * the relay, the server engine or the browser fallback. voiceGender() still
+ * recognises the old Madhur name so a stale preference saved on a tablet is
+ * refused instead of silently restored.
  */
 export const EDGE_HINDI_VOICES: readonly EdgeVoice[] = [
-  {
-    name: 'hi-IN-MadhurNeural',
-    lang: 'hi-IN',
-    gender: 'Male',
-    // Barely-there warmth. The old -20Hz baritone was a style choice that
-    // pushed the model out of its natural range; "natural human tone" means
-    // staying close to the voice's own pitch.
-    pitch: '-4Hz',
-    label: 'माधुर (पुरुष)',
-  },
   {
     name: 'hi-IN-SwaraNeural',
     lang: 'hi-IN',
@@ -65,13 +59,27 @@ export const EDGE_HINDI_VOICES: readonly EdgeVoice[] = [
   },
 ];
 
-/** Default voice: Madhur, the warm male character. */
-export const DEFAULT_EDGE_VOICE = 'hi-IN-MadhurNeural';
+/** Default (and only) voice: Swara, the female Hindi character. */
+export const DEFAULT_EDGE_VOICE = 'hi-IN-SwaraNeural';
+
+/** The one gender the kitchen announcements may use. */
+export const KITCHEN_VOICE_GENDER: Gender = 'Female';
 
 /**
  * Default pitch: the default voice's natural pitch (see the catalogue).
  */
-export const DEFAULT_PITCH = '-4Hz';
+export const DEFAULT_PITCH = '+0Hz';
+
+/**
+ * The catalogue entry for a voice name, or the default female voice.
+ *
+ * Every entry point that turns a stored or caller-supplied name into audio
+ * goes through this, so an old male preference degrades to Swara instead of
+ * producing a male announcement.
+ */
+export function resolveEdgeVoice(name: string | null | undefined): EdgeVoice {
+  return findEdgeVoice(name ?? '') ?? EDGE_HINDI_VOICES[0];
+}
 
 /** Default volume: normal. */
 export const DEFAULT_VOLUME = '+0%';
@@ -89,10 +97,11 @@ export function defaultPitchFor(name: string): string {
  * Voice-name gender inference.
  *
  * The Web Speech API does not expose gender, so the browser fallback engine
- * infers it from names to match the character the operator picked (male
- * Madhur or female Swara). Catalogue names resolve exactly; device names
- * fall back to common Hindi voice-name hints. Unknown names return null —
- * neither penalised nor preferred on gender alone.
+ * infers it from names: a known male voice is refused (the kitchen announces
+ * female-only), and a known female voice is preferred. Catalogue names
+ * resolve exactly; device names fall back to common Hindi voice-name hints.
+ * Unknown names return null — neither penalised nor preferred on gender
+ * alone.
  */
 
 /** Voice-name substrings that indicate a female Hindi voice. */
@@ -111,8 +120,8 @@ export function voiceGender(name: string): Gender | null {
 }
 
 /**
- * Human label for the kitchen picker: the catalogue's Hindi label for our
- * two characters, or the raw name for a device voice.
+ * Human label for the kitchen voice: the catalogue's Hindi label, or the
+ * raw name for a device voice.
  */
 export function voiceLabel(name: string): string {
   return findEdgeVoice(name)?.label ?? name;

@@ -27,7 +27,7 @@ import {
 } from '@/lib/password';
 import { requestOrigin } from '@/lib/site-origin';
 import { safeLocalPath } from '@/lib/safe-next-path';
-import { slugify, uniqueSlug } from '@/lib/slug';
+import { createOwnerWorkspace } from '@/lib/owner-workspace';
 import { getSupabaseAdmin } from '@/lib/supabase/admin';
 import { getStaffContextDetailed } from '@/lib/db/staff';
 import { homeForRole } from '@/lib/db/team';
@@ -35,6 +35,11 @@ import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { formatIncidentLogLine } from '@/lib/monitoring-incidents';
 import { operationalIncidents } from '@/lib/incident-registry';
 import { signInLimitedMessage } from '@/lib/sign-in-attempt-budget';
+import { authActionLimitedMessage } from '@/lib/auth-action-budget';
+import {
+  consumeAuthActionBudgetForCaller,
+  reportAuthActionBudgetUnavailable,
+} from '@/lib/server/auth-action-rate-limit';
 import {
   consumeSignInAttemptBudgetForCaller,
   releaseSignInAttemptBudgetForCaller,
@@ -158,10 +163,14 @@ async function rollbackSignup(
 }
 
 export async function signUpAction(formData: FormData): Promise<void> {
-  const fullName = String(formData.get('fullName') ?? '').trim();
-  const restaurantName = String(formData.get('restaurantName') ?? '').trim();
+  // Lengths are capped here because the body limit is 6 MB: without this a
+  // single request can carry a name that reaches the database, the confirmation
+  // email and every screen that prints it. The Google signup path already
+  // applies the same caps (app/auth/google-actions.ts).
+  const fullName = String(formData.get('fullName') ?? '').trim().slice(0, 120);
+  const restaurantName = String(formData.get('restaurantName') ?? '').trim().slice(0, 120);
   const email = normalizeAuthEmail(formData.get('email'));
-  const phone = String(formData.get('phone') ?? '').trim();
+  const phone = String(formData.get('phone') ?? '').trim().slice(0, 32);
   const password = String(formData.get('password') ?? '');
   const agreed = formData.get('agree') === 'on';
 
@@ -179,11 +188,6 @@ export async function signUpAction(formData: FormData): Promise<void> {
 
   const admin = getSupabaseAdmin();
   if (!admin) fail('/signup', 'Sign-up is temporarily unavailable. Please try again shortly.');
-
-  const slug = await uniqueSlug(slugify(restaurantName), async (candidate) => {
-    const { data } = await admin.from('restaurants').select('id').eq('slug', candidate).maybeSingle();
-    return Boolean(data);
-  });
 
   // Confirmations must return to this deployment so the matching PKCE verifier
   // cookie is available. The callback path and dashboard destination are fixed;
@@ -233,29 +237,18 @@ export async function signUpAction(formData: FormData): Promise<void> {
     redirect(SIGNUP_CONFIRMATION_PENDING_PATH);
   }
 
-  let restaurantId: string | undefined;
-  try {
-    const { error: profileError } = await admin
-      .from('profiles')
-      .upsert({ id: userId, full_name: fullName, phone }, { onConflict: 'id' });
-    if (profileError) throw profileError;
-
-    // Migration 20261110001000 (Model C). The account, its first outlet, the
-    // outlet's starter menu and the owner membership are created in ONE
-    // transaction: the account is what trials and what is billed, and a
-    // restaurant inserted directly would belong to no account at all — no
-    // trial, no plan, and no way to add a second outlet.
-    const { data: created, error: createError } = await admin.rpc('create_account_with_restaurant', {
-      p_name: restaurantName,
-      p_slug: slug,
-      p_timezone: 'Asia/Kolkata',
-      p_owner: userId,
-    });
-    if (createError) throw createError;
-    restaurantId = created ?? undefined;
-  } catch (error) {
+  // Migration 20261110001000 (Model C). The account, its first outlet, the
+  // outlet's starter menu and the owner membership are created in ONE
+  // transaction inside lib/owner-workspace.ts -- the same path Google signup
+  // uses. The account is what trials and what is billed, and a restaurant
+  // inserted directly would belong to no account at all: no trial, no plan,
+  // and no way to add a second outlet.
+  const workspace = await createOwnerWorkspace({ userId, fullName, phone, restaurantName });
+  if (!workspace.ok) {
+    const error = workspace.error;
+    const createdRestaurantId = workspace.restaurantId;
     try {
-      await rollbackSignup(admin, userId, restaurantId);
+      await rollbackSignup(admin, userId, createdRestaurantId);
     } catch (rollbackError) {
       console.error('[autodine] signup rollback failed', safeErrorShape(rollbackError));
       reportAuthFailure('signup_rollback_failed', safeErrorShape(rollbackError).status);
@@ -401,9 +394,31 @@ export async function signInAction(formData: FormData): Promise<void> {
   redirect(staff.ok ? homeForRole(staff.context.role) : '/dashboard');
 }
 
-export async function signOutAction(): Promise<void> {
+export async function signOutAction(formData?: FormData): Promise<void> {
   const supabase = await createSupabaseServerClient();
-  if (supabase) await supabase.auth.signOut();
+  if (supabase) {
+    // "Everywhere" covers a shared counter tablet: the refresh token is
+    // revoked, so a session copied from this device stops refreshing even if
+    // its cookie was exported before the sign-out. The default (this session
+    // only) cannot give that guarantee.
+    const scope = formData?.get('scope') === 'everywhere' ? 'others' : undefined;
+    if (scope === 'others') {
+      const { error } = await supabase.auth.signOut({ scope: 'others' });
+      // Server-side sign-out of other sessions can fail while this device's
+      // own session is still cleared below; the operator is told, the browser
+      // is never left signed in.
+      if (error) {
+        console.warn(
+          `[autodine:alert] ${JSON.stringify({
+            event: 'sign_out_others_failed',
+            kind: 'sign_out_others_failed',
+            severity: 'warning',
+          })}`,
+        );
+      }
+    }
+    await supabase.auth.signOut();
+  }
   redirect('/login');
 }
 
@@ -439,6 +454,18 @@ export async function requestPasswordResetAction(formData: FormData): Promise<vo
   const origin = await requestOrigin();
   if (!origin) {
     fail('/forgot-password', 'Password reset is not available from this address. Open the site on its usual domain and try again.');
+  }
+
+  // Each allowed request sends an email. The address budget stops one machine
+  // filling many inboxes and the account budget stops one inbox being filled
+  // from many machines. The message is the same whatever was typed, so it
+  // cannot be used to learn whether the address exists.
+  const budget = await consumeAuthActionBudgetForCaller('passwordReset', email);
+  if (!budget.allowed) {
+    if (budget.reason === 'limited') {
+      fail('/forgot-password', authActionLimitedMessage('passwordReset', budget.retryAfterSeconds));
+    }
+    reportAuthActionBudgetUnavailable('passwordReset');
   }
 
   // The link is built from the request's own host, so a reset started on a

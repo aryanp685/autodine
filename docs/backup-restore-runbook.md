@@ -148,6 +148,19 @@ exit 0; expectations are always measured at backup time, never invented
 at verification time. Pre-contract backups cannot be drill-verified and
 must be re-taken.
 
+**Documented integrity exceptions (owner decision 2026-12-06):** the
+Production source itself violates three foreign keys — 2 `item_variants` and
+18 `order_items` rows whose parents were deleted (forensic, 2026-12-05; drill
+run 47549415118). The owner chose to KEEP them rather than delete financial
+snapshots, so `scripts/backup/integrity-exceptions.json` is the machine-checked
+record: per constraint, a row cap and the reason. The drill passes WITH those
+rows and only with them — an undocumented violation, or a documented
+constraint above its cap, still fails the restore step, and a NOT VALID
+constraint in the restored database that is not listed still fails
+verification. A rise above a cap means new damage, not the recorded
+exception. Trimming an entry after a source repair is a normal forward change
+to that file; the drill reports such entries as `repairedSinceRecorded`.
+
 **Trigger the first runs:** configure the repository secrets below, then
 Actions → *Hosted backup (B2)* → Run workflow; on success Actions →
 *Hosted restore rehearsal (disposable)* → Run workflow. Hosted success is

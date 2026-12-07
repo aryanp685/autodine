@@ -113,7 +113,7 @@ describe('POST /api/tts', () => {
     expect(response.status).toBe(200);
     expect(response.headers.get('Content-Type')).toBe('audio/mpeg');
     expect(new Uint8Array(await response.arrayBuffer())).toEqual(new Uint8Array([1, 2, 3]));
-    expect(mocks.setMetadataCalls[0].voice).toBe('hi-IN-MadhurNeural');
+    expect(mocks.setMetadataCalls[0].voice).toBe('hi-IN-SwaraNeural');
     // Higher-fidelity audio: the natural-tone contract.
     expect(mocks.setMetadataCalls[0].format).toBe('audio-24khz-96kbitrate-mono-mp3');
     expect(mocks.streamCalls).toHaveLength(1);
@@ -151,13 +151,13 @@ describe('POST /api/tts', () => {
 
     const { prosody } = mocks.streamCalls[0] as { prosody: Record<string, string> };
     expect(prosody.rate).toBe('+0%');
-    expect(prosody.pitch).toBe('-4Hz'); // the default voice's natural pitch
+    expect(prosody.pitch).toBe('+0Hz'); // the female voice's natural pitch
   });
 
-  it('falls back to the default voice for an unknown voice name', async () => {
+  it('falls back to the female voice for an unknown voice name', async () => {
     await POST(post({ text: 'नमस्ते', voice: 'hi-IN-NonExistentNeural' }));
 
-    expect(mocks.setMetadataCalls[0].voice).toBe('hi-IN-MadhurNeural');
+    expect(mocks.setMetadataCalls[0].voice).toBe('hi-IN-SwaraNeural');
   });
 
   it('accepts a voice from the catalogue', async () => {
@@ -166,22 +166,22 @@ describe('POST /api/tts', () => {
     expect(mocks.setMetadataCalls[0].voice).toBe('hi-IN-SwaraNeural');
   });
 
-  it('passes an explicitly selected male voice to synthesis metadata', async () => {
+  it('refuses a stale male voice name and speaks in the female voice', async () => {
     await POST(post({ text: 'नमस्ते', voice: 'hi-IN-MadhurNeural' }));
 
-    expect(mocks.setMetadataCalls[0].voice).toBe('hi-IN-MadhurNeural');
-    expect(mocks.streamCalls[0].prosody).toMatchObject({ pitch: '-4Hz' });
+    expect(mocks.setMetadataCalls[0].voice).toBe('hi-IN-SwaraNeural');
+    expect(mocks.streamCalls[0].prosody).toMatchObject({ pitch: '+0Hz' });
   });
 
-  it('defaults each voice to its own natural pitch', async () => {
-    // The female voice must never inherit the male voice's warmth.
+  it('uses the female voice pitch for both explicit and default requests', async () => {
+    // Female-only: the default and the explicit Swara request share one pitch.
     await POST(post({ text: 'नमस्ते', voice: 'hi-IN-SwaraNeural' }));
     let { prosody } = mocks.streamCalls.at(-1) as { prosody: Record<string, string> };
     expect(prosody.pitch).toBe('+0Hz');
 
     await POST(post({ text: 'नमस्ते' }));
     ({ prosody } = mocks.streamCalls.at(-1) as { prosody: Record<string, string> });
-    expect(prosody.pitch).toBe('-4Hz');
+    expect(prosody.pitch).toBe('+0Hz');
   });
 
   it('passes sentence terminators through as punctuation', async () => {

@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { CartProvider } from '@/components/CartProvider';
 import { GuestOrdersScreen } from '@/components/screens/GuestOrdersScreen';
 import { getRestaurantName } from '@/lib/db/cart-screen';
+import { getTableSessionBill } from '@/lib/db/table-session-bill';
 import { getGuestBrandState } from '@/lib/branding/guest-brand-server';
 import { loadTableAccess } from '@/lib/table-access';
 
@@ -37,12 +38,21 @@ export default async function GuestOrdersPage({
     getGuestBrandState(s),
   ]);
 
+  /* The sitting's running bill, only while the scan that opened it is live.
+     Without a session there is nothing server-side to add up, and the screen
+     still shows every ticket with its own status from the device's own tokens. */
+  const sittingBill =
+    s && access.status === 'verified'
+      ? await getTableSessionBill(s, access.session.token).catch(() => null)
+      : null;
+
   return (
     <CartProvider slug={s}>
       <GuestOrdersScreen
         brandState={brandState}
         slug={s}
         restaurantName={restaurantName}
+        sittingBill={sittingBill}
         /* Only a verified session names a table; a stale one names nothing
            rather than keeping a claim the QR gate would have dropped. */
         tableLabel={access.status === 'verified' ? access.tableLabel : null}

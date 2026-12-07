@@ -24,6 +24,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { getStaffContext, KITCHEN_ROLES } from '@/lib/db/staff';
+import { getSoldOutMenu, type SoldOutMenu } from '@/lib/db/sold-out';
 import { nextPrepState } from '@/lib/db/prep';
 import type { KitchenPrepState } from '@/lib/db/kitchen-screen';
 import { dispatchKotHandoffWebhook } from '@/lib/kot-handoff';
@@ -497,4 +498,80 @@ export async function sendKotHandoffWebhookAction(orderId: string): Promise<KotH
     return { ok: false, error: dispatch.error ?? 'POS webhook failed.' };
   }
   return { ok: true, status: 'webhook_sent', posRef: 'webhook' };
+}
+
+/**
+ * The sold-out switch on the pass.
+ *
+ * The list is read when the panel opens rather than shipped with the board:
+ * the board can sit open for a whole service, and a stale sold-out list is
+ * worse than none -- a cook would 86 a dish that came back an hour ago.
+ *
+ * The write itself is `set_item_sold_out` (migration 20261207000100), the one
+ * item column a kitchen member may change. It re-checks the role and the
+ * account's write gate in the database, so the checks here only decide which
+ * sentence to show; they never stand in for the check that enforces.
+ */
+export type SoldOutMenuResult =
+  | { ok: true; menu: SoldOutMenu }
+  | { ok: false; error: string };
+
+export type SoldOutResult =
+  | { ok: true; name: string; available: boolean }
+  | { ok: false; error: string };
+
+const SOLD_OUT_ROLES = ['owner', 'manager', 'kitchen'];
+
+export async function loadSoldOutMenuAction(): Promise<SoldOutMenuResult> {
+  const staff = await getStaffContext();
+  if (!staff) return { ok: false, error: 'Not signed in, or the database is not connected.' };
+  if (!KITCHEN_ROLES.includes(staff.role)) {
+    return { ok: false, error: 'Only kitchen staff can take a dish off the menu.' };
+  }
+
+  try {
+    const menu = await getSoldOutMenu();
+    if (!menu) return { ok: false, error: 'Not signed in, or the database is not connected.' };
+    return { ok: true, menu };
+  } catch (error) {
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : 'Could not load the menu.',
+    };
+  }
+}
+
+export async function setItemSoldOutAction(
+  itemId: string,
+  soldOut: boolean
+): Promise<SoldOutResult> {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(itemId)) {
+    return { ok: false, error: 'That dish is no longer on the menu.' };
+  }
+
+  const staff = await getStaffContext();
+  if (!staff) return { ok: false, error: 'Not signed in, or the database is not connected.' };
+  if (!SOLD_OUT_ROLES.includes(staff.role)) {
+    return { ok: false, error: 'Only an owner, a manager or kitchen staff can mark a dish sold out.' };
+  }
+
+  const { data, error } = await staff.supabase.rpc('set_item_sold_out', {
+    p_item: itemId,
+    p_sold_out: soldOut,
+  });
+
+  if (error) return { ok: false, error: error.message };
+
+  const payload = (data ?? {}) as { name?: string; available?: boolean };
+
+  // The owner's editor shows the same boolean, so it must not keep serving the
+  // state from before this tap.
+  revalidatePath('/dashboard/menus');
+  revalidatePath(KITCHEN_PATH);
+
+  return {
+    ok: true,
+    name: payload.name ?? 'Dish',
+    available: payload.available ?? !soldOut,
+  };
 }

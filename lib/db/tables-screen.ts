@@ -108,6 +108,12 @@ export type VerificationCode = {
   code: string;
   expiresAt: string;
   windowSeconds: number;
+  /**
+   * The server's clock at render time. Both countdowns measure against it so a
+   * wall-mounted tablet whose clock is minutes off cannot show a dead code as
+   * live (or a live one as expired).
+   */
+  serverNow: string;
 };
 
 export type TablesScreenData = {
@@ -231,6 +237,7 @@ export async function getTablesScreenData(): Promise<TablesScreenData | null> {
           code: codeRow.code,
           expiresAt: codeRow.expires_at,
           windowSeconds: codeRow.window_seconds ?? 600,
+          serverNow: new Date().toISOString(),
         }
       : null;
 

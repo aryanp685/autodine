@@ -307,7 +307,8 @@ describe('OrdersScreen, the ledger as a page', () => {
 
     expect(html).toContain('aria-current="true"');
     // Selected = the accent fill with the on-ink label; unselected = a tint.
-    expect(today).toContain('bg-[var(--p-accent)]');
+    // The deep shade, so the 12.5px label clears 4.5:1 on white (5.2:1).
+    expect(today).toContain('bg-[var(--p-accent-deep)]');
     expect(today).toContain('text-[var(--p-on-ink)]');
     expect(today).toContain('rounded-full');
   });

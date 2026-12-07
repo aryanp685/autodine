@@ -81,19 +81,19 @@ export function PricingScreen({
         <header className="relative overflow-hidden px-5 pt-14 pb-12 sm:px-8 sm:pt-20 sm:pb-16">
           <div aria-hidden="true" className="pointer-events-none absolute -top-36 right-[-8%] size-[540px] rounded-full bg-[radial-gradient(circle,rgba(232,117,22,0.08)_0%,transparent_70%)]" />
           <div className="relative mx-auto max-w-[1116px]">
-            <p className="inline-flex items-center gap-2 rounded-full border border-[#F4D6B8] bg-[#FFF1E3] px-3.5 py-1.5 text-[10.5px] font-bold tracking-[0.14em] text-[#B95308] uppercase">
+            <p className="inline-flex items-center gap-2 rounded-full border border-[#F4D6B8] bg-[#FFF1E3] px-3.5 py-1.5 text-[10.5px] font-bold tracking-[0.14em] text-[#AC4B06] uppercase">
               <span aria-hidden="true" className="size-1.5 rounded-full bg-brass" />
               Pricing
             </p>
             <div className="mt-6 grid gap-7 md:grid-cols-[1.2fr_0.8fr] md:items-end md:gap-16">
               <div>
-                <h1 data-reveal className="display max-w-[15ch] text-[clamp(40px,5.8vw,70px)] leading-[1.03] font-bold tracking-[-0.035em] text-[#172B23] text-balance">Good service.<br /><span className="text-brass">A clearer price.</span></h1>
+                <h1 data-reveal className="display max-w-[15ch] text-[clamp(40px,5.8vw,70px)] leading-[1.03] font-bold tracking-[-0.035em] text-[#172B23] text-balance">Good service.<br /><span className="text-brass-strong">A clearer price.</span></h1>
                 <p className="mt-6 max-w-[42ch] text-[16px] leading-relaxed text-mute">From the first scan to the final bill. Simple monthly pricing for your restaurant.</p>
               </div>
               <div data-reveal className="rounded-[24px] border border-[#ECE2D4] bg-white p-6 shadow-[0_12px_28px_-16px_rgba(62,46,28,0.12)]">
-                <p className="flex items-center gap-2 text-[12px] font-semibold text-[#B95308]"><span aria-hidden="true" className="size-1.5 rounded-full bg-brass" />{BILLING.trialDays}-day free trial · no card needed</p>
+                <p className="flex items-center gap-2 text-[12px] font-semibold text-[#AC4B06]"><span aria-hidden="true" className="size-1.5 rounded-full bg-brass" />{BILLING.trialDays}-day free trial · no card needed</p>
                 <p className="mt-3 text-[14px] leading-relaxed text-mute">Create your account, run your service, and pick a plan when you are ready. Checkout is secure, through Cashfree.</p>
-                <AuthHandoffLink href="/signup" className="mt-5 inline-flex min-h-11 items-center gap-3 rounded-full bg-brass px-5 text-[13px] font-semibold text-white shadow-[0_10px_22px_-12px_rgba(232,117,22,0.7)] transition-colors hover:bg-brass-strong">Start your trial <span aria-hidden="true">↗</span></AuthHandoffLink>
+                <AuthHandoffLink href="/signup" className="mt-5 inline-flex min-h-11 items-center gap-3 rounded-full bg-brass px-5 text-[13px] font-semibold text-cream shadow-[0_10px_22px_-12px_rgba(232,117,22,0.7)] transition-colors hover:bg-brass-strong">Start your trial <span aria-hidden="true">↗</span></AuthHandoffLink>
               </div>
             </div>
           </div>
@@ -124,7 +124,7 @@ export function PricingScreen({
                   </div>
                   <p className="mt-2 min-h-12 text-[13px] leading-relaxed text-mute">{plan.fit}</p>
                   <p className="mt-7 flex flex-wrap items-baseline gap-2"><span className="display tnum text-[42px] leading-none font-bold tracking-[-0.03em] text-[#172B23]">{inr(plan.price)}</span><span className="text-[12px] text-mute">/ month</span></p>
-                  <p data-plan-outlets className="mt-2 text-[12.5px] font-semibold text-[#B95308]">
+                  <p data-plan-outlets className="mt-2 text-[12.5px] font-semibold text-[#AC4B06]">
                     {plan.outlets === null
                       ? 'Unlimited outlets'
                       : `${plan.outlets} ${plan.outlets === 1 ? 'outlet' : 'outlets'}`}
@@ -145,11 +145,11 @@ export function PricingScreen({
             <div data-draw aria-hidden="true" className="mb-10 h-px origin-left bg-gradient-to-r from-[#ECE2D4] via-[#E87516]/25 to-transparent" />
             <div className="grid gap-6 md:grid-cols-[0.8fr_1.2fr] md:items-end md:gap-16">
               <div>
-                <p className="inline-flex items-center gap-2 rounded-full border border-[#F4D6B8] bg-[#FFF1E3] px-3.5 py-1.5 text-[10.5px] font-bold tracking-[0.14em] text-[#B95308] uppercase">
+                <p className="inline-flex items-center gap-2 rounded-full border border-[#F4D6B8] bg-[#FFF1E3] px-3.5 py-1.5 text-[10.5px] font-bold tracking-[0.14em] text-[#AC4B06] uppercase">
                   <span aria-hidden="true" className="size-1.5 rounded-full bg-brass" />
                   Compare
                 </p>
-                <h2 id="compare-heading" className="display mt-4 max-w-[16ch] text-[clamp(30px,4vw,42px)] leading-[1.08] font-semibold tracking-[-0.03em] text-[#172B23]">The same core.<br /><em className="font-normal italic text-brass">Room to grow.</em></h2>
+                <h2 id="compare-heading" className="display mt-4 max-w-[16ch] text-[clamp(30px,4vw,42px)] leading-[1.08] font-semibold tracking-[-0.03em] text-[#172B23]">The same core.<br /><em className="font-normal italic text-brass-strong">Room to grow.</em></h2>
               </div>
               <p className="max-w-[46ch] text-[14px] leading-relaxed text-mute">Every plan runs the same ordering, kitchen and counter workflow. The difference is how many rooms, roles and tools sit around it.</p>
             </div>
@@ -175,7 +175,7 @@ export function PricingScreen({
                 {MATRIX_GROUPS.map((group) => (
                   <tbody key={group.id}>
                     <tr>
-                      <th scope="rowgroup" colSpan={4} className="pt-6 pb-2 text-[10px] font-bold tracking-[0.16em] text-[#B95308] uppercase">{group.label}</th>
+                      <th scope="rowgroup" colSpan={4} className="pt-6 pb-2 text-[10px] font-bold tracking-[0.16em] text-[#AC4B06] uppercase">{group.label}</th>
                     </tr>
                     {group.rows.map((row) => (
                       <tr key={row} data-matrix-row className="border-t border-[#F1E8DA]">
@@ -217,7 +217,7 @@ export function PricingScreen({
             </div>
 
             <div className="mt-8 rounded-[20px] border border-[#ECE2D4] bg-white p-5 md:hidden">
-              <p className="text-[10px] font-bold tracking-[0.16em] text-[#B95308] uppercase">Where the plans differ</p>
+              <p className="text-[10px] font-bold tracking-[0.16em] text-[#AC4B06] uppercase">Where the plans differ</p>
               <ul className="mt-3 divide-y divide-[#F1E8DA] border-y border-[#F1E8DA]">
                 {(['outlets', 'roles', 'import', 'support'] as const).map((row) => {
                   const value = row === 'outlets'
@@ -240,15 +240,15 @@ export function PricingScreen({
             <section aria-labelledby="trial-heading" className="mt-10 rounded-[24px] border border-[#ECE2D4] bg-[linear-gradient(180deg,#FFFFFF_0%,#FAF3E8_100%)] p-6 shadow-[0_10px_28px_-18px_rgba(62,46,28,0.12)] sm:mt-12 sm:p-8">
               <div className="grid gap-7 lg:grid-cols-[0.75fr_1.25fr] lg:items-start lg:gap-14">
                 <div>
-                  <p className="text-[11px] font-bold tracking-[0.16em] text-[#B95308] uppercase">After signup</p>
+                  <p className="text-[11px] font-bold tracking-[0.16em] text-[#AC4B06] uppercase">After signup</p>
                   <h3 id="trial-heading" className="display mt-3 max-w-[17ch] text-[clamp(22px,2.6vw,30px)] leading-[1.12] font-semibold tracking-[-0.025em] text-[#172B23]">What the {BILLING.trialDays} days look like.</h3>
                   <p className="mt-3 max-w-[34ch] text-[13.5px] leading-relaxed text-mute">The Professional plan is free for the whole trial. No card, no automatic subscription, nothing to cancel.</p>
-                  <AuthHandoffLink href="/signup" className="mt-5 inline-flex min-h-11 items-center gap-3 rounded-full bg-brass px-5 text-[13px] font-semibold text-white shadow-[0_10px_22px_-12px_rgba(232,117,22,0.7)] transition-colors hover:bg-brass-strong focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brass">Start the trial <span aria-hidden="true">↗</span></AuthHandoffLink>
+                  <AuthHandoffLink href="/signup" className="mt-5 inline-flex min-h-11 items-center gap-3 rounded-full bg-brass px-5 text-[13px] font-semibold text-cream shadow-[0_10px_22px_-12px_rgba(232,117,22,0.7)] transition-colors hover:bg-brass-strong focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brass">Start the trial <span aria-hidden="true">↗</span></AuthHandoffLink>
                 </div>
                 <ol className="grid gap-6 sm:grid-cols-3 sm:gap-4">
                   {TIMELINE.map((step) => (
                     <li key={step.when} className="border-t-2 border-[#E87516]/35 pt-4">
-                      <span className="display text-[12.5px] italic text-[#B95308]">{step.when}</span>
+                      <span className="display text-[12.5px] italic text-[#AC4B06]">{step.when}</span>
                       <h4 className="mt-2 text-[14px] font-semibold text-[#172B23]">{step.title}</h4>
                       <p className="mt-1.5 text-[12.5px] leading-relaxed text-mute">{step.body}</p>
                     </li>
@@ -262,7 +262,7 @@ export function PricingScreen({
         <section aria-labelledby="included-heading" className="relative px-5 py-14 sm:px-8 sm:py-18">
           <div className="relative mx-auto grid max-w-[1116px] gap-9 lg:grid-cols-[0.8fr_1.2fr] lg:gap-20">
             <div data-reveal>
-              <p className="inline-flex items-center gap-2 rounded-full border border-[#F4D6B8] bg-[#FFF1E3] px-3.5 py-1.5 text-[10.5px] font-bold tracking-[0.14em] text-[#B95308] uppercase">
+              <p className="inline-flex items-center gap-2 rounded-full border border-[#F4D6B8] bg-[#FFF1E3] px-3.5 py-1.5 text-[10.5px] font-bold tracking-[0.14em] text-[#AC4B06] uppercase">
                 <span aria-hidden="true" className="size-1.5 rounded-full bg-brass" />
                 The essentials
               </p>
@@ -297,7 +297,7 @@ export function PricingScreen({
               <h2 className="display text-[clamp(26px,3vw,36px)] font-semibold tracking-[-0.025em]">See how it fits your restaurant.</h2>
               <p className="mt-2 text-[14px] leading-relaxed text-mute">Start with a {BILLING.trialDays}-day trial — no card, nothing automatic.</p>
             </div>
-            <AuthHandoffLink href="/signup" className="inline-flex min-h-12 shrink-0 items-center gap-4 rounded-full bg-brass px-6 text-[13.5px] font-semibold text-white shadow-[0_12px_24px_-12px_rgba(232,117,22,0.72)] transition-colors hover:bg-brass-strong">Create account <span aria-hidden="true">↗</span></AuthHandoffLink>
+            <AuthHandoffLink href="/signup" className="inline-flex min-h-12 shrink-0 items-center gap-4 rounded-full bg-brass px-6 text-[13.5px] font-semibold text-cream shadow-[0_12px_24px_-12px_rgba(232,117,22,0.72)] transition-colors hover:bg-brass-strong">Create account <span aria-hidden="true">↗</span></AuthHandoffLink>
           </div>
         </section>
       </main>

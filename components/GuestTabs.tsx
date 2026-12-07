@@ -75,7 +75,7 @@ export function GuestTabs({ slug, active }: { slug?: string | null; active: Gues
               aria-current={current ? 'page' : undefined}
               className={[
                 'group relative flex flex-col items-center gap-0.5 rounded-[14px] pt-1 pb-1.5 text-[11px] font-semibold tracking-[0.01em] transition-colors active:scale-[0.94]',
-                current ? 'g-accent-text' : 'text-gink-64 hover:text-gink',
+                current ? 'g-tab-active' : 'text-gink-80 hover:text-gink',
               ].join(' ')}
             >
               <span className="relative grid size-8 place-items-center">

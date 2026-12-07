@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { deriveSigningKey, parseB2ListXml, pickNewestArtifactKey, b2ListContinuationToken, decodeB2XmlEntities, b2ConfigFromEnv, b2ObjectKey, signB2Request, sha256Hex } from './lib-b2.mjs';
+import { deriveSigningKey, parseB2ListXml, pickNewestArtifactKey, b2ListContinuationToken, decodeB2XmlEntities, b2ConfigFromEnv, b2ErrorReason, b2ObjectKey, signB2Request, sha256Hex } from './lib-b2.mjs';
 import { B2HttpError, readB2WithRetry } from './lib-b2-read.mjs';
 import { encryptBuffer } from './lib-crypto.mjs';
 
@@ -260,7 +260,7 @@ globalThis.fetch = async (url, options) => {
   const manifest = String(url).endsWith('.manifest.json');
   appendFileSync(process.env.MOCK_CALLS, options.method + (manifest ? '-manifest' : '-artifact') + '\\n');
   if (process.env.MOCK_MODE === 'interrupted' && options.method === 'PUT' && !manifest) throw new Error('simulated interrupted response');
-  if (process.env.MOCK_MODE === 'artifact-error' && options.method === 'PUT' && !manifest) return new Response('', {status: 503});
+  if (process.env.MOCK_MODE === 'artifact-error' && options.method === 'PUT' && !manifest) return new Response('<Error><Code>AccessDenied</Code><Message>You do not have permission to write to this bucket</Message><RequestId>SYNTHETICREQUESTID</RequestId></Error>', {status: 403, headers: {'content-type': 'application/xml'}});
   if (process.env.MOCK_MODE === 'manifest-error' && manifest) return new Response('', {status: 503});
   if (options.method === 'HEAD') return new Response(null, {status: 200, headers: {'x-amz-meta-sha256': process.env.MOCK_MODE === 'bad-head' ? 'bad' : process.env.MOCK_SHA}});
   return new Response('', {status: 200});
@@ -282,7 +282,25 @@ globalThis.fetch = async (url, options) => {
       assert.equal(result.status, expectedStatus, `${mode}: ${result.stderr}`);
       assert.deepEqual(readFileSync(calls, 'utf8').trim().split('\n'), expectedCalls, mode);
       assert.doesNotMatch(result.stdout + result.stderr, /synthetic-secret-do-not-print/);
-      if (mode === 'artifact-error') assert.match(result.stderr, /remote state is unverified/);
+      if (mode === 'artifact-error') {
+        assert.match(result.stderr, /remote state is unverified/);
+        // A bare 403 is not actionable; the failing CI run showed only the
+        // status. The provider's own code and message must reach the operator.
+        assert.match(result.stderr, /HTTP 403 — bucket test-private: AccessDenied: You do not have permission to write to this bucket/);
+        assert.doesNotMatch(result.stderr, /SYNTHETICREQUESTID/);
+      }
     }
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('b2ErrorReason keeps only the provider code and message, one bounded line', () => {
+  assert.equal(
+    b2ErrorReason('<Error><Code>AccessDenied</Code><Message>Unable to access bucket</Message><RequestId>abc</RequestId></Error>'),
+    'AccessDenied: Unable to access bucket',
+  );
+  assert.equal(b2ErrorReason('<Error>\n  <Code>\n  SignatureDoesNotMatch\n  </Code>\n</Error>'), 'SignatureDoesNotMatch');
+  assert.equal(b2ErrorReason(''), null);
+  assert.equal(b2ErrorReason('<html><body>403 Forbidden</body></html>'), null);
+  assert.equal(b2ErrorReason(`<Error><Code>X</Code><Message>${'a'.repeat(500)}</Message></Error>`), `X: ${'a'.repeat(200)}`);
+  assert.doesNotMatch(b2ErrorReason('<Error><Code>A</Code><Message>line\none\n\ttwo</Message></Error>'), /[\n\t]/);
 });

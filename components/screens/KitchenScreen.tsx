@@ -5,6 +5,7 @@ import { forwardRef, useCallback, useEffect, useMemo, useRef, useState } from 'r
 import { useRouter } from 'next/navigation';
 import { kitchenOrders, restaurant, type KitchenOrder } from '@/lib/demo-data';
 import { VegMark } from '@/components/ui';
+import { SoldOutPanel } from '@/components/kitchen/SoldOutPanel';
 import {
   Dot,
   Empty,
@@ -386,7 +387,6 @@ export function Kitchen({
   const [voiceName, setVoiceName] = useState<string | null>(null);
   /** Every Hindi voice installed here, so a bad default can be swapped. */
   const [voiceList, setVoiceList] = useState<{ name: string; lang: string; localService?: boolean; default?: boolean }[]>([]);
-  const [voicePref, setVoicePref] = useState('');
   const [speed, setSpeed] = useState<Speed>('normal');
   /** Which language the pass announces in: Hindi (default) or English. */
   const [announceLang, setAnnounceLang] = useState<AnnounceLang>('hi');
@@ -587,7 +587,9 @@ export function Kitchen({
     try {
       if (localStorage.getItem(AUDIO_KEY) === 'off') setAudio(false);
       if (localStorage.getItem(SPEAKS_KEY) === 'off') setSpeaksHere(false);
-      setVoicePref(localStorage.getItem(VOICE_KEY) ?? '');
+      // A voice chosen before the female-only switch is discarded, not
+      // restored: the board now announces in one female voice.
+      localStorage.removeItem(VOICE_KEY);
 
       if (localStorage.getItem(EXPRESSIVE_KEY) === 'off') setExpressive(false);
 
@@ -618,7 +620,6 @@ export function Kitchen({
     try {
       localStorage.setItem(AUDIO_KEY, audio ? 'on' : 'off');
       localStorage.setItem(SPEAKS_KEY, speaksHere ? 'on' : 'off');
-      localStorage.setItem(VOICE_KEY, voicePref);
       localStorage.setItem(SPEED_KEY, speed);
       localStorage.setItem(EXPRESSIVE_KEY, expressive ? 'on' : 'off');
       localStorage.setItem(DIALECT_KEY, dialect);
@@ -626,7 +627,7 @@ export function Kitchen({
     } catch {
       /* nothing to persist to */
     }
-  }, [audio, speaksHere, voicePref, speed, expressive, dialect, announceLang, ready]);
+  }, [audio, speaksHere, speed, expressive, dialect, announceLang, ready]);
 
   /* ------------------------------------------------------------------ speech */
 
@@ -706,21 +707,9 @@ export function Kitchen({
       engine.setTargetFamily(langRef.current === 'en' ? 'en' : 'hi');
       refreshRef.current = refresh;
 
-      // A saved preference may not exist on this browser. Clear it only after
-      // at least one candidate is discovered, then report the automatic
-      // selection rather than implying the stale preference is still active.
-      let stored = '';
-      try { stored = localStorage.getItem(VOICE_KEY) ?? ''; } catch { /* storage is optional */ }
+      // Female-only since 2026-12-05: the engine picks its own female voice.
+      // No stored per-device choice is read or honoured.
       const familyVoices = langRef.current === 'en' ? engine.englishVoices() : engine.hindiVoices();
-      if (stored && familyVoices.length > 0 && !engine.setVoiceName(stored)) {
-        // Only call a saved voice stale once the browser has discovered at
-        // least one candidate; an initially empty list is still loading.
-        try { localStorage.removeItem(VOICE_KEY); } catch { /* storage is optional */ }
-        setVoicePref('');
-        engine.setVoiceName(null);
-      } else if (stored && familyVoices.length > 0) {
-        engine.setVoiceName(stored);
-      }
 
       setVoiceList(familyVoices.map((v) => ({
         name: v.name,
@@ -1948,29 +1937,9 @@ export function Kitchen({
 
           {/* Desi voice toggle removed per strict scope */}
 
-          {/* The exact runtime candidate is shown below, including its
-              language tag. Names and language tags identify the browser voice;
-              they do not guarantee human-sounding pronunciation. */}
-          {voiceList.length > 1 && (
-            <select
-              aria-label={announceLang === 'en' ? 'Voice' : announceLang === 'hinglish' ? 'Hinglish voice' : 'Hindi voice'}
-              value={voicePref}
-              onChange={(event) => {
-                const next = event.target.value;
-                setVoicePref(next);
-                speechRef.current?.setVoiceName(next || null);
-                setVoiceName(speechRef.current?.voiceName() ?? null);
-              }}
-              className="h-9 max-w-[190px] rounded-[var(--p-r-control)] border border-hair-strong bg-card px-2.5 pr-7 text-[12.5px] text-gink transition-colors hover:border-gink-28 focus:border-[var(--p-accent)] focus:ring-2 focus:ring-[color-mix(in_oklab,var(--p-accent)_16%,transparent)] focus:outline-none"
-            >
-              <option value="">{announceLang === 'en' ? 'Auto (en first)' : announceLang === 'hinglish' ? 'Auto (Hindi voice)' : 'स्वचालित (पहले hi-IN)'}</option>
-              {voiceList.map((voice) => (
-                <option key={voice.name} value={voice.name}>
-                  {voiceLabel(voice.name)} · {voice.lang}{voice.default ? ' · system default' : ''}
-                </option>
-              ))}
-            </select>
-          )}
+          {/* Female-only since 2026-12-05: the catalogue holds one voice, so
+              there is nothing to pick. The running candidate is reported in
+              the footer below. */}
 
           <span className="mx-0.5 hidden h-5 w-px bg-hair sm:block" aria-hidden="true" />
 
@@ -1996,19 +1965,15 @@ export function Kitchen({
 
         <div hidden={!soundOpen} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-hair px-4 py-2 text-[11.5px] text-gink-64">
           <p aria-live="polite">
-            Selected Hindi voice:{' '}
+            Female voice:{' '}
             <strong className="font-semibold text-gink">
               {voiceName
                 ? `${voiceLabel(voiceName)}${selectedVoiceInfo ? ` (${selectedVoiceInfo.lang})` : ''}`
                 : voiceState === 'starting' ? 'searching…' : 'none available'}
             </strong>
             {selectedVoiceInfo?.default ? ' · browser default' : ''}
-            {' · '}
-            {voiceName && voicePref === voiceName
-              ? 'saved choice on this device'
-              : 'automatic Hindi-tag/name selection'}
           </p>
-          <p>Voice quality depends on this device. Use the sample to compare installed voices.</p>
+          <p>One voice for every announcement. The sample shows exactly what the kitchen will hear.</p>
         </div>
       </section>
 
@@ -2132,6 +2097,8 @@ export function Kitchen({
             {waiterCallError ? <p role="alert" className="px-3.5 py-2 text-[12.5px] text-gink-64">{waiterCallError}</p> : null}
           </Panel>
         )}
+
+        {live && <SoldOutPanel />}
 
         {live && (data?.cancelled.length ?? 0) > 0 && (
           <Panel title="Recent cancellations" meta="Kept for recovery · last 15 minutes" bodyClassName="">

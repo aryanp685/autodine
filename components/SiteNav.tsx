@@ -109,7 +109,7 @@ export function SiteNav({
           <ul
             className={[
               'flex items-center gap-7 text-[13px]',
-              onImage ? 'text-mute' : 'text-cream/60',
+              onImage ? 'text-mute' : 'text-cream/75',
             ].join(' ')}
           >
             {links.map((link) => (
@@ -135,7 +135,7 @@ export function SiteNav({
             href="/login"
             className={[
               'hidden text-[13px] transition-colors sm:block',
-              onImage ? 'text-mute hover:text-cream' : 'text-cream/60 hover:text-cream',
+              onImage ? 'text-mute hover:text-cream' : 'text-cream/75 hover:text-cream',
             ].join(' ')}
           >
             Sign in
