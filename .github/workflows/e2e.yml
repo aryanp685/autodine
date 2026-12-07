@@ -57,12 +57,12 @@ jobs:
       # Count is asserted, not assumed: a project filter that silently matches
       # no tests would otherwise "pass" and prove nothing. The 49 database-backed
       # tests run separately in supabase-e2e-load.yml and are not skipped here.
-      - name: Expect 67 hermetic tests
+      - name: Expect 69 hermetic tests
         run: |
           projects=(--project=desktop --project=phone --project=guest --project=staff --project=brand --project=responsive)
           listed=$(npx playwright test "${projects[@]}" --list | tail -1)
           echo "$listed"
-          echo "$listed" | grep -q "Total: 67 tests"
+          echo "$listed" | grep -q "Total: 69 tests"
 
       # Two reporters: list for a human reading the log, json for the summary
       # step below. The JSON file is the source of the per-test line.
@@ -139,9 +139,9 @@ jobs:
             }
           '
 
-      - name: Require all 67 hermetic browser tests to pass without skips/retries
+      - name: Require all 69 hermetic browser tests to pass without skips/retries
         if: always()
-        run: node scripts/e2e/assert-playwright-results.mjs playwright-report/results.json 67
+        run: node scripts/e2e/assert-playwright-results.mjs playwright-report/results.json 69
 
       - name: Upload the responsive screenshots
         if: always()
