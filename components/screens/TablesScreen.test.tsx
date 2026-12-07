@@ -52,6 +52,7 @@ function data(over: Partial<TablesScreenData> = {}): TablesScreenData {
       code: '948111',
       expiresAt: '2026-10-22T10:10:00.000Z',
       windowSeconds: 600,
+      serverNow: '2026-10-22T10:00:00.000Z',
     },
     ...over,
   };
@@ -148,6 +149,7 @@ describe('TablesScreen', () => {
             code: '111111',
             expiresAt: '2026-10-22T10:05:00.000Z',
             windowSeconds: 300,
+            serverNow: '2026-10-22T10:00:00.000Z',
           },
         })}
       />

@@ -26,7 +26,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 
-export function CodeExpiry({ expiresAt }: { expiresAt: string }) {
+export function CodeExpiry({ expiresAt, serverNow }: { expiresAt: string; serverNow?: string }) {
   const router = useRouter();
   const [msLeft, setMsLeft] = useState<number | null>(null);
 
@@ -34,19 +34,27 @@ export function CodeExpiry({ expiresAt }: { expiresAt: string }) {
     const boundary = Date.parse(expiresAt);
     if (Number.isNaN(boundary)) return;
 
-    setMsLeft(boundary - Date.now());
-    const tick = setInterval(() => setMsLeft(boundary - Date.now()), 1000);
+    // A wall-mounted tablet's clock is often minutes off. Measure that once
+    // against the server's own reading and count from there: trusting the
+    // device would show an expired code as live (and refresh it late) on a
+    // display nobody would think to check.
+    const server = serverNow ? Date.parse(serverNow) : NaN;
+    const offset = Number.isNaN(server) ? 0 : server - Date.now();
+    const now = () => Date.now() + offset;
+
+    setMsLeft(boundary - now());
+    const tick = setInterval(() => setMsLeft(boundary - now()), 1000);
     const refreshAt = setTimeout(
       () => router.refresh(),
       // The next window has to exist before the refreshed render asks for it.
-      Math.max(boundary - Date.now() + 800, 800),
+      Math.max(boundary - now() + 800, 800),
     );
 
     return () => {
       clearInterval(tick);
       clearTimeout(refreshAt);
     };
-  }, [expiresAt, router]);
+  }, [expiresAt, serverNow, router]);
 
   if (msLeft === null) {
     return (

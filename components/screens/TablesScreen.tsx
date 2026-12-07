@@ -236,7 +236,10 @@ export function TablesScreen({
                     {data.verification.code}
                   </div>
                   <div className="mt-2.5 flex justify-center">
-                    <CodeExpiry expiresAt={data.verification.expiresAt} />
+                    <CodeExpiry
+                      expiresAt={data.verification.expiresAt}
+                      serverNow={data.verification.serverNow}
+                    />
                   </div>
                   <p className="mt-2 text-[11.5px] leading-[1.4] text-gink-46">
                     Type it at checkout, not at the table.
