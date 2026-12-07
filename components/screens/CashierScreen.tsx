@@ -209,6 +209,16 @@ export function Cashier({
   const [paymentReceiptUrl, setPaymentReceiptUrl] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [settling, setSettling] = useState<string[]>([]);
+  /**
+   * Tickets this screen has already taken money for.
+   *
+   * The queue it filters is the one the server drew. Until `router.refresh()`
+   * answers with a queue that no longer holds them, a settled ticket would
+   * reappear with its old balance and a live "Record cash" button -- inviting
+   * a second tap on money already collected. The database refuses that second
+   * write, but the counter must not ask twice. Cleared when fresh data lands.
+   */
+  const [settledNow, setSettledNow] = useState<string[]>([]);
   /** Orders settled or cancelled locally, in demo mode only. */
   const [demoDone, setDemoDone] = useState<string[]>([]);
   /** Which ticket the cashier is looking at. Null means "the oldest one". */
@@ -302,7 +312,17 @@ export function Cashier({
   // A row being paid disappears at once: the cashier has the money in hand
   // and must not be able to take it twice. If the write fails the id comes
   // back off this list and the row returns with the error shown.
-  const visible = queue.filter((row) => !settling.includes(row.key));
+  const visible = queue.filter(
+    (row) => !settling.includes(row.key) && !settledNow.includes(row.key),
+  );
+  // The refreshed queue is the authority again: once it arrives, a ticket it
+  // still lists (a part payment) belongs back on screen with its new balance.
+  const lastQueueData = useRef(data);
+  useEffect(() => {
+    if (lastQueueData.current === data) return;
+    lastQueueData.current = data;
+    setSettledNow([]);
+  }, [data]);
   // The selection follows the queue: when the chosen ticket is settled it
   // leaves, and the panel falls back to the oldest one still waiting, which
   // is where a cashier's attention goes next anyway.
@@ -381,9 +401,14 @@ export function Cashier({
 
       // Success: the key has done its job, so the next order gets a fresh one.
       delete keys.current[paidId];
+      // Off the in-flight list, onto the settled one, and the server is asked
+      // for the queue again. The ticket stays hidden until that answer lands --
+      // showing it for one render would offer the same bill a second time.
       setSettling((current) => current.filter((id) => id !== paidId));
+      setSettledNow((current) => (current.includes(paidId) ? current : [...current, paidId]));
       setMessage(result.message);
       setPaymentReceiptUrl(result.paymentReceiptUrl ?? null);
+      router.refresh();
     });
   };
 
