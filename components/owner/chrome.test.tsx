@@ -156,7 +156,8 @@ describe('the owner kit, after the redesign', () => {
     expect(live).not.toContain('--p-accent');
 
     const work = renderToStaticMarkup(<Tag tone="work">Editing</Tag>);
-    expect(work).toContain('--p-accent');
+    // The deep shade: the strong one measures 3.4:1 on the soft pill at 11.5px.
+    expect(work).toContain('text-[var(--p-accent-deep)]');
   });
 
   it('paints a chosen chip as a filled accent pill, never an outlined box', () => {
@@ -164,7 +165,10 @@ describe('the owner kit, after the redesign', () => {
     // A selected filter is an on-state, and the accent is what this surface
     // uses for a state. Filled, not tinted-with-a-blue-border: on a row of
     // three the fill is what the eye finds without reading.
-    expect(on).toContain('bg-[var(--p-accent)]');
+    //
+    // The deep shade, because white on the owner theme's #e87516 accent is
+    // 3.0:1 and this text is 12.5px; the deep shade is 5.2:1.
+    expect(on).toContain('bg-[var(--p-accent-deep)]');
     expect(on).toContain('text-[var(--p-on-ink)]');
     expect(on).not.toContain('bg-gink');
 

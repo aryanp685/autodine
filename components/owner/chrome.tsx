@@ -760,7 +760,7 @@ export function Tag({ tone = 'neutral', children }: { tone?: PillTone; children:
    */
   const tones: Record<PillTone, string> = {
     live: 'bg-[var(--p-live-soft)] text-[var(--p-live)]',
-    work: 'bg-[var(--p-accent-soft)] text-[var(--p-accent-strong)]',
+    work: 'bg-[var(--p-accent-soft)] text-[var(--p-accent-deep)]',
     due: 'bg-[var(--p-due-soft)] text-[var(--p-due)]',
     failed: 'bg-[var(--p-due-soft)] text-[var(--p-due)]',
     neutral: 'bg-paper-deep text-gink-64',
