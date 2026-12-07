@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { pathToFileURL } from 'node:url';
-import { encodeEscPosReceipt, encodeTestSlip } from './escpos.mjs';
+import { encodeEscPosKot, encodeEscPosReceipt, encodeTestSlip } from './escpos.mjs';
 import { defaultTransportDispatch, discoverPrinters } from './transports.mjs';
 
 export const BRIDGE_VERSION = '1.0.0';
@@ -246,6 +246,52 @@ export function createPrintBridgeServer(options = {}) {
         idempotencyKey,
         invoiceId: body.invoiceId,
         invoiceNumber: body.invoiceNumber,
+        copyNumber: Number(body.copyNumber ?? 1),
+        printerTarget: body.printerTarget || {},
+        status: 'queued',
+        attempts: 0,
+        error: null,
+        payloadBase64: bytes.toString('base64'),
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      };
+      jobs.set(jobRecord.id, jobRecord);
+      idempotencyIndex.set(idempotencyKey, jobRecord.id);
+      persistQueue();
+
+      void processJob(jobRecord, bytes);
+      sendJson(res, 202, { ok: true, jobId: jobRecord.id, status: 'queued' });
+      return;
+    }
+
+    if (req.method === 'POST' && url.pathname === '/print-kot') {
+      const body = await readJsonBody(req).catch((e) => ({ __error: e.message }));
+      if (body.__error) {
+        sendJson(res, 400, { ok: false, error: body.__error });
+        return;
+      }
+      if (!body.ticketId || !body.kotCode || !Array.isArray(body.items) || body.items.length === 0) {
+        sendJson(res, 400, { ok: false, error: 'ticketId, kotCode, and items are required.' });
+        return;
+      }
+      const idempotencyKey = String(
+        req.headers['idempotency-key'] ||
+          body.idempotencyKey ||
+          `kot:${body.ticketId}:copy-${Math.max(1, Number(body.copyNumber ?? 1))}`,
+      );
+      const existingId = idempotencyIndex.get(idempotencyKey);
+      if (existingId && jobs.has(existingId)) {
+        const existing = jobs.get(existingId);
+        sendJson(res, 202, { ok: true, jobId: existing.id, status: existing.status, deduplicated: true });
+        return;
+      }
+
+      const bytes = encodeEscPosKot(body);
+      const jobRecord = {
+        id: crypto.randomUUID(),
+        idempotencyKey,
+        invoiceId: body.ticketId,
+        invoiceNumber: body.kotCode,
         copyNumber: Number(body.copyNumber ?? 1),
         printerTarget: body.printerTarget || {},
         status: 'queued',

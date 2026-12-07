@@ -105,6 +105,8 @@ export type Category = {
   menu_id: string | null;
   name: string;
   sort_order: number;
+  /** KOT routing station (migration 20261205000100). */
+  kitchen_station?: 'kitchen' | 'tandoor' | 'bar' | 'beverages' | 'desserts' | 'counter';
   /** Saved translations. Optional: not selected everywhere a category is read. */
   translations?: TranslationMap;
 };
@@ -233,7 +235,7 @@ export type RestaurantPrinter = {
   id: string;
   restaurant_id: string;
   name: string;
-  role: 'counter' | 'office' | 'bar' | 'other';
+  role: 'counter' | 'office' | 'bar' | 'kitchen' | 'other';
   printer_type: 'thermal' | 'a4';
   connection_type: 'windows_bridge' | 'network_tcp' | 'browser_os';
   paper_width: '58mm' | '80mm' | 'a4';
@@ -242,11 +244,72 @@ export type RestaurantPrinter = {
   network_port: number | null;
   is_default: boolean;
   auto_print_on_close: boolean;
+  station_key?: 'kitchen' | 'tandoor' | 'bar' | 'beverages' | 'desserts' | 'counter' | null;
+  auto_print_kot?: boolean;
   status: 'connected' | 'offline' | 'untested';
   last_seen_at: string | null;
   last_error: string | null;
   created_at: string;
   updated_at: string;
+};
+
+export type KitchenTicketRow = {
+  id: string;
+  restaurant_id: string;
+  order_id: string;
+  order_session_id: string | null;
+  service_date: string;
+  kot_number: number;
+  split_suffix: string;
+  kot_code: string;
+  station_key: 'kitchen' | 'tandoor' | 'bar' | 'beverages' | 'desserts' | 'counter';
+  ticket_type: 'new' | 'addon' | 'modified' | 'void';
+  order_code_snapshot: string;
+  table_label_snapshot: string;
+  order_channel_snapshot: string;
+  customer_note_snapshot: string | null;
+  print_count: number;
+  last_printed_at: string | null;
+  last_printed_by: string | null;
+  last_printer_name: string | null;
+  auto_print_status: 'pending' | 'claimed' | 'printed' | 'failed' | 'skipped';
+  auto_print_claimed_at: string | null;
+  auto_print_claimed_by: string | null;
+  auto_print_error: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type KitchenTicketItemRow = {
+  id: string;
+  ticket_id: string;
+  order_id: string;
+  restaurant_id: string;
+  order_item_id: string | null;
+  line_key: string;
+  station_key: 'kitchen' | 'tandoor' | 'bar' | 'beverages' | 'desserts' | 'counter';
+  name_snapshot: string;
+  variant_snapshot: string | null;
+  addons_snapshot: string[];
+  is_veg: boolean | null;
+  qty_delta: number;
+  sort_order: number;
+  created_at: string;
+};
+
+export type KitchenTicketPrintRow = {
+  id: string;
+  ticket_id: string;
+  restaurant_id: string;
+  copy_number: number;
+  is_reprint: boolean;
+  channel: 'bridge_auto' | 'bridge_manual' | 'browser';
+  printer_id: string | null;
+  printer_name: string | null;
+  status: 'printed' | 'failed';
+  error: string | null;
+  printed_by: string | null;
+  created_at: string;
 };
 
 export type RestaurantInvoice = {

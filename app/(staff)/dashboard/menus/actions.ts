@@ -275,16 +275,52 @@ export async function addCategoryAction(formData: FormData): Promise<void> {
     .select('id', { count: 'exact', head: true })
     .eq('restaurant_id', ctx.restaurantId);
 
-  const { error } = await ctx.supabase.from('categories').insert({
+  const stationRaw = String(formData.get('kitchenStation') ?? '').trim();
+  const { defaultStationForCategoryName, normalizeKotStation } = await import('@/lib/kot');
+  const kitchenStation = stationRaw
+    ? normalizeKotStation(stationRaw)
+    : defaultStationForCategoryName(name);
+
+  let { error } = await ctx.supabase.from('categories').insert({
     restaurant_id: ctx.restaurantId,
     menu_id: menuId,
     name,
     sort_order: count ?? 0,
+    kitchen_station: kitchenStation,
   });
+  if (error?.code === '42703') {
+    ({ error } = await ctx.supabase.from('categories').insert({
+      restaurant_id: ctx.restaurantId,
+      menu_id: menuId,
+      name,
+      sort_order: count ?? 0,
+    }));
+  }
 
   if (error) fail(`Could not add the category: ${error.message}`);
 
   ok(`Category "${name}" added.`);
+}
+
+export async function updateCategoryStationAction(
+  categoryId: string,
+  station: string,
+): Promise<{ ok: boolean; error?: string }> {
+  const ctx = await currentRestaurant();
+  if (!ctx) return { ok: false, error: 'You need to be signed in to edit the menu.' };
+  const id = String(categoryId ?? '').trim();
+  if (!id) return { ok: false, error: 'Missing category.' };
+  const { normalizeKotStation } = await import('@/lib/kot');
+  const nextStation = normalizeKotStation(station);
+  const { error } = await ctx.supabase
+    .from('categories')
+    .update({ kitchen_station: nextStation })
+    .eq('id', id)
+    .eq('restaurant_id', ctx.restaurantId);
+  if (error) return { ok: false, error: error.message };
+  revalidatePath('/dashboard/menus');
+  revalidatePath('/dashboard/kot');
+  return { ok: true };
 }
 
 /**
@@ -330,14 +366,26 @@ export async function addPresetCategoriesAction(formData: FormData): Promise<voi
     .select('id', { count: 'exact', head: true })
     .eq('restaurant_id', ctx.restaurantId);
 
-  const { error } = await ctx.supabase.from('categories').insert(
+  const { defaultStationForCategoryName } = await import('@/lib/kot');
+  let { error } = await ctx.supabase.from('categories').insert(
     missing.map((name, i) => ({
       restaurant_id: ctx.restaurantId,
       menu_id: menuId,
       name,
       sort_order: (count ?? 0) + i,
+      kitchen_station: defaultStationForCategoryName(name),
     }))
   );
+  if (error?.code === '42703') {
+    ({ error } = await ctx.supabase.from('categories').insert(
+      missing.map((name, i) => ({
+        restaurant_id: ctx.restaurantId,
+        menu_id: menuId,
+        name,
+        sort_order: (count ?? 0) + i,
+      }))
+    ));
+  }
 
   if (error) fail(`Could not add the categories: ${error.message}`);
 

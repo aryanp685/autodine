@@ -109,6 +109,6 @@ describe('shell-links operating mode adaptation', () => {
     expect(ownerLinks).toContain('settings');
 
     const cashierGroups = groupsForRole('cashier', 'mode_a');
-    expect(cashierGroups.flatMap((g) => g.links.map((l) => l.key))).toEqual(['orders']);
+    expect(cashierGroups.flatMap((g) => g.links.map((l) => l.key))).toEqual(['orders', 'kot']);
   });
 });

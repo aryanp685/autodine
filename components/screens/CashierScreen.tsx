@@ -12,6 +12,7 @@ import {
   type PendingCounterOrder,
 } from '@/lib/order-recovery';
 import type { CashierScreenData, CounterOrder } from '@/lib/db/cashier-screen';
+import { OrderKotPrintButton } from '@/components/kot/KotPrintButton';
 // Value import, so it comes from the database-free module. Importing
 // COUNTER_METHODS from lib/db/cashier-screen would pull lib/supabase/server
 // into the browser bundle -- type-only imports there are fine, this is not.
@@ -1216,7 +1217,18 @@ export function Cashier({
                           <p className="counter-bill-caption">due now at the counter</p>
                         </div>
                         <div className="flex flex-col items-end gap-1.5">
-                          <Tag tone="due">Payment due</Tag>
+                          <div className="flex items-center gap-1.5">
+                            {order.orderId ? (
+                              <OrderKotPrintButton
+                                orderId={order.orderId}
+                                label="Print KOT"
+                                tone="ghost"
+                                size="sm"
+                                live={live}
+                              />
+                            ) : null}
+                            <Tag tone="due">Payment due</Tag>
+                          </div>
                           {order.pendingOnline ? <Tag tone="due">Online payment in progress</Tag> : null}
                         </div>
                       </div>

@@ -14,6 +14,7 @@ function fail(message: string): never {
 function done(message: string): never {
   revalidatePath('/dashboard/settings');
   revalidatePath('/dashboard');
+  revalidatePath('/dashboard/kot');
   revalidatePath('/cashier');
   redirect(`${SETTINGS_PRINTERS_PATH}?notice=${encodeURIComponent(message)}#settings-printers`);
 }
@@ -38,6 +39,10 @@ export async function savePrinterAction(formData: FormData): Promise<void> {
   const isDefault = formData.get('isDefault') === 'on' || formData.get('isDefault') === 'true';
   const autoPrintOnClose =
     formData.get('autoPrintOnClose') === 'on' || formData.get('autoPrintOnClose') === 'true';
+  const stationKeyRaw = String(formData.get('stationKey') ?? '').trim().toLowerCase();
+  const stationKey = stationKeyRaw || null;
+  const autoPrintKot =
+    formData.get('autoPrintKot') === 'on' || formData.get('autoPrintKot') === 'true';
 
   if (name.length < 2 || name.length > 60) {
     fail('Enter a printer name between 2 and 60 characters (for example, "Counter 80mm").');
@@ -62,6 +67,8 @@ export async function savePrinterAction(formData: FormData): Promise<void> {
     p_network_port: networkPort,
     p_is_default: isDefault,
     p_auto_print_on_close: autoPrintOnClose,
+    p_station_key: stationKey,
+    p_auto_print_kot: autoPrintKot,
   });
 
   if (error) fail(error.message);

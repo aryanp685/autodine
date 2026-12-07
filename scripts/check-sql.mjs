@@ -84,10 +84,8 @@ function stripUnsupported(sql) {
   out = out.replace(/^\s*alter\s+table[\s\S]*?alter\s+column[\s\S]*?drop\s+not\s+null\s*;\s*$/gim, '');
   // alter table ... add/drop constraint ...;
   out = out.replace(/^\s*alter\s+table[\s\S]*?(add|drop)\s+constraint[\s\S]*?;\s*$/gim, '');
-  // create trigger ... ;  (the parser has no CREATE TRIGGER. Trigger bodies
-  // are function calls, so there is little to check anyway -- but they must
-  // be removed or they break the parse of everything around them.)
-  out = out.replace(/^\s*create\s+(or\s+replace\s+)?trigger[\s\S]*?;\s*$/gim, '');
+  // create trigger / create constraint trigger ... ;
+  out = out.replace(/^\s*create\s+(or\s+replace\s+)?(constraint\s+)?trigger[\s\S]*?;\s*$/gim, '');
   // drop trigger ... ;
   out = out.replace(/^\s*drop\s+trigger[\s\S]*?;\s*$/gim, '');
   // alter function ... rename to ...;  (the parser has no ALTER FUNCTION.

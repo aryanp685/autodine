@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { redirect } from 'next/navigation';
 
 import { RoleGate } from '@/components/owner/RoleGate';
+import { KotAutoPrintWatcher } from '@/components/kot/KotAutoPrintWatcher';
 import { subscriptionStatusOf } from '@/lib/billing/status';
 import { getStaffContextDetailed } from '@/lib/db/staff';
 
@@ -31,6 +32,7 @@ export default async function Layout({ children }: { children: ReactNode }) {
 
   return (
     <RoleGate allow={['owner', 'manager', 'cashier'] as const} area="dashboard">
+      <KotAutoPrintWatcher enabled={staff.ok} />
       {children}
     </RoleGate>
   );

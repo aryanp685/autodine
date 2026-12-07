@@ -1,7 +1,9 @@
 /**
  * Optional local ESC/POS & OS-Spooler Print Bridge client.
  *
- * Customer bills (58mm / 80mm / A4) only — KOT printing is permanently removed.
+ * Supports customer bills (58mm / 80mm / A4) and station-split KOT slips
+ * (58mm / 80mm thermal — triggered from Counter, Orders, Bill, and KOT views;
+ * never from /kitchen, which remains strictly screen-first).
  *
  * Browser security & networking rules enforced here:
  *  - Loopback URLs (`http://127.0.0.1:<port>`, `http://localhost:<port>`, or `https://...`)
@@ -17,6 +19,12 @@
  */
 
 import type { ReceiptData } from '@/lib/db/invoice';
+import {
+  kotChannelLabel,
+  kotStationLabel,
+  type KotTicketSummary,
+  type KotTicketType,
+} from '@/lib/kot';
 
 export const PRINT_BRIDGE_STORAGE_KEY = 'autodine_print_bridge_url';
 export const PRINT_BRIDGE_TOKEN_STORAGE_KEY = 'autodine_print_bridge_token';
@@ -507,6 +515,143 @@ export async function sendToLocalPrintBridge(
       error:
         'Could not reach the configured Print Bridge. Use Print / Save PDF with 58 mm or 80 mm layout instead.',
     };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export type PrintBridgeKotJob = {
+  ticketId: string;
+  kotCode: string;
+  ticketType: KotTicketType;
+  stationKey: string;
+  stationLabel: string;
+  orderCode: string;
+  tableLabel: string;
+  channelLabel: string;
+  restaurantName: string;
+  createdAtLabel: string;
+  note?: string | null;
+  widthMm: 58 | 80;
+  isReprint: boolean;
+  copyNumber: number;
+  idempotencyKey?: string;
+  printerTarget?: PrintBridgePrinterTarget;
+  items: Array<{
+    name: string;
+    qtyDelta: number;
+    variant: string | null;
+    addons: string[];
+    isVeg: boolean | null;
+  }>;
+};
+
+export function buildThermalKotJob(
+  ticket: KotTicketSummary,
+  opts?: {
+    widthMm?: 58 | 80;
+    copyNumber?: number;
+    isReprint?: boolean;
+    idempotencyKey?: string;
+    printerTarget?: PrintBridgePrinterTarget;
+  },
+): PrintBridgeKotJob {
+  const copyNumber = Math.max(1, opts?.copyNumber ?? ticket.printCount + 1);
+  const isReprint = opts?.isReprint ?? copyNumber > 1;
+  return {
+    ticketId: ticket.id,
+    kotCode: ticket.kotCode,
+    ticketType: ticket.ticketType,
+    stationKey: ticket.stationKey,
+    stationLabel: kotStationLabel(ticket.stationKey),
+    orderCode: ticket.orderCode,
+    tableLabel: ticket.tableLabel,
+    channelLabel: kotChannelLabel(ticket.orderChannel),
+    restaurantName: ticket.restaurantName,
+    createdAtLabel: ticket.createdAtLabel,
+    note: ticket.customerNote,
+    widthMm: opts?.widthMm === 58 ? 58 : 80,
+    isReprint,
+    copyNumber,
+    idempotencyKey: opts?.idempotencyKey ?? `kot:${ticket.id}:copy-${copyNumber}`,
+    ...(opts?.printerTarget ? { printerTarget: opts.printerTarget } : {}),
+    items: ticket.items.map((item) => ({
+      name: item.name,
+      qtyDelta: item.qtyDelta,
+      variant: item.variant,
+      addons: item.addons,
+      isVeg: item.isVeg,
+    })),
+  };
+}
+
+export async function sendKotToLocalPrintBridge(
+  job: PrintBridgeKotJob,
+  endpointOrOptions?: string | null | PrintBridgeCallOptions,
+): Promise<PrintBridgeResult> {
+  const options: PrintBridgeCallOptions =
+    typeof endpointOrOptions === 'string' || endpointOrOptions == null
+      ? { endpoint: endpointOrOptions }
+      : endpointOrOptions;
+
+  const checked = validatePrintBridgeUrl(options.endpoint?.trim() || getConfiguredPrintBridgeUrl());
+  if (!checked.ok) return { ok: false, error: checked.error };
+
+  const token = options.token !== undefined ? options.token : getConfiguredPrintBridgeToken();
+  const idempotencyKey = job.idempotencyKey || `kot:${job.ticketId}:copy-${Math.max(1, job.copyNumber)}`;
+  const handoffTimeoutMs = options.handoffTimeoutMs ?? 5000;
+  const pollTimeoutMs = options.pollTimeoutMs ?? 12000;
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), handoffTimeoutMs);
+  try {
+    const res = await fetch(endpointPath(checked.url, '/print-kot'), {
+      method: 'POST',
+      headers: buildBridgeHeaders(token, idempotencyKey),
+      body: JSON.stringify({ ...job, idempotencyKey }),
+      signal: controller.signal,
+    });
+    if (res.status === 401) {
+      return { ok: false, error: 'Bridge pairing token rejected (401).' };
+    }
+    if (res.status === 403) {
+      return { ok: false, error: 'Bridge origin rejected (403).' };
+    }
+    if (!res.ok) {
+      const body = (await res.json().catch(() => ({}))) as { error?: string };
+      return { ok: false, error: body.error || `Print bridge HTTP ${res.status}.` };
+    }
+
+    const body = (await res.json().catch(() => ({}))) as { jobId?: string };
+    if (res.status === 202 && body.jobId) {
+      const deadline = Date.now() + pollTimeoutMs;
+      while (Date.now() < deadline) {
+        await new Promise((resolve) => setTimeout(resolve, 400));
+        const pollRes = await fetch(endpointPath(checked.url, `/jobs/${encodeURIComponent(body.jobId)}`), {
+          method: 'GET',
+          headers: token ? { 'x-autodine-bridge-token': token.trim() } : undefined,
+        }).catch(() => null);
+        if (!pollRes || !pollRes.ok) continue;
+        const jobState = (await pollRes.json().catch(() => ({}))) as {
+          status?: string;
+          error?: string | null;
+        };
+        if (jobState.status === 'completed') {
+          return { ok: true, jobId: body.jobId, message: `Printed ${job.kotCode}` };
+        }
+        if (jobState.status === 'failed') {
+          return { ok: false, error: jobState.error || `Printer failed for ${job.kotCode}.` };
+        }
+      }
+      return { ok: true, jobId: body.jobId, message: `Queued ${job.kotCode}` };
+    }
+
+    return { ok: true, jobId: body.jobId, message: `Sent ${job.kotCode}` };
+  } catch (err) {
+    if (err instanceof Error && err.name === 'AbortError') {
+      return { ok: false, error: 'Print Bridge timed out.' };
+    }
+    return { ok: false, error: 'Print Bridge unreachable.' };
   } finally {
     clearTimeout(timer);
   }

@@ -19,6 +19,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 
 import { PrintButton } from '@/components/PrintButton';
+import { OrderKotPrintButton } from '@/components/kot/KotPrintButton';
 import { VegMark } from '@/components/ui';
 import { btn, inputClass, Field } from '@/components/owner/chrome';
 import {
@@ -102,10 +103,14 @@ export function BillScreen({ bill }: { bill: BillData }) {
           <Link href="/cashier" className={`${btn('quiet', 'sm')} -ml-2`}>
             ← Counter
           </Link>
-          <div className="flex items-center gap-3">
-            <span className="hidden text-[11.5px] text-gink-46 sm:inline">
-              One page, nothing else
-            </span>
+          <div className="flex items-center gap-2">
+            <OrderKotPrintButton
+              orderId={order.id}
+              label="Print KOT"
+              tone="ghost"
+              size="sm"
+              live
+            />
             <PrintButton className={btn('solid', 'sm')}>Print bill</PrintButton>
           </div>
         </div>

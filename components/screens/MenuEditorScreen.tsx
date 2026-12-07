@@ -30,6 +30,7 @@ import { SubmitButton } from '@/components/owner/SubmitButton';
 import { OpsSurface } from '@/components/owner/OpsSurface';
 import { KpiIcon, KpiWave } from '@/components/owner/KpiGlyph';
 import { ConfirmSubmit } from '@/components/owner/ConfirmSubmit';
+import { CategoryStationSelect } from '@/components/menus/CategoryStationSelect';
 import {
   addAddonAction,
   addAddonGroupAction,
@@ -663,6 +664,11 @@ export function MenuEditorScreen({
                               </span>
                             )}
                             {c.itemCount}
+                            <CategoryStationSelect
+                              categoryId={c.id}
+                              categoryName={c.name}
+                              initialStation={c.kitchenStation}
+                            />
                             {c.itemCount === 0 && (
                               <form action={deleteCategoryAction}>
                                 <input type="hidden" name="categoryId" value={c.id} />
