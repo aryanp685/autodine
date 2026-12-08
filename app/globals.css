@@ -2843,10 +2843,14 @@ a.dash-venue-pill:hover,
   flex-direction: column;
   align-items: center;
   gap: 2px;
-  color: var(--dash-rail-white);
+  color: var(--dash-forest-deep);
   margin-bottom: 24px;
   flex-shrink: 0;
 }
+/* A cream paper label instead of white ink on the hero: the annotation used to
+   sit white-on-cream (and over the photo at desktop), so it only stayed legible
+   through its shadow. The chip carries the contrast on its own surface and the
+   deep forest ink clears 10:1 on the hero cream. */
 .dash-qr-callout-text {
   font-family: 'Fraunces', Georgia, 'Times New Roman', serif;
   font-style: italic;
@@ -2855,7 +2859,12 @@ a.dash-venue-pill:hover,
   line-height: 1.2;
   text-align: center;
   transform: rotate(-5deg);
-  text-shadow: 0 2px 10px rgba(32, 14, 4, 0.6);
+  color: var(--dash-forest-deep);
+  background-color: var(--dash-hero-bg);
+  border: 1px solid var(--dash-amber-border);
+  border-radius: 3px;
+  padding: 3px 9px 4px;
+  box-shadow: var(--p-shadow-2);
 }
 .dash-qr-arrow {
   margin-left: -20px;

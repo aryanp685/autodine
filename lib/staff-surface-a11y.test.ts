@@ -166,3 +166,25 @@ describe('the dashboard hero call to action', () => {
     }
   });
 });
+
+describe('the dashboard QR annotation', () => {
+  /** The hex a `--dash-*` token is declared with. */
+  function token(name: string): string {
+    const value = css.match(new RegExp(`--${name}:\\s*(#[0-9a-f]{6});`, 'i'))?.[1];
+    if (!value) throw new Error(`--${name} is no longer declared in the stylesheet`);
+    return value;
+  }
+
+  it('keeps its label readable on the surface it draws, not just in the shadow', () => {
+    const rule = css.match(/\.dash-qr-callout-text\s*\{([^}]*)\}/)?.[1];
+    if (!rule) throw new Error('.dash-qr-callout-text is gone from the stylesheet');
+
+    const ink = rule.match(/color:\s*var\(--([a-z-]+)\)/)?.[1];
+    const ground = rule.match(/background-color:\s*var\(--([a-z-]+)\)/)?.[1];
+    expect(ink, 'the annotation no longer names an ink token').toBeDefined();
+    expect(ground, 'the annotation no longer draws its own ground').toBeDefined();
+
+    const ratio = contrast(rgb(token(ink as string)), rgb(token(ground as string)));
+    expect(ratio, `${ink} on ${ground}`).toBeGreaterThanOrEqual(4.5);
+  });
+});
