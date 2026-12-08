@@ -11,7 +11,13 @@ import {
   skipUnless,
   tokenFromOrderUrl,
 } from './flow';
-import { announcementCount, announcementStartCount, announcementTexts, recordAnnouncements } from '../flow-helpers';
+import {
+  announcementCount,
+  announcementStartCount,
+  announcementStartTimes,
+  announcementTexts,
+  recordAnnouncements,
+} from '../flow-helpers';
 
 /**
  * THE KITCHEN WORKFLOW, END TO END, ON A REAL DEPLOYMENT.
@@ -203,6 +209,7 @@ test.describe('kitchen — real database', () => {
     await board.waitForTimeout(2000);
     expect(await announcementCount(board)).toBe(0);
 
+    const startsBeforeOrder = await announcementStartCount(board);
     let orderSubmitStartedAt = 0;
     await placeGuestOrder(context, 'e2e: announce me exactly once', () => {
       orderSubmitStartedAt = Date.now();
@@ -214,14 +221,15 @@ test.describe('kitchen — real database', () => {
 
     await expect(orderBanner).toBeVisible({ timeout: 5_000 });
     await expect(orderBanner.locator('[data-announcement-progress="active"]')).toBeVisible({ timeout: 5_000 });
-    const startsWhileOrderActive = await announcementStartCount(board);
     await expect
       .poll(() => announcementStartCount(board), {
-        timeout: 5_000,
-        message: 'the active order utterance did not start within five seconds of guest submission',
+        timeout: 10_000,
+        message: 'the order speech never reported an audio start after guest submission',
       })
-      .toBeGreaterThan(startsWhileOrderActive);
-    expect(Date.now() - orderSubmitStartedAt).toBeLessThan(5_000);
+      .toBeGreaterThan(startsBeforeOrder);
+    const firstStartAfterSubmit = (await announcementStartTimes(board))[startsBeforeOrder];
+    expect(firstStartAfterSubmit).toBeGreaterThanOrEqual(orderSubmitStartedAt);
+    expect(firstStartAfterSubmit - orderSubmitStartedAt).toBeLessThan(5_000);
     // The synthetic voice holds each utterance open so the lifecycle is
     // observable: the order banner must remain while the speaker is active.
     await board.waitForTimeout(100);
