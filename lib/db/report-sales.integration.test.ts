@@ -47,6 +47,7 @@ vi.mock('@/lib/supabase/server', () => {
   }
 
   return {
+    getSessionUser: async () => (exportTestRuntime.userId ? { id: exportTestRuntime.userId } : null),
     createSupabaseServerClient: async () => ({
       auth: {
         getUser: async () => ({
