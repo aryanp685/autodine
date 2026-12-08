@@ -201,31 +201,61 @@ test.describe('kitchen — real database', () => {
   test('a new order is announced once — a refresh re-announces nothing', async ({ context }) => {
     test.skip(!GUEST_READY, skipUnless(false, 'guest env for the order half'));
 
-    const board = await signInOwner(context, (page) => recordAnnouncements(page));
-    const initialFeedResponse = board.waitForResponse((response) => {
+    const targetNote = 'e2e: announce me exactly once';
+    let allowTargetEvent = false;
+    let initialFeedResponse!: ReturnType<Page['waitForResponse']>;
+    const board = await signInOwner(context, async (page) => {
+      await recordAnnouncements(page);
+      initialFeedResponse = page.waitForResponse((response) => {
+        try {
+          return new URL(response.url()).pathname === '/api/staff/announcement-events' && response.ok();
+        } catch {
+          return false;
+        }
+      });
+      // The disposable database is shared across integration scenarios. Keep
+      // their recent orders from entering this tab's speech queue; once this
+      // test submits its uniquely noted order, pass only that real DB event
+      // through the real staff feed.
+      await page.route('**/api/staff/announcement-events', async (route) => {
+        const response = await route.fetch();
+        if (!response.ok()) {
+          await route.fulfill({ response });
+          return;
+        }
+        const payload = await response.json() as Record<string, unknown>;
+        const events = Array.isArray(payload.events) ? payload.events : [];
+        const targetEvents = allowTargetEvent
+          ? events.filter((event) => {
+              if (typeof event !== 'object' || event === null) return false;
+              const announcement = event as { kind?: unknown; note?: unknown };
+              return announcement.kind === 'order' && announcement.note === targetNote;
+            })
+          : [];
+        await route.fulfill({ response, json: { ...payload, events: targetEvents } });
+      });
+    });
+    await (await initialFeedResponse).finished();
+
+    const kitchenFeedResponse = board.waitForResponse((response) => {
       try {
         return new URL(response.url()).pathname === '/api/staff/announcement-events' && response.ok();
       } catch {
         return false;
       }
     });
-    await (await initialFeedResponse).finished();
-    // The shared disposable DB may contain fresh orders from earlier scenarios.
-    // Drain that initial queue quickly before navigating to Kitchen, so this
-    // latency check measures only the new order, not unrelated speech already
-    // waiting on the pass.
-    await board.waitForTimeout(1_000);
-    await expect(board.locator('[data-announcement-kind="order"]')).toHaveCount(0, { timeout: 30_000 });
     await board.goto(`${BASE}/kitchen`);
-    // The same tab carries the seen-event set onto Kitchen; let that route's
-    // first feed read settle before recording the pre-submission baseline.
-    await board.waitForTimeout(1_500);
-    await expect(board.locator('[data-announcement-kind="order"]')).toHaveCount(0, { timeout: 30_000 });
-
+    await (await kitchenFeedResponse).finished();
+    // The initial feed was drained before this baseline, so only a start
+    // associated with the submitted order can satisfy the latency assertion.
+    await expect(board.locator('[data-announcement-kind="order"]')).toHaveCount(0);
     const startsBeforeOrder = await announcementStarts(board);
+    expect(startsBeforeOrder).toHaveLength(0);
+
     await setAnnouncementPlaybackDuration(board, 1_500);
     let orderSubmitStartedAt = 0;
-    await placeGuestOrder(context, 'e2e: announce me exactly once', () => {
+    await placeGuestOrder(context, targetNote, () => {
+      allowTargetEvent = true;
       orderSubmitStartedAt = Date.now();
     });
     expect(orderSubmitStartedAt).toBeGreaterThan(0);
