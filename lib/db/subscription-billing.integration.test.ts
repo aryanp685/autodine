@@ -662,6 +662,33 @@ describe.skipIf(!URL_VALUE)('Model C subscription and billing', () => {
       expect(receipts[0].receipt_number).toMatch(/^AD-SUB-\d{4}-\d{6}$/);
     });
 
+    it('lands the payment on the account whose slug was tagged, even when another account shares the restaurant name', async () => {
+      // The exact shape that refused a real payment on 2026-12-08: a second
+      // owner opened an outlet under a name another account already used.
+      const sharedName = 'kings of 909 ' + randomUUID();
+      const first = await newAccount(sharedName);
+      const second = await newAccount(sharedName);
+
+      const paid = await payFor(second.slug, 'professional');
+      expect(paid.status).toBe('recorded');
+      expect(paid.account_id).toBe(second.account);
+
+      expect((await db.query('select plan from accounts where id=$1', [second.account])).rows[0].plan).toBe('professional');
+      expect((await db.query('select plan from accounts where id=$1', [first.account])).rows[0].plan).not.toBe('professional');
+      expect((await db.query('select count(*)::int n from subscription_payments where account_id=$1', [first.account])).rows[0].n).toBe(0);
+
+      // The restaurant id is a handle too, and it is unique by definition.
+      const byId = await payFor(second.restaurant, 'business');
+      expect(byId.status).toBe('recorded');
+      expect(byId.account_id).toBe(second.account);
+
+      // The shared name alone stays refused: guessing which account paid is
+      // worse than failing closed and reconciling by hand.
+      await expect(payFor(sharedName, 'starter')).rejects.toMatchObject({
+        message: expect.stringContaining('restaurant_ambiguous'),
+      });
+    });
+
     it('records the same provider event only once', async () => {
       const a = await newAccount();
       const eventId = randomUUID();
