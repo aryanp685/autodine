@@ -43,18 +43,23 @@ export function OutletSwitcher({
   }
 
   return (
-    <form method="post" action="/dashboard/outlet" className={variant === 'pill' ? 'min-w-0' : undefined}>
+    <form
+      method="post"
+      action="/dashboard/outlet"
+      className={variant === 'pill' ? 'flex h-full min-w-0 max-w-full items-center' : undefined}
+    >
       <label className="sr-only" htmlFor="outlet-switcher">
         Outlet
       </label>
       <select
         id="outlet-switcher"
         name="outlet"
+        title="Switch outlet"
         defaultValue={active.id}
         onChange={(event) => event.currentTarget.form?.requestSubmit()}
         className={
           variant === 'pill'
-            ? 'h-7 max-w-[190px] cursor-pointer appearance-none bg-transparent pr-5 text-[13px] font-semibold tracking-[-0.015em] text-gink focus:outline-none sm:max-w-[230px]'
+            ? 'shell-select h-full w-full min-w-0 max-w-[155px] text-[13px] font-semibold tracking-[-0.015em] text-gink sm:max-w-[230px]'
             : 'h-9 w-full rounded-[var(--p-r-chip)] border border-rail-line bg-rail-raised px-2.5 pr-7 text-[12.5px] text-rail-ink focus:border-[var(--p-accent)] focus:outline-none'
         }
       >
@@ -67,7 +72,14 @@ export function OutletSwitcher({
       <input type="hidden" name="next" value={next} />
       {/* Without JavaScript the select cannot submit itself. */}
       <noscript>
-        <button type="submit" className="mt-1.5 text-[11.5px] font-medium text-rail-ink-64 underline hover:text-rail-ink">
+        <button
+          type="submit"
+          className={
+            variant === 'pill'
+              ? 'mr-7 shrink-0 text-[11.5px] font-medium text-gink-64 underline hover:text-gink'
+              : 'mt-1.5 text-[11.5px] font-medium text-rail-ink-64 underline hover:text-rail-ink'
+          }
+        >
           Switch
         </button>
       </noscript>

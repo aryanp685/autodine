@@ -52,4 +52,13 @@ describe('OutletSwitcher', () => {
   it('renders nothing at all with no outlets, rather than an empty select', () => {
     expect(renderToStaticMarkup(<OutletSwitcher outlets={[]} activeId="" next="/dashboard" />)).toBe('');
   });
+
+  it('uses the unlayered shell-select reset in pill mode so no native box or double chevron paints', () => {
+    const html = renderToStaticMarkup(
+      <OutletSwitcher outlets={[maddi, baner]} activeId="r-1" next="/dashboard/subscription" variant="pill" />,
+    );
+
+    expect(html).toContain('class="shell-select ');
+    expect(html).toContain('title="Switch outlet"');
+  });
 });
