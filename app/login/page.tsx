@@ -6,13 +6,22 @@ import { createSupabaseServerClient, getValidStoredUser } from '@/lib/supabase/s
 
 export const metadata: Metadata = { title: 'Sign in · AutoDine' };
 
+const APP_DESTINATION = '/dashboard';
+
 /**
- * Where a signed-in visitor goes instead of the form. `next` is untrusted and
- * may name this very page, which would bounce forever, so /login is refused.
+ * Where a signed-in visitor goes instead of the form: inside the staff app.
+ * `next` is untrusted, so anything outside the app falls back to the
+ * dashboard — which also means this page can never send the browser back to a
+ * form, itself included, so no redirect loop is possible.
  */
 function signedInDestination(next: string | undefined): string {
-  const target = safeLocalPath(next, '/dashboard');
-  return target === '/login' || target.startsWith('/login?') ? '/dashboard' : target;
+  const target = safeLocalPath(next, APP_DESTINATION);
+  const inApp =
+    target === APP_DESTINATION ||
+    target.startsWith(`${APP_DESTINATION}/`) ||
+    target.startsWith(`${APP_DESTINATION}?`);
+
+  return inApp ? target : APP_DESTINATION;
 }
 
 export default async function LoginPage({
