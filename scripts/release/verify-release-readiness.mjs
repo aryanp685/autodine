@@ -39,7 +39,7 @@ const read = (p) => {
   }
 };
 
-// 1. Migration inventory: exactly 125 files, unique 14-digit versions.
+// 1. Migration inventory: exactly 138 files, unique 14-digit versions.
 // 98 at the 2026-11-14 baseline, plus three 2026-11-19 remediation migrations
 // (receipt-helper ACL restore, new-outlet 0% tax default, guest GST quote
 // projection) plus one announcement claim-recovery (20261119000400) plus two
@@ -63,11 +63,12 @@ const read = (p) => {
 // counter-date index (20261204030000), the notification outbox (20261204040000),
 // the order replay flag (20261204050000), the sitting bill (20261205000100),
 // announcement claims that survive acceptance (20261205000200), and the kitchen
-// sold-out switch (20261207000100).
+// sold-out switch (20261207000100), the KOT slip timezone guard
+// (20261208000200), and the staff counter KOT copies (20261208000100).
 const migDir = join(root, 'supabase/migrations');
 const migFiles = readdirSync(migDir).filter((f) => f.endsWith('.sql')).sort();
 const versions = migFiles.map((f) => f.slice(0, 14));
-check('migration_count_137', migFiles.length === 137, `found ${migFiles.length}`);
+check('migration_count_138', migFiles.length === 138, `found ${migFiles.length}`);
 check('migration_versions_unique', new Set(versions).size === versions.length);
 check('migration_versions_14_digit', versions.every((v) => /^[0-9]{14}$/.test(v)));
 
@@ -81,7 +82,7 @@ for (const f of GST_B) check(`gst_irp_present:${f.slice(0,14)}`, migFiles.includ
 const manifest = existsSync(join(root, 'docs/migration-manifest-2026-11-14.md')) ? read('docs/migration-manifest-2026-11-14.md') : '';
 const manifestVersions = new Set([...manifest.matchAll(/`([0-9]{14})`/g)].map((m) => m[1]));
 const actualVersions = new Set(versions);
-check('manifest_tracks_all_137', actualVersions.size === manifestVersions.size && [...actualVersions].every((v) => manifestVersions.has(v)),
+check('manifest_tracks_all_138', actualVersions.size === manifestVersions.size && [...actualVersions].every((v) => manifestVersions.has(v)),
   `manifest ${manifestVersions.size} versions vs actual ${actualVersions.size}`);
 
 check('manifest_marks_gst_irp_unauthorized', manifest.includes('NOT AUTHORIZED') && manifest.includes('GST/IRP'));
