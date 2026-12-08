@@ -75,8 +75,12 @@ export function skipUnless(ready: boolean, needs: string): string {
 }
 
 /** Sign an owner in and wait for the staff shell — the proof of a session. */
-export async function signInOwner(context: BrowserContext): Promise<Page> {
+export async function signInOwner(
+  context: BrowserContext,
+  preparePage?: (page: Page) => Promise<void>,
+): Promise<Page> {
   const page = await context.newPage();
+  await preparePage?.(page);
   await page.goto(`${BASE}/login`);
   await page.getByLabel('Work email').fill(OWNER_EMAIL);
   await page.getByLabel('Password', { exact: true }).fill(OWNER_PASSWORD);

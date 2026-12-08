@@ -109,14 +109,19 @@ export async function recordAnnouncements(
     const spoken: string[] = [];
     const started: string[] = [];
     const startTimes: number[] = [];
+    const startAnnouncementIds: Array<string | null> = [];
     const recorder = window as unknown as {
       __spoken: string[];
       __spokenStarts: string[];
       __spokenStartTimes: number[];
+      __spokenStartAnnouncementIds: Array<string | null>;
+      __spokenPlaybackDurationMs: number;
     };
     recorder.__spoken = spoken;
     recorder.__spokenStarts = started;
     recorder.__spokenStartTimes = startTimes;
+    recorder.__spokenStartAnnouncementIds = startAnnouncementIds;
+    recorder.__spokenPlaybackDurationMs = utteranceDurationMs;
 
     class FakeUtterance {
       text: string;
@@ -158,26 +163,32 @@ export async function recordAnnouncements(
       ],
       speak(utterance: { text?: string; onstart?: (() => void) | null; onend?: (() => void) | null }) {
         spoken.push(String(utterance?.text ?? ''));
-        synthesis.speaking = true;
-        // Web Speech fires `onstart` when playback begins, then remains active
-        // until `onend`. Keep that lifecycle real so latency and banner-state
-        // assertions measure the same boundaries as the browser API.
+        synthesis.pending = true;
+        synthesis.speaking = false;
+        // Let React commit the queue's active-toast state before Web Speech
+        // emits onstart, then keep playback active for the configured duration.
         schedule(() => {
-          if (!synthesis.speaking) return;
+          if (!synthesis.pending) return;
+          synthesis.pending = false;
+          synthesis.speaking = true;
           if (utterance?.onstart) {
             started.push(String(utterance.text ?? ''));
             startTimes.push(Date.now());
+            const activeProgress = document.querySelector('[data-announcement-progress="active"]');
+            const activeToast = activeProgress?.closest('[data-announcement-toast]');
+            startAnnouncementIds.push(activeToast?.getAttribute('data-announcement-toast') ?? null);
             utterance.onstart();
           }
-        }, 0);
-        schedule(() => {
-          if (!synthesis.speaking) return;
-          synthesis.speaking = false;
-          utterance?.onend?.();
-        }, utteranceDurationMs);
+          schedule(() => {
+            if (!synthesis.speaking) return;
+            synthesis.speaking = false;
+            utterance?.onend?.();
+          }, recorder.__spokenPlaybackDurationMs);
+        }, 25);
       },
       cancel() {
         synthesis.speaking = false;
+        synthesis.pending = false;
         for (const timer of timers) window.clearTimeout(timer);
         timers.clear();
       },
@@ -227,14 +238,44 @@ export async function announcementCount(page: Page): Promise<number> {
   return (await announcementTexts(page)).length;
 }
 
-/** How many utterances have reached the browser's actual `onstart` callback. */
-export async function announcementStartCount(page: Page): Promise<number> {
-  return page.evaluate(() => ((window as unknown as { __spokenStarts?: string[] }).__spokenStarts ?? []).length);
+export type AnnouncementSpeechStart = {
+  text: string;
+  startedAt: number;
+  /** Active order toast at the synthetic Web Speech `onstart` callback. */
+  announcementId: string | null;
+};
+
+/** Actual synthetic `onstart` events, with the Kitchen toast active at each start. */
+export async function announcementStarts(page: Page): Promise<AnnouncementSpeechStart[]> {
+  return page.evaluate(() => {
+    const recorder = window as unknown as {
+      __spokenStarts?: string[];
+      __spokenStartTimes?: number[];
+      __spokenStartAnnouncementIds?: Array<string | null>;
+    };
+    const texts = recorder.__spokenStarts ?? [];
+    const times = recorder.__spokenStartTimes ?? [];
+    const announcementIds = recorder.__spokenStartAnnouncementIds ?? [];
+    return texts.map((text, index) => ({
+      text,
+      startedAt: times[index] ?? 0,
+      announcementId: announcementIds[index] ?? null,
+    }));
+  });
 }
 
-/** Wall-clock timestamps recorded synchronously at synthetic speech onstart. */
-export async function announcementStartTimes(page: Page): Promise<number[]> {
-  return page.evaluate(() => [...((window as unknown as { __spokenStartTimes?: number[] }).__spokenStartTimes ?? [])]);
+/** Change how long synthetic playback stays active for subsequent utterances. */
+export async function setAnnouncementPlaybackDuration(page: Page, durationMs: number): Promise<void> {
+  if (!Number.isFinite(durationMs) || durationMs < 0) {
+    throw new Error('Synthetic speech duration must be a non-negative number of milliseconds.');
+  }
+  await page.evaluate((nextDurationMs) => {
+    const recorder = window as unknown as { __spokenPlaybackDurationMs?: number };
+    if (typeof recorder.__spokenPlaybackDurationMs !== 'number') {
+      throw new Error('Synthetic speech recorder is not installed on this page.');
+    }
+    recorder.__spokenPlaybackDurationMs = nextDurationMs;
+  }, durationMs);
 }
 
 /** Parse "₹1,247" into 1247. */
