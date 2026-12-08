@@ -1,0 +1,187 @@
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { createServer, type Server } from 'node:http';
+
+/**
+ * A stand-in for the auth server that rotates refresh tokens the way Supabase
+ * does, including reuse detection: presenting a refresh token that was already
+ * exchanged is refused and the whole chain is revoked.
+ *
+ * The reported defect lives here. An owner signed in in one tab, opened a
+ * second tab, and the second tab was asked to log in. Every tab shares one
+ * cookie jar, so the only way that happens is that the shared session was
+ * exchanged twice at the same moment and one of the two was refused.
+ */
+
+type Issued = { access: string; refresh: string; expiresAt: number };
+
+let server: Server;
+let base = '';
+let family = 0;
+let issued: Issued;
+const exchanged = new Set<string>();
+let exchanges = 0;
+let revoked = false;
+
+function jwt(sub: string, expiresAt: number): string {
+  const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
+  const header = encode({ alg: 'HS256', typ: 'JWT' });
+  const claims = encode({
+    aud: 'authenticated',
+    sub,
+    role: 'authenticated',
+    exp: expiresAt,
+    iat: expiresAt - 3600,
+    session_id: 'session-1',
+    aal: 'aal1',
+  });
+  return `${header}.${claims}.sig`;
+}
+
+function issue(secondsLeft: number): Issued {
+  family += 1;
+  const expiresAt = Math.floor(Date.now() / 1000) + secondsLeft;
+  issued = { access: jwt('user-1', expiresAt), refresh: `refresh-${family}`, expiresAt };
+  return issued;
+}
+
+beforeAll(async () => {
+  server = createServer((req, res) => {
+    const url = new URL(req.url ?? '/', base);
+    const json = (status: number, body: unknown) => {
+      res.writeHead(status, { 'content-type': 'application/json' });
+      res.end(JSON.stringify(body));
+    };
+
+    if (
+      url.pathname === '/auth/v1/token' &&
+      url.searchParams.get('grant_type') === 'refresh_token'
+    ) {
+      let raw = '';
+      req.on('data', (chunk) => (raw += chunk));
+      req.on('end', () => {
+        const presented = (JSON.parse(raw || '{}') as { refresh_token?: string }).refresh_token ?? '';
+        exchanges += 1;
+        if (revoked || exchanged.has(presented)) {
+          revoked = true;
+          json(400, {
+            error: 'invalid_grant',
+            error_code: 'refresh_token_already_used',
+            error_description: 'Invalid Refresh Token: Already Used',
+            msg: 'Invalid Refresh Token: Already Used',
+            code: 'refresh_token_already_used',
+          });
+          return;
+        }
+        exchanged.add(presented);
+        const next = issue(3600);
+        json(200, {
+          access_token: next.access,
+          token_type: 'bearer',
+          expires_in: 3600,
+          expires_at: next.expiresAt,
+          refresh_token: next.refresh,
+          user: { id: 'user-1', aud: 'authenticated', email: 'owner@example.test' },
+        });
+      });
+      return;
+    }
+
+    if (url.pathname === '/auth/v1/user') {
+      const bearer = (req.headers.authorization ?? '').replace(/^Bearer\s+/i, '');
+      if (revoked || bearer !== issued.access) {
+        json(401, { error: 'invalid_jwt' });
+        return;
+      }
+      json(200, { id: 'user-1', aud: 'authenticated', email: 'owner@example.test' });
+      return;
+    }
+
+    json(404, { error: 'not found' });
+  });
+
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const address = server.address();
+  base = `http://127.0.0.1:${typeof address === 'object' && address ? address.port : 0}`;
+});
+
+afterAll(async () => {
+  await new Promise<void>((resolve) => server.close(() => resolve()));
+});
+
+function reset(secondsLeft: number) {
+  family = 0;
+  exchanged.clear();
+  exchanges = 0;
+  revoked = false;
+  issue(secondsLeft);
+}
+
+function sessionCookie(): string {
+  return JSON.stringify({
+    access_token: issued.access,
+    token_type: 'bearer',
+    expires_in: 3600,
+    expires_at: issued.expiresAt,
+    refresh_token: issued.refresh,
+    user: { id: 'user-1', aud: 'authenticated', email: 'owner@example.test' },
+  });
+}
+
+/** The one cookie jar every tab of a browser shares. */
+type Jar = Map<string, string>;
+
+async function send(path: string, jar: Jar): Promise<{ status: number; location: string | null }> {
+  const { proxy } = await import('@/proxy');
+  const { NextRequest } = await import('next/server');
+
+  const request = new NextRequest(`http://localhost:3000${path}`, {
+    headers: {
+      cookie: [...jar].map(([name, value]) => `${name}=${encodeURIComponent(value)}`).join('; '),
+    },
+  });
+
+  const response = await proxy(request);
+  for (const line of response.headers.getSetCookie?.() ?? []) {
+    const [pair] = line.split(';');
+    const index = pair.indexOf('=');
+    const name = pair.slice(0, index);
+    const raw = pair.slice(index + 1);
+    const value = raw === '' ? '' : decodeURIComponent(raw);
+    if (value === '') jar.delete(name);
+    else jar.set(name, value);
+  }
+
+  return { status: response.status, location: response.headers.get('location') };
+}
+
+describe('two tabs, one session', () => {
+  beforeAll(() => {
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', base);
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY', 'sb_publishable_test');
+    vi.stubEnv('AUTODINE_MODE', 'live');
+    vi.resetModules();
+  });
+
+  it('does not rotate a session whose token is still valid', async () => {
+    // Still valid, but inside the SDK's 90-second margin: the state in which
+    // both tabs used to refresh at the same moment.
+    reset(30);
+    const { sessionStorageKey } = await import('@/lib/supabase/session');
+    const jar: Jar = new Map([[sessionStorageKey(base), sessionCookie()]]);
+
+    const [first, second] = await Promise.all([send('/dashboard', jar), send('/dashboard', jar)]);
+
+    expect([first.status, second.status]).toEqual([200, 200]);
+    expect(exchanges).toBe(0);
+  });
+
+  it('sends a visitor with no session at all to the login page', async () => {
+    reset(-5);
+    const jar: Jar = new Map();
+
+    const result = await send('/dashboard', jar);
+
+    expect(result.status).toBe(307);
+    expect(result.location).toContain('/login');
+  });
+});

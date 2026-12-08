@@ -48,6 +48,33 @@ export function readStoredSession(
   cookies: readonly SessionCookie[],
   supabaseUrl: string,
 ): StoredSession | null {
+  const parsed = readPayload(cookies, supabaseUrl);
+  if (!parsed) return null;
+
+  const accessToken = typeof parsed.access_token === 'string' ? parsed.access_token : '';
+  const expiresAt = typeof parsed.expires_at === 'number' ? parsed.expires_at : Number.NaN;
+  if (!accessToken || !Number.isFinite(expiresAt)) return null;
+  return { accessToken, expiresAt };
+}
+
+/**
+ * The refresh token beside that access token, or null. The request proxy keys
+ * one refresh at a time on it, so two requests that arrive with the same
+ * cookie share a single exchange instead of retiring each other's token.
+ */
+export function readStoredRefreshToken(
+  cookies: readonly SessionCookie[],
+  supabaseUrl: string,
+): string | null {
+  const parsed = readPayload(cookies, supabaseUrl);
+  const refreshToken = parsed && typeof parsed.refresh_token === 'string' ? parsed.refresh_token : '';
+  return refreshToken || null;
+}
+
+function readPayload(
+  cookies: readonly SessionCookie[],
+  supabaseUrl: string,
+): { access_token?: unknown; expires_at?: unknown; refresh_token?: unknown } | null {
   const key = sessionStorageKey(supabaseUrl);
   let whole: string | null = null;
   const chunks: Array<{ index: number; value: string }> = [];
@@ -66,14 +93,11 @@ export function readStoredSession(
   if (!payload) return null;
 
   try {
-    const parsed = JSON.parse(decodeValue(payload)) as {
+    return JSON.parse(decodeValue(payload)) as {
       access_token?: unknown;
       expires_at?: unknown;
+      refresh_token?: unknown;
     };
-    const accessToken = typeof parsed.access_token === 'string' ? parsed.access_token : '';
-    const expiresAt = typeof parsed.expires_at === 'number' ? parsed.expires_at : Number.NaN;
-    if (!accessToken || !Number.isFinite(expiresAt)) return null;
-    return { accessToken, expiresAt };
   } catch {
     return null;
   }
