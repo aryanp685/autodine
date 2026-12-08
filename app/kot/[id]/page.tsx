@@ -4,6 +4,7 @@ import { SignInPrompt } from '@/components/SignInPrompt';
 import { KotSlipPrintView } from '@/components/screens/KotSlipPrintView';
 import { btn } from '@/components/owner/chrome';
 import { getKotPrintPageData } from '@/lib/db/kot';
+import { normalizeKotSlipWidth } from '@/lib/kot';
 
 export const metadata: Metadata = {
   title: 'KOT · AutoDine',
@@ -21,7 +22,7 @@ export default async function KotPrintPage({
 }) {
   const [{ id }, query] = await Promise.all([params, searchParams]);
   const scope = query.scope === 'order' ? 'order' : 'ticket';
-  const width: 58 | 80 = query.width === '58' ? 58 : 80;
+  const width = normalizeKotSlipWidth(query.width);
   const autoPrint = query.auto === '1';
 
   const data = await getKotPrintPageData(id, scope);

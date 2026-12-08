@@ -44,6 +44,20 @@ export function kotStationLabel(station: string | null | undefined): string {
   return STATION_LABELS[normalizeKotStation(station)];
 }
 
+/** The thermal slip widths the counter keeps loaded. */
+export const KOT_SLIP_WIDTHS = [58, 80] as const;
+export type KotSlipWidth = (typeof KOT_SLIP_WIDTHS)[number];
+
+export function isKotSlipWidth(value: unknown): value is KotSlipWidth {
+  const width = Number(value);
+  return (KOT_SLIP_WIDTHS as readonly number[]).includes(width);
+}
+
+/** Anything that is not one of the loaded widths prints at the default 80mm. */
+export function normalizeKotSlipWidth(value: unknown): KotSlipWidth {
+  return isKotSlipWidth(value) ? (Number(value) as KotSlipWidth) : 80;
+}
+
 export function defaultStationForCategoryName(name: string): KotStationKey {
   const n = name.trim().toLowerCase();
   if (/\b(bar|cocktail|cocktails|mocktail|mocktails|liquor|beer|wine|spirits|whisky|whiskey|vodka|rum|gin)\b/.test(n)) {
