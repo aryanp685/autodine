@@ -133,6 +133,16 @@ export async function recordAnnouncements(
       }
     }
 
+    const timers = new Set<number>();
+    const schedule = (callback: () => void, delayMs: number) => {
+      let timer = 0;
+      timer = window.setTimeout(() => {
+        timers.delete(timer);
+        callback();
+      }, delayMs);
+      timers.add(timer);
+    };
+
     const synthesis = {
       speaking: false,
       pending: false,
@@ -149,18 +159,27 @@ export async function recordAnnouncements(
       speak(utterance: { text?: string; onstart?: (() => void) | null; onend?: (() => void) | null }) {
         spoken.push(String(utterance?.text ?? ''));
         synthesis.speaking = true;
-        setTimeout(() => {
-          synthesis.speaking = false;
+        // Web Speech fires `onstart` when playback begins, then remains active
+        // until `onend`. Keep that lifecycle real so latency and banner-state
+        // assertions measure the same boundaries as the browser API.
+        schedule(() => {
+          if (!synthesis.speaking) return;
           if (utterance?.onstart) {
             started.push(String(utterance.text ?? ''));
             startTimes.push(Date.now());
             utterance.onstart();
           }
+        }, 0);
+        schedule(() => {
+          if (!synthesis.speaking) return;
+          synthesis.speaking = false;
           utterance?.onend?.();
         }, utteranceDurationMs);
       },
       cancel() {
         synthesis.speaking = false;
+        for (const timer of timers) window.clearTimeout(timer);
+        timers.clear();
       },
       pause() {},
       resume() {},
