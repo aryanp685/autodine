@@ -144,7 +144,7 @@ export function ShellSearch({
           (the wrapper's and the input's) is what it looked like before, and
           one of them was the platform's black box. The input itself is
           `.shell-field` -- see the reset in app/globals.css. */}
-      <div className="flex h-9 items-center gap-2 rounded-full bg-[color-mix(in_oklab,var(--p-ink)_6%,transparent)] pr-2 pl-3 transition-[background-color,box-shadow] duration-150 ease-[var(--o-ease)] hover:bg-[color-mix(in_oklab,var(--p-ink)_9%,transparent)] focus-within:bg-card focus-within:shadow-[var(--p-shadow-1)] focus-within:ring-[3px] focus-within:ring-[color-mix(in_oklab,var(--p-accent)_16%,transparent)]">
+      <div className="shell-search flex h-9 items-center gap-2 rounded-full bg-[color-mix(in_oklab,var(--p-ink)_6%,transparent)] pr-2 pl-3 hover:bg-[color-mix(in_oklab,var(--p-ink)_9%,transparent)]">
         <svg
           aria-hidden="true"
           viewBox="0 0 24 24"

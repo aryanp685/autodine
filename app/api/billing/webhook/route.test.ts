@@ -48,25 +48,28 @@ function chainable() {
   return chain;
 }
 
-function makeAdmin(slugs: Record<string, string> = {}) {
+function makeAdmin(priorOutcomes: Record<string, string> = {}) {
   const chain = chainable();
   mocks.update.mockReturnValue(chain);
-  // The route resolves a checkout's slug tag to the restaurant name the payment
-  // RPCs key on. An unknown slug reads as no row, so the tag passes through.
-  const restaurants = {
+  // The route reads the stored outcome of an event it has already recorded, to
+  // tell a finished duplicate from a delivery that failed and must be retried.
+  // An unknown event id reads as no row.
+  const events = {
     select: vi.fn(() => ({
-      eq: vi.fn((_column: string, value: string) => ({
-        limit: vi.fn(async () => ({
-          data: slugs[value] ? [{ name: slugs[value] }] : [],
-          error: null,
+      eq: vi.fn(() => ({
+        eq: vi.fn((_column: string, value: string) => ({
+          limit: vi.fn(async () => ({
+            data: priorOutcomes[value] ? [{ outcome: priorOutcomes[value] }] : [],
+            error: null,
+          })),
         })),
       })),
     })),
   };
   return {
     from: vi.fn((table: string) =>
-      table === 'restaurants'
-        ? { select: restaurants.select }
+      table === 'billing_webhook_events'
+        ? { select: events.select, insert: mocks.insert, update: mocks.update }
         : { insert: mocks.insert, update: mocks.update },
     ),
     rpc: mocks.rpc,
@@ -161,19 +164,20 @@ describe('POST /api/billing/webhook', () => {
     }));
   });
 
-  it('resolves a checkout slug tag to the restaurant name the RPCs key on', async () => {
+  it('hands the checkout slug to the RPC unchanged, so a shared restaurant name cannot refuse it', async () => {
     process.env.BILLING_PROVIDER = 'sandbox';
     process.env.AUTODINE_BILLING_SANDBOX = '1';
     process.env.BILLING_WEBHOOK_SECRET = SECRET;
-    mocks.adminClient.value = makeAdmin({ 'synthetic-kitchen': 'Synthetic Kitchen' });
     const response = await POST(signedRequest({
       ...succeededPayload,
       event_id: 'evt_route_slug',
-      data: { ...succeededPayload.data, restaurant_name: 'synthetic-kitchen' },
+      data: { ...succeededPayload.data, restaurant_name: 'kings-of-909-2' },
     }));
     expect(response.status).toBe(200);
+    // Not 'kings of 909': two accounts may share that name, and resolving the
+    // payment by it is what lost a real owner's subscription on 2026-12-08.
     expect(mocks.rpc).toHaveBeenCalledWith('record_subscription_payment', expect.objectContaining({
-      p_restaurant_name: 'Synthetic Kitchen',
+      p_restaurant_name: 'kings-of-909-2',
     }));
   });
 
@@ -181,11 +185,26 @@ describe('POST /api/billing/webhook', () => {
     process.env.BILLING_PROVIDER = 'sandbox';
     process.env.AUTODINE_BILLING_SANDBOX = '1';
     process.env.BILLING_WEBHOOK_SECRET = SECRET;
+    mocks.adminClient.value = makeAdmin({ evt_route_1: 'applied:succeeded' });
     mocks.insert.mockResolvedValueOnce({ error: { message: 'duplicate key value violates unique constraint' } });
     const response = await POST(signedRequest(succeededPayload));
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ status: 'duplicate' });
     expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
+  it('retries a duplicated event whose first delivery failed, instead of losing the payment', async () => {
+    process.env.BILLING_PROVIDER = 'sandbox';
+    process.env.AUTODINE_BILLING_SANDBOX = '1';
+    process.env.BILLING_WEBHOOK_SECRET = SECRET;
+    mocks.adminClient.value = makeAdmin({ evt_route_1: 'failed:restaurant_ambiguous' });
+    mocks.insert.mockResolvedValueOnce({ error: { message: 'duplicate key value violates unique constraint' } });
+    const response = await POST(signedRequest(succeededPayload));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ status: 'ok' });
+    expect(mocks.rpc).toHaveBeenCalledWith('record_subscription_payment', expect.objectContaining({
+      p_provider_event_id: 'evt_route_1',
+    }));
   });
 
   it('refuses a signed-but-wrong-amount payload and never calls the RPC', async () => {

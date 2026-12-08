@@ -42,6 +42,7 @@
     "test:dr": "node --test scripts/backup/verify-backup-file.test.mjs scripts/backup/check-dr-objectives.test.mjs scripts/backup/run-scheduled.test.mjs scripts/backup/b2-upload.test.mjs scripts/backup/prune-b2.test.mjs scripts/backup/verify-restored-db.test.mjs",
     "test:dr:integrity": "node --test scripts/backup/integrity-exceptions.test.mjs scripts/backup/b2-owner-checklist.test.mjs",
     "test:ci": "node --test scripts/ci/check-bundle-budget.test.mjs",
+    "test:release": "node --test scripts/release/migration-pins.test.mjs",
     "check:bundle": "node scripts/ci/check-bundle-budget.mjs",
     "test:e2e:throttle": "bash scripts/e2e/run-throttle.sh",
     "test:hosted:preflight": "node --test scripts/hosted-verification/preflight.test.mjs",

@@ -40,14 +40,19 @@ export const OPS_SURFACE_STYLE: CSSProperties = {
   '--p-ink': '#172b23',
   '--p-ink-80': 'rgba(23, 43, 35, 0.86)',
   '--p-ink-64': 'rgba(23, 43, 35, 0.72)',
-  '--p-ink-46': 'rgba(23, 43, 35, 0.58)',
+  /* 0.68, not 0.58: this ink carries 11.5px table captions on white and on
+     paper, where 0.58 measured 3.8:1. 0.68 measures 5.2:1 on either. */
+  '--p-ink-46': 'rgba(23, 43, 35, 0.68)',
   '--p-ink-28': 'rgba(23, 43, 35, 0.36)',
   '--p-ink-12': 'rgba(23, 43, 35, 0.14)',
   '--p-ink-07': 'rgba(23, 43, 35, 0.065)',
 
   /* Primary brand accent: vibrant AutoDine orange (#E87516). */
-  '--p-accent': '#e87516',
-  '--p-accent-strong': '#d4640d',
+  /* The same burnt orange as the stylesheet's staff block and the welcome
+     palette: white on #e87516 measured 3.0:1, and every filled button in this
+     kit is white on the accent. 4.8:1 here, 6.4:1 on the hover step. */
+  '--p-accent': '#c2410c',
+  '--p-accent-strong': '#a3370a',
   '--p-accent-deep': '#c2410c',
   '--p-accent-soft': '#fff1e6',
   '--p-accent-wash': 'rgba(232, 117, 22, 0.055)',

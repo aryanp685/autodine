@@ -321,4 +321,86 @@ describe.skipIf(!URL_VALUE)('KOT station-split tickets & security boundaries', (
       (await db.query('select count(*)::int as c from public.kitchen_ticket_prints where ticket_id = $1', [targetTicketId])).rows[0].c,
     ).toBe(0);
   });
+
+  it('types a later slip by what it changes: add-on for new dishes, void for removals', async () => {
+    const rest = (
+      await db.query(
+        'insert into public.restaurants(name, slug, timezone) values ($1, $2, $3) returning id',
+        ['KOT Delta', `kot-delta-${crypto.randomBytes(4).toString('hex')}`, 'Asia/Kolkata'],
+      )
+    ).rows[0].id as string;
+    const menuId = (
+      await db.query('insert into public.menus(restaurant_id, name, is_published) values ($1, $2, true) returning id', [
+        rest,
+        'Dinner',
+      ])
+    ).rows[0].id as string;
+    const categoryId = (
+      await db.query(
+        "insert into public.categories(restaurant_id, menu_id, name, kitchen_station) values ($1, $2, 'Mains', 'kitchen') returning id",
+        [rest, menuId],
+      )
+    ).rows[0].id as string;
+    const [itemA, itemB] = (
+      await db.query(
+        `insert into public.items(restaurant_id, category_id, name, price_paise, is_veg)
+         values ($1, $2, 'Dal Makhani', 28000, true), ($1, $2, 'Jeera Rice', 16000, true)
+         returning id`,
+        [rest, categoryId],
+      )
+    ).rows.map((r) => r.id as string);
+
+    await db.query('begin');
+    const orderId = (
+      await db.query(
+        `insert into public.orders(restaurant_id, code, subtotal_paise, tax_paise, total_paise)
+         values ($1, 'KD-001', 28000, 0, 28000) returning id`,
+        [rest],
+      )
+    ).rows[0].id as string;
+    const lineA = (
+      await db.query(
+        `insert into public.order_items(order_id, item_id, name_snapshot, is_veg, unit_price_paise, qty, sort_order)
+         values ($1, $2, 'Dal Makhani', true, 28000, 1, 0) returning id`,
+        [orderId, itemA],
+      )
+    ).rows[0].id as string;
+    await db.query('commit');
+
+    // A second dish on the same order is a new round, not a modification of a
+    // line the station already has.
+    await db.query('begin');
+    const lineB = (
+      await db.query(
+        `insert into public.order_items(order_id, item_id, name_snapshot, is_veg, unit_price_paise, qty, sort_order)
+         values ($1, $2, 'Jeera Rice', true, 16000, 1, 1) returning id`,
+        [orderId, itemB],
+      )
+    ).rows[0].id as string;
+    await db.query('commit');
+
+    // A quantity change is still a modification, with a signed delta.
+    await db.query('update public.order_items set qty = 2 where id = $1', [lineA]);
+
+    // A line that is taken off the order is a cancellation slip.
+    await db.query('delete from public.order_items where id = $1', [lineB]);
+
+    const typed = (
+      await db.query(
+        `select kt.kot_code, kt.ticket_type, kti.name_snapshot, kti.qty_delta
+           from public.kitchen_tickets kt
+           join public.kitchen_ticket_items kti on kti.ticket_id = kt.id
+          where kt.order_id = $1
+          order by kt.kot_number asc`,
+        [orderId],
+      )
+    ).rows;
+
+    expect(typed).toEqual([
+      { kot_code: 'KOT-001', ticket_type: 'new', name_snapshot: 'Dal Makhani', qty_delta: 1 },
+      { kot_code: 'KOT-002', ticket_type: 'addon', name_snapshot: 'Jeera Rice', qty_delta: 1 },
+      { kot_code: 'KOT-003', ticket_type: 'modified', name_snapshot: 'Dal Makhani', qty_delta: 1 },
+      { kot_code: 'KOT-004', ticket_type: 'void', name_snapshot: 'Jeera Rice', qty_delta: -1 },
+    ]);
+  });
 });

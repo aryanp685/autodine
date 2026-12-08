@@ -53,6 +53,12 @@ jobs:
           cache: npm
       - run: npm ci
 
+      # The stack below dies at "Apply migrations" when the pinned migration
+      # counts drift, after ~6 minutes of image pulls; this names the stale
+      # pins in seconds instead.
+      - name: Migration-count pins match the migrations on disk
+        run: npm run test:release
+
       - name: Install Playwright Chromium and OS dependencies
         if: github.event_name != 'pull_request'
         run: npx playwright install --with-deps chromium

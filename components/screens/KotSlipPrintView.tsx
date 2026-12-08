@@ -8,9 +8,16 @@ import {
   kotChannelLabel,
   kotStationLabel,
   kotTypeBanner,
+  KOT_SLIP_WIDTHS,
+  type KotSlipWidth,
   type KotTicketSummary,
 } from '@/lib/kot';
 import { recordKotPrintAction } from '@/app/(staff)/dashboard/kot/actions';
+
+const SHEET_WIDTH_CLASS: Record<KotSlipWidth, string> = {
+  58: 'w-[58mm] max-w-[228px]',
+  80: 'w-[80mm] max-w-[312px]',
+};
 
 export function KotSlipPrintView({
   tickets,
@@ -19,11 +26,11 @@ export function KotSlipPrintView({
   live = true,
 }: {
   tickets: KotTicketSummary[];
-  initialWidth?: 58 | 80;
+  initialWidth?: KotSlipWidth;
   autoPrint?: boolean;
   live?: boolean;
 }) {
-  const [widthMm, setWidthMm] = useState<58 | 80>(initialWidth);
+  const [widthMm, setWidthMm] = useState<KotSlipWidth>(initialWidth);
   const [counts, setCounts] = useState<Record<string, number>>(() =>
     Object.fromEntries(tickets.map((t) => [t.id, t.printCount])),
   );
@@ -69,7 +76,7 @@ export function KotSlipPrintView({
     );
   }
 
-  const sheetWidthClass = widthMm === 58 ? 'w-[58mm] max-w-[228px]' : 'w-[80mm] max-w-[312px]';
+  const sheetWidthClass = SHEET_WIDTH_CLASS[widthMm];
 
   return (
     <div data-surface="owner" className="min-h-dvh bg-paper-deep text-gink antialiased print:min-h-0 print:bg-white">
@@ -79,20 +86,16 @@ export function KotSlipPrintView({
             ← KOT
           </Link>
           <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => setWidthMm(58)}
-              className={btn(widthMm === 58 ? 'ghost' : 'quiet', 'sm')}
-            >
-              58mm
-            </button>
-            <button
-              type="button"
-              onClick={() => setWidthMm(80)}
-              className={btn(widthMm === 80 ? 'ghost' : 'quiet', 'sm')}
-            >
-              80mm
-            </button>
+            {KOT_SLIP_WIDTHS.map((width) => (
+              <button
+                key={width}
+                type="button"
+                onClick={() => setWidthMm(width)}
+                className={btn(widthMm === width ? 'ghost' : 'quiet', 'sm')}
+              >
+                {width}mm
+              </button>
+            ))}
             <button
               type="button"
               onClick={() => void triggerPrint()}

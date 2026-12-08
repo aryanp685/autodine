@@ -6,6 +6,7 @@ import {
   kotStationLabel,
   kotTypeBanner,
   normalizeKotStation,
+  normalizeKotSlipWidth,
   pickKotPrinter,
 } from '@/lib/kot';
 import { buildThermalKotJob } from '@/lib/print-bridge';
@@ -72,6 +73,15 @@ describe('lib/kot', () => {
     expect(pickKotPrinter([a4, catchAll, kitchenCatchAll, barManual], 'tandoor')?.id).toBe('k-all');
     expect(pickKotPrinter([a4, catchAll, barManual], 'bar', { autoOnly: true })?.id).toBe('all');
     expect(pickKotPrinter([a4, catchAll, barManual, barAuto], 'bar', { autoOnly: true })?.id).toBe('bar-a');
+  });
+
+  it('accepts only a loaded slip width and falls back to the 80mm default', () => {
+    expect(normalizeKotSlipWidth('58')).toBe(58);
+    expect(normalizeKotSlipWidth('80')).toBe(80);
+    expect(normalizeKotSlipWidth(80)).toBe(80);
+    expect(normalizeKotSlipWidth('76')).toBe(80);
+    expect(normalizeKotSlipWidth('')).toBe(80);
+    expect(normalizeKotSlipWidth(undefined)).toBe(80);
   });
 
   it('builds a zero-price thermal KOT job with idempotency key and reprint flag', () => {

@@ -166,8 +166,8 @@ describe('the owner kit, after the redesign', () => {
     // uses for a state. Filled, not tinted-with-a-blue-border: on a row of
     // three the fill is what the eye finds without reading.
     //
-    // The deep shade, because white on the owner theme's #e87516 accent is
-    // 3.0:1 and this text is 12.5px; the deep shade is 5.2:1.
+    // The accent's own step: white on the fill is 5.2:1 at this 12.5px, where
+    // the old #e87516 fill measured 3.0:1.
     expect(on).toContain('bg-[var(--p-accent-deep)]');
     expect(on).toContain('text-[var(--p-on-ink)]');
     expect(on).not.toContain('bg-gink');

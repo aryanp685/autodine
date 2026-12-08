@@ -1368,7 +1368,7 @@ export function MenuEditorScreen({
                                 ? `/dashboard/menus?item=${encodeURIComponent(selectedId)}`
                                 : '/dashboard/menus'
                             }
-                            className="mt-2 inline-block text-[12.5px] font-medium text-[var(--p-accent)] underline decoration-[color-mix(in_oklab,var(--p-accent)_35%,transparent)] underline-offset-2 hover:decoration-[var(--p-accent)]"
+                            className="mt-2 inline-block text-[12.5px] font-medium text-[var(--p-accent-deep)] underline decoration-[color-mix(in_oklab,var(--p-accent-deep)_35%,transparent)] underline-offset-2 hover:decoration-[var(--p-accent-deep)]"
                           >
                             Clear the filter
                           </Link>

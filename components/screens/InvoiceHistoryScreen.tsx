@@ -185,7 +185,7 @@ export function InvoiceHistoryScreen({ rows, outlet, einvoiceFollowUps }: { rows
               return (
                 <li
                   key={row.sessionId}
-                  className={['flex flex-col gap-2 px-4 py-3', voided ? 'opacity-60' : '']
+                  className={['flex flex-col gap-2 px-4 py-3', voided ? 'bg-paper-deep' : '']
                     .filter(Boolean)
                     .join(' ')}
                 >
@@ -266,7 +266,7 @@ function HistoryRow({ row }: { row: InvoiceHistoryRow }) {
   const receiptLabel = row.invoice ? row.invoice.number : 'Not issued';
   const voided = row.invoice?.status === 'voided';
   return (
-    <Tr className={voided ? 'opacity-60' : undefined}>
+    <Tr className={voided ? 'bg-paper-deep' : undefined}>
       <Td>
         <div className="flex flex-col gap-1">
           <span className={voided ? 'font-medium line-through decoration-hair-strong' : 'font-medium'}>

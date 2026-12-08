@@ -66,6 +66,19 @@ describe('InvoiceHistoryScreen', () => {
     expect(html).toContain('Needs a look');
   });
 
+  it('keeps a voided receipt readable — a tint, never whole-row opacity', () => {
+    const voided = {
+      ...row,
+      invoice: { ...row.invoice, id: 'void-2', number: 'AD/26-27/00046', status: 'voided' as const },
+    };
+    const html = renderToStaticMarkup(<InvoiceHistoryScreen rows={[voided]} outlet={null} />);
+    // Dimming the row also dimmed its 11.5px captions to ~2-3.5:1; the state
+    // cue is the tint plus the line-through and the Voided tag.
+    expect(html).toContain('bg-paper-deep');
+    expect(html).not.toContain('opacity-60');
+    expect(html).toContain('Voided');
+  });
+
   it('names the document type on every issued receipt and links the empty state forward', () => {
     const taxInvoice = {
       ...row,

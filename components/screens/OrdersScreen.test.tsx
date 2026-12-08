@@ -442,4 +442,37 @@ describe('OrdersScreen, the ledger as a page', () => {
     expect(html).toContain('Waiting to start');
     expect(html).not.toContain('MA-902');
   });
+
+  it('names each stat with the number it shows, not only with its label', () => {
+    const html = renderToStaticMarkup(<OrdersScreen data={live()} />);
+
+    // The count is visible on the card, so it belongs in the link's name. An
+    // aria-label that said only "In service" dropped it for anyone reading the
+    // link by name -- axe's label-content-name-mismatch.
+    expect(html).not.toContain('aria-label="In service"');
+    expect(html).toContain('In service</span> <strong');
+    expect(html).toContain('open orders</span>');
+    expect(html).toContain('delayed or not yet acknowledged</span>');
+    expect(html).toContain('settled at the counter</span>');
+  });
+
+  it('marks a cancelled ticket with a tint instead of dimming its text below 4.5:1', () => {
+    const html = renderToStaticMarkup(
+      <OrdersScreen
+        data={live({ orders: [order({ id: 'c1', code: 'MA-777', prepStatus: 'cancelled' })] })}
+      />,
+    );
+
+    expect(html).toContain('MA-777');
+    expect(html).toContain('bg-paper-deep');
+    // 0.55 opacity put the row's captions at 2.1:1 on paper.
+    expect(html).not.toContain('opacity-55');
+  });
+
+  it('labels the status chip row so a phone announces what it filters', () => {
+    const html = renderToStaticMarkup(<OrdersScreen data={live()} />);
+
+    expect(html).toContain('role="group"');
+    expect(html).toContain('aria-label="Filter orders by status"');
+  });
 });

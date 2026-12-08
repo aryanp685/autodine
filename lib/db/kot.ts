@@ -219,6 +219,8 @@ export type KotScreenData = {
   serviceDate: string;
   tickets: KotTicketSummary[];
   printers: PrinterSummary[];
+  /** The ticket query failed: the board is incomplete, not empty. */
+  failed?: boolean;
   blocked?: 'signed-out' | 'no-membership' | 'forbidden';
 };
 
@@ -295,6 +297,7 @@ export async function getKotScreenData(
       serviceDate: today,
       tickets,
       printers,
+      ...(error || !data ? { failed: true } : {}),
     };
   } catch {
     return {
@@ -304,6 +307,7 @@ export async function getKotScreenData(
       serviceDate: today,
       tickets: [],
       printers,
+      failed: true,
     };
   }
 }

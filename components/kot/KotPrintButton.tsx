@@ -31,6 +31,19 @@ function openBrowserKot(path: string) {
 }
 
 /**
+ * Copies printed so far, as the button shows them.
+ *
+ * The local count only ever rises, so taking the larger of the two is safe --
+ * and it is what makes the button follow the server. A copy printed from the
+ * counter, or by the bridge just after this page loaded, arrives on the next
+ * 15-second refresh; the button used to keep the mount-time value and still
+ * offer "Print KOT" for a ticket the tag beside it already called "Printed ×1".
+ */
+export function resolvePrintCount(local: number, fromServer: number): number {
+  return Math.max(local, fromServer);
+}
+
+/**
  * Print / Reprint button for a single station KOT slip.
  * Uses local Print Bridge silently when paired & matched to a non-browser printer;
  * otherwise opens the clean thermal browser print page (`/kot/[id]?auto=1`).
@@ -54,7 +67,8 @@ export function KotTicketPrintButton({
   const [count, setCount] = useState(ticket.printCount);
   const [error, setError] = useState<string | null>(null);
 
-  const isReprint = count > 0;
+  const shownCount = resolvePrintCount(count, ticket.printCount);
+  const isReprint = shownCount > 0;
   const resolvedTone = tone ?? (isReprint ? 'ghost' : 'primary');
 
   async function handlePrint() {
@@ -77,7 +91,7 @@ export function KotTicketPrintButton({
 
     setBusy(true);
     try {
-      const nextCopy = count + 1;
+      const nextCopy = shownCount + 1;
       const job = buildThermalKotJob(ticket, {
         widthMm: printer?.paperWidth === '58mm' ? 58 : 80,
         copyNumber: nextCopy,
@@ -113,7 +127,7 @@ export function KotTicketPrintButton({
         disabled={busy}
         className={btn(resolvedTone, size)}
       >
-        {busy ? 'Printing…' : isReprint ? `Reprint (${count})` : 'Print KOT'}
+        {busy ? 'Printing…' : isReprint ? `Reprint (${shownCount})` : 'Print KOT'}
       </button>
       {error ? (
         <button

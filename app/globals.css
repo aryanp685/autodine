@@ -1307,6 +1307,23 @@ select::-ms-expand { display: none; }
 }
 .shell-field::-webkit-search-decoration { display: none; }
 
+/* The pill that holds it, not the input, is what lights up. This lives here
+   rather than in the component's class string because the `focus-within:`
+   utilities it used to carry never resolved (Tailwind read the arbitrary
+   `ring-[var(--p-accent-deep)]` as a width, so the ring stayed transparent and
+   the pill never changed colour): the control had no visible focus at all. */
+.shell-search {
+  transition:
+    background-color 160ms var(--o-ease),
+    box-shadow 160ms var(--o-ease);
+}
+.shell-search:focus-within {
+  background: var(--p-card);
+  box-shadow:
+    var(--p-shadow-1),
+    0 0 0 2px var(--p-accent-deep);
+}
+
 /* Same opt-out for the outlet `<select>` embedded inside `.dash-venue-pill`.
    Tailwind runs without preflight so native `<select>` retains the browser's
    sharp rectangular border, and the unlayered global `select` rule above adds
@@ -2509,11 +2526,11 @@ a.dash-venue-pill:hover,
   border-color: color-mix(in oklab, var(--dash-ink) 18%, var(--dash-pill-border));
 }
 .dash-venue-pill:has(select:focus-visible) {
-  background: var(--dash-card);
-  border-color: color-mix(in oklab, var(--p-accent) 45%, transparent);
+  background: var(--p-card);
+  border-color: transparent;
   box-shadow:
     var(--p-shadow-1),
-    0 0 0 3px color-mix(in oklab, var(--p-accent) 16%, transparent);
+    0 0 0 2px var(--p-accent-deep);
 }
 .dash-avatar-circle {
   background: var(--dash-forest-deep);
@@ -4793,12 +4810,19 @@ a.ledger-stat:focus-visible { outline: 2px solid var(--overview-color-38); outli
   --p-ink: #172b23;
   --p-ink-80: rgba(23, 43, 35, 0.86);
   --p-ink-64: rgba(23, 43, 35, 0.72);
-  --p-ink-46: rgba(23, 43, 35, 0.58);
+  /* 0.68, not 0.58: this ink carries 11.5px table captions on white and on
+     paper, where 0.58 measured 3.8:1. 0.68 measures 5.2:1 on either. */
+  --p-ink-46: rgba(23, 43, 35, 0.68);
   --p-ink-28: rgba(23, 43, 35, 0.36);
   --p-ink-12: rgba(23, 43, 35, 0.14);
   --p-ink-07: rgba(23, 43, 35, 0.065);
-  --p-accent: #e87516;
-  --p-accent-strong: #d4640d;
+  /* A deeper step of the accent, not the old ember orange: white labels on
+     the accent fill measured 3.0:1 at 12.5px on every filled button, and
+     3.0:1 is below AA. This is the shade the chips already used for that
+     exact reason; at 4.8:1 it passes. The hover is a darker step, so hover
+     never drops back under AA. */
+  --p-accent: #c2410c;
+  --p-accent-strong: #a3370a;
   --p-accent-deep: #c2410c;
   --p-accent-soft: #fff1e6;
   --p-accent-wash: rgba(232, 117, 22, 0.055);
@@ -4830,9 +4854,12 @@ a.ledger-stat:focus-visible { outline: 2px solid var(--overview-color-38); outli
   --p-ink: #172b23 !important;
   --p-ink-80: rgba(23, 43, 35, 0.86) !important;
   --p-ink-64: rgba(23, 43, 35, 0.72) !important;
-  --p-ink-46: rgba(23, 43, 35, 0.58) !important;
-  --p-accent: #e87516 !important;
-  --p-accent-strong: #d4640d !important;
+  --p-ink-46: rgba(23, 43, 35, 0.68) !important;
+  /* Same accent as the staff block above: the override used to put the old
+     ember orange back over the inline welcome palette, so a filled button here
+     measured 3.0:1 while the same button on a paper screen measured 4.8:1. */
+  --p-accent: #c2410c !important;
+  --p-accent-strong: #a3370a !important;
   --p-accent-soft: #fff1e6 !important;
   --p-accent-wash: rgba(232, 117, 22, 0.055) !important;
   --p-on-ink: #ffffff !important;
@@ -5090,14 +5117,14 @@ a.ledger-stat:focus-visible { outline: 2px solid var(--overview-color-38); outli
   margin: 12px 0 6px;
   font-size: clamp(1.85rem, 3vw, 2.55rem);
 }
-[data-surface='owner']:not(:has(.dash-screen)):not([data-auth-shell]) .staff-page-head a:not([class*="bg-[var(--p-accent)]"]):not(.staff-action-forest),
-[data-surface='owner']:not(:has(.dash-screen)):not([data-auth-shell]) .staff-page-head button:not([class*="bg-[var(--p-accent)]"]):not(.staff-action-forest) {
+[data-surface='owner']:not(:has(.dash-screen)):not([data-auth-shell]) .staff-page-head a:not([class*="bg-[var(--p-accent)]"]):not(.staff-action-forest):not(.staff-chip),
+[data-surface='owner']:not(:has(.dash-screen)):not([data-auth-shell]) .staff-page-head button:not([class*="bg-[var(--p-accent)]"]):not(.staff-action-forest):not(.staff-chip) {
   background: var(--staff-card);
   border: 1px solid var(--staff-card-line);
   box-shadow: var(--p-shadow-1);
 }
-[data-surface='owner']:not(:has(.dash-screen)):not([data-auth-shell]) .staff-page-head a:not([class*="bg-[var(--p-accent)]"]):not(.staff-action-forest):hover,
-[data-surface='owner']:not(:has(.dash-screen)):not([data-auth-shell]) .staff-page-head button:not([class*="bg-[var(--p-accent)]"]):not(.staff-action-forest):hover {
+[data-surface='owner']:not(:has(.dash-screen)):not([data-auth-shell]) .staff-page-head a:not([class*="bg-[var(--p-accent)]"]):not(.staff-action-forest):not(.staff-chip):hover,
+[data-surface='owner']:not(:has(.dash-screen)):not([data-auth-shell]) .staff-page-head button:not([class*="bg-[var(--p-accent)]"]):not(.staff-action-forest):not(.staff-chip):hover {
   background: var(--staff-pill-bg);
 }
 

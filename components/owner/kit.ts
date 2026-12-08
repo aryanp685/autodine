@@ -74,7 +74,7 @@ export function btn(tone: BtnTone = 'solid', size: BtnSize = 'md'): string {
     ghost:
       'bg-[color-mix(in_oklab,var(--p-ink)_7%,transparent)] text-gink hover:bg-[color-mix(in_oklab,var(--p-ink)_11%,transparent)]',
     quiet:
-      'text-[var(--p-accent)] hover:bg-[color-mix(in_oklab,var(--p-accent)_10%,transparent)]',
+      'text-[var(--p-accent-deep)] hover:bg-[color-mix(in_oklab,var(--p-accent)_10%,transparent)]',
     danger:
       'text-[var(--p-due)] hover:bg-[color-mix(in_oklab,var(--p-due)_10%,transparent)]',
   };
@@ -107,14 +107,17 @@ export function chipClass(active: boolean): string {
    * picking one does not resize the row it sits in.
    */
   return [
-    'inline-flex h-9 items-center rounded-full px-4 text-[12.5px] font-medium whitespace-nowrap',
+    // `staff-chip` is a stable hook for stylesheets: the owner page head
+    // repaints every bare link in it as a white card, and without a marker a
+    // chip up there lost its fill -- the selected range chip came out white on
+    // white.
+    'staff-chip inline-flex h-9 items-center rounded-full px-4 text-[12.5px] font-medium whitespace-nowrap',
     'transition-[background-color,color,box-shadow] duration-150 ease-[var(--o-ease)]',
     'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--p-accent)]',
     active
-      ? // `--p-accent-deep`, not `--p-accent`: the owner theme's accent is
-        // #e87516 and white on it measures 3.0:1, under the 4.5:1 small text
-        // needs. Its deep shade is 5.2:1 and is the same accent family, so the
-        // chosen chip stays an accent pill and stays readable.
+      ? // `--p-accent-deep` is the accent's own AA step, and it is the token
+        // the chips use as "the accent": white on it is 5.2:1, while the old
+        // #e87516 fill measured 3.0:1 at this 12.5px.
         'bg-[var(--p-accent-deep)] text-[var(--p-on-ink)] shadow-[0_6px_16px_-8px_color-mix(in_oklab,var(--p-accent)_70%,transparent)]'
       : 'bg-[color-mix(in_oklab,var(--p-ink)_6%,transparent)] text-gink-64 hover:bg-[color-mix(in_oklab,var(--p-ink)_9%,transparent)] hover:text-gink',
   ].join(' ');

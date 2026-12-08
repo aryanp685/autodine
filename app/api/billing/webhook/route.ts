@@ -100,11 +100,24 @@ export async function POST(request: Request): Promise<NextResponse> {
 
   if (eventError) {
     // A duplicate key is the same event arriving twice: not an error, and
-    // definitely not a second payment.
+    // definitely not a second payment. A previous delivery that never finished
+    // is the exception — it is retried below, because the alternative is a
+    // paid subscription that no retry can ever apply.
     if (/duplicate key|unique/i.test(eventError.message)) {
-      return NextResponse.json({ status: 'duplicate', eventId: event.id }, { status: 200 });
+      const { data: prior, error: priorError } = await supabase
+        .from('billing_webhook_events')
+        .select('outcome')
+        .eq('provider', providerName)
+        .eq('provider_event_id', event.id)
+        .limit(1);
+      if (priorError) return NextResponse.json(GENERIC_FAILURE, { status: 500 });
+      const priorOutcome = Array.isArray(prior) && typeof prior[0]?.outcome === 'string' ? prior[0].outcome : null;
+      if (!isRetryableOutcome(priorOutcome)) {
+        return NextResponse.json({ status: 'duplicate', eventId: event.id }, { status: 200 });
+      }
+    } else {
+      return NextResponse.json(GENERIC_FAILURE, { status: 500 });
     }
-    return NextResponse.json(GENERIC_FAILURE, { status: 500 });
   }
 
   // Cashfree's dashboard "Test" button posts a fixed sample of type WEBHOOK
@@ -152,24 +165,20 @@ export async function POST(request: Request): Promise<NextResponse> {
 
 type DispatchResult = { ok: true; result: unknown } | { ok: false; error: string };
 
-type AdminClient = NonNullable<ReturnType<typeof getSupabaseAdmin>>;
-
 /**
  * A checkout tags its order with the tenant SLUG, because that is the one
  * tenant handle that stays unique when an owner renames the restaurant. The
- * payment RPCs key a tenant by the restaurant NAME. Resolve the tag here, at
- * the one place money lands, and hand back the tag unchanged when it is not a
- * slug — a name (or an id) still reaches the database, which is the authority.
+ * tag therefore reaches the database unchanged, and the money RPCs resolve it
+ * there: slug first, name second (`public.subscription_account_for`,
+ * migration 20261208000400). Translating it into a display name here is what
+ * once landed a second owner's payment on `restaurant_ambiguous`.
  */
-async function tenantNameFor(supabase: AdminClient, tag: string): Promise<string> {
-  const { data, error } = await supabase
-    .from('restaurants')
-    .select('name')
-    .eq('slug', tag)
-    .limit(1);
-  if (error) return tag;
-  const name = Array.isArray(data) && typeof data[0]?.name === 'string' ? data[0].name.trim() : '';
-  return name || tag;
+function isRetryableOutcome(outcome: string | null): boolean {
+  // 'received' is a delivery that started and never finished: the process
+  // died, or the database refused a lookup that may now succeed. 'refused:*'
+  // and 'applied:*' are decisions, and replaying them would change nothing.
+  if (!outcome) return true;
+  return outcome === 'received' || outcome.startsWith('failed:');
 }
 
 /** Hand one validated event to the database. The database re-checks it all. */
@@ -186,11 +195,11 @@ async function dispatch(
   if (!event.restaurantName) return { ok: false, error: 'missing-reference' };
   if (event.status === 'succeeded' && event.amountPaise === null) return { ok: false, error: 'missing-amount' };
 
-  const restaurantName = await tenantNameFor(supabase, event.restaurantName);
+  const tenantHandle = event.restaurantName;
 
   if (event.status === 'succeeded') {
     const { data, error } = await supabase.rpc('record_subscription_payment', {
-      p_restaurant_name: restaurantName,
+      p_restaurant_name: tenantHandle,
       p_provider: providerName,
       p_provider_event_id: event.id,
       p_plan: event.plan ?? '',
@@ -205,7 +214,7 @@ async function dispatch(
 
   if (event.status === 'failed') {
     const { data, error } = await supabase.rpc('record_subscription_payment_failure', {
-      p_restaurant_name: restaurantName,
+      p_restaurant_name: tenantHandle,
       p_provider: providerName,
       p_provider_event_id: event.id,
       p_plan: event.plan ?? undefined,
@@ -219,7 +228,7 @@ async function dispatch(
 
   if (event.status === 'refunded') {
     const { data, error } = await supabase.rpc('record_subscription_refund', {
-      p_restaurant_name: restaurantName,
+      p_restaurant_name: tenantHandle,
       p_provider: providerName,
       p_provider_event_id: event.id,
       p_reference: event.reference ?? undefined,
