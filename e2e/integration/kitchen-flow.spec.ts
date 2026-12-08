@@ -13,10 +13,9 @@ import {
 } from './flow';
 import {
   announcementCount,
-  announcementStartCount,
-  announcementStartTimes,
-  announcementTexts,
+  announcementStarts,
   recordAnnouncements,
+  setAnnouncementPlaybackDuration,
 } from '../flow-helpers';
 
 /**
@@ -202,14 +201,29 @@ test.describe('kitchen — real database', () => {
   test('a new order is announced once — a refresh re-announces nothing', async ({ context }) => {
     test.skip(!GUEST_READY, skipUnless(false, 'guest env for the order half'));
 
-    const board = await signInOwner(context);
-    await recordAnnouncements(board, { playbackDurationMs: 700 });
+    const board = await signInOwner(context, (page) => recordAnnouncements(page));
+    const initialFeedResponse = board.waitForResponse((response) => {
+      try {
+        return new URL(response.url()).pathname === '/api/staff/announcement-events' && response.ok();
+      } catch {
+        return false;
+      }
+    });
+    await (await initialFeedResponse).finished();
+    // The shared disposable DB may contain fresh orders from earlier scenarios.
+    // Drain that initial queue quickly before navigating to Kitchen, so this
+    // latency check measures only the new order, not unrelated speech already
+    // waiting on the pass.
+    await board.waitForTimeout(1_000);
+    await expect(board.locator('[data-announcement-kind="order"]')).toHaveCount(0, { timeout: 30_000 });
     await board.goto(`${BASE}/kitchen`);
-    // Opening the board does not read out what was already there.
-    await board.waitForTimeout(2000);
-    expect(await announcementCount(board)).toBe(0);
+    // The same tab carries the seen-event set onto Kitchen; let that route's
+    // first feed read settle before recording the pre-submission baseline.
+    await board.waitForTimeout(1_500);
+    await expect(board.locator('[data-announcement-kind="order"]')).toHaveCount(0, { timeout: 30_000 });
 
-    const startsBeforeOrder = await announcementStartCount(board);
+    const startsBeforeOrder = await announcementStarts(board);
+    await setAnnouncementPlaybackDuration(board, 1_500);
     let orderSubmitStartedAt = 0;
     await placeGuestOrder(context, 'e2e: announce me exactly once', () => {
       orderSubmitStartedAt = Date.now();
@@ -220,15 +234,28 @@ test.describe('kitchen — real database', () => {
     });
 
     await expect(orderBanner).toBeVisible({ timeout: 5_000 });
+    const targetOrderId = await orderBanner.getAttribute('data-announcement-toast');
+    if (!targetOrderId?.startsWith('order:')) {
+      throw new Error('The new Kitchen order toast did not expose its order announcement id.');
+    }
     await expect
-      .poll(() => announcementStartCount(board), {
-        timeout: 5_000,
-        message: 'the order speech never reported an audio start after guest submission',
-      })
-      .toBeGreaterThan(startsBeforeOrder);
-    const firstStartAfterSubmit = (await announcementStartTimes(board))[startsBeforeOrder];
-    expect(firstStartAfterSubmit).toBeGreaterThanOrEqual(orderSubmitStartedAt);
-    expect(firstStartAfterSubmit - orderSubmitStartedAt).toBeLessThan(5_000);
+      .poll(
+        async () => (await announcementStarts(board))
+          .slice(startsBeforeOrder.length)
+          .some((start) => start.announcementId === targetOrderId),
+        {
+          timeout: 5_000,
+          message: 'the new order never reached the browser speech onstart callback',
+        },
+      )
+      .toBe(true);
+    const startsForOrder = (await announcementStarts(board))
+      .slice(startsBeforeOrder.length)
+      .filter((start) => start.announcementId === targetOrderId);
+    expect(startsForOrder.length).toBeGreaterThan(0);
+    const firstStartForOrder = startsForOrder[0]!;
+    expect(firstStartForOrder.startedAt).toBeGreaterThanOrEqual(orderSubmitStartedAt);
+    expect(firstStartForOrder.startedAt - orderSubmitStartedAt).toBeLessThan(5_000);
     await expect(orderBanner.locator('[data-announcement-progress="active"]')).toBeVisible({ timeout: 5_000 });
     // The synthetic voice stays active after its actual onstart so the banner
     // lifecycle can be observed while playback is in progress.
@@ -239,9 +266,12 @@ test.describe('kitchen — real database', () => {
     // announcement to finish and the banner to retire before proving no exact
     // segment was replayed; a mid-utterance snapshot is not a duplicate.
     await expect(orderBanner).toHaveCount(0, { timeout: 15_000 });
-    const spoken = await announcementTexts(board);
-    expect(spoken.length).toBeGreaterThan(0);
-    expect(new Set(spoken).size, 'an utterance was repeated').toBe(spoken.length);
+    const targetUtterances = (await announcementStarts(board))
+      .filter((start) => start.announcementId === targetOrderId)
+      .map((start) => start.text);
+    expect(targetUtterances.length).toBeGreaterThan(0);
+    expect(new Set(targetUtterances).size, 'an utterance was repeated for this order')
+      .toBe(targetUtterances.length);
 
     // A refresh re-reads the board — and what was seen stays seen.
     await board.reload();
