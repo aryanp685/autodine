@@ -79,6 +79,53 @@ describe('staff surface contrast', () => {
   });
 });
 
+describe('the filled action', () => {
+  /*
+   * `btn('solid')` and the selected chip are white ink on `--p-accent`, at
+   * 12.5-13px. The old #e87516 measured 3.0:1, so every filled action in the
+   * product failed AA; the stylesheet, the ops kit and the welcome override all
+   * set the token, and any one of them left behind paints a button the user
+   * cannot read.
+   */
+  function blockDeclarations(marker: string, property: string): string[] {
+    const at = css.indexOf(marker);
+    expect(at, `${marker} has moved out of the stylesheet`).toBeGreaterThanOrEqual(0);
+    const block = css.slice(at, css.indexOf('}', at));
+    const matches = [...block.matchAll(new RegExp(`${property}:\\s*([^;]+);`, 'g'))].map((m) =>
+      m[1].replace('!important', '').trim(),
+    );
+    expect(matches.length, `${property} is not declared in ${marker}`).toBeGreaterThan(0);
+    return matches;
+  }
+
+  it('is white on the accent at 4.5:1 or better, in every palette that sets it', () => {
+    const accents = [
+      ...blockDeclarations(':not([data-onboarding-shell]) {', '--p-accent'),
+      ...blockDeclarations("[data-ops='swagat-welcome'] {", '--p-accent'),
+      ...(opsSurface.match(/'--p-accent':\s*'(#[0-9a-f]{6})'/g) ?? []).map(
+        (line) => line.split("'")[3],
+      ),
+    ];
+    const hovers = [
+      ...blockDeclarations(':not([data-onboarding-shell]) {', '--p-accent-strong'),
+      ...blockDeclarations("[data-ops='swagat-welcome'] {", '--p-accent-strong'),
+      ...(opsSurface.match(/'--p-accent-strong':\s*'(#[0-9a-f]{6})'/g) ?? []).map(
+        (line) => line.split("'")[3],
+      ),
+    ];
+
+    expect(accents.length, 'the accent declarations have moved').toBeGreaterThan(0);
+    expect(hovers.length, 'the hover declarations have moved').toBeGreaterThan(0);
+    expect(new Set(accents).size, `the staff screens disagree: ${accents.join(', ')}`).toBe(1);
+
+    for (const value of [...accents, ...hovers]) {
+      expect(contrast(rgb(value), rgb('#ffffff')), `${value} behind a white label`).toBeGreaterThanOrEqual(
+        4.5,
+      );
+    }
+  });
+});
+
 describe('the search pill focus state', () => {
   it('is drawn in CSS with an accent ring, not left to utilities that can fail silently', () => {
     const rule = css.match(/\.shell-search:focus-within\s*\{([^}]*)\}/)?.[1];

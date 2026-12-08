@@ -4767,8 +4767,12 @@ a.ledger-stat:focus-visible { outline: 2px solid var(--overview-color-38); outli
   --p-ink-28: rgba(23, 43, 35, 0.36);
   --p-ink-12: rgba(23, 43, 35, 0.14);
   --p-ink-07: rgba(23, 43, 35, 0.065);
-  --p-accent: #e87516;
-  --p-accent-strong: #d4640d;
+  /* #c2410c, not #e87516: white labels on the accent fill measured 3.0:1 at
+     12.5px on every filled button, and 3.0:1 is below AA. This is the same
+     accent the chips already used for that exact reason; at 4.8:1 it passes.
+     The hover is a darker step, so hover never drops back under AA. */
+  --p-accent: #c2410c;
+  --p-accent-strong: #a3370a;
   --p-accent-deep: #c2410c;
   --p-accent-soft: #fff1e6;
   --p-accent-wash: rgba(232, 117, 22, 0.055);
@@ -4801,8 +4805,11 @@ a.ledger-stat:focus-visible { outline: 2px solid var(--overview-color-38); outli
   --p-ink-80: rgba(23, 43, 35, 0.86) !important;
   --p-ink-64: rgba(23, 43, 35, 0.72) !important;
   --p-ink-46: rgba(23, 43, 35, 0.68) !important;
-  --p-accent: #e87516 !important;
-  --p-accent-strong: #d4640d !important;
+  /* Same accent as the staff block above: the override used to force the old
+     #e87516 back over the inline welcome palette, so a filled button here was
+     3.0:1 while the same button on a paper screen was 4.8:1. */
+  --p-accent: #c2410c !important;
+  --p-accent-strong: #a3370a !important;
   --p-accent-soft: #fff1e6 !important;
   --p-accent-wash: rgba(232, 117, 22, 0.055) !important;
   --p-on-ink: #ffffff !important;
@@ -5060,14 +5067,14 @@ a.ledger-stat:focus-visible { outline: 2px solid var(--overview-color-38); outli
   margin: 12px 0 6px;
   font-size: clamp(1.85rem, 3vw, 2.55rem);
 }
-[data-surface='owner']:not(:has(.dash-screen)):not([data-auth-shell]) .staff-page-head a:not([class*="bg-[var(--p-accent)]"]):not(.staff-action-forest),
-[data-surface='owner']:not(:has(.dash-screen)):not([data-auth-shell]) .staff-page-head button:not([class*="bg-[var(--p-accent)]"]):not(.staff-action-forest) {
+[data-surface='owner']:not(:has(.dash-screen)):not([data-auth-shell]) .staff-page-head a:not([class*="bg-[var(--p-accent)]"]):not(.staff-action-forest):not(.staff-chip),
+[data-surface='owner']:not(:has(.dash-screen)):not([data-auth-shell]) .staff-page-head button:not([class*="bg-[var(--p-accent)]"]):not(.staff-action-forest):not(.staff-chip) {
   background: var(--staff-card);
   border: 1px solid var(--staff-card-line);
   box-shadow: var(--p-shadow-1);
 }
-[data-surface='owner']:not(:has(.dash-screen)):not([data-auth-shell]) .staff-page-head a:not([class*="bg-[var(--p-accent)]"]):not(.staff-action-forest):hover,
-[data-surface='owner']:not(:has(.dash-screen)):not([data-auth-shell]) .staff-page-head button:not([class*="bg-[var(--p-accent)]"]):not(.staff-action-forest):hover {
+[data-surface='owner']:not(:has(.dash-screen)):not([data-auth-shell]) .staff-page-head a:not([class*="bg-[var(--p-accent)]"]):not(.staff-action-forest):not(.staff-chip):hover,
+[data-surface='owner']:not(:has(.dash-screen)):not([data-auth-shell]) .staff-page-head button:not([class*="bg-[var(--p-accent)]"]):not(.staff-action-forest):not(.staff-chip):hover {
   background: var(--staff-pill-bg);
 }
 
