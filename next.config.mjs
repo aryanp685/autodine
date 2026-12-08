@@ -78,6 +78,26 @@ const nextConfig = {
   serverExternalPackages: ['msedge-tts', 'isomorphic-ws', 'ws'],
 
   /**
+   * One host, one session.
+   *
+   * The session cookie is host-only — `@supabase/ssr` writes it with no Domain
+   * attribute — so `www.autodine.in` and `autodine.in` are two separate sign-ins.
+   * An owner signed in on one, opened the other in a new tab, and was asked to
+   * log in again with the first tab still signed in. The www name now redirects
+   * permanently onto the apex, and the path survives the hop.
+   */
+  async redirects() {
+    return [
+      {
+        source: '/:path*',
+        has: [{ type: 'host', value: 'www.autodine.in' }],
+        destination: 'https://autodine.in/:path*',
+        permanent: true,
+      },
+    ];
+  },
+
+  /**
    * Security headers. These used to live in netlify.toml, which this project
    * has never deployed from -- Vercel was reading nothing, so every response
    * went out without them. Declared here they apply to the platform that

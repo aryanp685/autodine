@@ -20,7 +20,7 @@ vi.mock('./env', () => ({
 }));
 vi.mock('@supabase/ssr', () => ({ createServerClient: vi.fn() }));
 
-import { getSessionUser } from './server';
+import { getSessionUser, getValidStoredUser } from './server';
 
 const KEY = 'sb-abcdefghijklmnop-auth-token';
 
@@ -93,5 +93,38 @@ describe('getSessionUser', () => {
     const getUser = vi.fn(async () => ({ data: { user: null } }));
 
     expect(await getSessionUser({ auth: { getUser } } as never)).toBeNull();
+  });
+});
+
+describe('getValidStoredUser', () => {
+  it('confirms an unexpired stored token without asking for a refresh', async () => {
+    const expiresAt = Math.floor(Date.now() / 1000) + 3600;
+    mocks.cookies.mockResolvedValue({
+      getAll: () => [{ name: KEY, value: storedSession(expiresAt) }],
+    });
+    const { getUser, supabase } = client();
+
+    expect(await getValidStoredUser(supabase)).toEqual({ id: 'staff-1' });
+    expect(getUser).toHaveBeenCalledTimes(1);
+    expect(getUser).toHaveBeenCalledWith('stored-token');
+  });
+
+  it('answers null for an expired token without touching the auth server', async () => {
+    const expiresAt = Math.floor(Date.now() / 1000) - 10;
+    mocks.cookies.mockResolvedValue({
+      getAll: () => [{ name: KEY, value: storedSession(expiresAt) }],
+    });
+    const { getUser, supabase } = client();
+
+    expect(await getValidStoredUser(supabase)).toBeNull();
+    expect(getUser).not.toHaveBeenCalled();
+  });
+
+  it('answers null when there is no session cookie at all', async () => {
+    mocks.cookies.mockResolvedValue({ getAll: () => [] });
+    const { getUser, supabase } = client();
+
+    expect(await getValidStoredUser(supabase)).toBeNull();
+    expect(getUser).not.toHaveBeenCalled();
   });
 });

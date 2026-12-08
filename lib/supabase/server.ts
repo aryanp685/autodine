@@ -78,3 +78,25 @@ export async function getSessionUser(
   const { data } = await supabase.auth.getUser();
   return data.user ?? null;
 }
+
+/**
+ * The signed-in user only when the stored token is still valid, confirmed by
+ * the auth server. Never refreshes.
+ *
+ * The login screen uses this to send a visitor who is already signed in back
+ * into the app instead of showing them the sign-in form again. A refresh there
+ * would rotate a token this render cannot save — the exact failure that logs a
+ * signed-in owner out. An expired token returns null, so the proxy (which can
+ * save the rotated cookie) stays the only place a session is renewed.
+ */
+export async function getValidStoredUser(
+  supabase: SupabaseClient<Database>,
+): Promise<User | null> {
+  const cookieStore = await cookies();
+  const stored = readStoredSession(cookieStore.getAll(), SUPABASE_URL);
+
+  if (!isUsableWithoutRefresh(stored)) return null;
+
+  const { data } = await supabase.auth.getUser(stored.accessToken);
+  return data.user ?? null;
+}
