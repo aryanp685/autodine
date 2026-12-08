@@ -20,6 +20,8 @@
  * WHAT IS ALLOWED BY NAME
  *
  *   the Supabase origin    auth, data and realtime (wss) for every screen
+ *   Google Analytics 4     the gtag.js script plus the collect endpoints,
+ *                          only when a measurement ID is configured
  *
  * No payment-provider origin or frame is allowed: guest checkout is
  * pay-at-counter only and no reviewed provider-iframe flow is shipped.
@@ -34,6 +36,12 @@ export type CspInput = {
   nonce: string;
   /** NEXT_PUBLIC_SUPABASE_URL; empty in demo mode. */
   supabaseUrl?: string | null;
+  /**
+   * NEXT_PUBLIC_GA4_MEASUREMENT_ID. Present means the build ships the Google
+   * tag, so the policy must let it load; absent means nothing should be
+   * allowed to phone home, and the policy stays shut.
+   */
+  gaMeasurementId?: string | null;
   /**
    * True only for a development server. React's dev build calls eval() to
    * rebuild call stacks and refuses to hydrate without it, so a production
@@ -55,8 +63,26 @@ function httpsOrigin(value: string | null | undefined): string | null {
   }
 }
 
-export function buildCsp({ nonce, supabaseUrl, dev = false }: CspInput): string {
+/**
+ * Google Analytics 4 hosts.
+ *
+ * `www.googletagmanager.com` serves gtag.js; the `google-analytics.com` and
+ * `analytics.google.com` hosts receive the beacons (and the doubleclick one is
+ * where GA's own paid-media collection lives). GA also picks a regional collect
+ * host, so the leading wildcard covers `region1.google-analytics.com` and
+ * friends without listing each region.
+ */
+const GA_SCRIPT_HOSTS = ['https://www.googletagmanager.com'];
+const GA_CONNECT_HOSTS = [
+  'https://*.google-analytics.com',
+  'https://*.analytics.google.com',
+  'https://*.googletagmanager.com',
+];
+const GA_IMG_HOSTS = ['https://*.google-analytics.com', 'https://*.googletagmanager.com'];
+
+export function buildCsp({ nonce, supabaseUrl, gaMeasurementId, dev = false }: CspInput): string {
   const supabase = httpsOrigin(supabaseUrl);
+  const googleAnalytics = Boolean(gaMeasurementId?.trim());
 
   const scriptSrc = ["'self'", `'nonce-${nonce}'`];
   // React's development build eval()s to reconstruct call stacks; without it
@@ -79,6 +105,16 @@ export function buildCsp({ nonce, supabaseUrl, dev = false }: CspInput): string 
   if (supabase) {
     imgSrc.push(supabase);
     connectSrc.push(supabase, supabase.replace('https://', 'wss://'));
+  }
+
+  // Only a build that actually ships the tag gets the allowance. Without this
+  // the browser refused gtag.js and every beacon silently: the consent banner
+  // appeared, the visitor accepted, and nothing was ever measured -- the exact
+  // shape of a "No data received" property with a correct measurement ID.
+  if (googleAnalytics) {
+    scriptSrc.push(...GA_SCRIPT_HOSTS);
+    connectSrc.push(...GA_CONNECT_HOSTS);
+    imgSrc.push(...GA_IMG_HOSTS);
   }
 
   return [
