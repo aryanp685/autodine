@@ -202,8 +202,8 @@ export type SpeechOutcome =
   | { status: 'cancelled'; completedSegments: number; totalSegments: number };
 
 export type SpeechEngine = {
-  /** Speak one announcement and report whether it was actually completed. */
-  speak(text: string, onEnd: (outcome: SpeechOutcome) => void): void;
+  /** Speak one announcement; `onStart` fires when its first audio begins. */
+  speak(text: string, onEnd: (outcome: SpeechOutcome) => void, onStart?: () => void): void;
   /** Re-read the installed voices. Cheap; safe to call on every render. */
   refreshVoices(): void;
   /** Whether this device has a Hindi voice. The only question that matters. */
@@ -524,15 +524,21 @@ export function createKitchenSpeech(
   }
 
   return {
-    speak(text, onEnd) {
+    speak(text, onEnd, onStart) {
       const body = text.trim();
       const synthesis = env.synthesis;
       const voiceToUse = voice();
       const sentences = splitSentences(body);
       let completedSegments = 0;
       let settled = false;
+      let startReported = false;
       const timers = new Set<unknown>();
       let activeUtterance = false;
+      const reportStart = () => {
+        if (startReported) return;
+        startReported = true;
+        try { onStart?.(); } catch { /* observation must not interrupt speech */ }
+      };
 
       const schedule = (fn: () => void, ms: number) => {
         const timer = env.setTimer(() => {
@@ -640,6 +646,7 @@ export function createKitchenSpeech(
           utterance.pitch = browserPitchFor(targetGender);
           utterance.volume = VOICE_TUNING.volume;
           utterance.onstart = () => {
+            reportStart();
             didStall = false;
             if (startWatchdog !== null) { env.clearTimer(startWatchdog); timers.delete(startWatchdog); startWatchdog = null; }
             completionWatchdog = schedule(() => segmentFailure('Speech did not finish before timeout'), completionTimeoutMs);

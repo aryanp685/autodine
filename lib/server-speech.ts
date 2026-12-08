@@ -171,7 +171,7 @@ export function createServerSpeech(
     }
   }
 
-  function speak(text: string, onEnd: (outcome: SpeechOutcome) => void): void {
+  function speak(text: string, onEnd: (outcome: SpeechOutcome) => void, onStart?: () => void): void {
     const body = text.trim();
     const sentences = splitSentences(body);
     // One clip, no partial progress: a cancel or failure reports 0
@@ -346,6 +346,7 @@ export function createServerSpeech(
         // Play the audio.
         audio.play().then(() => {
           // Play resolved — clear the start watchdog, keep the completion watchdog.
+          try { onStart?.(); } catch { /* observation must not interrupt playback */ }
           if (startWatchdog !== null) {
             env.clearTimer(startWatchdog);
             timers.delete(startWatchdog);

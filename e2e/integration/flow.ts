@@ -136,7 +136,11 @@ export async function addAnotherAndCheckout(page: Page): Promise<void> {
  * code not typed — the six-digit form is on the checkout screen itself) and
  * `verified` (code typed already). Returns the order page URL.
  */
-export async function placeOrder(page: Page, note?: string): Promise<string> {
+export async function placeOrder(
+  page: Page,
+  note?: string,
+  onSubmit?: () => void,
+): Promise<string> {
   // browse state: the six-digit form is on this screen, above the bill.
   const codeBox = page.locator('input[name="code"], input[inputmode="numeric"]').first();
   if (await codeBox.isVisible().catch(() => false)) {
@@ -146,6 +150,7 @@ export async function placeOrder(page: Page, note?: string): Promise<string> {
   }
 
   if (note) await page.locator('textarea[name="note"]').fill(note);
+  onSubmit?.(); // mark the start of the guest submission before the commit request
   await page.locator('[data-place-order="bill"]').click();
   await expect(page).toHaveURL(/\/menu\/order\?.*code=/, { timeout: 30_000 });
   return page.url();

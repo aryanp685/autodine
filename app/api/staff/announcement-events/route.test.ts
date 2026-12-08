@@ -28,13 +28,31 @@ function makeQuery(result: { data: unknown; error: unknown }) {
 
 function makeSupabase(handlers: {
   orders?: unknown[];
+  orderItems?: unknown[];
+  diningTables?: unknown[];
+  items?: unknown[];
+  orderSelects?: string[];
   waiterCalls?: unknown[];
   waiterErrorOnRingColumns?: boolean;
 }) {
   return {
     from: (table: string) => {
       if (table === 'orders') {
-        return makeQuery({ data: handlers.orders ?? [], error: null });
+        const q = makeQuery({ data: handlers.orders ?? [], error: null });
+        q.select = (columns: string) => {
+          handlers.orderSelects?.push(columns);
+          return q;
+        };
+        return q;
+      }
+      if (table === 'order_items') {
+        return makeQuery({ data: handlers.orderItems ?? [], error: null });
+      }
+      if (table === 'dining_tables') {
+        return makeQuery({ data: handlers.diningTables ?? [], error: null });
+      }
+      if (table === 'items') {
+        return makeQuery({ data: handlers.items ?? [], error: null });
       }
       if (table === 'table_waiter_calls') {
         return {
@@ -54,6 +72,64 @@ function makeSupabase(handlers: {
 describe('GET /api/staff/announcement-events', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it('returns the exact, tenant-scoped order payload needed for prompt announcement', async () => {
+    const placedAt = new Date(Date.now() - 1_000).toISOString();
+    const orderSelects: string[] = [];
+    mocks.staff = {
+      ok: true,
+      context: {
+        restaurantId: 'rest-1',
+        role: 'kitchen',
+        supabase: makeSupabase({
+          orderSelects,
+          orders: [{
+            id: 'order-1',
+            code: 'AD-204',
+            table_id: 'table-1',
+            customer_note: 'No onion',
+            prep_status: 'new',
+            placed_at: placedAt,
+            hold_required: false,
+            confirmed_at: null,
+            kitchen_announcement_status: null,
+          }],
+          diningTables: [{ id: 'table-1', label: 'T4' }],
+          orderItems: [{
+            order_id: 'order-1',
+            qty: 2,
+            name_snapshot: 'Paneer Tikka',
+            variant_snapshot: 'Half',
+            addons_snapshot: ['Extra chutney'],
+            item_id: 'item-1',
+          }],
+          items: [{ id: 'item-1', spoken_name: 'Paneer Tikka' }],
+        }),
+      },
+    };
+
+    const res = await GET(new NextRequest('http://localhost/api/staff/announcement-events'));
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.events).toContainEqual(expect.objectContaining({
+      kind: 'order',
+      orderId: 'order-1',
+      code: 'AD-204',
+      table: 'T4',
+      placedAt,
+      eventAt: placedAt,
+      announcementStatus: null,
+      note: 'No onion',
+      items: [{
+        qty: 2,
+        name: 'Paneer Tikka',
+        detail: 'Half · Extra chutney',
+        spoken: 'Paneer Tikka',
+      }],
+    }));
+    expect(orderSelects[0]).not.toContain('guest_token');
+    expect(orderSelects[0]).not.toContain('payment_status');
   });
 
   it('allows waiter role and exposes role-accurate claim capabilities', async () => {

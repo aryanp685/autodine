@@ -262,9 +262,12 @@ describe('speaking', () => {
     const fake = env({ voices: hindi });
     const engine = createKitchenSpeech(fake.env);
     let ended = 0;
+    let started = 0;
 
     engine.speak('नया ऑर्डर, टेबल टी वन। दो बटर नान।', () => {
       ended += 1;
+    }, () => {
+      started += 1;
     });
 
     // Nothing yet: the board takes a breath after the chime first, the way a
@@ -276,6 +279,7 @@ describe('speaking', () => {
 
     // The danda is our separator, not a sound: it never reaches the engine.
     expect(fake.spoken.map((u) => u.text)).toEqual(['नया ऑर्डर, टेबल टी वन', 'दो बटर नान']);
+    expect(started).toBe(1); // only the first utterance marks announcement start
     expect(ended).toBe(1);
   });
 

@@ -11,7 +11,7 @@ import {
   skipUnless,
   tokenFromOrderUrl,
 } from './flow';
-import { announcementCount, announcementTexts, recordAnnouncements } from '../flow-helpers';
+import { announcementCount, announcementStartCount, announcementTexts, recordAnnouncements } from '../flow-helpers';
 
 /**
  * THE KITCHEN WORKFLOW, END TO END, ON A REAL DEPLOYMENT.
@@ -27,10 +27,14 @@ import { announcementCount, announcementTexts, recordAnnouncements } from '../fl
 const NEEDS = 'E2E_BASE_URL, E2E_OWNER_EMAIL, E2E_OWNER_PASSWORD (+ E2E_QR_TOKEN, E2E_TABLE_CODE, E2E_SLUG for the guest halves)';
 
 /** Place one order as a guest, note used as the ticket's handle on the board. */
-async function placeGuestOrder(context: BrowserContext, note: string): Promise<string> {
+async function placeGuestOrder(
+  context: BrowserContext,
+  note: string,
+  onSubmit?: () => void,
+): Promise<string> {
   const page = await scanCard(context);
   await addOneAndCheckout(page);
-  const url = await placeOrder(page, note);
+  const url = await placeOrder(page, note, onSubmit);
   const token = tokenFromOrderUrl(url);
   expect(token.length).toBeGreaterThanOrEqual(8);
   return url;
@@ -193,25 +197,40 @@ test.describe('kitchen — real database', () => {
     test.skip(!GUEST_READY, skipUnless(false, 'guest env for the order half'));
 
     const board = await signInOwner(context);
-    await recordAnnouncements(board);
+    await recordAnnouncements(board, { playbackDurationMs: 700 });
     await board.goto(`${BASE}/kitchen`);
     // Opening the board does not read out what was already there.
     await board.waitForTimeout(2000);
     expect(await announcementCount(board)).toBe(0);
 
-    await placeGuestOrder(context, 'e2e: announce me exactly once');
+    let orderSubmitStartedAt = 0;
+    await placeGuestOrder(context, 'e2e: announce me exactly once', () => {
+      orderSubmitStartedAt = Date.now();
+    });
+    expect(orderSubmitStartedAt).toBeGreaterThan(0);
+    const orderBanner = board.locator('[data-announcement-toast^="order:"]', {
+      hasText: 'e2e: announce me exactly once',
+    });
 
+    await expect(orderBanner).toBeVisible({ timeout: 5_000 });
+    await expect(orderBanner.locator('[data-announcement-progress="active"]')).toBeVisible({ timeout: 5_000 });
+    const startsWhileOrderActive = await announcementStartCount(board);
     await expect
-      .poll(() => announcementCount(board), {
-        timeout: 45_000,
-        message: 'the new order was never announced',
+      .poll(() => announcementStartCount(board), {
+        timeout: 5_000,
+        message: 'the active order utterance did not start within five seconds of guest submission',
       })
-      .toBeGreaterThan(0);
+      .toBeGreaterThan(startsWhileOrderActive);
+    expect(Date.now() - orderSubmitStartedAt).toBeLessThan(5_000);
+    // The synthetic voice holds each utterance open so the lifecycle is
+    // observable: the order banner must remain while the speaker is active.
+    await board.waitForTimeout(100);
+    await expect(orderBanner).toBeVisible();
+
     // One order is spoken in several sentence segments. Wait for the
-    // announcement to finish, then prove no exact segment was replayed; a raw
-    // length comparison falsely called the final sentence of one order a
-    // duplicate when the first snapshot landed mid-utterance.
-    await board.waitForTimeout(5000);
+    // announcement to finish and the banner to retire before proving no exact
+    // segment was replayed; a mid-utterance snapshot is not a duplicate.
+    await expect(orderBanner).toHaveCount(0, { timeout: 15_000 });
     const spoken = await announcementTexts(board);
     expect(spoken.length).toBeGreaterThan(0);
     expect(new Set(spoken).size, 'an utterance was repeated').toBe(spoken.length);

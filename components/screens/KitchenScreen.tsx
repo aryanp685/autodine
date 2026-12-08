@@ -83,6 +83,7 @@ import {
 import { voiceLabel } from '@/lib/tts-voices';
 import { useInStaffShell } from '@/components/owner/StaffShell';
 import { useAnnouncementsOptional } from '@/components/announcements/GlobalAnnouncementProvider';
+import { POLL_INTERVAL_MS } from '@/lib/announcements/types';
 
 /* The thresholds live next to the query that computes the age, so the badge
    and the board cannot disagree about what "late" means. */
@@ -293,8 +294,9 @@ function Items({ order, compact }: { order: BoardTicket; compact?: boolean }) {
    about a second, the table and the dishes with their portions, out loud, in
    Hindi. Five things have to be true:
 
-     delivery   tickets and waiter calls refresh every three seconds; neither
-                source table is published as a Realtime row stream
+     delivery   the announcement feed checks every second; the board tickets
+                refresh every five seconds. Neither source table is published
+                as a Realtime row stream
      one voice  a Hindi voice for हिन्दी and Hinglish, an English voice for
                 English -- chosen by staff, never detected per order, because a
                 Devanagari sentence read by an English voice is silence, and a
@@ -413,7 +415,7 @@ export function Kitchen({
   /**
    * Tickets removed from this board because they were cancelled.
    *
-   * The board re-reads the queue every thirty seconds, but a cancelled ticket
+   * The board re-reads the queue every five seconds, but a cancelled ticket
    * has to leave the moment it is cancelled: a cook working from a board that
    * still shows it is cooking food nobody ordered. The server refresh clears
    * this on its own -- a cancelled row simply is not in the payload.
@@ -1757,7 +1759,7 @@ export function Kitchen({
           <h1>{live ? data?.restaurantName || 'Kitchen' : restaurant.name}</h1>
           <p className="overview-intro">
             {live
-              ? `Tickets and waiter calls refresh every ${BOARD_POLL_SECONDS} seconds.`
+              ? `Order and waiter-call announcements are checked every ${POLL_INTERVAL_MS / 1000} second${POLL_INTERVAL_MS === 1_000 ? '' : 's'}; board tickets and calls refresh every ${BOARD_POLL_SECONDS} seconds.`
               : 'A rehearsal board: nothing here reaches a kitchen.'}
           </p>
           <div className="overview-actions">
@@ -2754,10 +2756,12 @@ function writeSeen(restaurantId: string | null, ids: string[]): void {
  * A kitchen display is a wall-mounted screen nobody clicks: it has to pull,
  * not wait to be pushed.
  *
- * Tickets and waiter calls are fetched through role-scoped Server Component
- * reads every three seconds; neither source table is published as a Realtime
- * row stream. The timer remains scheduled in a hidden tab, but `refresh` skips
- * those ticks; the visibility listener refreshes immediately when the tab returns.
+ * Board tickets and waiter calls are fetched through role-scoped Server
+ * Component reads every five seconds. The separate announcement provider
+ * checks its narrow tenant-scoped feed every second (`POLL_INTERVAL_MS`).
+ * Neither source table is published as a Realtime row stream. The board timer
+ * remains scheduled in a hidden tab, but `refresh` skips those ticks; the
+ * visibility listener refreshes on return.
  *
  * router.refresh() re-runs the Server Component and patches the tree in place,
  * so the audio toggle, the announcement log and the scroll position all

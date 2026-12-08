@@ -121,7 +121,14 @@ export function createDualSpeech(
     browser.cancel();
   }
 
-  function speak(text: string, onEnd: (outcome: SpeechOutcome) => void): void {
+  function speak(text: string, onEnd: (outcome: SpeechOutcome) => void, onStart?: () => void): void {
+    let startReported = false;
+    const reportStart = () => {
+      if (startReported) return;
+      startReported = true;
+      try { onStart?.(); } catch { /* observer must not interrupt speech */ }
+    };
+
     if (!serverFailed && server.available()) {
       server.speak(text, (outcome) => {
         // Only a genuine failure falls back. A 'cancelled' outcome means
@@ -136,13 +143,13 @@ export function createDualSpeech(
         serverFailed = true;
         browser.speak(text, (browserOutcome) => {
           onEnd(browserOutcome);
-        });
-      });
+        }, reportStart);
+      }, reportStart);
       return;
     }
 
     // Server already failed or unavailable — use browser directly.
-    browser.speak(text, onEnd);
+    browser.speak(text, onEnd, reportStart);
   }
 
   return {

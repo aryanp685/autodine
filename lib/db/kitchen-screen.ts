@@ -384,7 +384,7 @@ export async function getKitchenScreenData(): Promise<KitchenScreenData | null> 
   // is the sequence the kitchen wants them plated in.
   const [itemsResult, tablesResult, waiterCallsResult] = await Promise.all([
     // An empty .in() list is a wasted round trip on a board that refreshes
-    // every thirty seconds, so it is skipped rather than sent.
+    // every five seconds, so it is skipped rather than sent.
     orderIds.length
       ? readRowsForIds(orderIds, (ids, from, to) => supabase
           .from('order_items')

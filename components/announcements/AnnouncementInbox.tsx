@@ -12,15 +12,14 @@
  * - Works even when Sound is OFF (written always delivered)
  */
 
-import { useState, useEffect, useRef, useCallback, type CSSProperties } from 'react';
+import { useState, useEffect, useRef, useCallback, useMemo, type CSSProperties } from 'react';
 import { useAnnouncementsOptional, type AnnouncementContextValue } from './GlobalAnnouncementProvider';
 import { AnnouncementSettings } from './AnnouncementSettings';
 import { extractWaiterCallId } from '@/lib/announcements/store';
 import type { WrittenNotification } from '@/lib/announcements/types';
 
-const ORDER_BANNER_MS = 15_000;
 const WAITER_BANNER_MS = 45_000;
-const MAX_VISIBLE_BANNERS = 3;
+const MAX_VISIBLE_WAITER_BANNERS = 3;
 
 function KindGlyph({ kind, size = 14 }: { kind: string; size?: number }) {
   if (kind === 'waiter') {
@@ -422,6 +421,9 @@ function AnnouncementToastsInner({
   const { notifications, settings, voiceAvailable, gestured, enableSound, resolveWaiterCall } = ctx;
   const resolvingCallIds = ctx.resolvingCallIds ?? {};
   const pendingVoiceCount = ctx.pendingVoiceCount ?? 0;
+  const completedOrderIds = ctx.completedOrderIds ?? [];
+  const completedOrderIdSet = useMemo(() => new Set(completedOrderIds), [completedOrderIds]);
+  const activeAnnouncementId = ctx.activeAnnouncementId ?? null;
 
   const [visibleIds, setVisibleIds] = useState<string[]>([]);
   const [bannerErrors, setBannerErrors] = useState<Record<string, string>>({});
@@ -438,12 +440,17 @@ function AnnouncementToastsInner({
     setVisibleIds((prev) => (prev.includes(id) ? prev.filter((item) => item !== id) : prev));
   }, []);
 
-  // Track genuinely new arrivals on every notifications reference update
+  // Track genuinely new arrivals. Order banners are lifecycle-driven: they
+  // stay until the provider reports completed speech, not for a fixed timer.
   useEffect(() => {
     const newcomers: WrittenNotification[] = [];
     for (const n of notifications) {
       if (shownIdsRef.current.has(n.id)) continue;
       if (n.kind === 'waiter' && n.resolved) {
+        shownIdsRef.current.add(n.id);
+        continue;
+      }
+      if (n.kind === 'order' && completedOrderIdSet.has(n.id.slice('order:'.length))) {
         shownIdsRef.current.add(n.id);
         continue;
       }
@@ -464,33 +471,45 @@ function AnnouncementToastsInner({
         shownIdsRef.current = keep;
       }
 
-      const freshIds = newcomers.slice(0, MAX_VISIBLE_BANNERS).map((n) => n.id);
+      const freshIds = newcomers.map((n) => n.id);
+      const activeMap = new Map(notifications.map((n) => [n.id, n]));
       setVisibleIds((prev) => {
         const merged = [...freshIds, ...prev.filter((id) => !freshIds.includes(id))];
-        const dropped = merged.slice(MAX_VISIBLE_BANNERS);
-        for (const id of dropped) {
-          const t = timersRef.current.get(id);
-          if (t) {
-            clearTimeout(t);
+        const orderIds = merged.filter((id) => {
+          const item = activeMap.get(id);
+          return item?.kind === 'order' && !completedOrderIdSet.has(item.id.slice('order:'.length));
+        });
+        const waiterIds = merged.filter((id) => {
+          const item = activeMap.get(id);
+          return item?.kind === 'waiter' && !item.resolved;
+        }).slice(0, MAX_VISIBLE_WAITER_BANNERS);
+        const visible = [...orderIds, ...waiterIds];
+        const keep = new Set(visible);
+        for (const id of merged) {
+          if (keep.has(id)) continue;
+          const timer = timersRef.current.get(id);
+          if (timer) {
+            clearTimeout(timer);
             timersRef.current.delete(id);
           }
         }
-        return merged.slice(0, MAX_VISIBLE_BANNERS);
+        return visible;
       });
 
-      for (const n of newcomers.slice(0, MAX_VISIBLE_BANNERS)) {
+      for (const n of newcomers.filter((item) => item.kind === 'waiter').slice(0, MAX_VISIBLE_WAITER_BANNERS)) {
+        if (n.kind !== 'waiter') continue;
         const prevTimer = timersRef.current.get(n.id);
         if (prevTimer) clearTimeout(prevTimer);
-        const duration = n.kind === 'waiter' ? WAITER_BANNER_MS : ORDER_BANNER_MS;
         const timer = setTimeout(() => {
           timersRef.current.delete(n.id);
           setVisibleIds((prev) => prev.filter((id) => id !== n.id));
-        }, duration);
+        }, WAITER_BANNER_MS);
         timersRef.current.set(n.id, timer);
       }
     }
 
-    // Auto-clear any visible waiter-call banner that was resolved on another screen
+    // Auto-clear resolved waiter calls and successfully announced orders
+    // (including orders completed by the elected speaker on another device).
     setVisibleIds((prev) => {
       if (prev.length === 0) return prev;
       const activeMap = new Map(notifications.map((n) => [n.id, n]));
@@ -498,11 +517,12 @@ function AnnouncementToastsInner({
         const item = activeMap.get(id);
         if (!item) return false;
         if (item.kind === 'waiter' && item.resolved) return false;
+        if (item.kind === 'order' && completedOrderIdSet.has(item.id.slice('order:'.length))) return false;
         return true;
       });
       return filtered.length === prev.length ? prev : filtered;
     });
-  }, [notifications]);
+  }, [notifications, completedOrderIdSet]);
 
   // Clear all timers on unmount
   useEffect(() => {
@@ -533,8 +553,9 @@ function AnnouncementToastsInner({
 
   const toShow = visibleIds
     .map((id) => notifications.find((n) => n.id === id))
-    .filter((n): n is WrittenNotification => Boolean(n) && !(n!.kind === 'waiter' && n!.resolved))
-    .slice(0, MAX_VISIBLE_BANNERS);
+    .filter((n): n is WrittenNotification => Boolean(n)
+      && !(n!.kind === 'waiter' && n!.resolved)
+      && !(n!.kind === 'order' && completedOrderIdSet.has(n!.id.slice('order:'.length))));
 
   const showUnlockChip = Boolean(settings.soundOn && !gestured && (voiceAvailable || pendingVoiceCount > 0));
 
@@ -546,7 +567,7 @@ function AnnouncementToastsInner({
       data-announcement-top-stack=""
       aria-live="assertive"
       className={[
-        'pointer-events-none fixed top-3 right-3 left-3 z-[60] flex flex-col items-center gap-3 print:hidden',
+        'pointer-events-none fixed top-3 right-3 left-3 z-[60] flex max-h-[calc(100dvh-3rem)] flex-col items-center gap-3 overflow-y-auto overscroll-contain print:hidden',
         offsetSidebar ? 'md:right-5 md:left-[260px]' : '',
       ].join(' ')}
     >
@@ -575,7 +596,6 @@ function AnnouncementToastsInner({
         const busy = Boolean(callId && resolvingCallIds[callId]);
         const ringCount = n.ringCount && n.ringCount > 1 ? n.ringCount : 1;
         const itemCount = totalItemCount(n);
-        const durationSec = n.kind === 'waiter' ? WAITER_BANNER_MS / 1000 : ORDER_BANNER_MS / 1000;
         const errText = bannerErrors[n.id];
 
         if (n.kind === 'waiter') {
@@ -648,7 +668,7 @@ function AnnouncementToastsInner({
               </div>
               <span
                 aria-hidden="true"
-                style={{ '--toast-duration': `${durationSec}s` } as CSSProperties}
+                style={{ '--toast-duration': `${WAITER_BANNER_MS / 1000}s` } as CSSProperties}
                 className="toast-life absolute inset-x-0 bottom-0 h-[3px] origin-left bg-[var(--p-live)]/75"
               />
             </div>
@@ -758,6 +778,13 @@ function AnnouncementToastsInner({
                 {takeaway ? 'Takeaway order' : `Table ${n.table}`}
                 {n.orderDetails?.code ? ` · ${n.orderDetails.code}` : ''}
               </span>
+              <span
+                role="status"
+                data-announcement-progress={activeAnnouncementId === n.id ? 'active' : 'waiting'}
+                className="ml-auto text-[11.5px] font-medium text-gink-46"
+              >
+                {activeAnnouncementId === n.id ? 'Announcement in progress' : 'Waiting for announcement'}
+              </span>
               <button
                 type="button"
                 onClick={() => hideToast(n.id)}
@@ -766,12 +793,6 @@ function AnnouncementToastsInner({
                 Got it
               </button>
             </div>
-
-            <span
-              aria-hidden="true"
-              style={{ '--toast-duration': `${durationSec}s` } as CSSProperties}
-              className="toast-life absolute inset-x-0 bottom-0 h-[3px] origin-left bg-[var(--p-accent)]/75"
-            />
           </div>
         );
       })}

@@ -327,7 +327,7 @@ export function unreadCount(notifications: WrittenNotification[]): number {
   return notifications.filter((n) => !n.read).length;
 }
 
-/** Latency measurement: end-to-end from event creation to voice playback start. */
+/** Measure elapsed time from event creation to a caller-supplied lifecycle timestamp. */
 export function measureLatencyMs(eventAt: string, nowMs: number): number {
   const eventMs = new Date(eventAt).getTime();
   if (Number.isNaN(eventMs)) return -1;

@@ -100,10 +100,16 @@ export async function seedCart(page: Page, lines: unknown[]): Promise<void> {
  * "the same order is never announced twice". The words themselves are unit
  * tested in lib/announce.test.ts / lib/hindi.test.ts / lib/english.test.ts.
  */
-export async function recordAnnouncements(page: Page): Promise<void> {
-  await page.addInitScript(() => {
+export async function recordAnnouncements(
+  page: Page,
+  options: { playbackDurationMs?: number } = {},
+): Promise<void> {
+  const playbackDurationMs = options.playbackDurationMs ?? 5;
+  await page.addInitScript((utteranceDurationMs) => {
     const spoken: string[] = [];
-    (window as unknown as { __spoken: string[] }).__spoken = spoken;
+    const started: string[] = [];
+    (window as unknown as { __spoken: string[]; __spokenStarts: string[] }).__spoken = spoken;
+    (window as unknown as { __spoken: string[]; __spokenStarts: string[] }).__spokenStarts = started;
 
     class FakeUtterance {
       text: string;
@@ -138,9 +144,12 @@ export async function recordAnnouncements(page: Page): Promise<void> {
         synthesis.speaking = true;
         setTimeout(() => {
           synthesis.speaking = false;
-          utterance?.onstart?.();
+          if (utterance?.onstart) {
+            started.push(String(utterance.text ?? ''));
+            utterance.onstart();
+          }
           utterance?.onend?.();
-        }, 5);
+        }, utteranceDurationMs);
       },
       cancel() {
         synthesis.speaking = false;
@@ -169,7 +178,7 @@ export async function recordAnnouncements(page: Page): Promise<void> {
     if ((window as unknown as { speechSynthesis: unknown }).speechSynthesis !== (synthesis as unknown)) {
       throw new Error('speechSynthesis stub did not install');
     }
-  });
+  }, playbackDurationMs);
 
   // Deterministic fallback: the server engine must fail so the stub is used.
   await page.route('**/api/tts', (route) =>
@@ -189,6 +198,11 @@ export async function announcementTexts(page: Page): Promise<string[]> {
 /** How many announcement segments this page load has emitted. */
 export async function announcementCount(page: Page): Promise<number> {
   return (await announcementTexts(page)).length;
+}
+
+/** How many utterances have reached the browser's actual `onstart` callback. */
+export async function announcementStartCount(page: Page): Promise<number> {
+  return page.evaluate(() => ((window as unknown as { __spokenStarts?: string[] }).__spokenStarts ?? []).length);
 }
 
 /** Parse "₹1,247" into 1247. */

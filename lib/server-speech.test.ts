@@ -357,7 +357,8 @@ describe('createServerSpeech', () => {
     const engine = createServerSpeech(env, { startTimeoutMs: 5000, completionTimeoutMs: 5000 });
 
     const onEnd = vi.fn();
-    engine.speak('नया ऑर्डर, टेबल टी वन। दो बटर नान।', onEnd);
+    const onStart = vi.fn();
+    engine.speak('नया ऑर्डर, टेबल टी वन। दो बटर नान।', onEnd, onStart);
     await new Promise((resolve) => setTimeout(resolve, 600));
 
     // ONE request, not one per sentence — the sentences flow the way a
@@ -369,6 +370,7 @@ describe('createServerSpeech', () => {
     expect(call.text).toBe('नया ऑर्डर, टेबल टी वन। दो बटर नान।');
     // One rate for the clip: the brisk kitchen pace.
     expect(call.rate).toBe('+8%');
+    expect(onStart).toHaveBeenCalledTimes(1);
 
     // The clip finishing is what completes every planned sentence.
     env.audioElements[0].onended?.(new Event('ended'));
@@ -526,8 +528,8 @@ describe('createDualSpeech', () => {
     dual.speak('नमस्ते।', onEnd);
 
     // Server was tried first, then browser
-    expect(serverSpeak).toHaveBeenCalledWith('नमस्ते।', expect.any(Function));
-    expect(browserSpeak).toHaveBeenCalledWith('नमस्ते।', expect.any(Function));
+    expect(serverSpeak).toHaveBeenCalledWith('नमस्ते।', expect.any(Function), expect.any(Function));
+    expect(browserSpeak).toHaveBeenCalledWith('नमस्ते।', expect.any(Function), expect.any(Function));
     expect(onEnd).toHaveBeenCalledWith({ status: 'completed', completedSegments: 1, totalSegments: 1 });
   });
 

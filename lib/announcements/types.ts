@@ -37,7 +37,7 @@ export type OrderAnnouncementEvent = {
   note?: string | null;
   /** Durable announcement outcome on the order row, if recorded. */
   announcementStatus?: 'announced' | 'failed' | null;
-  /** Server timestamp of the event for latency measurement. */
+  /** Order `placed_at` / waiter ring timestamp; origin for client latency spans. */
   eventAt: string;
 };
 
@@ -69,8 +69,9 @@ export type AnnouncementEventsResponse = {
   /** Currently open waiter-call UUIDs (within the 15-minute active window). */
   openWaiterCallIds?: string[];
   events: AnnouncementEvent[];
+  /** Server wall clock at response assembly, for freshness and client clock sync. */
   serverTime: string;
-  /** For latency measurement: when the server started handling the request */
+  /** For latency measurement: when the server started handling the request. */
   requestAt: string;
 };
 
@@ -124,12 +125,13 @@ export const SEEN_KEY = (restaurantId: string) => `autodine:announcements:seen:$
 export const NOTIFICATIONS_KEY = (restaurantId: string) => `autodine:announcements:notifications:${restaurantId}`;
 
 /**
- * Poll interval: 2 seconds globally.
+ * Poll interval: 1 second globally.
  *
- * Keeps new orders and waiter calls popping within ~2 seconds on every open
- * staff screen without exposing raw tables over Realtime publications.
+ * Staff screens need a newly committed guest order within one polling cycle,
+ * while continuing to use the role-scoped event feed rather than publishing
+ * sensitive order rows over Realtime.
  */
-export const POLL_INTERVAL_MS = 2_000;
+export const POLL_INTERVAL_MS = 1_000;
 
 /** How long a claimed announcement may be stuck before recovery (2 minutes) */
 export const CLAIM_RECOVERY_MS = 2 * 60 * 1000;
