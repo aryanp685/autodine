@@ -275,4 +275,37 @@ describe('DashboardBar, the rail', () => {
     expect(source).toContain("el.style.top = '-100dvh'");
     expect(source).not.toContain("style.visibility = 'hidden'");
   });
+
+  it('keeps the top-left outlet switcher borderless with one chevron, unified 36px height, and a aligned rail header', () => {
+    const multiSub = html({ active: 'subscription', outlet: OUTLET });
+    const singleSub = html({
+      active: 'subscription',
+      outlet: { outlets: [OUTLET.outlets[0]], activeId: 'r1' },
+    });
+    const multiOverview = html({ active: 'overview', outlet: OUTLET });
+
+    // Pill embeds the unlayered `.shell-select` reset and draws one SVG chevron.
+    expect(multiSub).toContain('class="shell-select ');
+    expect(multiSub.split('m6 9 6 6 6-6').length - 1).toBe(1);
+    expect(multiSub).toContain('dash-venue-pill group relative inline-flex h-9');
+    expect(singleSub).toContain('dash-venue-pill hidden h-9');
+
+    // Breadcrumb chevron appears on subpages for both single- and multi-outlet, not on overview.
+    expect(multiSub).toContain('m9 6 6 6-6 6');
+    expect(singleSub).toContain('m9 6 6 6-6 6');
+    expect(multiOverview).not.toContain('m9 6 6 6-6 6');
+
+    // Rail brand header matches top-bar height + bottom hairline.
+    expect(multiSub).toContain('dash-rail-brand shrink-0 border-b border-rail-line');
+
+    // Global CSS clears native select border and background-image chevron for `.shell-select`.
+    const css = readFileSync('app/globals.css', 'utf8');
+    const ruleStart = css.indexOf('.shell-select {');
+    expect(ruleStart).toBeGreaterThan(-1);
+    const rule = css.slice(ruleStart, css.indexOf('}', ruleStart));
+    expect(rule).toContain('background-image: none;');
+    expect(rule).toContain('border: 0;');
+    expect(rule).not.toContain('font-size:');
+    expect(css).toContain('.dash-venue-pill:has(select:focus-visible)');
+  });
 });
