@@ -1,7 +1,13 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { setAnalyticsSink, track, ga4EventName } from '@/lib/analytics';
+import {
+  setAnalyticsSink,
+  track,
+  ga4EventName,
+  pendingAnalyticsEventCount,
+  discardPendingAnalyticsEvents,
+} from '@/lib/analytics';
 import { CONSENT_STORAGE_KEY, readConsent, writeConsent } from '@/lib/analytics-consent';
 import { useAnalytics } from './Analytics';
 
@@ -25,6 +31,7 @@ function fakeStorage(): { store: Map<string, string>; storage: Storage } {
 afterEach(() => {
   logSpy.mockClear();
   setAnalyticsSink(null);
+  discardPendingAnalyticsEvents();
   vi.unstubAllEnvs();
 });
 
@@ -49,8 +56,68 @@ describe('track sink', () => {
 
   it('sends nothing when no sink is installed (no consent yet)', () => {
     vi.stubEnv('NEXT_PUBLIC_AUTODINE_DEMO_MODE', '');
+    const sink = vi.fn();
+    // Nothing is delivered without the sink, and a demo build logs nothing.
     track({ name: 'menu_viewed' });
     expect(logSpy).not.toHaveBeenCalled();
+    expect(sink).not.toHaveBeenCalled();
+  });
+
+  /**
+   * A first visit fires page_viewed on mount, before the consent banner has
+   * been answered -- so before a sink exists. Dropping it left GA4 with no
+   * page view at all for exactly the visitors a new property needs, which is
+   * how "No data received" stayed on screen with a working tag.
+   */
+  it('holds events until consent installs a sink, then delivers them in order', () => {
+    vi.stubEnv('NEXT_PUBLIC_AUTODINE_DEMO_MODE', '');
+    track({ name: 'page_viewed', properties: { path: '/' } });
+    track({ name: 'menu_viewed' });
+    expect(pendingAnalyticsEventCount()).toBe(2);
+
+    const sink = vi.fn();
+    setAnalyticsSink(sink);
+
+    expect(sink.mock.calls.map((call) => call[0].name)).toEqual(['page_viewed', 'menu_viewed']);
+    // Once delivered they are gone: a second visitor's sink cannot see them.
+    expect(pendingAnalyticsEventCount()).toBe(0);
+    setAnalyticsSink(vi.fn());
+    expect(pendingAnalyticsEventCount()).toBe(0);
+  });
+
+  it('never replays events after they were delivered once', () => {
+    vi.stubEnv('NEXT_PUBLIC_AUTODINE_DEMO_MODE', '');
+    const first = vi.fn();
+    track({ name: 'page_viewed' });
+    setAnalyticsSink(first);
+    expect(first).toHaveBeenCalledTimes(1);
+
+    const second = vi.fn();
+    setAnalyticsSink(null);
+    setAnalyticsSink(second);
+    expect(second).not.toHaveBeenCalled();
+  });
+
+  it('forgets what was held when consent is refused', () => {
+    vi.stubEnv('NEXT_PUBLIC_AUTODINE_DEMO_MODE', '');
+    track({ name: 'page_viewed' });
+    discardPendingAnalyticsEvents();
+
+    const sink = vi.fn();
+    setAnalyticsSink(sink);
+    expect(sink).not.toHaveBeenCalled();
+  });
+
+  it('bounds the queue so a visitor who never answers cannot grow it forever', () => {
+    vi.stubEnv('NEXT_PUBLIC_AUTODINE_DEMO_MODE', '');
+    for (let i = 0; i < 40; i += 1) track({ name: 'page_viewed', properties: { path: `/p${i}` } });
+    expect(pendingAnalyticsEventCount()).toBeLessThanOrEqual(20);
+
+    const sink = vi.fn();
+    setAnalyticsSink(sink);
+    // The most recent paths are the ones kept.
+    const paths = sink.mock.calls.map((call) => call[0].properties?.path);
+    expect(paths.at(-1)).toBe('/p39');
   });
 });
 
