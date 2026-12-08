@@ -134,3 +134,35 @@ describe('the search pill focus state', () => {
     expect(rule).toContain('2px var(--p-accent-deep)');
   });
 });
+
+describe('the dashboard hero call to action', () => {
+  /** The hex a `--dash-*` token is declared with. */
+  function token(name: string): string {
+    const value = css.match(new RegExp(`--${name}:\\s*(#[0-9a-f]{6});`, 'i'))?.[1];
+    if (!value) throw new Error(`--${name} is no longer declared in the stylesheet`);
+    return value;
+  }
+
+  function declarations(selector: string): string {
+    const rule = css.match(new RegExp(`${selector}\\s*\\{([^}]*)\\}`))?.[1];
+    if (!rule) throw new Error(`${selector} is gone from the stylesheet`);
+    return rule;
+  }
+
+  it('keeps its label above 4.5:1 against the orange in both states', () => {
+    const label = declarations('\\.dash-hero-cta').match(/color:\s*var\(--([a-z-]+)\)/)?.[1];
+    expect(label, 'the hero CTA label no longer names an ink token').toBeDefined();
+
+    const ground = declarations('\\.dash-hero-cta').match(/background:\s*var\(--([a-z-]+)\)/)?.[1];
+    const hoverGround = declarations('\\.dash-hero-cta:hover').match(
+      /background:\s*var\(--([a-z-]+)\)/,
+    )?.[1];
+    expect(ground, 'the hero CTA lost its background token').toBeDefined();
+    expect(hoverGround, 'the hero CTA lost its hover background token').toBeDefined();
+
+    for (const state of [ground as string, hoverGround as string]) {
+      const ratio = contrast(rgb(token(label as string)), rgb(token(state)));
+      expect(ratio, `${label} on ${state}`).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+});

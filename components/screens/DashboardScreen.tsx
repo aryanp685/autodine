@@ -1039,7 +1039,7 @@ export function Dashboard({
                           key={t.name}
                           className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 border-b border-[var(--p-line-soft)] px-5 py-3.5 last:border-b-0"
                         >
-                          <span className="tnum w-6 text-[11.5px] font-semibold tracking-[0.08em] text-[var(--dash-orange)]">
+                          <span className="tnum w-6 text-[11.5px] font-semibold tracking-[0.08em] text-[var(--dash-orange-deep)]">
                             {String(i + 1).padStart(2, '0')}
                           </span>
                           <div className="min-w-0">
