@@ -42,6 +42,9 @@ jobs:
       - name: Release readiness invariants (offline, fail-closed)
         run: npm run verify:release
 
+      - name: Migration-count pins match the migrations on disk
+        run: npm run test:release
+
       - name: Hosted preflight contract tests (read-only)
         run: npm run test:hosted:preflight
 
