@@ -7,7 +7,7 @@ import { isSupabaseConfigured } from '@/lib/supabase/env';
 import { getMenuScreenData } from '@/lib/db/menu-screen';
 import { loadTableAccess, verifyAgainHref } from '@/lib/table-access';
 
-export const metadata: Metadata = { title: 'Customise · AutoDine' };
+export const metadata: Metadata = { title: 'Customise · AutoDine', robots: { index: false, follow: false } };
 
 /**
  * ?s=<slug> picks the restaurant, ?item=<id> the dish to customise, ?m=<id>

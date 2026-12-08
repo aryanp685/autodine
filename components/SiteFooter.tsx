@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { BrandLockup } from '@/components/BrandMark';
 import { CookieSettings } from '@/components/CookieSettings';
-import { SITE_CONTACT } from '@/lib/site-contact';
+import { BRAND_SAME_AS, SITE_CONTACT } from '@/lib/site-contact';
 
 /* ============================================================================
    The footer is the last thing a page says, so it says the same thing on every
@@ -97,6 +97,28 @@ export function SiteFooter({
           <div>
             <p className="text-[10.5px] font-semibold tracking-[0.12em] text-mute-dim uppercase">Scope</p>
             <p className="mt-3 max-w-[30ch] text-[13px] leading-[1.6] text-mute">{scope}</p>
+            {/*
+              The same official profiles the Organization JSON-LD publishes as
+              `sameAs`. Google's AI cross-references third-party pages before it
+              describes a brand, and a linked profile is what ties the brand's
+              identity together.
+            */}
+            {BRAND_SAME_AS.length > 0 && (
+              <ul className="mt-4 flex flex-col gap-2 text-[13px] text-mute">
+                {BRAND_SAME_AS.map((url) => (
+                  <li key={url}>
+                    <a
+                      href={url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="transition-colors hover:text-[#C95D0A]"
+                    >
+                      {new URL(url).hostname.replace(/^www\./, '')}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
         </div>
 

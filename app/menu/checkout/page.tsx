@@ -9,7 +9,7 @@ import { menuPriceItems, restaurant as demoRestaurant } from '@/lib/demo-data';
 import { isSupabaseConfigured } from '@/lib/supabase/env';
 import { loadTableAccess, verifyAgainHref } from '@/lib/table-access';
 
-export const metadata: Metadata = { title: 'Checkout · AutoDine' };
+export const metadata: Metadata = { title: 'Checkout · AutoDine', robots: { index: false, follow: false } };
 
 /**
  * ?s=<slug> names the restaurant. See the note on the cart page.

@@ -2,7 +2,14 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { usePathname } from 'next/navigation';
-import { track, ga4EventName, setAnalyticsSink, type AnalyticsEvent, type AnalyticsEventName } from '@/lib/analytics';
+import {
+  track,
+  ga4EventName,
+  setAnalyticsSink,
+  discardPendingAnalyticsEvents,
+  type AnalyticsEvent,
+  type AnalyticsEventName,
+} from '@/lib/analytics';
 import {
   applyConsentSignals,
   clearAnalyticsCookies,
@@ -89,6 +96,9 @@ export function Analytics() {
       applyConsentSignals(false);
       clearAnalyticsCookies();
       setAnalyticsSink(null);
+      // A refusal covers the whole visit, including the page views collected
+      // while the banner was unanswered.
+      discardPendingAnalyticsEvents();
     }
     window.dispatchEvent(new Event(CONSENT_CHANGED_EVENT));
   };

@@ -31,6 +31,10 @@ export async function proxy(request: NextRequest) {
   const csp = buildCsp({
     nonce,
     supabaseUrl: SUPABASE_URL,
+    // Read here, not in lib/csp.ts: the policy is built per request and this is
+    // the only caller. A build without a measurement ID ships no Google tag,
+    // so it also gets no Google host in its policy.
+    gaMeasurementId: process.env.NEXT_PUBLIC_GA4_MEASUREMENT_ID,
     dev: process.env.NODE_ENV !== 'production',
   });
   request.headers.set('x-nonce', nonce);

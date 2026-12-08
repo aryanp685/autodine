@@ -4,6 +4,7 @@ import { Home } from './HomeScreen';
 import { PricingScreen } from './PricingScreen';
 import { BILLING, PLANS } from '@/lib/plans';
 import { TRIAL_DAYS } from '@/lib/trial';
+import { BRAND_SAME_AS, SITE_DESCRIPTION } from '@/lib/site-contact';
 
 /**
  * The marketing pages' claims, pinned.
@@ -119,6 +120,23 @@ describe('home', () => {
     expect(section).toContain('data-stagger');
     expect(section).not.toContain('<button');
     expect(section).not.toMatch(/instantly|same second|unlimited|Works for every room|text-plum/);
+  });
+
+  it('states in plain text what AutoDine is, so search and AI can summarize it', () => {
+    const section = home.match(/<section[^>]*id="about"[\s\S]*?<\/section>/)?.[0] ?? '';
+    expect(section).toContain('aria-labelledby="about-heading"');
+    expect(section).toContain('<h2');
+    // The exact product name and the audience, in readable HTML -- never an image.
+    expect(section).toContain('AutoDine');
+    expect(section).toContain(SITE_DESCRIPTION);
+    expect(section).toContain('Indian restaurants');
+    expect(section).not.toContain('<img');
+  });
+
+  it('links the official profiles it claims in structured data', () => {
+    for (const url of BRAND_SAME_AS) {
+      expect(home, `${url} is in sameAs but not linked`).toContain(url);
+    }
   });
 
   it('finishes the landing palette, status distinction and accessible footer', () => {
