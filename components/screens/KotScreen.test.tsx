@@ -127,6 +127,40 @@ describe('KotScreen filters', () => {
   it('names the printer that took the last copy, for a screen reader', () => {
     expect(render()).toContain('last copy on Pass 80mm');
   });
+
+  it('gives a refused slip its own chip and shows why it was refused', () => {
+    const html = render({
+      tickets: [
+        ticket({ id: 'f1', stationKey: 'kitchen', autoPrintStatus: 'failed', autoPrintError: 'Paper out' }),
+        ticket({ id: 'k1', stationKey: 'kitchen', printCount: 1 }),
+      ],
+    });
+
+    expect(html).toContain('Failed (1)');
+    expect(html).toContain('Paper out');
+  });
+
+  it('offers no Failed chip when nothing is stuck on a printer', () => {
+    expect(render()).not.toContain('Failed (');
+  });
+
+  it('says a reprint failed instead of letting Printed stand for success', () => {
+    const html = render({
+      tickets: [
+        ticket({
+          id: 'p1',
+          stationKey: 'kitchen',
+          printCount: 1,
+          autoPrintStatus: 'printed',
+          autoPrintError: 'Bridge offline',
+        }),
+      ],
+    });
+
+    expect(html).toContain('Printed ×1');
+    expect(html).toContain('Last copy failed');
+    expect(html).not.toContain('Failed (');
+  });
 });
 
 describe('KotScreen non-happy views', () => {

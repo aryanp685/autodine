@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import type { OutletBar } from '@/lib/outlets';
 import type { KotScreenData } from '@/lib/db/kot';
@@ -15,7 +15,14 @@ import {
 import { SignInPrompt } from '@/components/SignInPrompt';
 import { VegMark } from '@/components/ui';
 import { KotTicketPrintButton } from '@/components/kot/KotPrintButton';
-import { kotBoard, printedCopies, type KotStateFilter } from '@/lib/kot-board';
+import {
+  kotBoard,
+  kotWaitingLabel,
+  printFailed,
+  printedCopies,
+  reprintFailed,
+  type KotStateFilter,
+} from '@/lib/kot-board';
 import {
   Empty,
   Notice,
@@ -48,6 +55,18 @@ export function KotScreen({
   const [stateFilter, setStateFilter] = useState<StateFilter>('all');
   const [query, setQuery] = useState('');
   const [printCounts, setPrintCounts] = useState<Record<string, number>>({});
+
+  /*
+   * "Waiting 12 min" is read off the clock, so it is only rendered once the
+   * screen is mounted on the device that shows it -- a server-rendered minute
+   * count would disagree with the client's and break hydration.
+   */
+  const [now, setNow] = useState<number | null>(null);
+  useEffect(() => {
+    setNow(Date.now());
+    const id = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(id);
+  }, []);
 
   /*
    * Every count on this screen describes the set you get by TAPPING it, with
@@ -200,6 +219,18 @@ export function KotScreen({
             >
               Unprinted ({view.unprinted})
             </button>
+            {/* Only worth a chip while something is stuck on a printer, and it
+                stays while selected so the filter can always be tapped off. */}
+            {view.failed > 0 || stateFilter === 'failed' ? (
+              <button
+                type="button"
+                onClick={() => setStateFilter('failed')}
+                aria-pressed={stateFilter === 'failed'}
+                className={chipClass(stateFilter === 'failed')}
+              >
+                Failed ({view.failed})
+              </button>
+            ) : null}
             <button
               type="button"
               onClick={() => setStateFilter('printed')}
@@ -261,6 +292,8 @@ export function KotScreen({
         <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {view.tickets.map((ticket) => {
             const printed = printedCopies(ticket, printCounts);
+            const waiting =
+              printed === 0 && now !== null ? kotWaitingLabel(ticket.createdAt, now) : null;
             const channel = kotChannelLabel(ticket.orderChannel);
             const codeId = `kot-code-${ticket.id}`;
 
@@ -341,24 +374,41 @@ export function KotScreen({
                   ) : null}
                 </div>
 
-                <div className="mt-3.5 flex items-center justify-between gap-2 border-t border-hair pt-3">
-                  {printed > 0 ? (
-                    <Tag tone="live">
-                      Printed ×{printed}
-                      {ticket.lastPrinterName ? (
-                        <span className="sr-only"> — last copy on {ticket.lastPrinterName}</span>
-                      ) : null}
-                    </Tag>
-                  ) : ticket.autoPrintStatus === 'failed' ? (
-                    <Tag tone="failed">
-                      Failed
-                      {ticket.autoPrintError ? (
-                        <span className="sr-only"> — {ticket.autoPrintError}</span>
-                      ) : null}
-                    </Tag>
-                  ) : (
-                    <Tag tone="due">Unprinted</Tag>
-                  )}
+                <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 border-t border-hair pt-3">
+                  <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                    {printed > 0 ? (
+                      <>
+                        <Tag tone="live">
+                          Printed ×{printed}
+                          {ticket.lastPrinterName ? (
+                            <span className="sr-only"> — last copy on {ticket.lastPrinterName}</span>
+                          ) : null}
+                        </Tag>
+                        {reprintFailed(ticket, printCounts) ? (
+                          <Tag tone="failed">Last copy failed</Tag>
+                        ) : null}
+                      </>
+                    ) : printFailed(ticket, printCounts) ? (
+                      <>
+                        <Tag tone="failed">Failed</Tag>
+                        {ticket.autoPrintError ? (
+                          <span
+                            className="max-w-[16rem] truncate text-[11.5px] text-[var(--p-alert)]"
+                            title={ticket.autoPrintError}
+                          >
+                            {ticket.autoPrintError}
+                          </span>
+                        ) : null}
+                      </>
+                    ) : (
+                      <>
+                        <Tag tone="due">Unprinted</Tag>
+                        {waiting ? (
+                          <span className="text-[11.5px] text-gink-46 tabular-nums">{waiting}</span>
+                        ) : null}
+                      </>
+                    )}
+                  </div>
 
                   <div className="flex items-center gap-1.5">
                     <Link

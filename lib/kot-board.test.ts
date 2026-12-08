@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { kotBoard, printedCopies } from './kot-board';
+import { kotBoard, kotWaitingLabel, printFailed, printedCopies, reprintFailed } from './kot-board';
 import type { KotItemLine, KotTicketSummary } from '@/lib/kot';
 
 function line(name: string): KotItemLine {
@@ -112,5 +112,73 @@ describe('printedCopies', () => {
     expect(printedCopies(t, { x: 3 })).toBe(3);
     // A stale local count never lowers what the server already knows about.
     expect(printedCopies(t, {})).toBe(1);
+  });
+});
+
+describe('slips the printer refused', () => {
+  const withFailures = [
+    ticket({ id: 'ok', stationKey: 'kitchen', printCount: 1 }),
+    ticket({ id: 'pending', stationKey: 'kitchen' }),
+    ticket({
+      id: 'refused',
+      stationKey: 'kitchen',
+      autoPrintStatus: 'failed',
+      autoPrintError: 'Paper out on Pass 80mm',
+    }),
+    ticket({
+      id: 'reprinted',
+      stationKey: 'kitchen',
+      printCount: 1,
+      autoPrintStatus: 'printed',
+      autoPrintError: 'Bridge offline',
+    }),
+  ];
+
+  it('counts only slips with no copy at all, and keeps them inside Unprinted', () => {
+    const view = kotBoard(withFailures, { station: 'all', state: 'all', query: '' });
+
+    expect(printFailed(withFailures[2])).toBe(true);
+    expect(printFailed(withFailures[3])).toBe(false);
+    expect(view.failed).toBe(1);
+    expect(view.unprinted).toBe(2);
+    expect(view.unprinted + view.printed).toBe(withFailures.length);
+  });
+
+  it('filters to the refused slips', () => {
+    const view = kotBoard(withFailures, { station: 'all', state: 'failed', query: '' });
+
+    expect(view.tickets.map((t) => t.id)).toEqual(['refused']);
+    expect(view.activeFilters).toEqual(['failed prints']);
+  });
+
+  it('does not call a printed slip failed just because a reprint was refused', () => {
+    const view = kotBoard(withFailures, { station: 'all', state: 'failed', query: '' }, {});
+
+    expect(view.tickets.map((t) => t.id)).not.toContain('reprinted');
+    expect(reprintFailed(withFailures[3])).toBe(true);
+    expect(reprintFailed(withFailures[0])).toBe(false);
+  });
+
+  it('a slip printed here stops counting as failed before the server catches up', () => {
+    const view = kotBoard(withFailures, { station: 'all', state: 'all', query: '' }, { refused: 1 });
+
+    expect(view.failed).toBe(0);
+    expect(view.printed).toBe(3);
+  });
+});
+
+describe('kotWaitingLabel', () => {
+  const at = (minutes: number) => new Date(Date.parse('2026-12-08T12:00:00Z') + minutes * 60_000).getTime();
+
+  it('reads the wait off the slip, in the unit that helps', () => {
+    expect(kotWaitingLabel('2026-12-08T12:00:00Z', at(0))).toBe('waiting <1 min');
+    expect(kotWaitingLabel('2026-12-08T12:00:00Z', at(12))).toBe('waiting 12 min');
+    expect(kotWaitingLabel('2026-12-08T12:00:00Z', at(59))).toBe('waiting 59 min');
+    expect(kotWaitingLabel('2026-12-08T12:00:00Z', at(60))).toBe('waiting 1 h');
+    expect(kotWaitingLabel('2026-12-08T12:00:00Z', at(185))).toBe('waiting 3 h');
+  });
+
+  it('says nothing when the slip has no usable time', () => {
+    expect(kotWaitingLabel('not a date', at(5))).toBeNull();
   });
 });

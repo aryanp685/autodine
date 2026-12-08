@@ -1,4 +1,4 @@
-# Production migration manifest — 2026-11-14 (all 138 files accounted for; updated 2026-12-08)
+# Production migration manifest — 2026-11-14 (all 139 files accounted for; updated 2026-12-08)
 
 **Generated from `supabase/migrations/` on branch `arena/9b120325-autodine`;
 extended 2026-11-16 on `arena/2670dd12-autodine`; extended 2026-11-19 on
@@ -167,6 +167,7 @@ without separate written authorization each.
 | `20261207000100` | `kitchen_sold_out` | `set_item_sold_out(item, sold_out)` lets an owner, manager or kitchen member flip `items.is_available` for one dish, idempotently, behind `restaurant_can_write`. SECURITY DEFINER so a kitchen tablet can change exactly one boolean — prices, names and photos stay owner/manager only. Cashier refused. | Added 2026-12-07; pending explicit owner authorization for hosted production apply. |
 | `20261208000100` | `kot_tickets_and_stations` | Adds `categories.kitchen_station`, `restaurant_printers` kitchen role / `station_key` / `auto_print_kot`, `kot_daily_counters`, `kitchen_tickets`, immutable `kitchen_ticket_items` & `kitchen_ticket_prints`, deferred constraint triggers for `new`/`addon`/`modified`/`void` station-split KOT generation (skips unconfirmed held tables), and `ensure_order_kots` / `claim_kot_auto_print` / `record_kot_print` RPCs (excludes `kitchen` role). | Added 2026-12-08; authorized by owner for hosted production apply. |
 | `20261208000200` | `kot_sync_timezone_guard` | Replaces the KOT sync trigger body's `pg_timezone_names` scan with a guarded `at time zone` validation (same Asia/Kolkata fallback) and syncs KOTs once per order per transaction instead of once per line. Order commit had fallen to ~50/s with p95 7.2s under the previous body. Function-only change; `kitchen_tickets` rows are unchanged. | Added 2026-12-08; pending explicit owner authorization for hosted production apply. |
+| `20261208000300` | `kot_type_from_deltas` | Replaces the KOT sync body so a slip's type follows its own deltas: a later round of new dishes on the same order is `addon` (it was `modified`), a removed line or a cancelled order is `void`, and a quantity change stays `modified`. Carries `curr_qty` inside the internal delta rows only; no table, column or grant changes. | Added 2026-12-08; pending explicit owner authorization for hosted production apply. |
 
 ## Owner-operation (never applied automatically — separate on purpose)
 
