@@ -1307,6 +1307,46 @@ select::-ms-expand { display: none; }
 }
 .shell-field::-webkit-search-decoration { display: none; }
 
+/* Same opt-out for the outlet `<select>` embedded inside `.dash-venue-pill`.
+   Tailwind runs without preflight so native `<select>` retains the browser's
+   sharp rectangular border, and the unlayered global `select` rule above adds
+   a background-image chevron plus 2.4rem right padding. Without this reset
+   the pill renders a hard inner rectangle and two chevrons side by side.
+   `.dash-venue-pill` owns the outer pill border, hover tint and focus ring;
+   this element fills it edge-to-edge so every pixel opens the picker. */
+.shell-select {
+  appearance: none;
+  -webkit-appearance: none;
+  display: block;
+  font-family: inherit;
+  line-height: 1.25;
+  background-color: transparent;
+  background-image: none;
+  border: 0;
+  border-radius: 9999px;
+  box-shadow: none;
+  outline: none;
+  margin: 0;
+  padding: 0 1.95rem 0 2.1875rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+  cursor: pointer;
+}
+.shell-select:focus,
+.shell-select:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+.shell-select::-ms-expand {
+  display: none;
+}
+.shell-select option {
+  background-color: var(--dash-card);
+  color: var(--dash-ink);
+  font-weight: 500;
+}
+
 /* ---- a file picker -----------------------------------------------------
    Picking a file and sending it are two steps, but they must not look like two
    competing buttons. The upload control is in the DOM from the first paint (so
@@ -2427,9 +2467,6 @@ html.splash-stalled [data-splash] {
   );
   border-color: var(--dash-rail-border);
 }
-.dashboard-rail .dash-rail-brand {
-  min-height: 112px;
-}
 .dashboard-rail .dash-rail-brand a {
   border: 0;
   background: transparent;
@@ -2461,10 +2498,22 @@ html.splash-stalled [data-splash] {
   background: var(--dash-pill-bg);
   border: 1px solid var(--dash-pill-border);
   color: var(--dash-ink);
+  transition:
+    background-color 150ms var(--o-ease),
+    border-color 150ms var(--o-ease),
+    box-shadow 150ms var(--o-ease);
 }
 a.dash-venue-pill:hover,
 .dash-venue-pill:has(select):hover {
   background: var(--dash-pill-hover);
+  border-color: color-mix(in oklab, var(--dash-ink) 18%, var(--dash-pill-border));
+}
+.dash-venue-pill:has(select:focus-visible) {
+  background: var(--dash-card);
+  border-color: color-mix(in oklab, var(--p-accent) 45%, transparent);
+  box-shadow:
+    var(--p-shadow-1),
+    0 0 0 3px color-mix(in oklab, var(--p-accent) 16%, transparent);
 }
 .dash-avatar-circle {
   background: var(--dash-forest-deep);
@@ -5386,17 +5435,13 @@ a.ledger-stat:focus-visible { outline: 2px solid var(--overview-color-38); outli
    entire orange rail — brand lockup, all 12 nav items, and account footer —
    simultaneously visible with comfortable targets and zero clipped rows. */
 @media (min-width: 1024px) and (max-height: 860px) {
-  .dashboard-rail .dash-rail-brand {
-    min-height: 66px;
-    padding: 10px 16px 6px;
-  }
   .dashboard-rail .dash-rail-brand img,
   .dashboard-rail .dash-rail-brand svg {
     max-height: 44px;
     width: auto;
   }
   .dashboard-rail nav {
-    padding-top: 2px;
+    padding-top: 6px;
     padding-bottom: 4px;
   }
   .dashboard-rail nav > div {
@@ -5428,9 +5473,8 @@ a.ledger-stat:focus-visible { outline: 2px solid var(--overview-color-38); outli
   }
 }
 @media (min-width: 1024px) and (max-height: 700px) {
-  .dashboard-rail .dash-rail-brand {
-    min-height: 52px;
-    padding: 6px 14px 4px;
+  .dashboard-rail .dash-rail-brand > div {
+    height: 52px;
   }
   .dashboard-rail .dash-rail-brand img,
   .dashboard-rail .dash-rail-brand svg {

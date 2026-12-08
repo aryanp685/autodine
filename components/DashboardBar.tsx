@@ -291,83 +291,79 @@ export function DashboardBar({
           'lg:inset-y-0 lg:right-auto lg:left-0 lg:h-dvh lg:w-[244px] lg:max-h-none lg:translate-x-0 lg:translate-y-0 lg:rounded-none lg:border-t-0 lg:border-r lg:pt-0 lg:pb-0',
         ].join(' ')}
       >
-        {/* Brand header: centered stacked AutoDine logo in white & warm peach on the orange rail. */}
-        <div className="dash-rail-brand relative flex shrink-0 items-center justify-center px-4 pt-4 pb-3 lg:px-5">
-          <Link
-            href="/"
-            aria-label="AutoDine"
-            className="group inline-flex items-center justify-center rounded-[13px] px-2 py-1 transition-transform duration-150 ease-[var(--o-ease)] hover:-translate-y-px focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
-          >
-            <BrandLockup variant="stacked-light" height={60} priority />
-          </Link>
+        {/* Brand header: locked to the same 56px / 66px height + hairline as the
+            adjacent top bar so both halves of the shell share one horizon. */}
+        <div className="dash-rail-brand shrink-0 border-b border-rail-line">
+          <div className="relative flex h-14 items-center justify-center px-4 sm:h-[66px] lg:px-5">
+            <Link
+              href="/"
+              aria-label="AutoDine"
+              className="group inline-flex items-center justify-center rounded-[12px] px-2 py-1 transition-transform duration-150 ease-[var(--o-ease)] hover:-translate-y-px focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+            >
+              <BrandLockup variant="stacked-light" height={46} priority />
+            </Link>
 
-          {/* The glyph is decoration and the name is real text. An icon button
-              whose only name lives in `aria-label` is invisible to anything
-              that reads the page's words -- text extraction and print included
-              -- so the label is a visually hidden span and the name comes from
-              the content. */}
-          <button
-            ref={closeButtonRef}
-            type="button"
-            onClick={() => setOpen(false)}
-            className="absolute top-3.5 right-3.5 grid size-8 place-items-center rounded-[var(--p-r-chip)] text-[18px] leading-none text-rail-ink-64 transition-colors duration-150 hover:bg-[var(--p-rail-hover)] hover:text-rail-ink focus-visible:outline-white lg:hidden"
-          >
-            <span aria-hidden="true">×</span>
-            <span className="sr-only">Close navigation</span>
-          </button>
+            {/* The glyph is decoration and the name is real text. An icon button
+                whose only name lives in `aria-label` is invisible to anything
+                that reads the page's words -- text extraction and print included
+                -- so the label is a visually hidden span and the name comes from
+                the content. */}
+            <button
+              ref={closeButtonRef}
+              type="button"
+              onClick={() => setOpen(false)}
+              className="absolute top-1/2 right-3.5 grid size-8 -translate-y-1/2 place-items-center rounded-[var(--p-r-chip)] text-[18px] leading-none text-rail-ink-64 transition-colors duration-150 hover:bg-[var(--p-rail-hover)] hover:text-rail-ink focus-visible:outline-white lg:hidden"
+            >
+              <span aria-hidden="true">×</span>
+              <span className="sr-only">Close navigation</span>
+            </button>
+          </div>
         </div>
 
-        <nav aria-label="Restaurant" className="min-h-0 flex-1 overflow-y-auto px-3 pt-1 pb-2">
-          {groups.map((group) => {
-            const hideHeading = group.name === 'Today';
-            return (
-              <div key={group.name} className={hideHeading ? 'mb-2' : 'mb-2 last:mb-0'}>
-                {hideHeading ? (
-                  <span className="sr-only">{group.name}</span>
-                ) : (
-                  <div className="px-3.5 pt-1.5 pb-1">
-                    <span className="text-[10px] font-semibold tracking-[0.18em] text-rail-ink-40 uppercase">
-                      {group.name}
-                    </span>
-                  </div>
-                )}
-                {group.links.map((link) => {
-                  const current = link.key === activeSection;
-                  return (
-                    <Link
-                      key={link.key}
-                      href={link.href}
-                      data-nav={link.key}
-                      data-nav-active={current ? 'true' : undefined}
-                      aria-current={current ? 'page' : undefined}
-                      onClick={() => setOpen(false)}
-                      data-rail-row="true"
+        <nav aria-label="Restaurant" className="min-h-0 flex-1 overflow-y-auto px-3 pt-2.5 pb-2">
+          {groups.map((group) => (
+            <div key={group.name} className="mb-2 last:mb-0">
+              <div className="px-3.5 pt-1.5 pb-1">
+                <span className="text-[10px] font-semibold tracking-[0.18em] text-rail-ink-40 uppercase">
+                  {group.name}
+                </span>
+              </div>
+              {group.links.map((link) => {
+                const current = link.key === activeSection;
+                return (
+                  <Link
+                    key={link.key}
+                    href={link.href}
+                    data-nav={link.key}
+                    data-nav-active={current ? 'true' : undefined}
+                    aria-current={current ? 'page' : undefined}
+                    onClick={() => setOpen(false)}
+                    data-rail-row="true"
+                    className={[
+                      'group relative mb-[2px] flex items-center gap-3 rounded-[12px] px-3.5 py-2 text-[13.5px]',
+                      'transition-[background-color,color,box-shadow,transform] duration-150 ease-[var(--o-ease)] hover:translate-x-[1px] motion-reduce:hover:translate-x-0',
+                      current
+                        ? 'bg-[var(--p-rail-active)] font-semibold text-[var(--p-rail-active-ink)]'
+                        : 'font-medium text-rail-ink-64 hover:bg-[var(--p-rail-hover)] hover:text-rail-ink',
+                    ].join(' ')}
+                  >
+                    <span
+                      aria-hidden="true"
                       className={[
-                        'group relative mb-[2px] flex items-center gap-3 rounded-[12px] px-3.5 py-2 text-[13.5px]',
-                        'transition-[background-color,color,box-shadow,transform] duration-150 ease-[var(--o-ease)] hover:translate-x-[1px] motion-reduce:hover:translate-x-0',
+                        'grid size-[18px] shrink-0 place-items-center transition-colors [&_svg]:size-[18px]',
                         current
-                          ? 'bg-[var(--p-rail-active)] font-semibold text-[var(--p-rail-active-ink)]'
-                          : 'font-medium text-rail-ink-64 hover:bg-[var(--p-rail-hover)] hover:text-rail-ink',
+                          ? 'text-[var(--p-rail-active-ink)]'
+                          : 'text-rail-ink-64 group-hover:text-rail-ink',
                       ].join(' ')}
                     >
-                      <span
-                        aria-hidden="true"
-                        className={[
-                          'grid size-[18px] shrink-0 place-items-center transition-colors [&_svg]:size-[18px]',
-                          current
-                            ? 'text-[var(--p-rail-active-ink)]'
-                            : 'text-rail-ink-64 group-hover:text-rail-ink',
-                        ].join(' ')}
-                      >
-                        {ICONS[link.key]}
-                      </span>
-                      <span className="truncate">{link.label}</span>
-                    </Link>
-                  );
-                })}
-              </div>
-            );
-          })}
+                      {ICONS[link.key]}
+                    </span>
+                    <span className="truncate">{link.label}</span>
+                  </Link>
+                );
+              })}
+            </div>
+          ))}
         </nav>
 
         {/* Account block anchored at the foot of the orange rail: golden crown,
@@ -434,14 +430,19 @@ export function DashboardBar({
             Menu
           </button>
 
-          {/* Left side: crown venue pill (with real multi-outlet switcher when
-              the account holds more than one restaurant) and active section link. */}
-          <div className="flex min-w-0 flex-1 items-center gap-2.5">
+          {/* Left side: unified 36px venue pill (interactive switcher when the
+              account holds multiple outlets) followed by a breadcrumb chevron
+              and the current section link. Matches the 36px height of the
+              search pill, notification bell, and avatar on the right. */}
+          <div className="flex min-w-0 flex-1 items-center gap-2">
             {outlet && outlet.outlets.length > 1 ? (
               <>
-                <div className="dash-venue-pill relative inline-flex min-w-0 items-center gap-2 rounded-full py-1.5 pr-3 pl-3">
-                  <span aria-hidden="true" className="shrink-0 text-[var(--dash-crown)]">
-                    <CrownGlyph size={16} filled />
+                <div className="dash-venue-pill group relative inline-flex h-9 min-w-0 max-w-full items-center rounded-full">
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute left-3 z-10 flex items-center text-[var(--dash-crown)]"
+                  >
+                    <CrownGlyph size={15} filled />
                   </span>
                   <OutletSwitcher
                     outlets={outlet.outlets}
@@ -459,33 +460,36 @@ export function DashboardBar({
                     strokeWidth="2"
                     strokeLinecap="round"
                     strokeLinejoin="round"
-                    className="pointer-events-none absolute right-2.5 text-gink-46"
+                    className="pointer-events-none absolute right-2.5 z-10 text-gink-46 transition-colors duration-150 group-hover:text-gink"
                   >
                     <path d="m6 9 6 6 6-6" />
                   </svg>
                 </div>
                 {activeLink ? (
-                  <Link
-                    href={activeLink.href}
-                    aria-current="page"
-                    className={
-                      activeSection === 'overview'
-                        ? 'sr-only'
-                        : 'hidden min-w-0 truncate text-[13px] font-medium text-gink-64 transition-colors hover:text-gink sm:inline'
-                    }
-                  >
-                    {activeLink.label}
-                  </Link>
+                  <>
+                    {activeSection !== 'overview' ? <BreadcrumbSeparator /> : null}
+                    <Link
+                      href={activeLink.href}
+                      aria-current="page"
+                      className={
+                        activeSection === 'overview'
+                          ? 'sr-only'
+                          : 'hidden min-w-0 truncate rounded-[var(--p-r-chip)] px-1 py-0.5 text-[13px] font-medium tracking-[-0.01em] text-gink-64 transition-colors duration-150 hover:text-gink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--p-accent)] sm:inline'
+                      }
+                    >
+                      {activeLink.label}
+                    </Link>
+                  </>
                 ) : null}
               </>
             ) : activeLink && activeSection === 'overview' ? (
               <Link
                 href={activeLink.href}
                 aria-current="page"
-                className="dash-venue-pill inline-flex min-w-0 max-w-[240px] items-center gap-2 rounded-full px-3.5 py-2 text-[13px] font-semibold tracking-[-0.015em] text-gink transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--p-accent)]"
+                className="dash-venue-pill inline-flex h-9 min-w-0 max-w-[230px] items-center gap-2 rounded-full pr-3.5 pl-3 text-[13px] font-semibold tracking-[-0.015em] text-gink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--p-accent)]"
               >
                 <span aria-hidden="true" className="shrink-0 text-[var(--dash-crown)]">
-                  <CrownGlyph size={16} filled />
+                  <CrownGlyph size={15} filled />
                 </span>
                 <span className="truncate">{activeOutlet?.name ?? activeLink.label}</span>
                 {activeOutlet ? <span className="sr-only"> — {activeLink.label}</span> : null}
@@ -493,21 +497,22 @@ export function DashboardBar({
             ) : (
               <>
                 {activeOutlet ? (
-                  <span className="dash-venue-pill hidden max-w-[210px] shrink-0 items-center gap-2 rounded-full px-3.5 py-1.5 text-[12.5px] font-semibold tracking-[-0.01em] text-gink sm:inline-flex">
+                  <span className="dash-venue-pill hidden h-9 max-w-[230px] shrink-0 items-center gap-2 rounded-full pr-3.5 pl-3 text-[13px] font-semibold tracking-[-0.015em] text-gink sm:inline-flex">
                     <span aria-hidden="true" className="shrink-0 text-[var(--dash-crown)]">
                       <CrownGlyph size={15} filled />
                     </span>
                     <span className="truncate">{activeOutlet.name}</span>
                   </span>
                 ) : null}
+                {activeOutlet && activeLink ? <BreadcrumbSeparator /> : null}
                 {activeLink ? (
                   <Link
                     href={activeLink.href}
                     aria-current="page"
                     className={
                       activeOutlet
-                        ? 'min-w-0 truncate text-[13.5px] font-semibold tracking-[-0.02em] text-gink transition-colors duration-150 hover:text-gink-62 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--p-accent)]'
-                        : 'dash-venue-pill inline-flex min-w-0 max-w-[240px] items-center gap-2 rounded-full px-3.5 py-2 text-[13px] font-semibold tracking-[-0.015em] text-gink transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--p-accent)]'
+                        ? 'min-w-0 truncate rounded-[var(--p-r-chip)] px-1 py-0.5 text-[13px] font-semibold tracking-[-0.01em] text-gink transition-colors duration-150 hover:text-gink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--p-accent)] sm:font-medium sm:text-gink-64'
+                        : 'dash-venue-pill inline-flex h-9 min-w-0 max-w-[230px] items-center gap-2 rounded-full pr-3.5 pl-3 text-[13px] font-semibold tracking-[-0.015em] text-gink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--p-accent)]'
                     }
                   >
                     {!activeOutlet ? (
@@ -521,7 +526,7 @@ export function DashboardBar({
                     <span className="truncate">{activeLink.label}</span>
                   </Link>
                 ) : (
-                  <span className="truncate text-[13.5px] font-semibold tracking-[-0.02em] text-gink">
+                  <span className="truncate text-[13px] font-semibold tracking-[-0.01em] text-gink">
                     Dashboard
                   </span>
                 )}
@@ -571,6 +576,26 @@ function initialsOf(name: string): string {
       .slice(0, 2)
       .map((word) => word[0]?.toUpperCase() ?? '')
       .join('') || 'A'
+  );
+}
+
+/** Decorative breadcrumb chevron between the venue pill and current section label. */
+function BreadcrumbSeparator() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      width="14"
+      height="14"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="hidden shrink-0 text-gink-46 sm:block"
+    >
+      <path d="m9 6 6 6-6 6" />
+    </svg>
   );
 }
 
