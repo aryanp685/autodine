@@ -21,8 +21,20 @@ function siteOrigin(): string {
   return vercel ? `https://${vercel.replace(/\/+$/, '')}` : 'https://autodine.in';
 }
 
+/**
+ * Google Search Console ownership verification, by HTML tag.
+ *
+ * Search Console issues a token per property; pasting it into the
+ * GOOGLE_SITE_VERIFICATION env var (Vercel project settings) publishes the
+ * `<meta name="google-site-verification">` tag on every page, so ownership
+ * can be verified without a code change. Unset in every environment that
+ * has not claimed the property, and the tag is simply absent then.
+ */
+const googleSiteVerification = process.env.GOOGLE_SITE_VERIFICATION?.trim();
+
 export const metadata: Metadata = {
   metadataBase: new URL(siteOrigin()),
+  ...(googleSiteVerification ? { verification: { google: googleSiteVerification } } : {}),
   /**
    * A plain string, not `{ default }`: Next requires a `template` alongside a
    * default, and a template appends the brand a second time ("Pricing · AutoDine

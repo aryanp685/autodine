@@ -10,7 +10,7 @@ import { loadTableAccess } from '@/lib/table-access';
 
 // Not "Order placed": this page also renders the state of a link that could
 // not be opened, and a tab promising an order that is not there is a small lie.
-export const metadata: Metadata = { title: 'Your order · AutoDine' };
+export const metadata: Metadata = { title: 'Your order · AutoDine', robots: { index: false, follow: false } };
 
 // This page is keyed by a guest credential and contains a private bill plus
 // the current kitchen state. Never cache it across order requests; a stale

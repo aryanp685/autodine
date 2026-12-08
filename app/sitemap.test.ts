@@ -26,6 +26,30 @@ describe('sitemap', () => {
     ]);
   });
 
+  it('gives every entry a timestamp, change frequency, and priority', () => {
+    vi.stubEnv('SITE_URL', '');
+    vi.stubEnv('NEXT_PUBLIC_SITE_URL', 'https://autodine.example');
+    const entries = sitemap();
+
+    expect(entries).toHaveLength(5);
+    for (const entry of entries) {
+      expect(entry.lastModified).toBeInstanceOf(Date);
+      expect(Number.isNaN((entry.lastModified as Date).getTime())).toBe(false);
+      expect(entry.changeFrequency).toBeTruthy();
+      expect(entry.priority).toBeGreaterThan(0);
+      expect(entry.priority).toBeLessThanOrEqual(1);
+    }
+    // The homepage outranks the legal pages.
+    expect(entries[0]?.priority).toBe(1);
+    expect(entries[0]?.priority).toBeGreaterThan(entries.at(-1)?.priority ?? 0);
+  });
+
+  it('emits only absolute https URLs', () => {
+    vi.stubEnv('SITE_URL', '');
+    vi.stubEnv('NEXT_PUBLIC_SITE_URL', 'https://autodine.example');
+    for (const entry of sitemap()) expect(entry.url).toMatch(/^https:\/\/[^/\s]+\//);
+  });
+
   it('falls back to the Vercel production host', () => {
     vi.stubEnv('SITE_URL', '');
     vi.stubEnv('NEXT_PUBLIC_SITE_URL', '');

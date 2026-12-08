@@ -1,4 +1,5 @@
 import { siteOrigin } from '@/lib/site-origin';
+import { BRAND_SAME_AS, SITE_DESCRIPTION } from '@/lib/site-contact';
 import type { PublicRestaurantProfile } from '@/lib/db/public-restaurant';
 
 type Props = {
@@ -36,15 +37,38 @@ function jsonLd(value: unknown, nonce: string | null | undefined) {
   );
 }
 
-export default async function StructuredData({ restaurant, nonce }: Props) {
-  const origin = await siteOrigin();
-
-  const organization = {
+/**
+ * The brand's Organization identity: name, what it does, its logo, and its
+ * official profiles (`sameAs`). This is what lets search engines and AI
+ * assistants match autodine.in to the AutoDine brand and summarize it.
+ *
+ * `origin` is the request's absolute origin; without it the URL-bearing
+ * fields are omitted rather than emitted as relative paths, because schema
+ * consumers require absolute URLs.
+ */
+export function organizationJsonLd(origin: string) {
+  return {
     '@context': 'https://schema.org',
     '@type': 'Organization',
     name: 'AutoDine',
+    slogan: 'Scan. Order. Enjoy.',
+    description: SITE_DESCRIPTION,
     ...(origin ? { url: origin } : {}),
+    ...(origin ? { logo: `${origin}/brand/autodine-icon.png` } : {}),
+    sameAs: [...BRAND_SAME_AS],
+    areaServed: { '@type': 'Country', name: 'India' },
+    knowsAbout: [
+      'QR code table ordering',
+      'restaurant management software',
+      'kitchen display systems',
+      'restaurant billing and GST invoicing',
+    ],
   };
+}
+
+export default async function StructuredData({ restaurant, nonce }: Props) {
+  const origin = await siteOrigin();
+  const organization = organizationJsonLd(origin);
 
   const restaurantJsonLd = restaurant
     ? {

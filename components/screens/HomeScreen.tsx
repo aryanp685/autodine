@@ -4,7 +4,7 @@ import { PLANS, capabilitiesFor } from '@/lib/plans';
 import { inr } from '@/lib/demo-data';
 import { SiteMotion } from '@/components/SiteMotion';
 import { SectionRail } from '@/components/marketing/SectionRail';
-import { SITE_CONTACT } from '@/lib/site-contact';
+import { BRAND_SAME_AS, SITE_CONTACT, SITE_DESCRIPTION } from '@/lib/site-contact';
 import { HomeNav } from '@/components/HomeNav';
 import { BrandLockup } from '@/components/BrandMark';
 import { HeroSceneShowcase } from '@/components/marketing/HeroMenuDemo';
@@ -121,6 +121,7 @@ export function Home() {
         <HowItWorksSection />
         <Screens />
         <Pricing />
+        <About />
       </main>
       <Close />
     </div>
@@ -934,6 +935,44 @@ function Pricing() {
   );
 }
 
+/* ---------------------------------------------------------------- about */
+
+/**
+ * The plain-text "what is AutoDine" summary.
+ *
+ * Search engines and AI assistants summarize a site from its readable text,
+ * and the rest of this page is written to persuade, not to define. This
+ * section states the product's exact name, what it does, and who it is for
+ * in plain sentences -- the same SITE_DESCRIPTION the Organization JSON-LD
+ * publishes, so the page and the structured data cannot drift apart.
+ */
+function About() {
+  return (
+    <section id="about" aria-labelledby="about-heading" className="relative bg-ink py-16 sm:py-22 lg:py-26">
+      <div className="relative mx-auto max-w-[1260px] px-4 sm:px-6 lg:px-8">
+        <div className="mx-auto max-w-[46ch] text-center lg:mx-0 lg:text-left">
+          <Eyebrow>About AutoDine</Eyebrow>
+          <h2 id="about-heading" className="display mt-4 text-[clamp(1.9rem,6vw,3.35rem)] leading-[1.06] text-[#172B23] sm:mt-5" data-reveal>
+            What AutoDine <em className="font-normal italic text-brass">is.</em>
+          </h2>
+          <div data-rule className="rule-draw mx-auto mt-5 h-px w-16 sm:mt-6 lg:mx-0" aria-hidden="true" />
+        </div>
+
+        <div className="mx-auto mt-8 max-w-[62ch] space-y-4 text-[15px] leading-[1.65] text-[#42524A] sm:mt-10 sm:text-[16px] lg:mx-0">
+          <p>{SITE_DESCRIPTION}</p>
+          <p>
+            AutoDine is built for restaurants and cafés across India that serve
+            guests at the table. Guests order from their phone without
+            downloading an app and pay at the counter; staff handle orders,
+            the kitchen board, and billing from one mobile-first dashboard. It
+            starts with a {TRIAL_DAYS}-day free trial.
+          </p>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 /* ---------------------------------------------------------------- close */
 
 function Close() {
@@ -976,6 +1015,19 @@ function Close() {
               <a href={`mailto:${SITE_CONTACT.email}`} className="break-all rounded-sm underline decoration-[#C9B79C] underline-offset-2 transition-colors hover:text-brass-strong focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brass sm:break-normal">
                 {SITE_CONTACT.email}
               </a>
+              {BRAND_SAME_AS.map((url) => (
+                <span key={url}>
+                  {' · '}
+                  <a
+                    href={url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="rounded-sm underline decoration-[#C9B79C] underline-offset-2 transition-colors hover:text-brass-strong focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brass"
+                  >
+                    {new URL(url).hostname.replace(/^www\./, '')}
+                  </a>
+                </span>
+              ))}
             </p>
           </div>
 

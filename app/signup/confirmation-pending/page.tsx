@@ -3,7 +3,7 @@ import { cookies } from 'next/headers';
 import { SignupConfirmationPendingScreen } from '@/components/screens/SignupConfirmationPendingScreen';
 import { normalizeAuthEmail, PENDING_SIGNUP_EMAIL_COOKIE } from '@/lib/signup-confirmation';
 
-export const metadata: Metadata = { title: 'Confirm your email · AutoDine' };
+export const metadata: Metadata = { title: 'Confirm your email · AutoDine', robots: { index: false, follow: false } };
 
 export default async function SignupConfirmationPendingPage({
   searchParams,

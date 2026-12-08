@@ -20,7 +20,7 @@ import {
   throttleNotice,
 } from '@/lib/scan-outcome';
 
-export const metadata: Metadata = { title: 'Order · AutoDine' };
+export const metadata: Metadata = { title: 'Order · AutoDine', robots: { index: false, follow: false } };
 
 /**
  * ?s=<slug> picks the restaurant.
