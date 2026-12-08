@@ -108,8 +108,15 @@ export async function recordAnnouncements(
   await page.addInitScript((utteranceDurationMs) => {
     const spoken: string[] = [];
     const started: string[] = [];
-    (window as unknown as { __spoken: string[]; __spokenStarts: string[] }).__spoken = spoken;
-    (window as unknown as { __spoken: string[]; __spokenStarts: string[] }).__spokenStarts = started;
+    const startTimes: number[] = [];
+    const recorder = window as unknown as {
+      __spoken: string[];
+      __spokenStarts: string[];
+      __spokenStartTimes: number[];
+    };
+    recorder.__spoken = spoken;
+    recorder.__spokenStarts = started;
+    recorder.__spokenStartTimes = startTimes;
 
     class FakeUtterance {
       text: string;
@@ -146,6 +153,7 @@ export async function recordAnnouncements(
           synthesis.speaking = false;
           if (utterance?.onstart) {
             started.push(String(utterance.text ?? ''));
+            startTimes.push(Date.now());
             utterance.onstart();
           }
           utterance?.onend?.();
@@ -203,6 +211,11 @@ export async function announcementCount(page: Page): Promise<number> {
 /** How many utterances have reached the browser's actual `onstart` callback. */
 export async function announcementStartCount(page: Page): Promise<number> {
   return page.evaluate(() => ((window as unknown as { __spokenStarts?: string[] }).__spokenStarts ?? []).length);
+}
+
+/** Wall-clock timestamps recorded synchronously at synthetic speech onstart. */
+export async function announcementStartTimes(page: Page): Promise<number[]> {
+  return page.evaluate(() => [...((window as unknown as { __spokenStartTimes?: number[] }).__spokenStartTimes ?? [])]);
 }
 
 /** Parse "₹1,247" into 1247. */
