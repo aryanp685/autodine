@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation';
 import { getStaffContextDetailed } from '@/lib/db/staff';
 import { homeForRole } from '@/lib/db/team';
 import { googleAccountName } from '@/lib/google-auth';
-import { createSupabaseServerClient } from '@/lib/supabase/server';
+import { createSupabaseServerClient, getSessionUser } from '@/lib/supabase/server';
 import { CompleteSignupScreen } from '@/components/screens/CompleteSignupScreen';
 
 export const metadata: Metadata = { title: 'Finish setting up · AutoDine' };
@@ -29,9 +29,7 @@ export default async function CompleteSignupPage({
     redirect('/login?error=Sign-in%20is%20not%20available%20yet%3A%20the%20database%20is%20not%20connected.');
   }
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getSessionUser(supabase);
   if (!user) redirect('/login');
 
   const staff = await getStaffContextDetailed();

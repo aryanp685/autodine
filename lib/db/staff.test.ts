@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   createSupabaseServerClient: vi.fn(),
+  getSessionUser: vi.fn(),
   cookies: vi.fn(),
 }));
 
@@ -9,6 +10,7 @@ vi.mock('next/headers', () => ({ cookies: mocks.cookies }));
 vi.mock('@/lib/supabase/env', () => ({ isSupabaseConfigured: true }));
 vi.mock('@/lib/supabase/server', () => ({
   createSupabaseServerClient: mocks.createSupabaseServerClient,
+  getSessionUser: mocks.getSessionUser,
 }));
 
 import { getStaffContextDetailed } from './staff';
@@ -53,11 +55,13 @@ function configure(role: 'owner' | 'manager' | 'cashier' | 'kitchen') {
     rpc: vi.fn(async () => ({ data: accessPayload, error: null })),
   };
   mocks.createSupabaseServerClient.mockResolvedValue(supabase);
+  mocks.getSessionUser.mockResolvedValue({ id: 'staff-1' });
   mocks.cookies.mockResolvedValue({ get: () => undefined });
 }
 
 beforeEach(() => {
   mocks.createSupabaseServerClient.mockReset();
+  mocks.getSessionUser.mockReset();
   mocks.cookies.mockReset();
 });
 

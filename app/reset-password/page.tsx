@@ -2,7 +2,7 @@ import { cookies } from 'next/headers';
 import type { Metadata } from 'next';
 import { ResetPasswordScreen } from '@/components/screens/ResetPasswordScreen';
 import { RECOVERY_COOKIE } from '@/lib/password';
-import { createSupabaseServerClient } from '@/lib/supabase/server';
+import { createSupabaseServerClient, getSessionUser } from '@/lib/supabase/server';
 
 export const metadata: Metadata = { title: 'Choose a new password · AutoDine' };
 
@@ -21,7 +21,7 @@ export default async function ResetPasswordPage({
   const { error } = await searchParams;
 
   const supabase = await createSupabaseServerClient();
-  const user = supabase ? (await supabase.auth.getUser()).data.user : null;
+  const user = supabase ? await getSessionUser(supabase) : null;
 
   // Both halves are needed: a session AND the fifteen-minute permission that
   // only a recovery link leaves behind. Without the second, anybody who is

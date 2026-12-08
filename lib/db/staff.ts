@@ -39,7 +39,7 @@ import { cookies } from 'next/headers';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { OUTLET_COOKIE, pickOutlet, type OutletOption } from '@/lib/outlets';
 import { isSupabaseConfigured } from '@/lib/supabase/env';
-import { createSupabaseServerClient } from '@/lib/supabase/server';
+import { createSupabaseServerClient, getSessionUser } from '@/lib/supabase/server';
 import type { Database, MemberRole } from './database';
 import type { RestaurantAccess, RestaurantEntitlement } from '@/lib/access';
 import { normalizeOperatingMode, type OperatingMode } from '@/lib/operating-mode';
@@ -144,9 +144,7 @@ export async function getStaffContextDetailed(): Promise<StaffContextResult> {
   const supabase = await createSupabaseServerClient();
   if (!supabase) return { ok: false, reason: 'unconfigured' };
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getSessionUser(supabase);
   if (!user) return { ok: false, reason: 'signed-out' };
 
   type MembershipRow = {
