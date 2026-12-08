@@ -61,6 +61,29 @@ describe('createDualSpeech — fallback policy', () => {
     expect(onEnd).toHaveBeenCalledWith(completed);
   });
 
+  it('reports the first real speech start once across a server-to-browser fallback', () => {
+    const server = fakeEngine({
+      speak: (_text: string, onEnd: (outcome: SpeechOutcome) => void, onStart?: () => void) => {
+        onStart?.();
+        onEnd(failed);
+      },
+    });
+    const browser = fakeEngine({
+      speak: (_text: string, onEnd: (outcome: SpeechOutcome) => void, onStart?: () => void) => {
+        onStart?.();
+        onEnd(completed);
+      },
+    });
+    const dual = createDualSpeech(server, browser);
+    const onStart = vi.fn();
+
+    dual.speak('नया ऑर्डर', vi.fn(), onStart);
+
+    expect(server.speak).toHaveBeenCalledTimes(1);
+    expect(browser.speak).toHaveBeenCalledTimes(1);
+    expect(onStart).toHaveBeenCalledTimes(1);
+  });
+
   it('falls back to the browser on a server FAILURE and latches for the session', () => {
     const server = fakeEngine({
       speak: (_text: string, onEnd: (outcome: SpeechOutcome) => void) => onEnd(failed),

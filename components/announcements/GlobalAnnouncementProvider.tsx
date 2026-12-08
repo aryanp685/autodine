@@ -97,6 +97,10 @@ export type AnnouncementContextValue = {
   /** Settings */
   settings: AnnouncementSettings;
   setSettings: (next: Partial<AnnouncementSettings>) => void;
+  /** Order ids whose kitchen voice announcement has finished successfully. */
+  completedOrderIds: string[];
+  /** Queue key currently being spoken, e.g. `order:<uuid>`. */
+  activeAnnouncementId: string | null;
   /** Voice state */
   voiceAvailable: boolean;
   voiceName: string | null;
@@ -258,11 +262,24 @@ export function GlobalAnnouncementProvider({
   const [openWaiterCallIds, setOpenWaiterCallIds] = useState<string[]>([]);
   const [resolvingCallIds, setResolvingCallIds] = useState<Record<string, boolean>>({});
   const [pendingVoiceCount, setPendingVoiceCount] = useState(0);
+  const [completedOrderIds, setCompletedOrderIds] = useState<string[]>([]);
+  const completedOrderIdsRef = useRef<Set<string>>(new Set());
+  const [activeAnnouncementId, setActiveAnnouncementId] = useState<string | null>(null);
+
+  const markOrderAnnouncementCompleted = useCallback((orderId: string) => {
+    if (!orderId || completedOrderIdsRef.current.has(orderId)) return;
+    const next = [...completedOrderIdsRef.current, orderId].slice(-MAX_NOTIFICATIONS);
+    completedOrderIdsRef.current = new Set(next);
+    setCompletedOrderIds(next);
+  }, []);
 
   useEffect(() => {
     setNotifications(readNotifications(restaurantId));
     setOpenWaiterCallIds([]);
     setResolvingCallIds({});
+    completedOrderIdsRef.current = new Set();
+    setCompletedOrderIds([]);
+    setActiveAnnouncementId(null);
   }, [restaurantId]);
 
   const addToInbox = useCallback(
@@ -373,6 +390,7 @@ export function GlobalAnnouncementProvider({
   const spokenEventKeysRef = useRef<Set<string>>(new Set());
   const eventAtByVoiceKeyRef = useRef<Map<string, string>>(new Map());
   const eventByVoiceKeyRef = useRef<Map<string, AnnouncementEvent>>(new Map());
+  const serverClockOffsetMsRef = useRef(0);
   const pendingVoiceRef = useRef<PendingVoiceEntry[]>([]);
   const capabilitiesRef = useRef<AnnouncementCapabilities>({
     canClaimOrders: true,
@@ -465,17 +483,18 @@ export function GlobalAnnouncementProvider({
       eventAtByVoiceKeyRef.current.set(voiceKey, event.eventAt);
       eventByVoiceKeyRef.current.set(voiceKey, event);
 
-      const latency = measureLatencyMs(event.eventAt, Date.now());
-      if (latency > 0) {
-        console.log(`[announcement] event-to-notification: ${latency}ms for ${voiceKey}`);
-        if (latency > 10000) {
-          console.warn(`[announcement] high notification latency: ${latency}ms for ${voiceKey}`);
+      const claimLatency = measureLatencyMs(event.eventAt, Date.now() + serverClockOffsetMsRef.current);
+      if (claimLatency >= 0) {
+        console.log(`[announcement] event-to-speaker-claim: ${claimLatency}ms for ${voiceKey}`);
+        if (claimLatency > 10000) {
+          console.warn(`[announcement] high event-to-speaker-claim latency: ${claimLatency}ms for ${voiceKey}`);
         }
       }
 
       const pushResult = queue.push(voiceKey, voiceText, 'order');
       if (pushResult !== 'queued') {
         spokenEventKeysRef.current.delete(voiceKey);
+        eventAtByVoiceKeyRef.current.delete(voiceKey);
         eventByVoiceKeyRef.current.delete(voiceKey);
       }
     },
@@ -573,7 +592,7 @@ export function GlobalAnnouncementProvider({
 
     const queue = createAnnounceQueue(
       {
-        speak(text, onEnd) {
+        speak(text, onEnd, onStart) {
           const engine = speechRef.current;
           const s = settingsRef.current;
           if (!s.soundOn) {
@@ -585,7 +604,7 @@ export function GlobalAnnouncementProvider({
             return;
           }
           try {
-            engine.speak(text, onEnd);
+            engine.speak(text, onEnd, onStart);
           } catch (err) {
             onEnd({
               status: 'failed',
@@ -599,15 +618,29 @@ export function GlobalAnnouncementProvider({
       {
         onBegin(entry) {
           setSpeaking(true);
+          setActiveAnnouncementId(entry.key);
           setLastAnnouncement(entry.text);
+        },
+        onStart(entry) {
+          const eventAt = eventAtByVoiceKeyRef.current.get(entry.key);
+          if (!eventAt) return;
+          const audioStartLatency = measureLatencyMs(eventAt, Date.now() + serverClockOffsetMsRef.current);
+          if (audioStartLatency >= 0) {
+            console.log(`[announcement] event-to-audio-start: ${audioStartLatency}ms for ${entry.key}`);
+            if (audioStartLatency > 10000) {
+              console.warn(`[announcement] high event-to-audio-start latency: ${audioStartLatency}ms for ${entry.key}`);
+            }
+          }
         },
         onResult(entry, outcome) {
           const eventAt = eventAtByVoiceKeyRef.current.get(entry.key);
           if (eventAt) {
-            const audioLatency = measureLatencyMs(eventAt, Date.now());
-            if (audioLatency >= 0) {
-              console.log(`[announcement] event-to-audio: ${audioLatency}ms for ${entry.key} status=${outcome.status}`);
-              if (audioLatency > 10000) console.warn(`[announcement] high audio latency: ${audioLatency}ms for ${entry.key}`);
+            const outcomeLatency = measureLatencyMs(eventAt, Date.now() + serverClockOffsetMsRef.current);
+            if (outcomeLatency >= 0) {
+              console.log(`[announcement] event-to-speech-outcome: ${outcomeLatency}ms for ${entry.key} status=${outcome.status}`);
+              if (outcomeLatency > 10000) {
+                console.warn(`[announcement] high event-to-speech-outcome latency: ${outcomeLatency}ms for ${entry.key}`);
+              }
             }
             eventAtByVoiceKeyRef.current.delete(entry.key);
           }
@@ -625,6 +658,7 @@ export function GlobalAnnouncementProvider({
               setGestured(true);
             }
             if (orderId) {
+              markOrderAnnouncementCompleted(orderId);
               void recordKitchenAnnouncementResultAction({
                 orderId,
                 status: 'announced',
@@ -664,6 +698,7 @@ export function GlobalAnnouncementProvider({
         },
         onIdle() {
           setSpeaking(false);
+          setActiveAnnouncementId(null);
         },
       },
     );
@@ -677,7 +712,7 @@ export function GlobalAnnouncementProvider({
       speechRef.current = null;
       queueRef.current = null;
     };
-  }, [restaurantId, isStaffRoute, queuePendingVoice]);
+  }, [restaurantId, isStaffRoute, queuePendingVoice, markOrderAnnouncementCompleted]);
 
   // React to settings changes: update engine
   useEffect(() => {
@@ -755,12 +790,8 @@ export function GlobalAnnouncementProvider({
     let inFlight = false;
     let pollTimer: ReturnType<typeof setInterval> | null = null;
 
-    const deliverEvents = async (
-      toDeliver: AnnouncementEvent[],
-      options: { speakOrders?: boolean } = {},
-    ) => {
+    const deliverEvents = async (toDeliver: AnnouncementEvent[]) => {
       if (toDeliver.length === 0) return;
-      const speakOrders = options.speakOrders ?? true;
 
       // Reserve unseen in seen-set BEFORE async claim attempts
       const reservedSeen = updateSeenWithEvents(seenRef.current, toDeliver);
@@ -782,6 +813,13 @@ export function GlobalAnnouncementProvider({
       for (const event of toDeliver) {
         const notification = eventToNotification(event, lang, receivedAt);
         if (!notificationIdsRef.current.has(notification.id)) {
+          const deliveryLatency = measureLatencyMs(event.eventAt, Date.now() + serverClockOffsetMsRef.current);
+          if (deliveryLatency >= 0) {
+            console.log(`[announcement] event-to-notification: ${deliveryLatency}ms for ${notification.id}`);
+            if (deliveryLatency > 10000) {
+              console.warn(`[announcement] high event-to-notification latency: ${deliveryLatency}ms for ${notification.id}`);
+            }
+          }
           notificationIdsRef.current.add(notification.id);
           notificationsToAdd.push(notification);
         }
@@ -797,7 +835,6 @@ export function GlobalAnnouncementProvider({
       // Trigger voice announcements sequentially to preserve order & claim election
       for (const event of toDeliver) {
         if (stopped) return;
-        if (event.kind === 'order' && !speakOrders) continue;
         await claimAndSpeak(event, {
           onClaimError: () => releaseReservation(event),
         });
@@ -809,11 +846,31 @@ export function GlobalAnnouncementProvider({
       inFlight = true;
 
       try {
+        const requestStartedAtMs = Date.now();
+        const requestStartedMonotonicMs = typeof performance === 'undefined'
+          ? requestStartedAtMs
+          : performance.now();
         const res = await fetch('/api/staff/announcement-events', {
           headers: { 'Cache-Control': 'no-store' },
         });
         if (!res.ok) return;
         const data = (await res.json()) as AnnouncementEventsResponse;
+        const responseReceivedAtMs = Date.now();
+        const responseReceivedMonotonicMs = typeof performance === 'undefined'
+          ? responseReceivedAtMs
+          : performance.now();
+        const serverTimeMs = Date.parse(data.serverTime);
+        const serverRequestAtMs = Date.parse(data.requestAt);
+        if (Number.isFinite(serverTimeMs)) {
+          const roundTripMs = Math.max(0, responseReceivedMonotonicMs - requestStartedMonotonicMs);
+          const serverProcessingMs = Number.isFinite(serverRequestAtMs)
+            ? Math.max(0, serverTimeMs - serverRequestAtMs)
+            : 0;
+          const estimatedNetworkRoundTripMs = Math.max(0, roundTripMs - serverProcessingMs);
+          // Calibrate away kitchen-tablet clock drift before comparing the
+          // database's placed_at timestamp with client-side speech callbacks.
+          serverClockOffsetMsRef.current = serverTimeMs + estimatedNetworkRoundTripMs / 2 - responseReceivedAtMs;
+        }
 
         if (stopped) return;
         if (data.restaurantId !== restaurantId) return;
@@ -834,6 +891,16 @@ export function GlobalAnnouncementProvider({
 
         const events = data.events ?? [];
 
+        // The kitchen speaker records completion on the tenant-scoped order
+        // row. Other staff screens see that narrow status in this feed and can
+        // retire the matching banner without publishing raw order rows. Delay
+        // retirement until after this poll has delivered its own new banner.
+        const completedInFeed = events
+          .filter((event): event is Extract<AnnouncementEvent, { kind: 'order' }> =>
+            event.kind === 'order' && event.announcementStatus === 'announced',
+          )
+          .map((event) => event.orderId);
+
         // First load: silence historical backlog to prevent flooding on mount,
         // while still alerting on brand-new unannounced events (<90s old).
         if (!primedRef.current) {
@@ -848,17 +915,19 @@ export function GlobalAnnouncementProvider({
             writeSeen(restaurantId, nextSeen);
           }
           if (fresh.length > 0) {
-            // Surface visual top banners for brand-new unannounced events (<90s old)
-            // and speak pending waiter calls immediately, while keeping pre-existing
-            // orders silent on initial board load so opening /kitchen never replays old tickets.
-            await deliverEvents(fresh, { speakOrders: false });
+            // Fresh, still-unannounced orders are safe to speak on the first
+            // poll: the database claim elects one kitchen speaker across
+            // devices. Historical and already-announced orders were split out
+            // above, so opening a staff screen cannot replay old tickets.
+            await deliverEvents(fresh);
           }
+          for (const orderId of completedInFeed) markOrderAnnouncementCompleted(orderId);
           return;
         }
 
         const unseen = filterUnseenEvents(events, seenRef.current);
-        if (unseen.length === 0) return;
-        await deliverEvents(unseen);
+        if (unseen.length > 0) await deliverEvents(unseen);
+        for (const orderId of completedInFeed) markOrderAnnouncementCompleted(orderId);
       } catch {
         // Network error — polling continues on the next tick
       } finally {
@@ -883,7 +952,7 @@ export function GlobalAnnouncementProvider({
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('focus', onVisible);
     };
-  }, [restaurantId, isStaffRoute, addToInbox, claimAndSpeak]);
+  }, [restaurantId, isStaffRoute, addToInbox, claimAndSpeak, markOrderAnnouncementCompleted]);
 
   const value = useMemo<AnnouncementContextValue>(
     () => ({
@@ -897,6 +966,8 @@ export function GlobalAnnouncementProvider({
       resolvingCallIds,
       openWaiterCallIds,
       pendingVoiceCount,
+      completedOrderIds,
+      activeAnnouncementId,
       settings,
       setSettings,
       voiceAvailable,
@@ -921,6 +992,8 @@ export function GlobalAnnouncementProvider({
       resolvingCallIds,
       openWaiterCallIds,
       pendingVoiceCount,
+      completedOrderIds,
+      activeAnnouncementId,
       settings,
       setSettings,
       voiceAvailable,

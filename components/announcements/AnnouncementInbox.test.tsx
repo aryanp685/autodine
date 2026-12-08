@@ -10,6 +10,8 @@ const mockState = vi.hoisted(() => ({
   voiceAvailable: true,
   gestured: true,
   pendingVoiceCount: 0,
+  completedOrderIds: [] as string[],
+  activeAnnouncementId: null as string | null,
   resolvingCallIds: {} as Record<string, boolean>,
   resolveWaiterCall: vi.fn<(callId: string) => Promise<{ ok: boolean; error?: string }>>(),
   enableSound: vi.fn(),
@@ -36,6 +38,8 @@ vi.mock('./GlobalAnnouncementProvider', () => ({
     speaking: false,
     gestured: mockState.gestured,
     pendingVoiceCount: mockState.pendingVoiceCount,
+    completedOrderIds: mockState.completedOrderIds,
+    activeAnnouncementId: mockState.activeAnnouncementId,
     openWaiterCallIds: [],
     resolvingCallIds: mockState.resolvingCallIds,
     resolveWaiterCall: mockState.resolveWaiterCall,
@@ -101,6 +105,8 @@ describe('AnnouncementToasts — top banner & regression fixes', () => {
     mockState.voiceAvailable = true;
     mockState.gestured = true;
     mockState.pendingVoiceCount = 0;
+    mockState.completedOrderIds = [];
+    mockState.activeAnnouncementId = null;
     mockState.resolvingCallIds = {};
     mockState.resolveWaiterCall.mockReset().mockResolvedValue({ ok: true });
     mockState.enableSound.mockReset();
@@ -127,6 +133,8 @@ describe('AnnouncementToasts — top banner & regression fixes', () => {
     expect(stack?.className).toContain('top-3');
     expect(stack?.className).not.toContain('bottom-5');
     expect(stack?.className).toContain('print:hidden');
+    expect(stack?.className).toContain('overflow-y-auto');
+    expect(stack?.className).toContain('max-h-[calc(100dvh-3rem)]');
 
     const toast = container.querySelector('[data-announcement-toast="order:ord-1"]');
     expect(toast).not.toBeNull();
@@ -143,6 +151,47 @@ describe('AnnouncementToasts — top banner & regression fixes', () => {
     expect(toast?.textContent).toContain('Less spicy, no onion');
     // Must NOT truncate order menu with line-clamp-2
     expect(toast?.innerHTML).not.toContain('line-clamp-2');
+  });
+
+  it('keeps an order banner beyond 15 seconds and removes it only after speech completes', () => {
+    act(() => root.render(<AnnouncementToasts />));
+
+    const arrival = new Date('2026-12-04T12:00:03.000Z').toISOString();
+    mockState.notifications = [makeOrder('speech-bound', arrival)];
+    act(() => root.render(<AnnouncementToasts />));
+
+    mockState.activeAnnouncementId = 'order:speech-bound';
+    act(() => root.render(<AnnouncementToasts />));
+    expect(container.querySelector('[data-announcement-progress="active"]')?.textContent).toBe('Announcement in progress');
+
+    act(() => vi.advanceTimersByTime(16_000));
+    expect(container.querySelector('[data-announcement-toast="order:speech-bound"]')).not.toBeNull();
+
+    mockState.completedOrderIds = ['speech-bound'];
+    act(() => root.render(<AnnouncementToasts />));
+    expect(container.querySelector('[data-announcement-toast="order:speech-bound"]')).toBeNull();
+  });
+
+  it('keeps every order banner in a burst visible until that order completes', () => {
+    act(() => root.render(<AnnouncementToasts />));
+
+    const arrival = new Date('2026-12-04T12:00:03.000Z').toISOString();
+    mockState.notifications = ['burst-1', 'burst-2', 'burst-3', 'burst-4'].map((id) => makeOrder(id, arrival));
+    act(() => root.render(<AnnouncementToasts />));
+
+    for (const id of ['burst-1', 'burst-2', 'burst-3', 'burst-4']) {
+      expect(container.querySelector(`[data-announcement-toast="order:${id}"]`)).not.toBeNull();
+    }
+
+    act(() => vi.advanceTimersByTime(16_000));
+    expect(container.querySelectorAll('[data-announcement-kind="order"]')).toHaveLength(4);
+
+    mockState.completedOrderIds = ['burst-1', 'burst-4'];
+    act(() => root.render(<AnnouncementToasts />));
+    expect(container.querySelector('[data-announcement-toast="order:burst-1"]')).toBeNull();
+    expect(container.querySelector('[data-announcement-toast="order:burst-4"]')).toBeNull();
+    expect(container.querySelector('[data-announcement-toast="order:burst-2"]')).not.toBeNull();
+    expect(container.querySelector('[data-announcement-toast="order:burst-3"]')).not.toBeNull();
   });
 
   it('continues popping new banners even after the inbox reaches the 50-item cap', () => {

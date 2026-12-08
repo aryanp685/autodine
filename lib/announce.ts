@@ -41,7 +41,7 @@ import type { SpeechOutcome } from './speech';
 
 export type Speaker = {
   /** Calls back once, and distinguishes completed speech from an error. */
-  speak(text: string, onEnd: (outcome: SpeechOutcome) => void): void;
+  speak(text: string, onEnd: (outcome: SpeechOutcome) => void, onStart?: () => void): void;
 };
 
 export type AnnouncePriority = 'order' | 'info';
@@ -75,6 +75,7 @@ export const MAX_PENDING = 20;
 
 export type QueueHooks = {
   onBegin?: (entry: QueuedAnnouncement) => void;
+  onStart?: (entry: QueuedAnnouncement) => void;
   onResult?: (entry: QueuedAnnouncement, outcome: SpeechOutcome) => void;
   onIdle?: () => void;
 };
@@ -117,7 +118,13 @@ export function createAnnounceQueue(speaker: Speaker, hooks: QueueHooks = {}): A
 
     try { hooks.onBegin?.(next); } catch { /* keep the speaker independent */ }
     try {
-      speaker.speak(next.text, (outcome) => finish(next, outcome));
+      speaker.speak(
+        next.text,
+        (outcome) => finish(next, outcome),
+        () => {
+          try { hooks.onStart?.(next); } catch { /* observers cannot wedge speech */ }
+        },
+      );
     } catch (error) {
       finish(next, {
         status: 'failed',

@@ -65,23 +65,24 @@ export async function GET(_request: NextRequest) {
   }
 
   const { supabase, restaurantId, role } = staff.context;
-  const serverTime = new Date().toISOString();
   const nowMs = Date.now();
   const cutoff = new Date(nowMs - RECENT_WINDOW_HOURS * 60 * 60 * 1000).toISOString();
 
   try {
-    // Fetch recent non-cancelled orders within window (with durable status for fresh-on-load check)
-    const { data: orders, error: ordersError } = await supabase
-      .from('orders')
-      .select('id, code, table_id, customer_note, prep_status, placed_at, hold_required, confirmed_at, kitchen_announcement_status')
-      .eq('restaurant_id', restaurantId)
-      .neq('prep_status', 'cancelled')
-      .gte('placed_at', cutoff)
-      .order('placed_at', { ascending: true });
+    const readRecentOrders = async (): Promise<OrderRow[]> => {
+      // Fetch recent non-cancelled orders with durable announcement status for
+      // first-load dedupe and cross-device completion handling.
+      const { data: orders, error: ordersError } = await supabase
+        .from('orders')
+        .select('id, code, table_id, customer_note, prep_status, placed_at, hold_required, confirmed_at, kitchen_announcement_status')
+        .eq('restaurant_id', restaurantId)
+        .neq('prep_status', 'cancelled')
+        .gte('placed_at', cutoff)
+        .order('placed_at', { ascending: true });
 
-    // Graceful fallback if an older database schema lacks optional columns
-    let orderRows: OrderRow[] = [];
-    if (ordersError) {
+      if (!ordersError && orders) return orders as OrderRow[];
+
+      // Graceful fallback if an older database schema lacks optional columns.
       const fallback = await supabase
         .from('orders')
         .select('id, code, table_id, customer_note, prep_status, placed_at, hold_required, confirmed_at')
@@ -89,92 +90,102 @@ export async function GET(_request: NextRequest) {
         .neq('prep_status', 'cancelled')
         .gte('placed_at', cutoff)
         .order('placed_at', { ascending: true });
-      if (!fallback.error && fallback.data) {
-        orderRows = fallback.data as OrderRow[];
-      } else {
-        const minimal = await supabase
-          .from('orders')
-          .select('id, code, table_id, customer_note, prep_status, placed_at')
-          .eq('restaurant_id', restaurantId)
-          .neq('prep_status', 'cancelled')
-          .gte('placed_at', cutoff)
-          .order('placed_at', { ascending: true });
-        if (!minimal.error && minimal.data) {
-          orderRows = minimal.data as OrderRow[];
-        }
-      }
-    } else if (orders) {
-      orderRows = orders as OrderRow[];
-    }
+      if (!fallback.error && fallback.data) return fallback.data as OrderRow[];
 
+      const minimal = await supabase
+        .from('orders')
+        .select('id, code, table_id, customer_note, prep_status, placed_at')
+        .eq('restaurant_id', restaurantId)
+        .neq('prep_status', 'cancelled')
+        .gte('placed_at', cutoff)
+        .order('placed_at', { ascending: true });
+      return !minimal.error && minimal.data ? minimal.data as OrderRow[] : [];
+    };
+
+    const readWaiterCalls = async (): Promise<WaiterCallRow[]> => {
+      // Keep this query concurrent with the order feed: a waiter call should
+      // not wait behind order-item and pronunciation lookups.
+      const { data: waiterCalls, error: waiterError } = await supabase
+        .from('table_waiter_calls')
+        .select('id, table_label_snapshot, created_at, announcement_status, announcement_claimed_at, ring_count, last_called_at')
+        .eq('restaurant_id', restaurantId)
+        .eq('status', 'open')
+        .order('created_at', { ascending: true });
+
+      if (!waiterError) return (waiterCalls ?? []) as WaiterCallRow[];
+
+      const fallback = await supabase
+        .from('table_waiter_calls')
+        .select('id, table_label_snapshot, created_at, announcement_status, announcement_claimed_at')
+        .eq('restaurant_id', restaurantId)
+        .eq('status', 'open')
+        .order('created_at', { ascending: true });
+      return !fallback.error && fallback.data ? fallback.data as WaiterCallRow[] : [];
+    };
+
+    const [orderRows, waiterRows] = await Promise.all([readRecentOrders(), readWaiterCalls()]);
     const events: AnnouncementEvent[] = [];
 
     if (orderRows.length > 0) {
       const tableIds = [...new Set(orderRows.map((r) => r.table_id).filter(Boolean) as string[])];
       const orderIds = orderRows.map((r) => r.id);
 
-      const tableLabelById = new Map<string, string>();
-      if (tableIds.length > 0) {
-        const { data: tables } = await supabase
-          .from('dining_tables')
-          .select('id, label')
-          .in('id', tableIds);
-        if (tables) {
-          for (const t of tables as { id: string; label: string }[]) {
-            tableLabelById.set(t.id, t.label);
-          }
-        }
-      }
-
-      const itemsByOrderId = new Map<string, { qty: number; name: string; detail?: string; spoken?: string | null }[]>();
-      if (orderIds.length > 0) {
-        const { data: orderItems } = await supabase
+      // These two reads are independent once the order ids are known. Run them
+      // together so voice/text delivery does not wait on serial database trips.
+      const [tablesResult, orderItemsResult] = await Promise.all([
+        tableIds.length > 0
+          ? supabase.from('dining_tables').select('id, label').in('id', tableIds)
+          : Promise.resolve({ data: [] as { id: string; label: string }[] }),
+        supabase
           .from('order_items')
           .select('order_id, qty, name_snapshot, variant_snapshot, addons_snapshot, is_veg, item_id')
           .in('order_id', orderIds)
-          .order('sort_order', { ascending: true });
+          .order('sort_order', { ascending: true }),
+      ]);
 
-        const itemIds = Array.from(
-          new Set((orderItems ?? []).map((r) => (r as { item_id: string | null }).item_id).filter(Boolean) as string[]),
-        );
-        const spokenByItemId = new Map<string, string>();
-        if (itemIds.length > 0) {
-          const { data: spokenRows } = await supabase.from('items').select('id, spoken_name').in('id', itemIds);
-          for (const row of (spokenRows as { id: string; spoken_name: string | null }[] | null) ?? []) {
-            if (row.spoken_name) spokenByItemId.set(row.id, row.spoken_name);
+      const tableLabelById = new Map<string, string>();
+      for (const table of (tablesResult.data ?? []) as { id: string; label: string }[]) {
+        tableLabelById.set(table.id, table.label);
+      }
+
+      const orderItems = (orderItemsResult.data ?? []) as {
+        order_id: string;
+        qty: number;
+        name_snapshot: string;
+        variant_snapshot: string | null;
+        addons_snapshot: unknown;
+        item_id: string | null;
+      }[];
+      const itemIds = Array.from(new Set(orderItems.map((row) => row.item_id).filter(Boolean) as string[]));
+      const spokenRows = itemIds.length > 0
+        ? (await supabase.from('items').select('id, spoken_name').in('id', itemIds)).data
+        : [];
+      const spokenByItemId = new Map<string, string>();
+      for (const row of (spokenRows as { id: string; spoken_name: string | null }[] | null) ?? []) {
+        if (row.spoken_name) spokenByItemId.set(row.id, row.spoken_name);
+      }
+
+      const itemsByOrderId = new Map<string, { qty: number; name: string; detail?: string; spoken?: string | null }[]>();
+      for (const item of orderItems) {
+        const list = itemsByOrderId.get(item.order_id) ?? [];
+        const variant = item.variant_snapshot?.trim() || '';
+        const addons = Array.isArray(item.addons_snapshot) ? (item.addons_snapshot as unknown[]) : [];
+        const detailParts: string[] = [];
+        if (variant) detailParts.push(variant);
+        for (const addon of addons) {
+          if (typeof addon === 'string') detailParts.push(addon);
+          else if (addon && typeof addon === 'object' && 'name' in addon) {
+            detailParts.push(String((addon as { name: string }).name));
           }
         }
-
-        if (orderItems) {
-          for (const item of orderItems as {
-            order_id: string;
-            qty: number;
-            name_snapshot: string;
-            variant_snapshot: string | null;
-            addons_snapshot: unknown;
-            item_id: string | null;
-          }[]) {
-            const list = itemsByOrderId.get(item.order_id) ?? [];
-            const variant = item.variant_snapshot?.trim() || '';
-            const addons = Array.isArray(item.addons_snapshot) ? (item.addons_snapshot as unknown[]) : [];
-            const detailParts: string[] = [];
-            if (variant) detailParts.push(variant);
-            for (const addon of addons) {
-              if (typeof addon === 'string') detailParts.push(addon);
-              else if (addon && typeof addon === 'object' && 'name' in addon) {
-                detailParts.push(String((addon as { name: string }).name));
-              }
-            }
-            const detail = detailParts.length > 0 ? detailParts.join(' · ') : undefined;
-            list.push({
-              qty: item.qty,
-              name: item.name_snapshot || 'Item',
-              detail,
-              spoken: item.item_id ? (spokenByItemId.get(item.item_id) ?? null) : null,
-            });
-            itemsByOrderId.set(item.order_id, list);
-          }
-        }
+        const detail = detailParts.length > 0 ? detailParts.join(' · ') : undefined;
+        list.push({
+          qty: item.qty,
+          name: item.name_snapshot || 'Item',
+          detail,
+          spoken: item.item_id ? (spokenByItemId.get(item.item_id) ?? null) : null,
+        });
+        itemsByOrderId.set(item.order_id, list);
       }
 
       for (const row of orderRows) {
@@ -196,30 +207,6 @@ export async function GET(_request: NextRequest) {
           eventAt: row.placed_at,
         });
       }
-    }
-
-    // Fetch open waiter calls; gracefully fall back if ring_count/last_called_at
-    // columns are not yet present on the target database.
-    let waiterRows: WaiterCallRow[] = [];
-    const { data: waiterCalls, error: waiterError } = await supabase
-      .from('table_waiter_calls')
-      .select('id, table_label_snapshot, created_at, announcement_status, announcement_claimed_at, ring_count, last_called_at')
-      .eq('restaurant_id', restaurantId)
-      .eq('status', 'open')
-      .order('created_at', { ascending: true });
-
-    if (waiterError) {
-      const fallback = await supabase
-        .from('table_waiter_calls')
-        .select('id, table_label_snapshot, created_at, announcement_status, announcement_claimed_at')
-        .eq('restaurant_id', restaurantId)
-        .eq('status', 'open')
-        .order('created_at', { ascending: true });
-      if (!fallback.error && fallback.data) {
-        waiterRows = fallback.data as WaiterCallRow[];
-      }
-    } else if (waiterCalls) {
-      waiterRows = waiterCalls as WaiterCallRow[];
     }
 
     const openWaiterCallIds: string[] = [];
@@ -265,6 +252,9 @@ export async function GET(_request: NextRequest) {
       }
     }
 
+    // Capture the response clock after feed reads so clients can estimate
+    // their offset from the server while measuring event-to-audio latency.
+    const serverTime = new Date().toISOString();
     return NextResponse.json(
       {
         restaurantId,

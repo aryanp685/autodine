@@ -2211,8 +2211,8 @@ html.splash-stalled [data-splash] {
     }
   }
 
-  /* Notification banners: subtle drop-in from the top edge and a lifetime rail
-     that drains over --toast-duration (default 15s for orders, 45s for waiter calls). */
+  /* Notification banners: subtle drop-in. The lifetime rail is only for
+     waiter calls; order banners end when their kitchen announcement completes. */
   .toast-drop-in {
     animation: toast-drop-enter 260ms cubic-bezier(0.22, 0.61, 0.36, 1) both;
   }

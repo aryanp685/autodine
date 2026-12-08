@@ -578,7 +578,7 @@ describe('Kitchen board, the redesign', () => {
 
   it('states the real polling interval instead of a fixed live claim', () => {
     const html = live();
-    expect(html).toContain('Tickets and waiter calls refresh every 5 seconds.');
+    expect(html).toContain('Order and waiter-call announcements are checked every 1 second; board tickets and calls refresh every 5 seconds.');
     // The pill starts by naming the interval, because the first paint has no
     // measured age to vouch for. It ages after mount (see boardLiveness).
     expect(html).toContain('Every 5s');
