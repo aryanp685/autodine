@@ -220,18 +220,18 @@ test.describe('kitchen — real database', () => {
     });
 
     await expect(orderBanner).toBeVisible({ timeout: 5_000 });
-    await expect(orderBanner.locator('[data-announcement-progress="active"]')).toBeVisible({ timeout: 5_000 });
     await expect
       .poll(() => announcementStartCount(board), {
-        timeout: 10_000,
+        timeout: 5_000,
         message: 'the order speech never reported an audio start after guest submission',
       })
       .toBeGreaterThan(startsBeforeOrder);
     const firstStartAfterSubmit = (await announcementStartTimes(board))[startsBeforeOrder];
     expect(firstStartAfterSubmit).toBeGreaterThanOrEqual(orderSubmitStartedAt);
     expect(firstStartAfterSubmit - orderSubmitStartedAt).toBeLessThan(5_000);
-    // The synthetic voice holds each utterance open so the lifecycle is
-    // observable: the order banner must remain while the speaker is active.
+    await expect(orderBanner.locator('[data-announcement-progress="active"]')).toBeVisible({ timeout: 5_000 });
+    // The synthetic voice stays active after its actual onstart so the banner
+    // lifecycle can be observed while playback is in progress.
     await board.waitForTimeout(100);
     await expect(orderBanner).toBeVisible();
 
