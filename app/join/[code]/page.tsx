@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { AuthShell } from '@/components/AuthShell';
 import { Field, inputClass } from '@/components/owner/chrome';
-import { createSupabaseServerClient } from '@/lib/supabase/server';
+import { createSupabaseServerClient, getSessionUser } from '@/lib/supabase/server';
 import { roleLabel } from '@/lib/db/team';
 import {
   formatInviteCode,
@@ -107,9 +107,7 @@ export default async function JoinPage({
     );
   }
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getSessionUser(supabase);
 
   // Signed out: do not reveal anything about the link. The preview function
   // refuses without a session, which is the point -- a guessed code learns

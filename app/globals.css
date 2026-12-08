@@ -2713,7 +2713,9 @@ a.dash-venue-pill:hover,
   padding: 0 24px;
   border-radius: 999px;
   background: var(--dash-orange);
-  color: var(--dash-rail-white);
+  /* Ink, not white: white on the hero orange is 2.8:1 at 14px. Ink keeps the
+     owner's orange CTA and clears 4.5:1 in both states (5.33 rest, 4.53 hover). */
+  color: var(--dash-ink);
   font-size: 14px;
   font-weight: 600;
   letter-spacing: -0.01em;

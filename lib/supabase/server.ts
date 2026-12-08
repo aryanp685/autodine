@@ -6,8 +6,10 @@
 
 import { cookies } from 'next/headers';
 import { createServerClient } from '@supabase/ssr';
+import type { SupabaseClient, User } from '@supabase/supabase-js';
 import type { Database } from '@/lib/db/database';
 import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL, isSupabaseConfigured } from './env';
+import { isUsableWithoutRefresh, readStoredSession } from './session';
 
 type SupabaseServerClientOptions = {
   /**
@@ -51,4 +53,28 @@ export async function createSupabaseServerClient(
       },
     },
   });
+}
+
+/**
+ * The signed-in user, without letting a page render rotate the session.
+ *
+ * A token that is still valid is presented as-is, so nothing is refreshed in a
+ * context that cannot save the rotated cookie. The proxy refreshes ahead of
+ * every owner and staff render and can save it, so the stored token there is
+ * always current. An expired token falls back to the ordinary call, which is
+ * what route handlers and actions need.
+ */
+export async function getSessionUser(
+  supabase: SupabaseClient<Database>,
+): Promise<User | null> {
+  const cookieStore = await cookies();
+  const stored = readStoredSession(cookieStore.getAll(), SUPABASE_URL);
+
+  if (isUsableWithoutRefresh(stored)) {
+    const { data } = await supabase.auth.getUser(stored.accessToken);
+    return data.user ?? null;
+  }
+
+  const { data } = await supabase.auth.getUser();
+  return data.user ?? null;
 }
