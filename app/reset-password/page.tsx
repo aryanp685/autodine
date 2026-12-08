@@ -4,7 +4,7 @@ import { ResetPasswordScreen } from '@/components/screens/ResetPasswordScreen';
 import { RECOVERY_COOKIE } from '@/lib/password';
 import { createSupabaseServerClient, getSessionUser } from '@/lib/supabase/server';
 
-export const metadata: Metadata = { title: 'Choose a new password · AutoDine' };
+export const metadata: Metadata = { title: 'Choose a new password · AutoDine', robots: { index: false, follow: false } };
 
 /**
  * The page reads the session cookie the emailed link established, so it can

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { SiteFooter } from './SiteFooter';
+import { BRAND_SAME_AS } from '@/lib/site-contact';
 
 describe('SiteFooter', () => {
   it('renders address and phone when both are provided', () => {
@@ -21,6 +22,11 @@ describe('SiteFooter', () => {
     const html = renderToStaticMarkup(<SiteFooter phone="+91 712 000 0000" />);
     expect(html).toContain('+91 712 000 0000');
     expect(html).not.toContain('Civil Lines');
+  });
+
+  it('links every official profile it publishes as sameAs', () => {
+    const html = renderToStaticMarkup(<SiteFooter />);
+    for (const url of BRAND_SAME_AS) expect(html).toContain(`href="${url}"`);
   });
 
   it('renders no contact line when neither address nor phone is provided', () => {

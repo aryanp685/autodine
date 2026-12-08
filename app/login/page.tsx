@@ -4,7 +4,7 @@ import { LoginScreen } from '@/components/screens/LoginScreen';
 import { safeLocalPath } from '@/lib/safe-next-path';
 import { createSupabaseServerClient, getValidStoredUser } from '@/lib/supabase/server';
 
-export const metadata: Metadata = { title: 'Sign in · AutoDine' };
+export const metadata: Metadata = { title: 'Sign in · AutoDine', robots: { index: false, follow: false } };
 
 const APP_DESTINATION = '/dashboard';
 

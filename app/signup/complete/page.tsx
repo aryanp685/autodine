@@ -7,7 +7,7 @@ import { googleAccountName } from '@/lib/google-auth';
 import { createSupabaseServerClient, getSessionUser } from '@/lib/supabase/server';
 import { CompleteSignupScreen } from '@/components/screens/CompleteSignupScreen';
 
-export const metadata: Metadata = { title: 'Finish setting up · AutoDine' };
+export const metadata: Metadata = { title: 'Finish setting up · AutoDine', robots: { index: false, follow: false } };
 
 /**
  * The landing page for a Google owner who has no restaurant yet.

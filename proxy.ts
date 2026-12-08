@@ -15,6 +15,7 @@
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
 import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL, isSupabaseConfigured } from '@/lib/supabase/env';
+import { isUsableWithoutRefresh, readStoredSession } from '@/lib/supabase/session';
 import { buildCsp } from '@/lib/csp';
 
 export async function proxy(request: NextRequest) {
@@ -31,6 +32,10 @@ export async function proxy(request: NextRequest) {
   const csp = buildCsp({
     nonce,
     supabaseUrl: SUPABASE_URL,
+    // Read here, not in lib/csp.ts: the policy is built per request and this is
+    // the only caller. A build without a measurement ID ships no Google tag,
+    // so it also gets no Google host in its policy.
+    gaMeasurementId: process.env.NEXT_PUBLIC_GA4_MEASUREMENT_ID,
     dev: process.env.NODE_ENV !== 'production',
   });
   request.headers.set('x-nonce', nonce);
@@ -71,10 +76,29 @@ export async function proxy(request: NextRequest) {
   });
 
   // Touching the user refreshes the session cookie when it is near expiry.
-  const {
-    data: { user },
-    error: userError,
-  } = await supabase.auth.getUser();
+  //
+  // Not any more, and not by the SDK's own margin: `getUser()` with no argument
+  // refreshes anything inside 90 seconds of expiry, and a refresh exchanges a
+  // refresh token that every tab shares — two tabs arriving together retired
+  // each other's token and both were sent to /login. The cookie is read here and
+  // presented as-is while its token is still valid; the token is exchanged only
+  // once it has really expired, and then once for all the requests that arrive
+  // together on this instance.
+  const stored = readStoredSession(request.cookies.getAll(), SUPABASE_URL);
+  let user: { id: string } | null = null;
+  let userError: unknown = null;
+
+  if (stored && isUsableWithoutRefresh(stored)) {
+    const verified = await supabase.auth.getUser(stored.accessToken);
+    user = verified.data.user;
+    userError = verified.error;
+  } else {
+    // Expired or unreadable: the SDK refreshes here, and its refresh is the one
+    // that can write the rotated cookie on this response.
+    const { data, error } = await supabase.auth.getUser();
+    user = data.user;
+    userError = error;
+  }
 
   // A refresh that fails for a reason other than "not signed in" is the
   // signal operators need: auth errors are the normal flow (expired token,

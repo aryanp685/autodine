@@ -60,4 +60,35 @@ describe('buildCsp', () => {
     expect(csp).toContain("style-src 'self' 'unsafe-inline'");
     expect(csp).toContain("font-src 'self'");
   });
+
+  /**
+   * The bug this guards against: the policy allowed no Google host, so the
+   * browser refused gtag.js and every beacon without a visible error. The
+   * visitor could accept analytics, the measurement ID could be correct, and
+   * GA4 still reported "No data received from your website".
+   */
+  it('allows the Google tag only in a build that ships one', () => {
+    const withGa = buildCsp({ nonce: 'n', gaMeasurementId: 'G-FEFHYC684E' });
+    expect(withGa).toMatch(/script-src[^;]*https:\/\/www\.googletagmanager\.com/);
+    expect(withGa).toMatch(/connect-src[^;]*google-analytics\.com/);
+    expect(withGa).toMatch(/connect-src[^;]*analytics\.google\.com/);
+    // The beacon can arrive as an image too (no-JS fallback).
+    expect(withGa).toMatch(/img-src[^;]*google-analytics\.com/);
+
+    const withoutGa = buildCsp({ nonce: 'n', gaMeasurementId: '' });
+    expect(withoutGa).not.toContain('googletagmanager');
+    expect(withoutGa).not.toContain('google-analytics');
+
+    const unset = buildCsp({ nonce: 'n' });
+    expect(unset).not.toContain('googletagmanager');
+  });
+
+  it('keeps the Google allowance from widening anything else', () => {
+    const withGa = buildCsp({ nonce: 'n', gaMeasurementId: 'G-TEST' });
+    // Still no inline scripts, still no arbitrary remote script host.
+    expect(withGa).not.toMatch(/script-src[^;]*unsafe-inline/);
+    expect(withGa).toMatch(/script-src 'self' 'nonce-n' https:\/\/www\.googletagmanager\.com/);
+    expect(withGa).not.toMatch(/connect-src[^;]*\s\*\s*;/);
+    expect(withGa).toContain("object-src 'none'");
+  });
 });
