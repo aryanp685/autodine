@@ -1,5 +1,15 @@
 # GA4 debug — ek page me sab kuch
 
+## Pehle do URLs kholo (10 second)
+
+```
+https://autodine.in/api/health/analytics   → kya build me ID hai
+https://autodine.in/api/health/csp         → kya browser ko tag load karne ki permission hai
+```
+
+Dono chahiye. Ek bhi "blocked" bole to GA4 me kuch bhi badalne se fayda nahi.
+
+
 Aapke browser me Console kholiye (F12 → **Console**), autodine.in par jaiye,
 banner me **Accept analytics** dabaiye, aur ye poora block paste karke Enter
 dabaiye. Jo output aaye wo mujhe bhej dijiye.
