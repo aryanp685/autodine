@@ -22,17 +22,22 @@ type PublicRoute = {
 const PUBLIC_ROUTES: readonly PublicRoute[] = [
   { path: '/', priority: 1, changeFrequency: 'weekly' },
   { path: '/pricing', priority: 0.9, changeFrequency: 'monthly' },
-  { path: '/demo/menu', priority: 0.7, changeFrequency: 'monthly' },
   { path: '/terms', priority: 0.3, changeFrequency: 'yearly' },
   { path: '/privacy', priority: 0.3, changeFrequency: 'yearly' },
   { path: '/cookies', priority: 0.3, changeFrequency: 'yearly' },
 ];
 
 /*
- * /signup is deliberately absent. robots.ts disallows it (it is an auth flow,
- * not a landing page), and listing a disallowed URL makes Search Console report
- * it as "Submitted URL blocked by robots.txt" -- a warning that costs trust for
- * no traffic. Consistency between the two files matters more than one entry.
+ * Two deliberate omissions:
+ *
+ * /signup   robots.ts disallows it (an auth flow, not a landing page), and
+ *           listing a disallowed URL makes Search Console report "Submitted URL
+ *           blocked by robots.txt" -- a warning that costs trust for no traffic.
+ *
+ * /demo/menu is crawlable but is NOT a destination the marketing pages link to:
+ * it exists as the guest screen's preview, and the homepage deliberately shows
+ * the product itself rather than a sample-menu detour. Submitting it would ask
+ * Google to rank a page the site refuses to point at.
  */
 
 /**
