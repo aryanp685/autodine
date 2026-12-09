@@ -1,5 +1,6 @@
 import { HomeNav } from '@/components/HomeNav';
 import { SiteMotion } from '@/components/SiteMotion';
+import Link from 'next/link';
 import { AuthHandoffLink } from '@/components/AuthHandoffLink';
 import { SiteFooter } from '@/components/SiteFooter';
 import { inr } from '@/lib/demo-data';
@@ -289,6 +290,32 @@ export function PricingScreen({
             <div className="divide-y divide-[#ECE2D4] border-y border-[#ECE2D4]">
               {FAQS.map(item => <details name="pricing-faq" key={item.q} className="group py-5"><summary className="flex min-h-6 cursor-pointer list-none items-center justify-between gap-5 text-[14px] font-semibold text-[#172B23] transition-colors hover:text-brass-strong marker:hidden focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brass">{item.q}<span aria-hidden="true" className="text-xl text-brass motion-safe:transition-transform group-open:rotate-45">+</span></summary><p className="mt-3 max-w-[58ch] text-[13px] leading-relaxed text-mute">{item.a}</p></details>)}
             </div>
+          </div>
+          {/*
+           * Internal links, and the one thing a pricing page must answer that
+           * a table of numbers cannot: what the product actually does. Each
+           * target is a section of the homepage that exists, so a crawler
+           * follows a real anchor and a reader lands on the answer.
+           */}
+          <div className="mx-auto mt-10 max-w-[1116px] border-t border-[#ECE2D4] pt-7">
+            <p className="text-[13px] font-semibold text-[#172B23]">Still comparing?</p>
+            <ul className="mt-3 flex flex-wrap gap-x-6 gap-y-2 text-[13.5px]">
+              <li>
+                <Link href="/#faq" className="text-brass-strong underline decoration-[#C9B79C] underline-offset-2 hover:text-[#9C4409]">
+                  What Autodine is, in plain answers
+                </Link>
+              </li>
+              <li>
+                <Link href="/#how" className="text-brass-strong underline decoration-[#C9B79C] underline-offset-2 hover:text-[#9C4409]">
+                  How table ordering works
+                </Link>
+              </li>
+              <li>
+                <Link href="/#screens" className="text-brass-strong underline decoration-[#C9B79C] underline-offset-2 hover:text-[#9C4409]">
+                  The guest menu, kitchen board and counter
+                </Link>
+              </li>
+            </ul>
           </div>
         </section>
         <section className="px-5 pb-12 sm:px-8 sm:pb-16">

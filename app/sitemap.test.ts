@@ -20,7 +20,6 @@ describe('sitemap', () => {
     expect(sitemap().map((entry) => entry.url)).toEqual([
       'https://autodine.example/',
       'https://autodine.example/pricing',
-      'https://autodine.example/demo/menu',
       'https://autodine.example/terms',
       'https://autodine.example/privacy',
       'https://autodine.example/cookies',
@@ -32,7 +31,7 @@ describe('sitemap', () => {
     vi.stubEnv('NEXT_PUBLIC_SITE_URL', 'https://autodine.example');
     const entries = sitemap();
 
-    expect(entries).toHaveLength(6);
+    expect(entries).toHaveLength(5);
     for (const entry of entries) {
       expect(entry.lastModified).toBeInstanceOf(Date);
       expect(Number.isNaN((entry.lastModified as Date).getTime())).toBe(false);

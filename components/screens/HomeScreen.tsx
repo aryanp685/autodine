@@ -1056,6 +1056,9 @@ function Close() {
                 <li>
                   <Link href="/pricing" className={FOOTER_LINK}>Pricing</Link>
                 </li>
+                <li>
+                  <Link href="/#faq" className={FOOTER_LINK}>Questions</Link>
+                </li>
               </ul>
             </div>
 
