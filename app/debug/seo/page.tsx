@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { AuditClient } from './AuditClient';
 
 export const metadata: Metadata = {
-  title: 'SEO audit',
+  title: 'SEO audit · AutoDine',
   robots: { index: false, follow: false },
 };
 
