@@ -4,6 +4,7 @@ import { getIrpAdapter } from '@/lib/gst/adapter';
 import { prepareEinvoicePayload } from '@/lib/gst/einvoice';
 import { loadEinvoiceSources } from '@/lib/gst/einvoice-server';
 import { fingerprint } from '@/lib/gst/irp/fingerprint';
+import { validateSignedQrInvoiceBinding } from '@/lib/gst/irp/validate';
 
 export type AutoIrpResult = {
   attempted: boolean;
@@ -76,7 +77,28 @@ export async function tryAutoRegisterInvoiceIrp(input: {
       return { attempted: false, irpStatus: 'pending', irn: null, message: submitted.error.message };
     }
 
-    const outcome = await gate.adapter.generateIrn(payload);
+    let outcome = await gate.adapter.generateIrn(payload);
+    let invalidAckResponseHash: string | null = !outcome.ok && outcome.code === 'IRP-INVALID-ACK'
+      ? outcome.responseSha256 ?? null
+      : null;
+    if (outcome.ok) {
+      const qrBinding = validateSignedQrInvoiceBinding(outcome.ack.signedQrCode, {
+        irn: outcome.ack.irn,
+        sellerGstin: payload.seller.gstin,
+        buyerGstin: payload.buyer?.gstin ?? null,
+        documentNumber: payload.documentNumber,
+        documentType: payload.documentType,
+        totalPaise: payload.values.totalPaise,
+      });
+      if (!qrBinding.ok) {
+        invalidAckResponseHash = fingerprint(outcome.ack);
+        outcome = {
+          ok: false,
+          code: 'IRP-INVALID-ACK',
+          message: `IRP acknowledgement QR does not match the submitted invoice: ${qrBinding.reason}`,
+        };
+      }
+    }
     if (outcome.ok) {
       const responseHash = fingerprint(outcome.ack);
       const saved = await input.supabase.rpc('complete_restaurant_invoice_irp', {
@@ -106,12 +128,14 @@ export async function tryAutoRegisterInvoiceIrp(input: {
       };
     }
 
-    const isTransport = outcome.code === 'ADAPTER-EXCEPTION';
-    await input.supabase.rpc('complete_restaurant_invoice_irp', {
+    const hasUnverifiableAck = outcome.code === 'IRP-INVALID-ACK';
+    const isTransport = outcome.code === 'ADAPTER-EXCEPTION' || hasUnverifiableAck;
+    const recorded = await input.supabase.rpc('complete_restaurant_invoice_irp', {
       p_invoice_id: input.invoiceId,
       p_provider: gate.adapter.providerId,
       p_outcome: isTransport ? 'transport_error' : 'failed',
       p_request_sha256: payload.fingerprintSha256,
+      p_response_sha256: invalidAckResponseHash,
       p_error_code: outcome.code,
       p_error_message: outcome.message,
     });
@@ -120,7 +144,13 @@ export async function tryAutoRegisterInvoiceIrp(input: {
       attempted: true,
       irpStatus: 'failed',
       irn: null,
-      message: `${outcome.code}: ${outcome.message}`,
+      message: hasUnverifiableAck
+        ? recorded.error
+          ? `The provider returned an acknowledgement that could not be bound to the invoice. No IRN was saved, but recording the unresolved response also failed (${recorded.error.message}). Reconcile with the provider before retrying.`
+          : 'The provider returned an acknowledgement that could not be bound to the invoice. No IRN was saved; the response hash and unresolved outcome were recorded. Reconcile with the provider before retrying.'
+        : recorded.error
+          ? `${outcome.code}: ${outcome.message} (saving the attempt failed: ${recorded.error.message}; reconcile before retrying)`
+          : `${outcome.code}: ${outcome.message}`,
     };
   } catch (error) {
     return {

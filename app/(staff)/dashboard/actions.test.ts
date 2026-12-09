@@ -4,10 +4,17 @@ const mocks = vi.hoisted(() => ({
   rpc: vi.fn(),
   staff: { result: null as unknown },
   revalidatePath: vi.fn(),
+  getInvoiceData: vi.fn(),
+  loadPrinters: vi.fn(),
+  autoIrp: vi.fn(),
 }));
 
 vi.mock('next/cache', () => ({ revalidatePath: mocks.revalidatePath }));
+vi.mock('@/lib/db/invoice', () => ({ getInvoiceData: (...args: unknown[]) => mocks.getInvoiceData(...args) }));
+vi.mock('@/lib/db/printers', () => ({ loadRestaurantPrinters: (...args: unknown[]) => mocks.loadPrinters(...args) }));
+vi.mock('@/lib/gst/einvoice-auto', () => ({ tryAutoRegisterInvoiceIrp: (...args: unknown[]) => mocks.autoIrp(...args) }));
 vi.mock('@/lib/db/staff', () => ({
+
   CASHIER_ROLES: ['owner', 'manager', 'cashier'],
   getStaffContext: () => Promise.resolve(mocks.staff.result),
 }));
@@ -19,6 +26,9 @@ const SESSION_ID = 'd220f1e4-f155-49b3-a56b-96b59ced7f50';
 beforeEach(() => {
   mocks.rpc.mockReset();
   mocks.revalidatePath.mockReset();
+  mocks.getInvoiceData.mockReset();
+  mocks.loadPrinters.mockReset().mockResolvedValue([]);
+  mocks.autoIrp.mockReset().mockResolvedValue({ attempted: false, irpStatus: 'not_required', irn: null, message: null });
   mocks.staff.result = null;
 });
 
@@ -72,6 +82,34 @@ describe('checkoutSessionAction', () => {
       ['/cashier'],
       [`/invoice/${invoiceId}`],
     ]);
+  });
+
+  it('reports when an unresolved tax invoice blocks the configured auto-printer', async () => {
+    const invoiceId = 'ee1bdc77-e632-40a2-b5f7-4c17139d6d85';
+    const from = vi.fn();
+    mocks.staff.result = { supabase: { rpc: mocks.rpc, from }, role: 'cashier', restaurantId: 'restaurant-1' };
+    mocks.rpc.mockResolvedValue({ data: invoiceId, error: null });
+    mocks.autoIrp.mockResolvedValue({ attempted: false, irpStatus: 'pending', irn: null, message: null });
+    mocks.loadPrinters.mockResolvedValue([{
+      id: 'printer-1', name: 'Front desk', role: 'counter', printerType: 'thermal',
+      connectionType: 'windows_bridge', paperWidth: '80mm', bridgePrinterName: null,
+      networkHost: null, networkPort: null, isDefault: true, autoPrintOnClose: true,
+      stationKey: null, autoPrintKot: false, status: 'connected', lastSeenAt: null, lastError: null,
+    }]);
+    mocks.getInvoiceData.mockResolvedValue({
+      ok: true,
+      invoice: { status: 'issued', documentType: 'gst_tax_invoice', irpStatus: 'pending' },
+    });
+
+    expect(await checkoutSessionAction(SESSION_ID)).toEqual({
+      ok: true,
+      invoiceId,
+      invoiceUrl: `/invoice/${invoiceId}`,
+      irpStatus: 'pending',
+      irn: null,
+      irpMessage: null,
+      printBlockedReason: 'Automatic print skipped. Resolve the e-Invoice IRN before sharing or reprinting this tax invoice.',
+    });
   });
 
   it('does not claim checkout completed when the database refuses', async () => {

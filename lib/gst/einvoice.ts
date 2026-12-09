@@ -9,13 +9,12 @@
  * supplies all three.
  *
  * What this deliberately does NOT do:
- *   - call any IRP/GSP. The only adapter in the tree is the offline sandbox
- *     (lib/gst/irp/sandbox.ts); wiring a live provider is an owner decision.
- *   - mark the document generated. The database has no path to flip
- *     irp_status to 'generated' from application code, so a sandbox "accept"
- *     can never masquerade as a real IRN on a legal document. Every attempt
- *     IS recorded (payload_built → submitted → accepted|rejected|transport_error)
- *     in restaurant_irp_requests through the owner/manager definer RPC.
+ *   - call any IRP/GSP. Provider selection and submission belong to the server
+ *     action and the configured adapter; this module only builds a payload.
+ *   - persist the generated state. The server action uses a database RPC that
+ *     checks the acknowledged QR against the immutable invoice snapshot before
+ *     accepting an IRN. An offline sandbox acceptance can never mark a legal
+ *     document as generated.
  *
  * Line decomposition: the snapshot stores tax-inclusive prices and only
  * document-level GST figures. Per line we allocate the document totals by

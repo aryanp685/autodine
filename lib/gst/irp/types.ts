@@ -1,12 +1,11 @@
 /**
  * Provider-agnostic types for e-Invoice (IRP/GSP) integration.
  *
- * AutoDine does NOT call a live IRP/GSP in this build. The only
- * implementation of IrpAdapter that exists is the offline sandbox stub in
- * ./sandbox.ts, used by tests and acceptance rehearsals. A production
- * provider must be selected, contracted and approved by the owner before a
- * real adapter is wired in — and credentials must never live in the repo or
- * the database.
+ * AutoDine includes an offline sandbox stub in ./sandbox.ts for tests and
+ * rehearsals, plus the configurable NIC GSP adapter in ./nic-gsp.ts. Selecting
+ * `nic_gsp` requires explicit deployment configuration and credentials;
+ * credentials must never live in source or the database. Provider access and
+ * production authorization are deployment/contract decisions.
  */
 
 export type IrpDocumentKind = 'INV' | 'CRN' | 'DBN';
@@ -112,7 +111,7 @@ export type IrpAck = {
 
 export type IrpOutcome =
   | { ok: true; ack: IrpAck }
-  | { ok: false; code: string; message: string };
+  | { ok: false; code: string; message: string; /** Hash of a provider response whose success could not be trusted. */ responseSha256?: string };
 
 export type IrpCancelOutcome =
   | { ok: true; cancelDateIso: string }

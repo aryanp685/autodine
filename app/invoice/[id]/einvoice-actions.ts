@@ -4,21 +4,19 @@
  * Attempt e-Invoice (IRP) issuance for one GST tax invoice.
  *
  * The flow is gated three ways, in order:
- *   1. AUTODINE_IRP_PROVIDER must be set — otherwise no provider exists and
- *      nothing is attempted (and nothing is recorded). Today only the
- *      offline 'sandbox' provider is wired.
+ *   1. AUTODINE_IRP_PROVIDER must explicitly select a configured provider
+ *      (`sandbox` or `nic_gsp`); missing credentials fail closed.
  *   2. The caller must be an owner or manager of the restaurant.
  *   3. The document must be an issued Regular-GST tax invoice currently
- *      recorded as IRP 'pending' or 'failed', with an applicable recorded
+ *      recorded as IRP 'pending' or 'failed', with applicable recorded
  *      preceding-FY turnover and a complete e-Invoice issuance profile.
  *
- * Every step IS recorded in restaurant_irp_requests through the definer RPC
- * (payload_built → submitted → accepted|rejected|transport_error) — that is
- * the point of the readiness phase. What this action Deliberately does NOT
- * do is flip the document to IRP 'generated': the database has no path for
- * that from application code, so an IRN from the offline sandbox can never
- * present itself as a filed document. Recording a live IRN is the owner's
- * explicit, separately-approved provider integration.
+ * Every step is recorded in restaurant_irp_requests through the definer RPC
+ * (payload_built → submitted → accepted|rejected|transport_error). The offline
+ * sandbox can never mark an invoice generated. A live acknowledgement reaches
+ * generated status only through the database RPC after the signed QR fields
+ * bind to the immutable invoice snapshot. This is structural binding, not
+ * cryptographic verification of the IRP signature.
  */
 
 import { revalidatePath } from 'next/cache';
@@ -27,6 +25,7 @@ import { getIrpAdapter } from '@/lib/gst/adapter';
 import { prepareEinvoicePayload } from '@/lib/gst/einvoice';
 import { loadEinvoiceSources } from '@/lib/gst/einvoice-server';
 import { fingerprint } from '@/lib/gst/irp/fingerprint';
+import { validateSignedQrInvoiceBinding } from '@/lib/gst/irp/validate';
 import type { IrpCancelReason } from '@/lib/gst/irp/types';
 
 export type EinvoiceAttemptResult =
@@ -109,6 +108,27 @@ export async function attemptEinvoiceAction(invoiceId: string): Promise<Einvoice
 
   const isSandbox = gate.adapter.providerId === 'sandbox';
   const sandboxNote = isSandbox ? ' The offline sandbox is not an IRP: this IRN is not valid anywhere and the document stays marked IRP-pending.' : '';
+  let invalidAckResponseHash: string | null = !outcome.ok && outcome.code === 'IRP-INVALID-ACK'
+    ? outcome.responseSha256 ?? null
+    : null;
+  if (outcome.ok) {
+    const qrBinding = validateSignedQrInvoiceBinding(outcome.ack.signedQrCode, {
+      irn: outcome.ack.irn,
+      sellerGstin: payload.seller.gstin,
+      buyerGstin: payload.buyer?.gstin ?? null,
+      documentNumber: payload.documentNumber,
+      documentType: payload.documentType,
+      totalPaise: payload.values.totalPaise,
+    });
+    if (!qrBinding.ok) {
+      invalidAckResponseHash = fingerprint(outcome.ack);
+      outcome = {
+        ok: false,
+        code: 'IRP-INVALID-ACK',
+        message: `IRP acknowledgement QR does not match the submitted invoice: ${qrBinding.reason}`,
+      };
+    }
+  }
 
   if (outcome.ok) {
     const responseHash = fingerprint(outcome.ack);
@@ -149,14 +169,20 @@ export async function attemptEinvoiceAction(invoiceId: string): Promise<Einvoice
     };
   }
 
-  if (outcome.code === 'ADAPTER-EXCEPTION') {
+  if (outcome.code === 'ADAPTER-EXCEPTION' || outcome.code === 'IRP-INVALID-ACK') {
+    const hasUnverifiableAck = outcome.code === 'IRP-INVALID-ACK';
     const recorded = isSandbox
-      ? await record('transport_error', { errorCode: outcome.code, errorMessage: outcome.message })
+      ? await record('transport_error', {
+          responseHash: invalidAckResponseHash,
+          errorCode: outcome.code,
+          errorMessage: outcome.message,
+        })
       : await supabase.rpc('complete_restaurant_invoice_irp', {
           p_invoice_id: id,
           p_provider: gate.adapter.providerId,
           p_outcome: 'transport_error',
           p_request_sha256: payload.fingerprintSha256,
+          p_response_sha256: invalidAckResponseHash,
           p_error_code: outcome.code,
           p_error_message: outcome.message,
         });
@@ -166,7 +192,13 @@ export async function attemptEinvoiceAction(invoiceId: string): Promise<Einvoice
       recorded: !recorded.error,
       invoiceNumber: payload.documentNumber,
       irn: null,
-      message: `The provider could not be reached (${outcome.message}). The attempt was recorded as a transport error.${sandboxNote}`,
+      message: hasUnverifiableAck
+        ? recorded.error
+          ? `The provider returned an acknowledgement that could not be bound to this invoice. No IRN was saved, and recording this unresolved response also failed (${recorded.error.message}). Reconcile with the provider before retrying.${sandboxNote}`
+          : `The provider returned an acknowledgement that could not be bound to this invoice. No IRN was saved; the response is recorded as unresolved. Reconcile with the provider before retrying.${sandboxNote}`
+        : recorded.error
+          ? `The provider could not be reached (${outcome.message}), and the outcome could not be saved (${recorded.error.message}). Ask an operator to reconcile this attempt before retrying.${sandboxNote}`
+          : `The provider could not be reached (${outcome.message}). The attempt was recorded as a transport error.${sandboxNote}`,
     };
   }
 
@@ -186,7 +218,9 @@ export async function attemptEinvoiceAction(invoiceId: string): Promise<Einvoice
     recorded: !recorded.error,
     invoiceNumber: payload.documentNumber,
     irn: null,
-    message: `The provider rejected the document (${outcome.code}: ${outcome.message}). The attempt was recorded; fix the cause and retry.${sandboxNote}`,
+    message: recorded.error
+      ? `The provider rejected the document (${outcome.code}: ${outcome.message}), but saving the outcome failed (${recorded.error.message}). Ask an operator to reconcile this attempt before retrying.${sandboxNote}`
+      : `The provider rejected the document (${outcome.code}: ${outcome.message}). The attempt was recorded; fix the cause and retry.${sandboxNote}`,
   };
 }
 

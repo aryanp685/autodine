@@ -1,5 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
+
+const navigation = vi.hoisted(() => ({ refresh: vi.fn() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: navigation.refresh }) }));
 
 import { InvoiceScreen } from './InvoiceScreen';
 import type { ReceiptData } from '@/lib/db/invoice';
@@ -159,10 +162,29 @@ describe('P10 real-world receipt scenarios', () => {
     expect(output).toContain('₹0.00');
   });
 
+  it('does not coerce an unknown payment status to unpaid', () => {
+    const data = invoice({ totals: { ...invoice().totals, paymentStatus: 'unknown' } });
+    const output = html(data);
+    const shared = buildReceiptMessage(data);
+    expect(output).toContain('Payment status: Unverified');
+    expect(output).not.toContain('Payment status: Unpaid');
+    expect(shared).toContain('Payment status: Unverified');
+  });
+
+  it('blocks customer-copy actions while a GST invoice IRN is pending', () => {
+    const output = html(invoice({ documentType: 'gst_tax_invoice', irpStatus: 'pending' }));
+    expect(output).toContain('IRN pending — not a final tax invoice until the IRP validates this document');
+    expect(output).toContain('Resolve the e-Invoice IRN before sharing or reprinting this tax invoice.');
+    expect(output).not.toContain('aria-label="Secure receipt links"');
+    expect(output).toContain('disabled="" title="Resolve the e-Invoice IRN before sharing or reprinting this tax invoice."');
+  });
+
   it('13 — marks voided receipts and preserves the replacement relationship', () => {
     const output = html(invoice({ status: 'voided', voidReason: 'Wrong table', supersedesInvoiceId: 'invoice-previous' }));
     expect(output).toContain('VOID — Wrong table');
-    expect(output).toContain('Replacement receipt; previous receipt is voided.');
+    expect(output).toContain('Replacement document; previous document is voided.');
+    expect(output).toContain('Open the voided predecessor');
+    expect(output).toContain('href="/invoice/invoice-previous"');
   });
 
   it('14 — a counter session without a table label remains printable and identified as a session', () => {
@@ -417,7 +439,7 @@ describe('P10 real-world receipt scenarios', () => {
     expect(shared).toContain('Total payable: ₹548.00');
   });
 
-  it('renders registered IRN, Ack No, Ack Date, and genuine signed QR SVG on B2B GST tax invoices', () => {
+  it('renders IRN acknowledgement, QR data, and the cryptographic-verification limitation on B2B GST tax invoices', () => {
     const b2b = invoice({
       documentType: 'gst_tax_invoice',
       irpStatus: 'generated',
@@ -451,5 +473,6 @@ describe('P10 real-world receipt scenarios', () => {
     expect(rendered).toContain('21 Nov 2026, 8:45 pm');
     expect(rendered).toContain('data-einvoice-qr');
     expect(rendered).toContain('aria-label="Signed QR"');
+    expect(rendered).toContain('QR fields match this invoice. AutoDine does not cryptographically verify the IRP signature');
   });
 });

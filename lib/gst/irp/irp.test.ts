@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildIrpPayload, IrpPayloadError, canonicalPayload } from './payload';
 import { SandboxIrpAdapter, SANDBOX_PROVIDER_ID, SANDBOX_QR_MARKER, SANDBOX_REJECT_BUYER_GSTIN } from './sandbox';
-import { parseSignedQr, isIrn } from './validate';
+import { parseSignedQr, validateSignedQrInvoiceBinding, isIrn } from './validate';
 import { transitionIrpStatus, isFinalTaxInvoice, IrpStateError } from './irp-state';
 import { evaluateEInvoiceApplicability } from '../applicability';
 
@@ -101,6 +101,22 @@ describe('SandboxIrpAdapter (offline, deterministic)', () => {
         expect(parsed.fields.docTyp).toBe('INV');
         expect(parsed.fields.irn).toBe(first.ack.irn);
         expect(Buffer.from(first.ack.signedQrCode, 'base64').toString('utf8')).toContain(SANDBOX_QR_MARKER);
+        expect(validateSignedQrInvoiceBinding(first.ack.signedQrCode, {
+          irn: first.ack.irn,
+          sellerGstin: payload.seller.gstin,
+          buyerGstin: payload.buyer?.gstin ?? null,
+          documentNumber: payload.documentNumber,
+          documentType: payload.documentType,
+          totalPaise: payload.values.totalPaise,
+        }).ok).toBe(true);
+        expect(validateSignedQrInvoiceBinding(first.ack.signedQrCode, {
+          irn: first.ack.irn,
+          sellerGstin: payload.seller.gstin,
+          buyerGstin: payload.buyer?.gstin ?? null,
+          documentNumber: 'INV/DIFFERENT',
+          documentType: payload.documentType,
+          totalPaise: payload.values.totalPaise,
+        })).toMatchObject({ ok: false, reason: expect.stringContaining('document number') });
       }
     }
     expect(adapter.providerId).toBe(SANDBOX_PROVIDER_ID);
@@ -126,9 +142,59 @@ describe('SandboxIrpAdapter (offline, deterministic)', () => {
 });
 
 describe('parseSignedQr', () => {
-  it('refuses non-JSON and wrong-shaped payloads', () => {
+  it('refuses malformed base64, non-JSON, missing invoice fields, or missing IRN', () => {
     expect(parseSignedQr('not-base64!!!').ok).toBe(false);
+    expect(parseSignedQr('A'.repeat(16_385)).ok).toBe(false);
     expect(parseSignedQr(Buffer.from('{"DocNo":"1"}').toString('base64')).ok).toBe(false);
+    expect(parseSignedQr(Buffer.from(JSON.stringify({
+      SellerGstin: '27AAAAA0000A1Z2', DocNo: 'INV/1', DocTyp: 'INV', TotInvVal: 10,
+    })).toString('base64')).ok).toBe(false);
+  });
+});
+
+describe('validateSignedQrInvoiceBinding', () => {
+  const irn = 'a'.repeat(64);
+  const expectation = {
+    irn,
+    sellerGstin: '27AAAAA0000A1Z2',
+    buyerGstin: '29ABCDE1234F1ZW',
+    documentNumber: 'INV/26-27/000042',
+    documentType: 'gst_tax_invoice',
+    totalPaise: 10_000,
+  };
+  const qrFields = {
+    SellerGstin: expectation.sellerGstin,
+    BuyerGstin: expectation.buyerGstin,
+    DocNo: expectation.documentNumber,
+    DocTyp: 'INV',
+    TotInvVal: 100,
+    Irn: expectation.irn,
+  };
+
+  it('accepts the exact seller, buyer, document, total, and IRN fields', () => {
+    const signedQr = Buffer.from(JSON.stringify(qrFields)).toString('base64');
+    expect(validateSignedQrInvoiceBinding(signedQr, expectation).ok).toBe(true);
+  });
+
+  it('rejects whitespace-normalized buyer GSTINs on either side of the binding', () => {
+    const signedQr = Buffer.from(JSON.stringify(qrFields)).toString('base64');
+    expect(validateSignedQrInvoiceBinding(signedQr, {
+      ...expectation,
+      buyerGstin: ` ${expectation.buyerGstin}`,
+    })).toMatchObject({ ok: false });
+  });
+
+  it.each([
+    ['seller GSTIN', { SellerGstin: '27BBBBB1111B1Z9' }],
+    ['buyer GSTIN', { BuyerGstin: '29BBBBB1111B1ZW' }],
+    ['buyer GSTIN whitespace', { BuyerGstin: ` ${expectation.buyerGstin}` }],
+    ['document number', { DocNo: 'INV/OTHER/000001' }],
+    ['document type', { DocTyp: 'CRN' }],
+    ['total', { TotInvVal: 100.01 }],
+    ['IRN', { Irn: 'b'.repeat(64) }],
+  ])('rejects a mismatched %s', (_field, mismatch) => {
+    const signedQr = Buffer.from(JSON.stringify({ ...qrFields, ...mismatch })).toString('base64');
+    expect(validateSignedQrInvoiceBinding(signedQr, expectation)).toMatchObject({ ok: false });
   });
 });
 
