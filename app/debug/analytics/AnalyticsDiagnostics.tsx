@@ -52,11 +52,26 @@ function gaCookie(): string | null {
   return found ?? null;
 }
 
+/** CSP refusals observed since the page loaded, shared across re-runs. */
+const seenViolations: string[] = [];
+
 export function AnalyticsDiagnostics() {
   const [checks, setChecks] = useState<Check[]>([]);
   const [running, setRunning] = useState(false);
   const [selfTest, setSelfTest] = useState<string | null>(null);
   const [testing, setTesting] = useState(false);
+
+  // A refused fetch and a filtered fetch are both a rejected promise. The
+  // browser reports the first as a securitypolicyviolation event, and only that
+  // one is our fault.
+  useEffect(() => {
+    const onViolation = (event: SecurityPolicyViolationEvent) => {
+      const entry = `${event.violatedDirective} blocked ${event.blockedURI}`;
+      if (!seenViolations.includes(entry)) seenViolations.push(entry);
+    };
+    document.addEventListener('securitypolicyviolation', onViolation);
+    return () => document.removeEventListener('securitypolicyviolation', onViolation);
+  }, []);
 
   const run = useCallback(async () => {
     setRunning(true);
@@ -65,6 +80,7 @@ export function AnalyticsDiagnostics() {
     const win = window as GtagWindow;
 
     let measurementId = '';
+    const cspViolations: string[] = [...seenViolations];
 
     // 1. Does this build carry a measurement ID at all?
     try {
@@ -174,6 +190,31 @@ export function AnalyticsDiagnostics() {
     // wrong: it probed googletagmanager.com, the host that serves the script.
     // A filter that serves the script and drops the collection host looks
     // perfectly healthy from there. Hits do not go to that host.
+    // A CSP refusal and an ad-blocker look identical from a rejected fetch, and
+    // they have nothing to do with each other: one is our bug, the other is the
+    // visitor's browser. Two controls separate them, and both use hosts our own
+    // policy already allows, so a failure means the network refused -- not us:
+    //   - our own origin: is anything cross-origin working at all?
+    //   - googletagmanager.com: the host that served the script. If that answers
+    //     and the collection host does not, Google is being filtered by name.
+    let controlOk = false;
+    let scriptHostOk = false;
+    try {
+      await fetch('/api/health/analytics', { cache: 'no-store' });
+      controlOk = true;
+    } catch {
+      controlOk = false;
+    }
+    try {
+      await fetch('https://www.googletagmanager.com/gtag/js?id=G-TEST', {
+        mode: 'no-cors',
+        cache: 'no-store',
+      });
+      scriptHostOk = true;
+    } catch {
+      scriptHostOk = false;
+    }
+
     const reach: { host: string; ok: boolean }[] = [];
     for (const base of COLLECTION_HOSTS) {
       const url = `${base}/g/collect?v=2&tid=${encodeURIComponent(measurementId || 'G-TEST')}&cid=probe.${Date.now()}`;
@@ -187,14 +228,25 @@ export function AnalyticsDiagnostics() {
       }
     }
     const reachable = reach.filter((r) => r.ok);
+    const violations = cspViolations.join(', ');
     next.push({
       id: 'reach',
       label: 'This browser can reach the collection host',
       status: reachable.length ? 'ok' : 'bad',
       detail: reachable.length
         ? `Reached ${reachable.map((r) => r.host).join(', ')}`
-        : `Blocked: ${reach.map((r) => r.host).join(', ')}`,
-      fix: 'An ad-blocker, Brave Shields, a DNS filter or a work firewall is dropping Google Analytics before it leaves this machine. No site can work around that — disable the blocker for autodine.in, or test in a clean profile.',
+        : violations
+          ? `BLOCKED by our own Content Security Policy: ${violations}. That is a bug on the site, not in this browser.`
+          : !controlOk
+            ? 'Even a request to this site\'s own API failed. The connection is down, not filtered.'
+            : scriptHostOk
+              ? `Blocked: ${reach.map((r) => r.host).join(', ')} — while googletagmanager.com, the host that served the tag, answered fine. A filter is dropping Google Analytics specifically: an ad-blocker or a DNS filter.`
+              : `Every request to a Google host failed, including the one that serves the tag. A network-level filter (DNS, firewall, or a blocker set to \"all Google\") is in the way.`,
+      fix: violations
+        ? 'lib/csp.ts is missing a host. Report the exact directive above.'
+        : !controlOk
+          ? 'Check the network connection first.'
+          : 'An ad-blocker (uBlock, AdBlock, Brave Shields, Ghostery, Privacy Badger) or a DNS filter is dropping GA. Allow autodine.in in it, or test in incognito.',
     });
 
     // 6. Has a hit actually left this browser?
