@@ -20,6 +20,7 @@ describe('sitemap', () => {
     expect(sitemap().map((entry) => entry.url)).toEqual([
       'https://autodine.example/',
       'https://autodine.example/pricing',
+      'https://autodine.example/demo/menu',
       'https://autodine.example/terms',
       'https://autodine.example/privacy',
       'https://autodine.example/cookies',
@@ -31,7 +32,7 @@ describe('sitemap', () => {
     vi.stubEnv('NEXT_PUBLIC_SITE_URL', 'https://autodine.example');
     const entries = sitemap();
 
-    expect(entries).toHaveLength(5);
+    expect(entries).toHaveLength(6);
     for (const entry of entries) {
       expect(entry.lastModified).toBeInstanceOf(Date);
       expect(Number.isNaN((entry.lastModified as Date).getTime())).toBe(false);
@@ -55,5 +56,16 @@ describe('sitemap', () => {
     vi.stubEnv('NEXT_PUBLIC_SITE_URL', '');
     vi.stubEnv('VERCEL_PROJECT_PRODUCTION_URL', 'autodine.vercel.app');
     expect(sitemap()[1]?.url).toBe('https://autodine.vercel.app/pricing');
+  });
+
+  it('never emits a relative URL, even with no origin configured', () => {
+    // A relative <loc> makes Search Console reject the entire file, which
+    // silently removes every URL in it from this discovery path.
+    vi.stubEnv('SITE_URL', '');
+    vi.stubEnv('NEXT_PUBLIC_SITE_URL', '');
+    vi.stubEnv('VERCEL_PROJECT_PRODUCTION_URL', '');
+    for (const entry of sitemap()) {
+      expect(entry.url, 'sitemap <loc> must be absolute').toMatch(/^https:\/\//);
+    }
   });
 });

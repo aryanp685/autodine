@@ -21,6 +21,24 @@ const AI_CRAWLERS: ReadonlyArray<string> = [
   'cohere-ai', // Cohere
 ];
 
+/**
+ * The sitemap's absolute URL.
+ *
+ * robots.txt permits a host-relative `Sitemap:` line, and Google honours it.
+ * Other consumers are less forgiving: Bing, Yandex and several AI crawlers only
+ * accept an absolute URL, and they skip the line silently when it is relative.
+ * An absolute URL works for everyone, so it is what we publish.
+ */
+function sitemapUrl(): string {
+  const configured = process.env.SITE_URL?.trim() || process.env.NEXT_PUBLIC_SITE_URL?.trim();
+  const origin = configured
+    ? configured.replace(/\/+$/, '')
+    : process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim()
+      ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL.trim().replace(/\/+$/, '')}`
+      : 'https://autodine.in';
+  return `${origin}/sitemap.xml`;
+}
+
 const generateRobots = async (): Promise<MetadataRoute.Robots> => ({
   rules: [
     ...AI_CRAWLERS.map((userAgent) => ({ userAgent, allow: ['/'] })),
@@ -49,7 +67,7 @@ const generateRobots = async (): Promise<MetadataRoute.Robots> => ({
       ],
     },
   ],
-  sitemap: '/sitemap.xml',
+  sitemap: sitemapUrl(),
 });
 
 export { generateRobots };
