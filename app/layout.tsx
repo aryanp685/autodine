@@ -52,12 +52,42 @@ export const metadata: Metadata = {
     title: 'AutoDine — QR ordering and restaurant management',
     description:
       'Guests scan and order, then pay at the counter while the kitchen board announces new tickets in Hindi.',
+    /**
+     * A static 1200x630 card, so the image is the same on every platform and
+     * costs one request. `app/opengraph-image.tsx` still renders a per-page
+     * fallback for pages that do not set their own.
+     */
+    images: [
+      {
+        url: '/og-image.jpg',
+        width: 1200,
+        height: 630,
+        alt: 'AutoDine — QR ordering and restaurant management for Indian restaurants',
+      },
+    ],
   },
   twitter: {
     card: 'summary_large_image',
     title: 'AutoDine — QR ordering and restaurant management',
     description:
       'Guests scan and order, then pay at the counter while the kitchen board announces new tickets in Hindi.',
+    images: ['/og-image.jpg'],
+  },
+  /**
+   * Explicit, because the default is `index: true, follow: true` only until
+   * something sets it otherwise, and a single careless page-level override
+   * would then silently deindex the site. Stated here so it is visible.
+   */
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      'max-image-preview': 'large',
+      'max-snippet': -1,
+      'max-video-preview': -1,
+    },
   },
   manifest: '/manifest.webmanifest',
   applicationName: 'AutoDine',
