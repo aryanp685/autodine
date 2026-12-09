@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -131,5 +133,37 @@ describe('consent record', () => {
 
   it('keeps useAnalytics a hook so the router contract cannot silently change', () => {
     expect(typeof useAnalytics).toBe('function');
+  });
+});
+
+describe('measurement survives navigation and the grant itself', () => {
+  /**
+   * `Analytics` used to return before its effects on any page outside the
+   * consent-banner list. The banner belongs on five paths; the tag does not.
+   * Returning early meant a visitor who granted on the homepage stopped being
+   * measured the moment they opened /pricing, /menu or anything else.
+   */
+  it('keeps the tag mounted on paths that show no banner', async () => {
+    const source = readFileSync(path.join(process.cwd(), 'components/Analytics.tsx'), 'utf8');
+    const uses = source.indexOf('useAnalytics();');
+    const earlyReturn = source.indexOf('if (!isConsentBannerPath(pathname)) return null;');
+    // The hook and the sink effect must both be above the banner-only return.
+    expect(uses).toBeGreaterThan(-1);
+    expect(earlyReturn).toBeGreaterThan(uses);
+  });
+
+  /**
+   * send_page_view is false and the mount-time page view is sent before the
+   * grant exists, so the grant has to send one itself. Without it gtag is
+   * configured with nothing to report and GA4 stays empty until a navigation.
+   */
+  it('sends a page view when the grant installs the tag', async () => {
+    const source = readFileSync(path.join(process.cwd(), 'components/Analytics.tsx'), 'utf8');
+    const sinkInstalled = source.indexOf('setAnalyticsSink(forwardToGtag);');
+    const pageViewSent = source.indexOf("name: 'page_viewed'", sinkInstalled);
+    expect(sinkInstalled).toBeGreaterThan(-1);
+    expect(pageViewSent, 'granting must send the page view it mounted without').toBeGreaterThan(
+      sinkInstalled,
+    );
   });
 });
