@@ -176,12 +176,29 @@ export function AnalyticsDiagnostics() {
     if (!measurementId && scripts[0]) {
       measurementId = new URL(scripts[0]).searchParams.get('id') ?? '';
     }
+
+    // A script element proves we asked. It does not prove the file arrived: an
+    // element with no entry in resource timing was created and either never
+    // fetched or the fetch failed, and gtag would then be nothing but our own
+    // queue stub replaying calls to nobody. That is the state this page kept
+    // reporting as healthy.
+    const scriptEntries = (performance.getEntriesByType('resource') as PerformanceResourceTiming[]).filter(
+      (entry) => /googletagmanager\.com\/gtag\/js/.test(entry.name),
+    );
+    const downloaded = scriptEntries.length > 0;
+    const scriptLoaded = scripts.length === 0 ? 'bad' : downloaded ? 'ok' : 'bad';
     next.push({
       id: 'script',
-      label: 'gtag.js is in the page',
-      status: scripts.length ? 'ok' : 'bad',
-      detail: scripts.length ? scripts[0] : 'No googletagmanager script element',
-      fix: 'Check 3 must pass first: the tag is injected only after a grant.',
+      label: 'gtag.js has been fetched by this browser',
+      status: scriptLoaded === 'ok' ? 'ok' : 'bad',
+      detail: !scripts.length
+        ? 'No googletagmanager script element at all — nothing was ever injected.'
+        : downloaded
+          ? `${scripts[0]} · ${scriptEntries[0].transferSize > 0 ? 'downloaded' : 'cache/opaque'}`
+          : `The element exists (${scripts[0]}) but the browser never fetched it. The queue stub is replaying calls to nothing.`,
+      fix: !scripts.length
+        ? 'Check 3 must pass first: the tag is injected only after a grant.'
+        : 'The script request never completed. Check the network verdict below.',
     });
 
     // 5. Can this browser reach the hosts a hit goes to?
