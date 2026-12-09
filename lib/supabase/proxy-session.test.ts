@@ -185,3 +185,55 @@ describe('two tabs, one session', () => {
     expect(result.location).toContain('/login');
   });
 });
+
+describe('the landing page for a signed-in visitor', () => {
+  beforeAll(() => {
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', base);
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY', 'sb_publishable_test');
+    vi.stubEnv('AUTODINE_MODE', 'live');
+    vi.resetModules();
+  });
+
+  it('sends an owner who never signed out straight into the app', async () => {
+    reset(3600);
+    const { sessionStorageKey } = await import('@/lib/supabase/session');
+    const key = sessionStorageKey(base);
+    const stored = sessionCookie();
+    const jar: Jar = new Map([[key, stored]]);
+
+    const result = await send('/', jar);
+
+    expect(result.status).toBe(307);
+    expect(result.location).toContain('/dashboard');
+    // The visitor's own token is the one the hop carries: nothing was retired
+    // on the way, so the dashboard opens instead of asking to sign in.
+    expect(jar.get(key)).toBe(stored);
+  });
+
+  it('renders the sales pitch to a visitor with no session', async () => {
+    reset(3600);
+    const jar: Jar = new Map();
+
+    const result = await send('/', jar);
+
+    expect(result.status).toBe(200);
+    expect(result.location).toBeNull();
+  });
+
+  it('still lands on the app when the stored token has expired, carrying the rotated one', async () => {
+    reset(-5);
+    const { sessionStorageKey } = await import('@/lib/supabase/session');
+    const key = sessionStorageKey(base);
+    const expired = sessionCookie();
+    const jar: Jar = new Map([[key, expired]]);
+
+    const hop = await send('/', jar);
+
+    expect(hop.status).toBe(307);
+    expect(hop.location).toContain('/dashboard');
+    // The hop wrote the rotated token onto the jar, options included: the
+    // dashboard then accepts it instead of bouncing back to /login.
+    expect(jar.get(key)).not.toBe(expired);
+    expect((await send('/dashboard', jar)).status).toBe(200);
+  });
+});

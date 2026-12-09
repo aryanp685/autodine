@@ -41,6 +41,10 @@ export async function proxy(request: NextRequest) {
   request.headers.set('Content-Security-Policy', csp);
 
   const staffPath = /^\/(dashboard|kitchen|cashier|bill|kot)(\/|$)/.test(request.nextUrl.pathname);
+  // The marketing landing page. An owner who closed the tab and opened the site
+  // again is still signed in, and the sales pitch then reads as "you were
+  // logged out"; they belong in the app.
+  const landingPath = request.nextUrl.pathname === '/';
 
   const finish = (response: NextResponse): NextResponse => {
     response.headers.set('Content-Security-Policy', csp);
@@ -57,7 +61,13 @@ export async function proxy(request: NextRequest) {
     }));
   }
 
-  if (!isSupabaseConfigured || !staffPath) {
+  if (!isSupabaseConfigured || (!staffPath && !landingPath)) {
+    return finish(NextResponse.next({ request: { headers: request.headers } }));
+  }
+
+  // No session cookie at all: the ordinary first-time visitor, who wants the
+  // landing page. Answer without an auth round trip.
+  if (landingPath && !readStoredSession(request.cookies.getAll(), SUPABASE_URL)) {
     return finish(NextResponse.next({ request: { headers: request.headers } }));
   }
 
@@ -115,6 +125,10 @@ export async function proxy(request: NextRequest) {
   }
 
   if (!user) {
+    // A stale or unreadable cookie must never turn the landing page into a
+    // sign-in demand: this visitor is simply not signed in.
+    if (landingPath) return finish(response);
+
     const url = request.nextUrl.clone();
     url.pathname = '/login';
     // pathname AND search: dropping the query sent an owner who opened
@@ -122,6 +136,22 @@ export async function proxy(request: NextRequest) {
     // signing in, so the link they clicked appeared not to work.
     url.searchParams.set('next', `${request.nextUrl.pathname}${request.nextUrl.search}`);
     return finish(NextResponse.redirect(url));
+  }
+
+  if (landingPath) {
+    const url = request.nextUrl.clone();
+    url.pathname = '/dashboard';
+    url.search = '';
+    const redirect = NextResponse.redirect(url);
+    // The same URL is the sales pitch for everyone else: a shared cache must
+    // never hand this hop to a visitor who is not signed in.
+    redirect.headers.set('Cache-Control', 'no-store');
+    // Carry a session refreshed above onto the hop, options included, or the
+    // browser keeps the retired token and the dashboard bounces back to /login.
+    for (const cookie of response.headers.getSetCookie()) {
+      redirect.headers.append('set-cookie', cookie);
+    }
+    return finish(redirect);
   }
 
   return finish(response);
