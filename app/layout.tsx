@@ -41,8 +41,12 @@ export const metadata: Metadata = {
    * · AutoDine"). Every page publishes its own fully branded title instead.
    */
   title: 'AutoDine — QR ordering and restaurant management',
+  /**
+   * 152 characters. The previous one was 175 and Google truncated it mid-word
+   * in the one place the text is read by a person deciding whether to click.
+   */
   description:
-    'AutoDine — QR ordering and restaurant management for Indian restaurants. Guests scan and order, then pay at the counter while the kitchen board announces new tickets in Hindi.',
+    'AutoDine is QR ordering and restaurant management for Indian restaurants. Guests scan, order and pay at the counter; the kitchen sees every ticket live.',
   alternates: { canonical: '/' },
   openGraph: {
     type: 'website',
