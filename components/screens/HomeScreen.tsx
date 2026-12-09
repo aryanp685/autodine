@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { PLANS, capabilitiesFor } from '@/lib/plans';
 import { inr } from '@/lib/demo-data';
 import { SiteMotion } from '@/components/SiteMotion';
+import { AnswerTargetsSection, FaqSection } from '@/components/FaqSection';
 import { SectionRail } from '@/components/marketing/SectionRail';
 import { BRAND_SAME_AS, SITE_CONTACT, SITE_DESCRIPTION } from '@/lib/site-contact';
 import { HomeNav } from '@/components/HomeNav';
@@ -122,6 +123,15 @@ export function Home() {
         <Screens />
         <Pricing />
         <About />
+        {/*
+         * The AI-search sections. Visible text, not hidden markup: an answer
+         * that is not on the page is an answer no assistant may quote. They sit
+         * after About so the sales argument is unchanged, and the FAQPage and
+         * SoftwareApplication JSON-LD in app/layout.tsx is built from the same
+         * arrays these render.
+         */}
+        <AnswerTargetsSection />
+        <FaqSection />
       </main>
       <Close />
     </div>
