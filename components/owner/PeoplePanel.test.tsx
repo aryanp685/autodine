@@ -154,3 +154,16 @@ describe('Settings → People', () => {
     expect(html).toContain('The team list could not be read.');
   });
 });
+
+describe('with no database (demo mode)', () => {
+  /* The rest of the settings page keeps its controls on screen, disabled,
+     with the reason beside them. The People panel does the same instead of
+     disappearing and leaving its section empty. */
+  it('shows the invite panel disabled, and says nothing is saved', () => {
+    const html = render(null);
+    expect(html).toContain('Invite someone');
+    expect(html).toContain('The database is not connected.');
+    expect(html).toContain('nothing here is saved');
+    expect(html).toMatch(/<select[^>]*disabled/);
+  });
+});

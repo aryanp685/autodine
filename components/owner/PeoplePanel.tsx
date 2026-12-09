@@ -69,10 +69,42 @@ export function PeoplePanel({
   timeZone?: string;
 }) {
   if (!data) {
+    /*
+     * Demo mode has no database, so there is no team to list and nobody to
+     * invite. The rest of this page keeps its controls on screen, disabled,
+     * with the reason beside them; this panel does the same rather than
+     * vanishing and leaving the People section empty. Nothing here saves.
+     */
     return (
-      <Notice tone="due" label="The database is not connected.">
-        There is no team to show and nobody to invite until a restaurant is connected.
-      </Notice>
+      <Panel title="Invite someone" bodyClassName="px-5 py-5">
+        <Notice tone="due" label="The database is not connected.">
+          There is no team to show and nobody to invite until a restaurant is connected. This preview
+          shows the shape of the form; nothing here is saved.
+        </Notice>
+        <div className="mt-3.5 flex flex-col gap-3.5" aria-disabled="true">
+          <label className="flex flex-col gap-1.5">
+            <span className="text-[12.5px] font-medium text-gink">Which role?</span>
+            <select className={selectClass} defaultValue="cashier" disabled>
+              {INVITABLE_ROLES.filter((option) => option.role !== 'manager').map((option) => (
+                <option key={option.role} value={option.role}>
+                  {option.label} — {option.blurb}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="flex flex-col gap-1.5">
+            <span className="text-[12.5px] font-medium text-gink">
+              Email the link to them <span className="font-normal text-gink-46">(optional)</span>
+            </span>
+            <input
+              type="email"
+              placeholder="cook@example.com"
+              className={inputClass}
+              disabled
+            />
+          </label>
+        </div>
+      </Panel>
     );
   }
 
