@@ -52,6 +52,23 @@ describe('Login page', () => {
     );
   });
 
+  it('honours a forced screen outside the dashboard, keeping its query', async () => {
+    mocks.user.value = { id: 'staff-1' };
+
+    await expect(render({ next: '/onboarding' })).rejects.toThrow('redirect:/onboarding');
+
+    mocks.redirect.mockReset();
+    await expect(render({ next: '/invoice/abc?print=1' })).rejects.toThrow(
+      'redirect:/invoice/abc?print=1',
+    );
+  });
+
+  it('refuses a destination that is a public page, so no form is re-entered', async () => {
+    mocks.user.value = { id: 'staff-1' };
+
+    await expect(render({ next: '/pricing' })).rejects.toThrow('redirect:/dashboard');
+  });
+
   it('falls back to the dashboard when no destination was carried', async () => {
     mocks.user.value = { id: 'staff-1' };
 
