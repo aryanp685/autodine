@@ -1,5 +1,21 @@
 import { formatBillMoney } from '@/lib/bill';
 
+export function invoiceCopyBlockReason(invoice: {
+  status: string;
+  documentType: string;
+  irpStatus: string;
+}): string | null {
+  if (invoice.status === 'voided') return 'This document is void. Customer sharing and reprinting are disabled.';
+  if (invoice.status !== 'issued') return 'This document status could not be verified. Customer sharing and reprinting are disabled.';
+  if (!['receipt', 'gst_tax_invoice', 'bill_of_supply'].includes(invoice.documentType)) {
+    return 'This document type could not be verified. Customer sharing and reprinting are disabled.';
+  }
+  if (invoice.documentType === 'gst_tax_invoice' && invoice.irpStatus !== 'not_required' && invoice.irpStatus !== 'generated') {
+    return 'Resolve the e-Invoice IRN before sharing or reprinting this tax invoice.';
+  }
+  return null;
+}
+
 type ShareReceiptInput = {
   seller: {
     name: string;
@@ -11,6 +27,9 @@ type ShareReceiptInput = {
   number: string;
   issuedAt: string;
   documentType?: 'receipt' | 'gst_tax_invoice' | 'bill_of_supply';
+  status?: 'issued' | 'voided';
+  voidReason?: string | null;
+  irpStatus?: 'not_required' | 'pending' | 'generated' | 'failed' | 'cancelled' | 'unknown';
   gst?: {
     rateBps: number;
     cgstBps: number;
@@ -67,6 +86,19 @@ export function buildReceiptMessage(invoice: ShareReceiptInput): string {
     `${invoice.issuedAt}${invoice.tableLabel ? ` · Table ${invoice.tableLabel}` : ''}`,
     `Session ${invoice.sessionReference.slice(0, 8).toUpperCase()}`,
   ];
+  if (invoice.status === 'voided') {
+    lines.push(`VOID — ${invoice.voidReason || 'This document has been voided.'}`);
+  }
+  if (docType === 'gst_tax_invoice' && invoice.irpStatus && invoice.irpStatus !== 'not_required' && invoice.irpStatus !== 'generated') {
+    const irpNotice = invoice.irpStatus === 'pending'
+      ? 'IRN pending — not a final e-Invoice.'
+      : invoice.irpStatus === 'failed'
+        ? 'e-Invoice attempt failed — do not treat this as final.'
+        : invoice.irpStatus === 'cancelled'
+          ? 'IRN cancelled — this is not an active e-Invoice.'
+          : 'e-Invoice status unverified — check with the restaurant before relying on this document.';
+    lines.push(irpNotice);
+  }
   if (docType !== 'receipt' && invoice.seller.gstin) {
     lines.push(`GSTIN ${invoice.seller.gstin}${invoice.gst?.placeOfSupplyStateCode ? ` · Place of supply ${invoice.gst.placeOfSupplyStateCode}` : ''}`);
   }
@@ -166,7 +198,8 @@ export function buildReceiptMessage(invoice: ShareReceiptInput): string {
   lines.push(
     `Total payable: ${formatBillMoney(invoice.totals.totalPaise)}`,
     `Amount paid: ${formatBillMoney(invoice.totals.paidPaise)}`,
-    `Outstanding: ${formatBillMoney(invoice.totals.outstandingPaise)} (${invoice.totals.paymentStatus})`,
+    `Outstanding: ${formatBillMoney(invoice.totals.outstandingPaise)}`,
+    `Payment status: ${invoice.totals.paymentStatus === 'paid' ? 'Paid' : invoice.totals.paymentStatus === 'unpaid' ? 'Unpaid' : 'Unverified'}`,
     '',
     ...(docType === 'receipt'
       ? ['This receipt is not a GST tax invoice.']

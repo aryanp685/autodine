@@ -1,13 +1,14 @@
 'use client';
 
 import Link from 'next/link';
+import { flushSync } from 'react-dom';
 import { useState } from 'react';
 import { createInvoiceShareLinkAction, revokeInvoiceShareLinkAction } from '@/app/(staff)/dashboard/share-actions';
 import { recordInvoiceReprintAction } from '@/app/(staff)/dashboard/invoice-print-actions';
 import { EinvoiceAttemptButton } from '@/components/screens/EinvoiceAttemptButton';
 import { btn } from '@/components/owner/chrome';
 import { formatBillMoney, paymentMethodLabel, whatsAppLink } from '@/lib/bill';
-import { buildReceiptMessage } from '@/lib/invoice';
+import { buildReceiptMessage, invoiceCopyBlockReason } from '@/lib/invoice';
 import {
   DEFAULT_BRIDGE_URL,
   PRINT_BRIDGE_STORAGE_KEY,
@@ -43,46 +44,63 @@ export function InvoiceScreen({ invoice, shared = false, staffRole }: { invoice:
   const isDuplicate = printCount > 1;
   const shareText = buildReceiptMessage(invoice);
   const paid = invoice.totals.paymentStatus === 'paid';
+  const paymentStatusLabel = paid ? 'Paid' : invoice.totals.paymentStatus === 'unpaid' ? 'Unpaid' : 'Unverified';
   const docType = invoice.documentType;
   const gstDoc = docType !== 'receipt';
   const docTitle = docType === 'gst_tax_invoice' ? 'Tax invoice' : docType === 'bill_of_supply' ? 'Bill of supply' : 'Receipt';
+  const copyBlockReason = invoiceCopyBlockReason(invoice);
+  const canPrint = !copyBlockReason && (shared || staffRole == null || ['owner', 'manager', 'cashier'].includes(staffRole));
+  const canCreateShareLink = !shared && !copyBlockReason && (staffRole == null || ['owner', 'manager', 'cashier'].includes(staffRole));
   const pct = (bps: number) => (bps / 100).toFixed(bps % 100 === 0 ? 0 : 2);
 
   async function openShareSheet() {
+    if (copyBlockReason) {
+      setShareMessage(copyBlockReason);
+      return;
+    }
     setShareCopied(false);
     setShareSheetOpen(true);
-    if (!shared && !createdLink && !shareBusy) {
+    if (canCreateShareLink && !createdLink && !shareBusy) {
       await createSecureLink({ copyToClipboard: false });
     }
   }
 
   async function createSecureLink(options: { copyToClipboard?: boolean } = {}) {
     if (shareBusy) return;
-    setShareBusy(true);
-    setShareMessage('');
-    const result = await createInvoiceShareLinkAction(invoice.id);
-    setShareBusy(false);
-    if (!result.ok || !result.path || !result.expiresAt) {
-      setShareMessage(result.ok ? 'The link could not be verified.' : result.error);
+    if (!canCreateShareLink) {
+      setShareMessage(copyBlockReason || 'This account cannot create a receipt link.');
       return;
     }
-    const href = `${window.location.origin}${result.path}`;
-    setCreatedLink({ id: result.id, href, expiresAt: result.expiresAt });
-    setShareLinks((current) => [{
-      id: result.id,
-      createdAt: new Date().toISOString(),
-      expiresAt: result.expiresAt!,
-      revokedAt: null,
-      lastAccessedAt: null,
-      accessCount: 0,
-    }, ...current]);
-    if (options.copyToClipboard !== false) {
-      try {
-        await navigator.clipboard.writeText(href);
-        setShareMessage('Secure receipt link copied. It expires in 24 hours.');
-      } catch {
-        setShareMessage('Secure link created. Copy it from the field below; it expires in 24 hours.');
+    setShareBusy(true);
+    setShareMessage('');
+    try {
+      const result = await createInvoiceShareLinkAction(invoice.id);
+      if (!result.ok || !result.path || !result.expiresAt) {
+        setShareMessage(result.ok ? 'The link could not be verified.' : result.error);
+        return;
       }
+      const href = `${window.location.origin}${result.path}`;
+      setCreatedLink({ id: result.id, href, expiresAt: result.expiresAt });
+      setShareLinks((current) => [{
+        id: result.id,
+        createdAt: new Date().toISOString(),
+        expiresAt: result.expiresAt!,
+        revokedAt: null,
+        lastAccessedAt: null,
+        accessCount: 0,
+      }, ...current]);
+      if (options.copyToClipboard !== false) {
+        try {
+          await navigator.clipboard.writeText(href);
+          setShareMessage('Secure receipt link copied. It expires in 24 hours.');
+        } catch {
+          setShareMessage('Secure link created. Copy it from the field below; it expires in 24 hours.');
+        }
+      }
+    } catch (error) {
+      setShareMessage(error instanceof Error ? `Could not create the link: ${error.message}` : 'Could not create the receipt link. Try again.');
+    } finally {
+      setShareBusy(false);
     }
   }
 
@@ -90,33 +108,59 @@ export function InvoiceScreen({ invoice, shared = false, staffRole }: { invoice:
     if (shareBusy) return;
     setShareBusy(true);
     setShareMessage('');
-    const result = await revokeInvoiceShareLinkAction(id);
-    setShareBusy(false);
-    if (!result.ok) {
-      setShareMessage(result.error);
-      return;
+    try {
+      const result = await revokeInvoiceShareLinkAction(id);
+      if (!result.ok) {
+        setShareMessage(result.error);
+        return;
+      }
+      const revokedAt = new Date().toISOString();
+      setShareLinks((current) => current.map((link) => link.id === id ? { ...link, revokedAt } : link));
+      if (createdLink?.id === id) setCreatedLink(null);
+      setShareMessage('Receipt link revoked.');
+    } catch (error) {
+      setShareMessage(error instanceof Error ? `Could not revoke the link: ${error.message}` : 'Could not revoke the receipt link. Try again.');
+    } finally {
+      setShareBusy(false);
     }
-    const revokedAt = new Date().toISOString();
-    setShareLinks((current) => current.map((link) => link.id === id ? { ...link, revokedAt } : link));
-    if (createdLink?.id === id) setCreatedLink(null);
-    setShareMessage('Receipt link revoked.');
   }
 
   const activeShareUrl = createdLink?.href ?? (shared && typeof window !== 'undefined' ? window.location.href : '');
   const fullShareMessage = activeShareUrl ? `${shareText}\n\nView bill: ${activeShareUrl}` : shareText;
 
   async function copyShareUrl() {
+    if (copyBlockReason) {
+      setShareMessage(copyBlockReason);
+      return;
+    }
     const textToCopy = activeShareUrl || fullShareMessage;
     try {
       await navigator.clipboard.writeText(textToCopy);
       setShareCopied(true);
       setShareMessage(activeShareUrl ? 'Receipt link copied.' : 'Receipt summary copied.');
     } catch {
-      setShareMessage('Copy from the share field below.');
+      setShareMessage(activeShareUrl ? 'Clipboard is unavailable. Copy the link from the field above.' : 'Clipboard is unavailable. Select and copy the receipt summary.');
+    }
+  }
+
+  async function copyCreatedLink(href: string) {
+    if (copyBlockReason) {
+      setShareMessage(copyBlockReason);
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(href);
+      setShareMessage('Secure receipt link copied.');
+    } catch {
+      setShareMessage('Clipboard is unavailable. Select and copy the link from the field.');
     }
   }
 
   function triggerNativeShare() {
+    if (copyBlockReason) {
+      setShareMessage(copyBlockReason);
+      return;
+    }
     if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
       void navigator
         .share({
@@ -130,54 +174,78 @@ export function InvoiceScreen({ invoice, shared = false, staffRole }: { invoice:
 
   async function handlePrint() {
     if (printBusy) return;
-    setPrintNotice('');
-    if (!shared) {
-      setPrintBusy(true);
-      const res = await recordInvoiceReprintAction(invoice.id, layout);
-      setPrintBusy(false);
-      if (res.ok) {
-        setPrintCount(res.copyNumber);
-      }
+    if (!canPrint) {
+      setPrintNotice(copyBlockReason || 'This account cannot print this invoice.');
+      return;
     }
-    window.print();
+    setPrintNotice('');
+    setPrintBusy(true);
+    try {
+      if (!shared) {
+        const result = await recordInvoiceReprintAction(invoice.id, layout);
+        if (!result.ok) {
+          setPrintNotice(`Print was not started because the copy could not be audited: ${result.error}`);
+          return;
+        }
+        flushSync(() => setPrintCount(result.copyNumber));
+      }
+      window.print();
+    } catch (error) {
+      setPrintNotice(error instanceof Error ? `Could not prepare this print: ${error.message}` : 'Could not prepare this print. Try again.');
+    } finally {
+      setPrintBusy(false);
+    }
   }
 
   async function handleThermalBridge() {
     if (printBusy) return;
+    if (!canPrint) {
+      setPrintNotice(copyBlockReason || 'This account cannot print this invoice.');
+      return;
+    }
     setPrintNotice('');
-    const widthMm: 58 | 80 = layout === '58mm' ? 58 : 80;
-    const savedUrl = bridgeUrl.trim();
-    if (savedUrl && typeof window !== 'undefined') {
-      try {
-        window.localStorage.setItem(PRINT_BRIDGE_STORAGE_KEY, savedUrl);
-      } catch {
-        // Ignore storage errors in private mode.
+    setPrintBusy(true);
+    try {
+      const widthMm: 58 | 80 = layout === '58mm' ? 58 : 80;
+      const savedUrl = bridgeUrl.trim();
+      if (savedUrl && typeof window !== 'undefined') {
+        try {
+          window.localStorage.setItem(PRINT_BRIDGE_STORAGE_KEY, savedUrl);
+        } catch {
+          // Ignore storage errors in private mode.
+        }
       }
-    }
-    let nextCopy = printCount;
-    if (!shared) {
-      setPrintBusy(true);
-      const rep = await recordInvoiceReprintAction(invoice.id, 'escpos');
+      let nextCopy = printCount;
+      if (!shared) {
+        const result = await recordInvoiceReprintAction(invoice.id, 'escpos');
+        if (!result.ok) {
+          setPrintNotice(`Bridge print was not started because the copy could not be audited: ${result.error}`);
+          return;
+        }
+        nextCopy = result.copyNumber;
+        setPrintCount(result.copyNumber);
+      }
+      const cfg = readLocalBridgeConfig();
+      const targetUrl = savedUrl || cfg.url || DEFAULT_BRIDGE_URL;
+      const job = buildThermalPrintJob(invoice, {
+        widthMm,
+        copyNumber: Math.max(1, nextCopy),
+        printerTarget: cfg.preferredPrinterName
+          ? { printerName: cfg.preferredPrinterName, bridgePrinterName: cfg.preferredPrinterName, connectionType: 'windows_bridge' }
+          : undefined,
+      });
+      const result = await sendToLocalPrintBridge(job, {
+        endpoint: targetUrl,
+        token: cfg.token,
+      });
+      setPrintNotice(result.ok
+        ? result.message
+        : `Bridge print failed; this attempt remains in the copy log as #${Math.max(1, nextCopy)}. ${result.error}`);
+    } catch (error) {
+      setPrintNotice(error instanceof Error ? `Could not send the thermal copy: ${error.message}` : 'Could not send the thermal copy. Try again.');
+    } finally {
       setPrintBusy(false);
-      if (rep.ok) {
-        nextCopy = rep.copyNumber;
-        setPrintCount(rep.copyNumber);
-      }
     }
-    const cfg = readLocalBridgeConfig();
-    const targetUrl = savedUrl || cfg.url || DEFAULT_BRIDGE_URL;
-    const job = buildThermalPrintJob(invoice, {
-      widthMm,
-      copyNumber: Math.max(1, nextCopy),
-      printerTarget: cfg.preferredPrinterName
-        ? { printerName: cfg.preferredPrinterName, bridgePrinterName: cfg.preferredPrinterName, connectionType: 'windows_bridge' }
-        : undefined,
-    });
-    const result = await sendToLocalPrintBridge(job, {
-      endpoint: targetUrl,
-      token: cfg.token,
-    });
-    setPrintNotice(result.ok ? result.message : result.error);
   }
 
   const layoutClass = layout === 'a4'
@@ -208,11 +276,23 @@ export function InvoiceScreen({ invoice, shared = false, staffRole }: { invoice:
                 ))}
               </select>
             </label>
-            <button type="button" className={btn('ghost', 'sm')} onClick={() => void openShareSheet()}>
+            <button
+              type="button"
+              className={btn('ghost', 'sm')}
+              onClick={() => void openShareSheet()}
+              disabled={Boolean(copyBlockReason)}
+              title={copyBlockReason || 'Share a secure receipt link or a formatted bill summary.'}
+            >
               Share receipt
             </button>
             {!shared ? (
-              <button type="button" className={btn('ghost', 'sm')} onClick={() => void createSecureLink()} disabled={shareBusy}>
+              <button
+                type="button"
+                className={btn('ghost', 'sm')}
+                onClick={() => void createSecureLink()}
+                disabled={shareBusy || !canCreateShareLink}
+                title={copyBlockReason || 'Create a revocable receipt link that expires in 24 hours.'}
+              >
                 {shareBusy ? 'Working…' : 'Create 24-hour link'}
               </button>
             ) : null}
@@ -229,6 +309,8 @@ export function InvoiceScreen({ invoice, shared = false, staffRole }: { invoice:
                 type="button"
                 className={btn('ghost', 'sm')}
                 onClick={() => setShowBridgeConfig((prev) => !prev)}
+                disabled={!canPrint}
+                title={copyBlockReason || 'Configure a local ESC/POS print bridge.'}
               >
                 ESC/POS bridge
               </button>
@@ -236,7 +318,8 @@ export function InvoiceScreen({ invoice, shared = false, staffRole }: { invoice:
             <button
               type="button"
               className={btn('solid', 'sm')}
-              disabled={printBusy}
+              disabled={printBusy || !canPrint}
+              title={copyBlockReason || 'Print the issued document or save it as PDF.'}
               onClick={() => void handlePrint()}
             >
               {printBusy ? 'Preparing…' : 'Print / Save PDF'}
@@ -268,6 +351,11 @@ export function InvoiceScreen({ invoice, shared = false, staffRole }: { invoice:
             {printNotice}
           </p>
         ) : null}
+        {copyBlockReason ? (
+          <p role="note" className="mx-auto mt-2 max-w-[820px] text-[11.5px] font-medium text-[var(--p-due)]">
+            {copyBlockReason}
+          </p>
+        ) : null}
       </div>
 
       <main className="mx-auto w-full max-w-[820px] px-4 py-6 sm:px-6 print:max-w-none print:p-0">
@@ -290,6 +378,11 @@ export function InvoiceScreen({ invoice, shared = false, staffRole }: { invoice:
             <div className="mb-5 border-2 border-[var(--alert)] px-3 py-2 text-center text-[12.5px] font-semibold text-[var(--alert)] uppercase">
               e-Invoice IRN cancelled {invoice.irpCancelledAt ? `(${invoice.irpCancelledAt})` : ''}
               {invoice.irpCancelReason ? ` — ${invoice.irpCancelReason}` : ''}
+            </div>
+          ) : null}
+          {invoice.irpStatus === 'unknown' ? (
+            <div className="mb-5 border-2 border-[var(--p-due)] px-3 py-2 text-center text-[12.5px] font-semibold text-[var(--p-due)] uppercase">
+              e-Invoice status unavailable — verify the record before treating this tax invoice as final
             </div>
           ) : null}
           {invoice.status === 'voided' ? (
@@ -479,7 +572,7 @@ export function InvoiceScreen({ invoice, shared = false, staffRole }: { invoice:
             <Summary label="Amount paid" value={formatBillMoney(invoice.totals.paidPaise)} />
             <Summary label="Outstanding" value={formatBillMoney(invoice.totals.outstandingPaise)} />
             <p className="mt-2 text-right text-[10px] font-semibold uppercase">
-              Payment status: {paid ? 'Paid' : 'Unpaid'}
+              Payment status: {paymentStatusLabel}
             </p>
           </section>
 
@@ -488,7 +581,7 @@ export function InvoiceScreen({ invoice, shared = false, staffRole }: { invoice:
               <>
                 <p>Place of supply: {invoice.gst.placeOfSupplyStateCode ?? '—'} · {invoice.gst.interState ? 'IGST (inter-State)' : 'CGST + SGST (intra-State)'} · GSTIN {invoice.seller.gstin}</p>
                 {invoice.gst.profileNotification ? <p className="mt-1">{invoice.gst.profileNotification}</p> : null}
-                {invoice.irn ? (
+                {invoice.irpStatus === 'generated' && invoice.irn ? (
                   <div className="mt-2 rounded border border-hair bg-paper p-2.5">
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div className="min-w-0 flex-1 space-y-0.5">
@@ -514,9 +607,22 @@ export function InvoiceScreen({ invoice, shared = false, staffRole }: { invoice:
                         </div>
                       ) : null}
                     </div>
+                    <p className="mt-2 text-[10px] leading-[1.4] text-gink-64" data-einvoice-proof-note>
+                      QR fields match this invoice. AutoDine does not cryptographically verify the IRP signature; verify with an official IRP/GST utility.
+                    </p>
                   </div>
                 ) : (
-                  <p className="mt-1">No IRN on this document (B2C supplies are not e-invoice applicable).</p>
+                  <p className="mt-1">
+                    {invoice.irpStatus === 'not_required' && !invoice.irn
+                      ? 'No IRN is required or recorded for this document.'
+                      : invoice.irpStatus === 'pending'
+                        ? 'IRN pending; this is not yet a final e-Invoice.'
+                        : invoice.irpStatus === 'failed'
+                          ? 'The e-Invoice attempt failed; resolve the issue before treating this as final.'
+                          : invoice.irpStatus === 'cancelled'
+                            ? 'The IRN was cancelled; this document is not valid as an active e-Invoice.'
+                            : 'The IRN status could not be verified; ask an administrator to reconcile this document.'}
+                  </p>
                 )}
               </>
             ) : null}
@@ -535,20 +641,27 @@ export function InvoiceScreen({ invoice, shared = false, staffRole }: { invoice:
               </div>
             ) : null}
             {invoice.supersedesInvoiceId ? (
-              <p className="mt-2">Replacement receipt; previous receipt is voided.</p>
+              <p className="mt-2">
+                Replacement document; previous document is voided.{' '}
+                {!shared ? (
+                  <Link href={`/invoice/${invoice.supersedesInvoiceId}`} className="underline underline-offset-2">
+                    Open the voided predecessor
+                  </Link>
+                ) : null}
+              </p>
             ) : null}
             <p className="mt-3 text-center">{invoice.seller.billFooterNote || 'Thank you.'}</p>
           </footer>
         </article>
 
-        {!shared ? (
+        {!shared && (canCreateShareLink || shareLinks.length > 0) ? (
           <section aria-label="Secure receipt links" className="mx-auto mt-4 max-w-[760px] rounded-[14px] border border-hair bg-card p-5 print:hidden">
             <h2 className="text-[13px] font-semibold">Secure receipt links</h2>
             <p className="mt-1 text-[11.5px] leading-[1.45] text-gink-64">
               Links show this issued receipt only, expire after 24 hours, and can be revoked. The raw link is shown only when first created.
             </p>
             {shareMessage ? <p role="status" className="mt-2 text-[11.5px] text-gink-64">{shareMessage}</p> : null}
-            {createdLink ? (
+            {createdLink && !copyBlockReason ? (
               <div className="mt-3 flex flex-wrap gap-2">
                 <input
                   aria-label="New secure receipt link"
@@ -556,7 +669,7 @@ export function InvoiceScreen({ invoice, shared = false, staffRole }: { invoice:
                   value={createdLink.href}
                   className="min-w-0 flex-1 rounded border border-hair bg-paper px-2 py-1.5 text-[11.5px]"
                 />
-                <button type="button" className={btn('ghost', 'sm')} onClick={() => void navigator.clipboard.writeText(createdLink.href)}>
+                <button type="button" className={btn('ghost', 'sm')} onClick={() => void copyCreatedLink(createdLink.href)}>
                   Copy link
                 </button>
                 <span className="self-center text-[10.5px] text-gink-46">Expires {new Date(createdLink.expiresAt).toLocaleString()}</span>
@@ -566,7 +679,13 @@ export function InvoiceScreen({ invoice, shared = false, staffRole }: { invoice:
               <ul className="mt-3 divide-y divide-hair">
                 {shareLinks.map((link) => {
                   const expired = Date.now() >= new Date(link.expiresAt).getTime();
-                  const status = link.revokedAt ? 'Revoked' : expired ? 'Expired' : 'Active';
+                  const status = link.revokedAt
+                    ? 'Revoked'
+                    : expired
+                      ? 'Expired'
+                      : copyBlockReason
+                        ? 'Unavailable — document needs review'
+                        : 'Active';
                   return (
                     <li key={link.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-[11.5px]">
                       <span>
@@ -610,7 +729,7 @@ export function InvoiceScreen({ invoice, shared = false, staffRole }: { invoice:
         ) : null}
       </main>
 
-      {shareSheetOpen ? (
+      {shareSheetOpen && !copyBlockReason ? (
         <div
           role="dialog"
           aria-modal="true"
@@ -685,7 +804,7 @@ export function InvoiceScreen({ invoice, shared = false, staffRole }: { invoice:
                 className="flex flex-col items-center justify-center gap-1 rounded-[12px] border border-hair bg-paper px-3 py-3 text-center text-[12.5px] font-medium text-gink transition hover:border-hair-strong hover:bg-paper-deep"
               >
                 <span className="text-[13.5px] font-semibold text-gink">
-                  {shareCopied ? 'Copied!' : 'Copy link'}
+                  {shareCopied ? 'Copied!' : activeShareUrl ? 'Copy link' : 'Copy summary'}
                 </span>
                 <span className="text-[10.5px] text-gink-46">Clipboard</span>
               </button>

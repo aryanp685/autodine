@@ -3,8 +3,11 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { revalidatePath } from 'next/cache';
 import { CASHIER_ROLES, getStaffContext } from '@/lib/db/staff';
+import { validateSignedQrInvoiceBinding } from '@/lib/gst/irp/validate';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const object = (value: unknown): Record<string, unknown> =>
+  value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
 
 export type InvoiceShareActionResult =
   | { ok: true; id: string; path?: string; expiresAt?: string }
@@ -19,6 +22,44 @@ export async function createInvoiceShareLinkAction(invoiceId: string): Promise<I
   if (!staff) return { ok: false, error: 'Sign in to create a receipt link.' };
   if (!CASHIER_ROLES.includes(staff.role)) {
     return { ok: false, error: 'Only owner, manager and cashier roles can create receipt links.' };
+  }
+
+  const { data: invoice, error: invoiceError } = await staff.supabase
+    .from('restaurant_invoices')
+    .select('status, document_type, irp_status, irn, signed_qr_payload, invoice_number, seller_snapshot, customer_snapshot, totals_snapshot')
+    .eq('id', id)
+    .eq('restaurant_id', staff.restaurantId)
+    .maybeSingle();
+  if (invoiceError) return { ok: false, error: `Could not verify this invoice before sharing: ${invoiceError.message}` };
+  if (!invoice || invoice.status !== 'issued') {
+    return { ok: false, error: 'Only an issued invoice can be shared.' };
+  }
+  if (!['receipt', 'gst_tax_invoice', 'bill_of_supply'].includes(String(invoice.document_type))) {
+    return { ok: false, error: 'This invoice type cannot be shared until it has been verified.' };
+  }
+  if (invoice.document_type === 'gst_tax_invoice') {
+    if (invoice.irp_status !== 'not_required' && invoice.irp_status !== 'generated') {
+      return { ok: false, error: 'Resolve the e-Invoice IRN before sharing this GST tax invoice.' };
+    }
+    if (invoice.irp_status === 'generated') {
+      const seller = object(invoice.seller_snapshot);
+      const customer = object(invoice.customer_snapshot);
+      const totals = object(invoice.totals_snapshot);
+      const qrBinding = validateSignedQrInvoiceBinding(
+        typeof invoice.signed_qr_payload === 'string' ? invoice.signed_qr_payload : '',
+        {
+          irn: invoice.irn,
+          sellerGstin: seller.gstin,
+          buyerGstin: customer.gstin,
+          documentNumber: invoice.invoice_number,
+          documentType: invoice.document_type,
+          totalPaise: totals.total_paise,
+        },
+      );
+      if (!qrBinding.ok) {
+        return { ok: false, error: `The generated e-Invoice proof does not match this invoice (${qrBinding.reason}). Ask an administrator to reconcile it before sharing.` };
+      }
+    }
   }
 
   const token = randomBytes(32).toString('base64url');

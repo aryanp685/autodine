@@ -85,10 +85,10 @@ try {
   // Keep this exact count synchronized with the migration chain: a lower
   // bound would allow one or more missing files to be hidden by the current
   // count, and an added migration must deliberately update this assertion.
-  // 141 migrations are expected, including the forward-only optional-UPI-
-  // reference settlement change. Keep this in sync with
-  // scripts/release/verify-release-readiness.mjs and the migration manifest.
-  const expectedRepositoryMigrations = 142;
+  // 144 migrations are expected, including the invoice share/IRP guard and
+  // signed-QR binding, the price/outlet restore, and optional UPI references.
+  // Keep this in sync with scripts/release/verify-release-readiness.mjs and the manifest.
+  const expectedRepositoryMigrations = 144;
   const requiredBoundaryMigrations = [
     '20261112000500_role_scoped_order_reads.sql',
     '20261112000600_cap_subscription_history_ceiling.sql',
@@ -106,6 +106,9 @@ try {
     '20261123000300_print_devices_and_einvoice_irp.sql',
     '20261123000400_operating_modes_kot_handoff.sql',
     '20261123000500_order_reliability_and_traceability.sql',
+    '20261204060000_invoice_share_irp_guard.sql',
+    '20261204070000_invoice_signed_qr_binding.sql',
+    '20261209000000_restore_prices_and_resize_outlets.sql',
     '20261209000100_optional_upi_reference.sql',
   ];
   const missingBoundaryMigrations = requiredBoundaryMigrations.filter((file) => !migrationFiles.includes(file));

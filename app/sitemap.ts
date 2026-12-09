@@ -1,36 +1,51 @@
 import type { MetadataRoute } from 'next';
 
+/**
+ * The sitemap.
+ *
+ * Every entry must be an absolute URL on the canonical host. A relative `/pricing`
+ * makes Search Console reject the file outright, and a sitemap that is rejected
+ * discovers nothing.
+ *
+ * Only pages that are (a) public, (b) crawlable, and (c) actually reachable by a
+ * logged-out visitor belong here. Listing a page that redirects to /login is the
+ * single most common way a sitemap poisons a crawl budget.
+ */
+
 type PublicRoute = {
   path: string;
-  changeFrequency: 'weekly' | 'monthly' | 'yearly';
+  /** Ordered by how much the page matters for discovery. */
   priority: number;
+  changeFrequency: 'weekly' | 'monthly' | 'yearly';
 };
 
-/* Only the public marketing pages are listed. Restaurant menus are reached
-   by scanning a table QR, so they stay out of the sitemap on purpose. */
-const PUBLIC_ROUTES: ReadonlyArray<PublicRoute> = [
-  { path: '/', changeFrequency: 'weekly', priority: 1 },
-  { path: '/pricing', changeFrequency: 'monthly', priority: 0.8 },
-  { path: '/terms', changeFrequency: 'yearly', priority: 0.3 },
-  { path: '/privacy', changeFrequency: 'yearly', priority: 0.3 },
-  { path: '/cookies', changeFrequency: 'yearly', priority: 0.3 },
+const PUBLIC_ROUTES: readonly PublicRoute[] = [
+  { path: '/', priority: 1, changeFrequency: 'weekly' },
+  { path: '/pricing', priority: 0.9, changeFrequency: 'monthly' },
+  { path: '/demo/menu', priority: 0.7, changeFrequency: 'monthly' },
+  { path: '/signup', priority: 0.6, changeFrequency: 'monthly' },
+  { path: '/terms', priority: 0.3, changeFrequency: 'yearly' },
+  { path: '/privacy', priority: 0.3, changeFrequency: 'yearly' },
+  { path: '/cookies', priority: 0.3, changeFrequency: 'yearly' },
 ];
 
-/* Built at build time, where there is no request: no cookies(), no headers()
-   and no database read. */
+/**
+ * The origin, resolved the same way `app/layout.tsx` resolves `metadataBase`.
+ * A build with no configuration still emits valid absolute URLs, because an
+ * invalid sitemap is worse than a sitemap pointing at the production domain.
+ */
 function configuredOrigin(): string {
   const configured = process.env.SITE_URL?.trim() || process.env.NEXT_PUBLIC_SITE_URL?.trim();
   if (configured) return configured.replace(/\/+$/, '');
   const vercel = process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim();
-  return vercel ? `https://${vercel.replace(/\/+$/, '')}` : '';
+  if (vercel) return `https://${vercel.replace(/\/+$/, '')}`;
+  return 'https://autodine.in';
 }
 
 export default function sitemap(): MetadataRoute.Sitemap {
   const origin = configuredOrigin();
-  // One build timestamp for every entry: the sitemap is regenerated on each
-  // deploy, so "last modified" is the deploy that published this build.
   const lastModified = new Date();
-  return PUBLIC_ROUTES.map(({ path, changeFrequency, priority }) => ({
+  return PUBLIC_ROUTES.map(({ path, priority, changeFrequency }) => ({
     url: `${origin}${path}`,
     lastModified,
     changeFrequency,

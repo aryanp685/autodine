@@ -39,7 +39,7 @@ export function CloseSessionButton({
   const [buyer, setBuyer] = useState({ name: '', gstin: '', address: '', email: '' });
   const [issued, setIssued] = useState<IssuedSuccess | null>(null);
   const [printState, setPrintState] = useState<{
-    status: 'printing' | 'printed' | 'failed';
+    status: 'printing' | 'printed' | 'failed' | 'blocked';
     message: string;
   } | null>(null);
   const [pending, startTransition] = useTransition();
@@ -68,41 +68,60 @@ export function CloseSessionButton({
       return;
     }
 
-    setPrintState({ status: 'printing', message: `Sending bill to ${autoPrinter.name}…` });
+    setPrintState({ status: 'printing', message: `Recording the bill copy before sending it to ${autoPrinter.name}…` });
+    let audit: Awaited<ReturnType<typeof recordInvoiceReprintAction>>;
+    try {
+      audit = await recordInvoiceReprintAction(outcome.invoiceId, 'escpos');
+    } catch (error) {
+      setPrintState({
+        status: 'blocked',
+        message: `Print was not started because the copy could not be audited: ${error instanceof Error ? error.message : 'unknown audit error'}`,
+      });
+      return;
+    }
+    if (!audit.ok) {
+      setPrintState({ status: 'blocked', message: `Print was not started because the copy could not be audited: ${audit.error}` });
+      return;
+    }
+
     const cfg = readLocalBridgeConfig();
-    const res = await sendToLocalPrintBridge(
-      {
-        ...job,
-        printerTarget: cfg.preferredPrinterName
-          ? {
-              ...job.printerTarget,
-              bridgePrinterName: cfg.preferredPrinterName,
-            }
-          : job.printerTarget,
-      },
-      {
+    const auditedJob: PrintBridgeJob = {
+      ...job,
+      copyNumber: audit.copyNumber,
+      isDuplicate: audit.isDuplicate,
+      idempotencyKey: `${job.invoiceId}:copy-${audit.copyNumber}`,
+      printerTarget: cfg.preferredPrinterName
+        ? {
+            ...job.printerTarget,
+            bridgePrinterName: cfg.preferredPrinterName,
+          }
+        : job.printerTarget,
+    };
+    try {
+      const res = await sendToLocalPrintBridge(auditedJob, {
         endpoint: cfg.url || DEFAULT_BRIDGE_URL,
         token: cfg.token,
-      },
-    );
-
-    void reportPrinterStatusAction({
-      printerId: autoPrinter.id,
-      status: res.ok ? 'connected' : 'offline',
-      error: res.ok ? null : res.error,
-    });
-
-    if (res.ok) {
-      void recordInvoiceReprintAction(outcome.invoiceId, 'escpos');
-      const irpPrefix = outcome.irpStatus === 'generated' ? 'Registered & Printed' : 'Issued & Printed';
-      setPrintState({
-        status: 'printed',
-        message: `${irpPrefix} (${autoPrinter.name}).`,
       });
-    } else {
+
+      void reportPrinterStatusAction({
+        printerId: autoPrinter.id,
+        status: res.ok ? 'connected' : 'offline',
+        error: res.ok ? null : res.error,
+      }).catch(() => {});
+
+      if (res.ok) {
+        const irpPrefix = outcome.irpStatus === 'generated' ? 'Registered & printed' : 'Issued & printed';
+        setPrintState({ status: 'printed', message: `${irpPrefix} to ${autoPrinter.name} as copy #${audit.copyNumber}.` });
+      } else {
+        setPrintState({
+          status: 'failed',
+          message: `${res.error} Copy #${audit.copyNumber} remains in invoice history.`,
+        });
+      }
+    } catch (error) {
       setPrintState({
         status: 'failed',
-        message: res.error,
+        message: `Print failed; copy #${audit.copyNumber} remains in invoice history: ${error instanceof Error ? error.message : 'unknown print error'}`,
       });
     }
   }
@@ -129,6 +148,12 @@ export function CloseSessionButton({
         setConfirm(false);
         return;
       }
+      if (autoPrinter && result.printBlockedReason) {
+        setIssued(result);
+        setPrintState({ status: 'blocked', message: result.printBlockedReason });
+        setConfirm(false);
+        return;
+      }
       if (autoPrinter && result.printJob && autoPrinter.connectionType !== 'browser_os') {
         setIssued(result);
         setConfirm(false);
@@ -149,7 +174,7 @@ export function CloseSessionButton({
         <div
           role="status"
           className={`w-full rounded-[var(--p-r-control)] border px-3 py-2 text-[11.5px] leading-[1.45] ${
-            printState.status === 'failed'
+            printState.status === 'failed' || printState.status === 'blocked'
               ? 'border-[var(--p-due)] bg-paper-deep text-[var(--p-due)]'
               : 'border-[var(--p-accent)] bg-paper-deep text-gink'
           }`}

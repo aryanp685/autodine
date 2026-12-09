@@ -5,6 +5,8 @@ import { InvoiceHistoryScreen } from './InvoiceHistoryScreen';
 const row = {
   sessionId: 'a3f2ee50-284a-4e56-b751-8abf2e1ac2cf',
   tableLabel: 'T-4',
+  tableLabelIsCurrent: false,
+  channel: 'dine_in' as const,
   openedAt: '2026-10-28T10:00:00.000Z',
   closedAt: '2026-10-28T10:30:00.000Z',
   invoice: {
@@ -16,6 +18,7 @@ const row = {
     paymentStatus: 'paid' as const,
     documentType: 'receipt' as const,
     irpStatus: 'not_required' as const,
+    supersedesInvoiceId: null,
   },
 };
 
@@ -34,7 +37,7 @@ describe('InvoiceHistoryScreen', () => {
     const html = renderToStaticMarkup(
       <InvoiceHistoryScreen rows={[{ ...row, invoice: null }]} outlet={null} />,
     );
-    expect(html).toContain('Not issued');
+    expect(html).toContain('Document not issued');
     expect(html).toContain('Table T-4');
     expect(html).not.toContain('href="/invoice/');
   });
@@ -61,9 +64,51 @@ describe('InvoiceHistoryScreen', () => {
     // ₹99 and the session with no receipt are excluded from the issued value.
     expect(html).toContain('₹250');
     expect(html).toContain('of 4 closed sessions');
-    expect(html).toContain('1 still unpaid');
-    expect(html).toContain('1 voided · 1 not issued');
-    expect(html).toContain('Needs a look');
+    expect(html).toContain('1 unpaid');
+    expect(html).toContain('1 not issued · 1 voided');
+    expect(html).toContain('Needs review');
+  });
+
+  it('withholds the issued-value KPI when even one issued total is unreadable', () => {
+    const unreadable = {
+      ...row,
+      sessionId: 'e3f2ee50-284a-4e56-b751-8abf2e1ac2cb',
+      invoice: { ...row.invoice, id: 'unknown-total', number: 'AD/26-27/00047', totalPaise: null },
+    };
+    const html = renderToStaticMarkup(<InvoiceHistoryScreen rows={[row, unreadable]} outlet={null} />);
+    const valueCard = html.split('Issued value')[1]?.split('Settled')[0] ?? '';
+    expect(valueCard).toContain('—</strong>');
+    expect(valueCard).toContain('1 total unreadable · amount withheld');
+    expect(valueCard).not.toContain('₹125.00');
+  });
+
+  it('does not call unknown payment snapshots settled', () => {
+    const unverified = {
+      ...row,
+      sessionId: 'f3f2ee50-284a-4e56-b751-8abf2e1ac2ca',
+      invoice: { ...row.invoice, id: 'unverified-payment', paymentStatus: null },
+    };
+    const html = renderToStaticMarkup(<InvoiceHistoryScreen rows={[row, unverified]} outlet={null} />);
+    expect(html).toContain('1 status unavailable');
+    expect(html).not.toContain('all issued documents marked paid in snapshot');
+  });
+
+  it('labels delivery separately from a table and warns when a live label is not historical', () => {
+    const delivery = { ...row, channel: 'delivery' as const, tableLabel: 'Delivery', tableLabelIsCurrent: true };
+    const html = renderToStaticMarkup(<InvoiceHistoryScreen rows={[delivery]} outlet={null} />);
+    expect(html).toContain('Delivery · current label');
+    expect(html).not.toContain('Table Delivery');
+  });
+
+  it('provides stable links to older and newer history pages', () => {
+    const html = renderToStaticMarkup(
+      <InvoiceHistoryScreen rows={[row]} outlet={null} page={2} pageSize={50} totalSessions={127} />,
+    );
+    expect(html).toContain('Page 2 of 3');
+    expect(html).toContain('href="/dashboard/invoices?page=1"');
+    expect(html).toContain('href="/dashboard/invoices?page=3"');
+    expect(html).toContain('Older →');
+    expect(html).toContain('← Newer');
   });
 
   it('keeps a voided receipt readable — a tint, never whole-row opacity', () => {
