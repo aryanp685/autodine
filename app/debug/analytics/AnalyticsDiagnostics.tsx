@@ -3,14 +3,14 @@
 import { useCallback, useEffect, useState } from 'react';
 import { CONSENT_STORAGE_KEY, readConsent } from '@/lib/analytics-consent';
 
-type Status = 'ok' | 'bad' | 'warn' | 'unknown';
+type Status = 'ok' | 'bad' | 'warn';
 
 type Check = {
   id: string;
   label: string;
   status: Status;
   detail: string;
-  /** Shown as a numbered next step when this check is the one failing. */
+  /** Shown under the check when it fails: what to do about it. */
   fix?: string;
 };
 
@@ -23,232 +23,386 @@ const STYLE: Record<Status, string> = {
   ok: 'border-[#2E7D5B]/40 bg-[#EFF7F2]',
   bad: 'border-[#B3261E]/40 bg-[#FDF0EF]',
   warn: 'border-[#B4530F]/40 bg-[#FFF6EC]',
-  unknown: 'border-[#C9B79E]/50 bg-[#FBF8F2]',
 };
 
-const MARK: Record<Status, string> = { ok: '✅', bad: '❌', warn: '⚠️', unknown: '…' };
+const MARK: Record<Status, string> = { ok: '✅', bad: '❌', warn: '⚠️' };
+
+/**
+ * The hosts a GA4 hit can go to. `google-analytics.com` is the classic endpoint;
+ * GA4 sends to `region1.google-analytics.com` from most of the world. Both are
+ * tried because a filter that blocks one does not always block the other.
+ */
+const COLLECTION_HOSTS = [
+  'https://region1.google-analytics.com',
+  'https://www.google-analytics.com',
+  'https://analytics.google.com',
+];
+
+function collectHits(): string[] {
+  return (performance.getEntriesByType('resource') as PerformanceResourceTiming[])
+    .map((entry) => entry.name)
+    .filter((name) => /google-analytics\.com\/.*collect|analytics\.google\.com/.test(name));
+}
+
+function gaCookie(): string | null {
+  const found = document.cookie
+    .split(';')
+    .map((c) => c.trim())
+    .find((c) => /^_ga=/.test(c));
+  return found ?? null;
+}
+
+/** CSP refusals observed since the page loaded, shared across re-runs. */
+const seenViolations: string[] = [];
 
 export function AnalyticsDiagnostics() {
   const [checks, setChecks] = useState<Check[]>([]);
-  const [reachable, setReachable] = useState<string>('checking');
   const [running, setRunning] = useState(false);
+  const [selfTest, setSelfTest] = useState<string | null>(null);
+  const [testing, setTesting] = useState(false);
+
+  // A refused fetch and a filtered fetch are both a rejected promise. The
+  // browser reports the first as a securitypolicyviolation event, and only that
+  // one is our fault.
+  useEffect(() => {
+    const onViolation = (event: SecurityPolicyViolationEvent) => {
+      const entry = `${event.violatedDirective} blocked ${event.blockedURI}`;
+      if (!seenViolations.includes(entry)) seenViolations.push(entry);
+    };
+    document.addEventListener('securitypolicyviolation', onViolation);
+    return () => document.removeEventListener('securitypolicyviolation', onViolation);
+  }, []);
 
   const run = useCallback(async () => {
     setRunning(true);
+    setSelfTest(null);
     const next: Check[] = [];
     const win = window as GtagWindow;
 
-    // 1. Does the deployment carry a measurement ID?
-    let buildOk = false;
-    let idPrefix = '';
-    let idLength = 0;
+    let measurementId = '';
+    const cspViolations: string[] = [...seenViolations];
+
+    // 1. Does this build carry a measurement ID at all?
     try {
       const json = (await fetch('/api/health/analytics', { cache: 'no-store' }).then((r) => r.json())) as {
         googleAnalytics?: string;
         measurementIdPrefix?: string | null;
         measurementIdLength?: number;
       };
-      buildOk = json.googleAnalytics === 'configured';
-      idPrefix = json.measurementIdPrefix ?? '';
-      idLength = json.measurementIdLength ?? 0;
+      const ok = json.googleAnalytics === 'configured';
       next.push({
         id: 'build',
-        label: 'Deployment ships a measurement ID',
-        status: buildOk ? 'ok' : 'bad',
-        detail: buildOk ? `ID prefix ${idPrefix}…, ${idLength} characters` : 'No ID in this build',
-        fix: 'Set NEXT_PUBLIC_GA4_MEASUREMENT_ID on Production in Vercel, then redeploy.',
+        label: 'This deployment has a measurement ID',
+        status: ok ? 'ok' : 'bad',
+        detail: ok
+          ? `${json.measurementIdPrefix}…, ${json.measurementIdLength} characters`
+          : 'No ID is compiled into this build',
+        fix: 'Set NEXT_PUBLIC_GA4_MEASUREMENT_ID on Production in Vercel and redeploy.',
       });
     } catch (error) {
       next.push({
         id: 'build',
-        label: 'Deployment ships a measurement ID',
-        status: 'unknown',
-        detail: `Could not read /api/health/analytics: ${String(error)}`,
+        label: 'This deployment has a measurement ID',
+        status: 'bad',
+        detail: `/api/health/analytics did not answer: ${String(error)}`,
       });
     }
 
-    // 2. Does the header permit the tag?
+    // 2. Does the CSP header permit the tag and the hits?
     try {
       const json = (await fetch('/api/health/csp', { cache: 'no-store' }).then((r) => r.json())) as {
         tagPermitted?: boolean;
+        detail?: Record<string, string>;
       };
       const ok = json.tagPermitted === true;
       next.push({
         id: 'csp',
-        label: 'Content Security Policy allows the Google tag',
+        label: 'The Content Security Policy permits the tag',
         status: ok ? 'ok' : 'bad',
-        detail: ok ? 'gtag.js, collect beacon and pixel hosts are allowed' : 'The header refuses it',
-        fix: 'Deploy the current build: lib/csp.ts must allow googletagmanager.com.',
+        detail: ok
+          ? `script ${json.detail?.gtagScript ?? '?'}, beacon ${json.detail?.collectBeacon ?? '?'}, pixel ${json.detail?.collectPixel ?? '?'}`
+          : 'The header refuses the Google endpoints',
+        fix: 'The CSP is wrong in lib/csp.ts — the tag can never load, whatever else passes.',
       });
     } catch (error) {
       next.push({
         id: 'csp',
-        label: 'Content Security Policy allows the Google tag',
-        status: 'unknown',
-        detail: `Could not read /api/health/csp: ${String(error)}`,
+        label: 'The Content Security Policy permits the tag',
+        status: 'bad',
+        detail: `/api/health/csp did not answer: ${String(error)}`,
       });
     }
 
-    // 3. What did this browser decide, and does it cover this visit?
+    // 3. Did this browser grant analytics?
     const consent = readConsent();
-    const raw = (() => {
-      try {
-        return window.localStorage.getItem(CONSENT_STORAGE_KEY);
-      } catch {
-        return null;
-      }
-    })();
+    let raw: string | null = null;
+    try {
+      raw = window.localStorage.getItem(CONSENT_STORAGE_KEY);
+    } catch {
+      raw = null;
+    }
     next.push({
       id: 'consent',
-      label: 'This browser allowed analytics',
-      status: consent?.analytics ? 'ok' : raw ? 'bad' : 'warn',
+      label: 'This browser granted analytics',
+      status: consent?.analytics ? 'ok' : 'bad',
       detail: consent
-        ? `${consent.analytics ? 'Allowed' : 'Refused'} on ${new Date(consent.decidedAt).toLocaleString('en-IN')}`
+        ? `${consent.analytics ? 'Granted' : 'Refused'} on ${new Date(consent.decidedAt).toLocaleString('en-IN')}`
         : raw
           ? 'A record exists but could not be read'
-          : 'No choice stored for this browser',
-      fix: 'Press "Reset this browser" below, then choose Accept analytics.',
+          : 'No choice stored — nothing may load until you accept',
+      fix: 'Press "Reset this browser" below, then choose Accept analytics on the homepage.',
     });
 
-    // 4. Did the script actually get injected, and was it configured?
+    // 4. Is the tag on this page?
+    const gtagFn = typeof win.gtag === 'function';
     const dataLayer = Array.isArray(win.dataLayer) ? win.dataLayer : [];
-    const configCalls = dataLayer.filter((a) => a && a[0] === 'config').map((a) => String(a[1]));
-    const gtagLoaded = typeof win.gtag === 'function';
+    const configCalls = dataLayer
+      .filter((call) => call && call[0] === 'config')
+      .map((call) => String(call[1]));
+    if (configCalls[0]) measurementId = configCalls[0];
     next.push({
       id: 'gtag',
-      label: 'The Google tag loaded on this page',
-      status: gtagLoaded ? 'ok' : 'bad',
-      detail: gtagLoaded
+      label: 'The Google tag is installed on this page',
+      status: gtagFn ? 'ok' : 'bad',
+      detail: gtagFn
         ? `Configured with ${configCalls.length ? configCalls.join(', ') : 'no config call yet'}`
         : 'window.gtag is not defined — the script was never injected',
-      fix: 'Allowed consent is required first (check above).',
+      fix: 'Check 3 must pass first: the tag is injected only after a grant.',
     });
 
-    // 5. Which script URL is on the page?
     const scripts = [...document.querySelectorAll('script[src*="googletagmanager"]')].map(
       (s) => (s as HTMLScriptElement).src,
     );
+    if (!measurementId && scripts[0]) {
+      measurementId = new URL(scripts[0]).searchParams.get('id') ?? '';
+    }
+
+    // A script element proves we asked. It does not prove the file arrived: an
+    // element with no entry in resource timing was created and either never
+    // fetched or the fetch failed, and gtag would then be nothing but our own
+    // queue stub replaying calls to nobody. That is the state this page kept
+    // reporting as healthy.
+    const scriptEntries = (performance.getEntriesByType('resource') as PerformanceResourceTiming[]).filter(
+      (entry) => /googletagmanager\.com\/gtag\/js/.test(entry.name),
+    );
+    const downloaded = scriptEntries.length > 0;
+    const scriptLoaded = scripts.length === 0 ? 'bad' : downloaded ? 'ok' : 'bad';
     next.push({
       id: 'script',
-      label: 'A gtag.js script tag exists',
-      status: scripts.length ? 'ok' : 'bad',
-      detail: scripts.length ? scripts[0] : 'No googletagmanager script on this page',
+      label: 'gtag.js has been fetched by this browser',
+      status: scriptLoaded === 'ok' ? 'ok' : 'bad',
+      detail: !scripts.length
+        ? 'No googletagmanager script element at all — nothing was ever injected.'
+        : downloaded
+          ? `${scripts[0]} · ${scriptEntries[0].transferSize > 0 ? 'downloaded' : 'cache/opaque'}`
+          : `The element exists (${scripts[0]}) but the browser never fetched it. The queue stub is replaying calls to nothing.`,
+      fix: !scripts.length
+        ? 'Check 3 must pass first: the tag is injected only after a grant.'
+        : 'The script request never completed. Check the network verdict below.',
     });
 
-    // 6. Did Google write its own cookie?
+    // 5. Can this browser reach the hosts a hit goes to?
     //
-    // This is the last thing to happen, and it happens asynchronously: gtag.js
-    // has to download and run before it sets _ga. Checking immediately after
-    // load reports "none" on a perfectly healthy page. It is also not a
-    // failure even when it never appears -- a visitor whose browser blocks
-    // storage is still being measured -- so this is a warning at worst and
-    // says which of the two it is.
-
-    // 7. Did a measurement request actually leave the browser?
-    //
-    // Everything above can pass while nothing is sent: gtag configures itself,
-    // then sends its first hit on its own schedule. Resource timing is the only
-    // in-page evidence that a beacon reached the network at all -- not that
-    // Google accepted it, but that the browser tried.
-    const beaconHosts = (performance.getEntriesByType('resource') as PerformanceResourceTiming[])
-      .map((entry) => entry.name)
-      .filter((name) => /google-analytics\.com|analytics\.google\.com|googletagmanager\.com\/g\//.test(name));
-    next.push({
-      id: 'beacon',
-      label: 'A measurement request left this browser',
-      status: beaconHosts.length ? 'ok' : 'warn',
-      detail: beaconHosts.length
-        ? `${beaconHosts.length} request(s), e.g. ${new URL(beaconHosts[0]).host}`
-        : 'None yet. The first hit is sent shortly after config; reload this page once analytics is allowed.',
-    });
-
-    // 8. Can this network reach the host the BEACON goes to?
-    //
-    // The previous version probed googletagmanager.com -- the host that serves
-    // the script. The hits go somewhere else entirely (region1.google-
-    // analytics.com and friends), and a network filter that blocks the second
-    // is easy to install and impossible to see from here. That is exactly the
-    // shape of "the tag loaded, everything passes, nothing is ever measured".
-    const beaconProbe = [
-      'https://region1.google-analytics.com/g/collect?v=2&tid=G-FEFHYC684E&cid=probe',
-      'https://www.google-analytics.com/g/collect?v=2&tid=G-FEFHYC684E&cid=probe',
-    ];
-    const beaconResults: string[] = [];
-    for (const url of beaconProbe) {
-      try {
-        await fetch(url, { mode: 'no-cors', cache: 'no-store' });
-        beaconResults.push(`ok ${new URL(url).host}`);
-        break;
-      } catch {
-        beaconResults.push(`BLOCKED ${new URL(url).host}`);
-      }
+    // This is the check that matters most, and the one the page used to get
+    // wrong: it probed googletagmanager.com, the host that serves the script.
+    // A filter that serves the script and drops the collection host looks
+    // perfectly healthy from there. Hits do not go to that host.
+    // A CSP refusal and an ad-blocker look identical from a rejected fetch, and
+    // they have nothing to do with each other: one is our bug, the other is the
+    // visitor's browser. Two controls separate them, and both use hosts our own
+    // policy already allows, so a failure means the network refused -- not us:
+    //   - our own origin: is anything cross-origin working at all?
+    //   - googletagmanager.com: the host that served the script. If that answers
+    //     and the collection host does not, Google is being filtered by name.
+    let controlOk = false;
+    let scriptHostOk = false;
+    try {
+      await fetch('/api/health/analytics', { cache: 'no-store' });
+      controlOk = true;
+    } catch {
+      controlOk = false;
     }
     try {
-      await fetch('https://www.googletagmanager.com/gtag/js?id=G-FEFHYC684E', {
+      await fetch('https://www.googletagmanager.com/gtag/js?id=G-TEST', {
         mode: 'no-cors',
         cache: 'no-store',
       });
-      setReachable(beaconResults.every((r) => r.startsWith('ok')) ? 'yes' : `partial: ${beaconResults.join('; ')}`);
-    } catch (error) {
-      setReachable(`BLOCKED (script host): ${String(error)}`);
+      scriptHostOk = true;
+    } catch {
+      scriptHostOk = false;
     }
+
+    const reach: { host: string; ok: boolean }[] = [];
+    for (const base of COLLECTION_HOSTS) {
+      const url = `${base}/g/collect?v=2&tid=${encodeURIComponent(measurementId || 'G-TEST')}&cid=probe.${Date.now()}`;
+      try {
+        // `no-cors` still rejects when the request never leaves the browser,
+        // which is exactly the case a blocker produces.
+        await fetch(url, { mode: 'no-cors', cache: 'no-store', keepalive: true });
+        reach.push({ host: new URL(base).host, ok: true });
+      } catch {
+        reach.push({ host: new URL(base).host, ok: false });
+      }
+    }
+    const reachable = reach.filter((r) => r.ok);
+    const violations = cspViolations.join(', ');
+    next.push({
+      id: 'reach',
+      label: 'This browser can reach the collection host',
+      status: reachable.length ? 'ok' : 'bad',
+      detail: reachable.length
+        ? `Reached ${reachable.map((r) => r.host).join(', ')}`
+        : violations
+          ? `BLOCKED by our own Content Security Policy: ${violations}. That is a bug on the site, not in this browser.`
+          : !controlOk
+            ? 'Even a request to this site\'s own API failed. The connection is down, not filtered.'
+            : scriptHostOk
+              ? `Blocked: ${reach.map((r) => r.host).join(', ')} — while googletagmanager.com, the host that served the tag, answered fine. A filter is dropping Google Analytics specifically: an ad-blocker or a DNS filter.`
+              : `Every request to a Google host failed, including the one that serves the tag. A network-level filter (DNS, firewall, or a blocker set to \"all Google\") is in the way.`,
+      fix: violations
+        ? 'lib/csp.ts is missing a host. Report the exact directive above.'
+        : !controlOk
+          ? 'Check the network connection first.'
+          : 'An ad-blocker (uBlock, AdBlock, Brave Shields, Ghostery, Privacy Badger) or a DNS filter is dropping GA. Allow autodine.in in it, or test in incognito.',
+    });
+
+    // 6. Has a hit actually left this browser?
+    const hits = collectHits();
+    next.push({
+      id: 'beacon',
+      label: 'A measurement hit left this browser',
+      status: hits.length ? 'ok' : reachable.length ? 'warn' : 'bad',
+      detail: hits.length
+        ? `${hits.length} hit(s), e.g. ${new URL(hits[0]).host}`
+        : reachable.length
+          ? 'None since this page loaded. Use the button below to send one now.'
+          : 'Impossible while the collection host is blocked — the request never leaves.',
+    });
+
+    // 7. Has Google stored its client id?
+    const cookie = gaCookie();
+    next.push({
+      id: 'cookies',
+      label: 'Google stored its client id',
+      status: cookie ? 'ok' : 'warn',
+      detail: cookie
+        ? `${cookie.split('=')[0]} is present`
+        : 'Absent. gtag.js writes it after the script runs, and browsers that block storage never write it — that alone does not stop measurement.',
+    });
 
     setChecks(next);
     setRunning(false);
 
-    // gtag.js is async; give it time to download and set its cookies, then
-    // report what actually happened rather than what was true at t=0.
-    for (const delay of [1500, 4000]) {
-      window.setTimeout(() => {
-        const gaCookies = document.cookie
-          .split(';')
-          .map((c) => c.trim())
-          .filter((c) => /^_ga/.test(c));
-        const cookieCheck: Check = {
-          id: 'cookies',
-          label: 'Google wrote its own cookie',
-          status: gaCookies.length ? 'ok' : 'warn',
-          detail: gaCookies.length
-            ? `${gaCookies[0].split('=')[0]} — the tag ran and stored its client id`
-            : 'None yet. The tag ran without it, which is normal when the browser blocks storage; measurement still happens.',
-        };
-        setChecks((current) => [...current.filter((c) => c.id !== 'cookies'), cookieCheck]);
-      }, delay);
-    }
+    // gtag.js is async: re-read the last two once it has had a chance to run.
+    window.setTimeout(() => {
+      const late = collectHits();
+      const lateCookie = gaCookie();
+      setChecks((current) =>
+        current.map((check) => {
+          if (check.id === 'beacon' && late.length) {
+            return {
+              ...check,
+              status: 'ok',
+              detail: `${late.length} hit(s), e.g. ${new URL(late[0]).host}`,
+            };
+          }
+          if (check.id === 'cookies' && lateCookie) {
+            return {
+              ...check,
+              status: 'ok',
+              detail: `${lateCookie.split('=')[0]} is present`,
+            };
+          }
+          return check;
+        }),
+      );
+    }, 4000);
   }, []);
 
   useEffect(() => {
     void run();
   }, [run]);
 
+  /**
+   * The decisive test: ask the installed tag to send one page view, then look for
+   * the request it makes. The page view is normally sent by the app, so a page
+   * where every check passes but no hit appears is exactly the state this
+   * investigation kept landing in. This proves which half is missing.
+   */
+  const sendTestHit = useCallback(async () => {
+    setTesting(true);
+    setSelfTest('Sending…');
+    const win = window as GtagWindow;
+    const before = collectHits().length;
+    if (typeof win.gtag !== 'function') {
+      setSelfTest('window.gtag is not defined — the tag is not installed, so nothing can be sent.');
+      setTesting(false);
+      return;
+    }
+    win.gtag('event', 'page_view', {
+      page_path: window.location.pathname,
+      page_location: window.location.href,
+      page_title: document.title,
+    });
+    await new Promise((r) => window.setTimeout(r, 3500));
+    const after = collectHits();
+    if (after.length > before) {
+      setSelfTest(
+        `✅ gtag sent it: ${after[after.length - 1]}. The tag works — the app was simply not sending a page view.`,
+      );
+    } else {
+      setSelfTest(
+        '❌ gtag accepted the call but no request reached the network. The tag runs and is configured, and the hit is dropped on the way out — that is a blocker in this browser, not the site.',
+      );
+    }
+    setTesting(false);
+    void run();
+  }, [run]);
+
   const reset = () => {
     try {
       window.localStorage.removeItem(CONSENT_STORAGE_KEY);
-      window.localStorage.removeItem('autodine.consent.v1');
     } catch {
-      /* storage blocked: the reload still re-asks nothing, but nothing leaks */
+      /* storage blocked; the reload simply keeps no record */
     }
     window.location.href = '/';
   };
 
-  const failing = checks.filter((c) => c.status === 'bad');
+  const failed = checks.filter((c) => c.status === 'bad');
+  const blocker = checks.find((c) => c.id === 'reach');
 
   return (
     <main className="mx-auto min-h-screen max-w-[760px] px-5 py-14 text-[#172B23]">
       <h1 className="text-[26px] font-semibold tracking-[-0.02em]">Analytics diagnostics</h1>
       <p className="mt-2 text-[14px] leading-relaxed text-[#4A4038]">
-        This page checks, in order, every layer between the site and GA4. A screenshot of
-        it is enough to identify the cause — no console needed.
+        Every layer between this browser and GA4, in the order a hit travels through them. A
+        screenshot is enough — no console needed.
       </p>
 
-      <button
-        type="button"
-        onClick={() => void run()}
-        disabled={running}
-        className="mt-5 rounded-full bg-[#B4530F] px-5 py-2.5 text-[13px] font-semibold text-white disabled:opacity-60"
-      >
-        {running ? 'Checking…' : 'Run checks again'}
-      </button>
+      <div className="mt-5 flex flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={() => void run()}
+          disabled={running}
+          className="rounded-full bg-[#B4530F] px-5 py-2.5 text-[13px] font-semibold text-white disabled:opacity-60"
+        >
+          {running ? 'Checking…' : 'Run checks again'}
+        </button>
+        <button
+          type="button"
+          onClick={() => void sendTestHit()}
+          disabled={testing}
+          className="rounded-full border border-[#B4530F] px-5 py-2.5 text-[13px] font-semibold text-[#B4530F] disabled:opacity-60"
+        >
+          {testing ? 'Sending…' : 'Send a test page view'}
+        </button>
+      </div>
+
+      {selfTest ? (
+        <p className="mt-3 rounded-xl border border-[#E2D5C0] bg-[#FBF8F2] p-4 text-[13px] leading-relaxed">
+          {selfTest}
+        </p>
+      ) : null}
 
       <div className="mt-6 space-y-3">
         {checks.map((check, index) => (
@@ -264,53 +418,39 @@ export function AnalyticsDiagnostics() {
             </p>
             {check.status === 'bad' && check.fix ? (
               <p className="mt-1.5 ml-6 text-[13px] leading-relaxed font-medium text-[#B3261E]">
-                Fix: {check.fix}
+                {check.fix}
               </p>
             ) : null}
           </div>
         ))}
-
-        <div
-          className={`rounded-xl border p-4 ${
-            reachable === 'yes'
-              ? STYLE.ok
-              : reachable === 'checking'
-                ? STYLE.unknown
-                : STYLE.bad
-          }`}
-        >
-          <p className="m-0 flex items-start gap-2 text-[13.5px] font-semibold">
-            <span aria-hidden="true">
-              {reachable === 'yes' ? '✅' : reachable === 'checking' ? '…' : '❌'}
-            </span>
-            <span>7. This network can reach Google</span>
-          </p>
-          <p className="mt-1.5 ml-6 break-words text-[13px] leading-relaxed text-[#3F4E47]">
-            {reachable === 'yes'
-              ? 'googletagmanager.com responded'
-              : reachable === 'checking'
-                ? 'Checking…'
-                : `${reachable}. An ad-blocker, Brave Shields, a DNS filter or this Wi-Fi is blocking Google. The site cannot work around that.`}
-          </p>
-        </div>
       </div>
 
       {checks.length > 0 ? (
         <div className="mt-6 rounded-xl border border-[#E2D5C0] bg-[#FBF8F2] p-4">
           <p className="m-0 text-[13.5px] font-semibold">
-            {failing.length === 0 && reachable === 'yes'
-              ? 'Everything on this page passes. If GA4 Realtime is still empty, wait 30 seconds and reload it — then confirm you are in the right GA account.'
-              : `${failing.length} check${failing.length === 1 ? '' : 's'} failing`}
+            {failed.length === 0 && !blocker
+              ? 'Everything on this page passes.'
+              : blocker && blocker.status === 'bad'
+                ? 'This browser is blocking Google Analytics.'
+                : `${failed.length} check${failed.length === 1 ? '' : 's'} failing`}
           </p>
-          <button
-            type="button"
-            onClick={reset}
-            className="mt-3 rounded-full border border-[#DFD1BE] bg-white px-4 py-2 text-[12.5px] font-semibold text-[#2C231C]"
-          >
-            Reset this browser&apos;s cookie choice and go to the homepage
-          </button>
+          <p className="mt-1.5 text-[13px] leading-relaxed text-[#3F4E47]">
+            {blocker && blocker.status === 'bad'
+              ? 'The tag is installed and configured correctly; the hits are being dropped on their way out of this browser. Fix that first — nothing on the site can change it. Then use "Send a test page view" to confirm, and GA4 → Realtime should show you within 30 seconds.'
+              : failed.length > 0
+                ? 'Work down from the first failure: each layer depends on the one above it.'
+                : 'If GA4 Realtime is still empty, wait 30 seconds and reload it — then confirm you are looking at the property for autodine.in.'}
+          </p>
         </div>
       ) : null}
+
+      <button
+        type="button"
+        onClick={reset}
+        className="mt-5 rounded-full border border-[#C9B79E] px-5 py-2.5 text-[13px] font-semibold text-[#4A4038]"
+      >
+        Reset this browser&apos;s cookie choice and go to the homepage
+      </button>
     </main>
   );
 }
