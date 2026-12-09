@@ -85,10 +85,11 @@ try {
   // Keep this exact count synchronized with the migration chain: a lower
   // bound would allow one or more missing files to be hidden by the current
   // count, and an added migration must deliberately update this assertion.
-  // 141 migrations are expected, including the forward-only optional-UPI-
-  // reference settlement change. Keep this in sync with
-  // scripts/release/verify-release-readiness.mjs and the migration manifest.
-  const expectedRepositoryMigrations = 141;
+  // 142 migrations are expected, including the forward-only optional-UPI-
+  // reference settlement change and invoice-share/IRP eligibility guard. Keep
+  // this in sync with scripts/release/verify-release-readiness.mjs and the
+  // migration manifest.
+  const expectedRepositoryMigrations = 142;
   const requiredBoundaryMigrations = [
     '20261112000500_role_scoped_order_reads.sql',
     '20261112000600_cap_subscription_history_ceiling.sql',
