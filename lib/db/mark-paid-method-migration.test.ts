@@ -7,10 +7,11 @@ const sql = readFileSync(
 );
 
 /**
- * Contract test for the method-aware manual settlement migration. It guards
- * the same invariants the cashier path enforces: the ledger row and the audit
- * event carry the method the staff member states, UPI cannot settle without a
- * transaction reference, and idempotency keys cannot collide across methods.
+ * Historical contract test for the method-aware manual settlement migration.
+ * At this point in the migration chain, the ledger and audit carried the
+ * selected method and UPI required a transaction reference. The later
+ * 20261209000100 migration makes that reference optional; idempotency and the
+ * other settlement safeguards remain covered by that forward migration.
  */
 describe('20261124000100_mark_paid_method.sql', () => {
   it('replaces the one-argument function with the method-aware signature', () => {
@@ -24,7 +25,7 @@ describe('20261124000100_mark_paid_method.sql', () => {
     expect(sql).toContain("if p_method not in ('cash', 'card', 'upi', 'manual') then");
   });
 
-  it('requires the UPI transaction reference, like the cashier screen', () => {
+  it('records the historical UPI-reference guard that the later migration removes', () => {
     expect(sql).toContain("raise exception 'UPI transaction reference is required.' using errcode = 'P0001'");
     expect(sql).toContain("case when p_method = 'upi' then trim(p_upi_ref) end");
   });
