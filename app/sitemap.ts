@@ -23,11 +23,17 @@ const PUBLIC_ROUTES: readonly PublicRoute[] = [
   { path: '/', priority: 1, changeFrequency: 'weekly' },
   { path: '/pricing', priority: 0.9, changeFrequency: 'monthly' },
   { path: '/demo/menu', priority: 0.7, changeFrequency: 'monthly' },
-  { path: '/signup', priority: 0.6, changeFrequency: 'monthly' },
   { path: '/terms', priority: 0.3, changeFrequency: 'yearly' },
   { path: '/privacy', priority: 0.3, changeFrequency: 'yearly' },
   { path: '/cookies', priority: 0.3, changeFrequency: 'yearly' },
 ];
+
+/*
+ * /signup is deliberately absent. robots.ts disallows it (it is an auth flow,
+ * not a landing page), and listing a disallowed URL makes Search Console report
+ * it as "Submitted URL blocked by robots.txt" -- a warning that costs trust for
+ * no traffic. Consistency between the two files matters more than one entry.
+ */
 
 /**
  * The origin, resolved the same way `app/layout.tsx` resolves `metadataBase`.
