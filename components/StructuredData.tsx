@@ -1,10 +1,21 @@
 import { siteOrigin } from '@/lib/site-origin';
-import { BRAND_SAME_AS, SITE_DESCRIPTION } from '@/lib/site-contact';
+import { BRAND_SAME_AS, SITE_CONTACT, SITE_DESCRIPTION } from '@/lib/site-contact';
+import { FAQ_ITEMS } from '@/lib/faq';
+import { PLANS } from '@/lib/plans';
 import type { PublicRestaurantProfile } from '@/lib/db/public-restaurant';
 
 type Props = {
   restaurant?: PublicRestaurantProfile | null;
   nonce?: string | null;
+  /**
+   * Emit the product and FAQ graphs as well.
+   *
+   * Only the homepage does. Repeating SoftwareApplication and FAQPage on every
+   * page that mounts this component tells a crawler the site is eight copies of
+   * the same page, which is the opposite of what a sitemap full of distinct
+   * URLs is asking for.
+   */
+  product?: boolean;
 };
 
 /**
@@ -66,7 +77,81 @@ export function organizationJsonLd(origin: string) {
   };
 }
 
-export default async function StructuredData({ restaurant, nonce }: Props) {
+/**
+ * The product, as a schema.org SoftwareApplication.
+ *
+ * This is what lets a search engine or an assistant answer "what is this
+ * product, what does it cost, who is it for" without parsing marketing copy.
+ *
+ * Two deliberate choices:
+ *
+ * - `applicationCategory` is BusinessApplication. The product is restaurant
+ *   operations software, not a game or a developer tool.
+ * - `offers` lists the three real plans at their real prices. Structured data
+ *   that disagrees with the pricing page is worse than none: Google reads both,
+ *   and a mismatch costs the rich result. `app/constants/plans.ts` is the source.
+ */
+export function softwareApplicationJsonLd(origin: string) {
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'SoftwareApplication',
+    name: SITE_CONTACT.product,
+    ...(origin ? { url: origin } : {}),
+    applicationCategory: 'BusinessApplication',
+    applicationSubCategory: 'Restaurant management software',
+    operatingSystem: 'Web browser, iOS, Android',
+    description: SITE_DESCRIPTION,
+    ...(origin ? { image: `${origin}/og-image.jpg` } : {}),
+    featureList: [
+      'QR code table ordering',
+      'Live digital menu with sold-out marking',
+      'Kitchen display board',
+      'Counter billing and GST receipts',
+      'UPI, card and cash payment recording',
+      'Sales and order reports',
+      'Multi-outlet management',
+    ],
+    // Three real plans at the real prices in lib/plans.ts, so this can never
+    // disagree with /pricing. A price that disagrees is worse than no price.
+    offers: PLANS.map((plan) => ({
+      '@type': 'Offer',
+      name: `${plan.name} plan`,
+      price: String(plan.price),
+      priceCurrency: 'INR',
+      ...(origin ? { url: `${origin}/pricing#plan-${plan.id}` } : {}),
+      availability: 'https://schema.org/InStock',
+      // Monthly subscription, not a one-off purchase.
+      priceSpecification: {
+        '@type': 'UnitPriceSpecification',
+        price: String(plan.price),
+        priceCurrency: 'INR',
+        unitCode: 'MON',
+      },
+    })),
+    ...(origin ? { publisher: { '@id': `${origin}/#organization` } } : {}),
+  };
+}
+
+/**
+ * FAQPage, built from the same array the page renders.
+ *
+ * Google only grants an FAQ rich result when the answer is visible on the page.
+ * Rendering and marking up one source is the only way to keep that true after
+ * an edit, so `lib/faq.ts` is imported by both.
+ */
+export function faqPageJsonLd() {
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    mainEntity: FAQ_ITEMS.map((item) => ({
+      '@type': 'Question',
+      name: item.question,
+      acceptedAnswer: { '@type': 'Answer', text: item.answer },
+    })),
+  };
+}
+
+export default async function StructuredData({ restaurant, nonce, product = false }: Props) {
   const origin = await siteOrigin();
   const organization = organizationJsonLd(origin);
 
@@ -87,6 +172,26 @@ export default async function StructuredData({ restaurant, nonce }: Props) {
     <>
       {jsonLd(organization, nonce)}
       {restaurantJsonLd && jsonLd(restaurantJsonLd, nonce)}
+      {product && jsonLd(softwareApplicationJsonLd(origin), nonce)}
+      {product && jsonLd(faqPageJsonLd(), nonce)}
+    </>
+  );
+}
+
+/**
+ * The homepage-only graphs: the product and its FAQ.
+ *
+ * Separate from the default export on purpose. The Organization node belongs on
+ * every page (it is the brand identity); SoftwareApplication and FAQPage belong
+ * on the one page they describe. Emitting them site-wide would tell a crawler
+ * every URL is the same page.
+ */
+export async function ProductStructuredData({ nonce }: { nonce?: string | null }) {
+  const origin = await siteOrigin();
+  return (
+    <>
+      {jsonLd(softwareApplicationJsonLd(origin), nonce)}
+      {jsonLd(faqPageJsonLd(), nonce)}
     </>
   );
 }
