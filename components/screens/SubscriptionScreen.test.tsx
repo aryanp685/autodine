@@ -51,10 +51,11 @@ describe('the subscription screen an owner sees', () => {
     for (const plan of PLAN_PRICES) {
       expect(ownerHtml).toContain(plan.name);
     }
-    expect(ownerHtml).toContain('₹1.00');
+    expect(ownerHtml).toContain('₹999.00');
     expect(ownerHtml).toContain('₹1,999.00');
     expect(ownerHtml).toContain('₹3,699.00');
-    expect(ownerHtml).toContain('Unlimited outlets');
+    expect(ownerHtml).toContain('4 outlets');
+    expect(ownerHtml).not.toContain('₹1.00');
   });
 
   it('says plainly that nothing can be bought yet, and does not hide it', () => {

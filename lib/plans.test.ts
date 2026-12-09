@@ -78,23 +78,26 @@ describe('plans', () => {
   });
 
   it('prices the three tiers as the published specification says', () => {
-    // Approved prices. A change here is a commercial decision, not a copy
-    // edit, so it is pinned rather than merely ordered.
+    // Approved prices (owner, 2026-12-09: Starter back to 999 from the
+    // temporary 1-rupee test price). A change here is a commercial decision,
+    // not a copy edit, so it is pinned rather than merely ordered.
     expect(Object.fromEntries(PLANS.map((plan) => [plan.id, plan.price]))).toEqual({
-      starter: 1,
+      starter: 999,
       professional: 1999,
       business: 3699,
     });
   });
 
-  it('gives every plan an outlet allowance, and only one tier none', () => {
-    expect(PLAN_OUTLET_LIMITS).toEqual({ trial: 5, starter: 1, professional: 5, business: null });
+  it('gives every plan a bounded outlet allowance', () => {
+    // Owner-approved resize (2026-12-09): Professional 2, Business 4,
+    // trial follows Professional at 4. No plan is unlimited any more.
+    expect(PLAN_OUTLET_LIMITS).toEqual({ trial: 4, starter: 1, professional: 2, business: 4 });
     for (const plan of PLANS) expect(plan.outlets).toBe(PLAN_OUTLET_LIMITS[plan.id]);
-    expect(planOutletLimit('business')).toBeNull();
+    expect(planOutletLimit('business')).toBe(4);
     expect(planOutletLimit('unknown-plan')).toBe(PLAN_OUTLET_LIMITS.starter);
-    expect(outletLimitLabel(null)).toBe('Unlimited outlets');
     expect(outletLimitLabel(1)).toBe('1 outlet');
-    expect(outletLimitLabel(5)).toBe('5 outlets');
+    expect(outletLimitLabel(2)).toBe('2 outlets');
+    expect(outletLimitLabel(4)).toBe('4 outlets');
   });
 
   it('lists what is missing as plainly as what is present', () => {
@@ -123,11 +126,15 @@ describe('plans', () => {
  * this test into a no-op.
  */
 describe('plan matrix cannot drift from the database', () => {
-  // Migration 20261110001000 holds the trial length and the outlet limits.
-  // plan_features() was last re-declared by 20261126200000 (pricing v2: the
-  // trial carries the Professional set), so the matrix is read from there.
+  // Migration 20261209000000 is the latest declaration of
+  // account_outlet_limit (owner-approved resize: 1 / 2 / 4, trial 4); the
+  // Model C original is still read for the trial-length rules it holds.
   const SQL = readFileSync(
     new URL('../supabase/migrations/20261110001000_account_subscriptions.sql', import.meta.url),
+    'utf8'
+  );
+  const LIMITS_SQL = readFileSync(
+    new URL('../supabase/migrations/20261209000000_restore_prices_and_resize_outlets.sql', import.meta.url),
     'utf8'
   );
   const FEATURES_SQL = readFileSync(
@@ -187,17 +194,20 @@ describe('plan matrix cannot drift from the database', () => {
   it('gives each plan the outlet allowance the database enforces', () => {
     // public.account_outlet_limit() is the authority: it is what
     // create_outlet() counts against. A page that promises more than the
-    // database allows is a refund waiting to happen.
-    const body = MODEL_C_SQL.slice(
-      MODEL_C_SQL.indexOf('create or replace function public.account_outlet_limit')
+    // database allows is a refund waiting to happen. The latest
+    // re-declaration (20261209000000) is read, not the Model C original.
+    const body = LIMITS_SQL.slice(
+      LIMITS_SQL.indexOf('create or replace function public.account_outlet_limit')
     );
     expect(body.length).toBeGreaterThan(0);
-    for (const plan of ['starter', 'professional'] as const) {
+    for (const plan of ['starter', 'professional', 'business'] as const) {
       const match = body.match(new RegExp(`when '${plan}'\\s+then\\s+(\\d+)`));
       expect(Number(match?.[1])).toBe(PLAN_OUTLET_LIMITS[plan]);
     }
-    expect(body).toMatch(/when 'business'\s+then\s+null/);
-    expect(PLAN_OUTLET_LIMITS.business).toBeNull();
+    // The trial falls to the `else` arm, and it matches Professional at 2,
+    // not a larger number.
+    expect(body).toMatch(/when 'professional'\s+then\s+2/);
+    expect(PLAN_OUTLET_LIMITS.trial).toBe(4);
   });
 
   it('never revives an expired trial, in the backfill or anywhere else', () => {
@@ -218,14 +228,14 @@ describe('plan matrix cannot drift from the database', () => {
  */
 describe('prices in SQL and TypeScript are the same money', () => {
   // The billing migration holds the currency and amount guards;
-  // 20261128120000 (temporary Starter test price) is the latest declaration of
-  // plan_price_paise until the revert migration restores the approved prices.
+  // 20261209000000 (approved prices restored: 999 / 1999 / 3699) is the
+  // latest declaration of plan_price_paise.
   const SQL = readFileSync(
     new URL('../supabase/migrations/20261110001100_subscription_billing.sql', import.meta.url),
     'utf8'
   );
   const PRICE_SQL = readFileSync(
-    new URL('../supabase/migrations/20261128120000_test_price_starter_one_rupee.sql', import.meta.url),
+    new URL('../supabase/migrations/20261209000000_restore_prices_and_resize_outlets.sql', import.meta.url),
     'utf8'
   );
 
@@ -240,7 +250,8 @@ describe('prices in SQL and TypeScript are the same money', () => {
 
   // 999 rupees -> 99900 paise. Read the multiplication, not a bare literal:
   // a price pasted in without the *100 is exactly the bug worth catching.
-  // Starter is (1 * 100) while the temporary live-payment test price is on.
+  // The approved prices are (999 * 100), (1999 * 100), (3699 * 100); the
+  // temporary (1 * 100) test price is retired.
   for (const plan of ['starter', 'professional', 'business'] as const) {
     it(`${plan} is ${PLANS.find((p) => p.id === plan)!.price} rupees in both places`, () => {
       const match = body.match(new RegExp(`when '${plan}'\\s+then\\s+\\(?(\\d+)\\s*\\*\\s*100`));

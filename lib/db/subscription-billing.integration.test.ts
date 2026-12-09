@@ -96,11 +96,11 @@ describe.skipIf(!URL_VALUE)('Model C subscription and billing', () => {
 
   // ─────────────────────────────────────────────────────────────────────────
   describe('the plan catalog', () => {
-    it('prices the three plans at 1, 1999 and 3699 rupees a month', async () => {
+    it('prices the three plans at 999, 1999 and 3699 rupees a month', async () => {
       const prices = (await db.query(
         "select plan_price_paise('starter') starter, plan_price_paise('professional') professional, plan_price_paise('business') business",
       )).rows[0];
-      expect(Number(prices.starter)).toBe(100);
+      expect(Number(prices.starter)).toBe(99900);
       expect(Number(prices.professional)).toBe(199900);
       expect(Number(prices.business)).toBe(369900);
     });
@@ -298,45 +298,47 @@ describe.skipIf(!URL_VALUE)('Model C subscription and billing', () => {
       expect((await db.query('select count(*)::int n from restaurants where account_id=$1', [a.account])).rows[0].n).toBe(1);
     });
 
-    it('allows 5 outlets on Professional and refuses the sixth', async () => {
+    it('allows 2 outlets on Professional and refuses the third', async () => {
       const a = await newAccount();
       await payFor(a.name, 'professional');
 
-      for (let i = 2; i <= 5; i += 1) {
+      for (let i = 2; i <= 2; i += 1) {
         await committed(a.owner, () => db.query('select create_outlet($1,$2) id',
           [`Room ${i}`, `pro-${i}-${randomUUID()}`]));
       }
-      expect((await db.query('select count(*)::int n from restaurants where account_id=$1', [a.account])).rows[0].n).toBe(5);
+      expect((await db.query('select count(*)::int n from restaurants where account_id=$1', [a.account])).rows[0].n).toBe(2);
 
       await expect(staff(a.owner, () => db.query('select create_outlet($1,$2)',
-        ['Room 6', 'pro-6-' + randomUUID()]))).rejects.toMatchObject({ message: expect.stringContaining('outlet_limit') });
+        ['Room 3', 'pro-3-' + randomUUID()]))).rejects.toMatchObject({ message: expect.stringContaining('outlet_limit') });
     });
 
-    it('allows outlets past 5 on Business', async () => {
+    it('allows 4 outlets on Business and refuses the fifth', async () => {
       const a = await newAccount();
       await payFor(a.name, 'business');
 
-      for (let i = 2; i <= 7; i += 1) {
+      for (let i = 2; i <= 4; i += 1) {
         await committed(a.owner, () => db.query('select create_outlet($1,$2) id',
           [`Site ${i}`, `biz-${i}-${randomUUID()}`]));
       }
-      // Past the Professional ceiling, because Business has none.
-      expect((await db.query('select account_outlet_count($1) n', [a.account])).rows[0].n).toBe(7);
+      expect((await db.query('select account_outlet_count($1) n', [a.account])).rows[0].n).toBe(4);
+
+      await expect(staff(a.owner, () => db.query('select create_outlet($1,$2)',
+        ['Site 5', 'biz-5-' + randomUUID()]))).rejects.toMatchObject({ message: expect.stringContaining('outlet_limit') });
     });
 
     it('keeps every outlet on a downgrade, blocks new ones, and restores capacity on upgrade', async () => {
       const a = await newAccount();
       await payFor(a.name, 'business');
-      for (let i = 2; i <= 4; i += 1) {
+      for (let i = 2; i <= 3; i += 1) {
         await committed(a.owner, () => db.query('select create_outlet($1,$2) id', [`Wing ${i}`, `down-${i}-${randomUUID()}`]));
       }
       const before = (await db.query('select count(*)::int n from restaurants where account_id=$1', [a.account])).rows[0].n;
-      expect(before).toBe(4);
+      expect(before).toBe(3);
 
-      // Downgrade to Starter: 1 outlet is included, 4 already exist.
+      // Downgrade to Starter: 1 outlet is included, 3 already exist.
       await db.query("update accounts set plan='starter', plan_status='active', plan_expires_at=now()+interval '30 days' where id=$1", [a.account]);
 
-      expect((await db.query('select count(*)::int n from restaurants where account_id=$1', [a.account])).rows[0].n).toBe(4);
+      expect((await db.query('select count(*)::int n from restaurants where account_id=$1', [a.account])).rows[0].n).toBe(3);
       expect((await db.query('select account_can_write($1) can', [a.account])).rows[0].can).toBe(true);
       await expect(staff(a.owner, () => db.query('select create_outlet($1,$2)',
         ['One more', 'down-more-' + randomUUID()]))).rejects.toMatchObject({ message: expect.stringContaining('outlet_limit') });
@@ -344,16 +346,21 @@ describe.skipIf(!URL_VALUE)('Model C subscription and billing', () => {
       // The reason the owner is shown names both numbers. Read as the owner:
       // the function answers nobody else.
       const state = await staff(a.owner, async () => (await db.query('select account_subscription_state($1) s', [a.restaurant])).rows[0].s);
-      expect(state.outlets.used).toBe(4);
+      expect(state.outlets.used).toBe(3);
       expect(state.outlets.limit).toBe(1);
       expect(state.outlets.remaining).toBe(0);
 
-      // Upgrade: capacity comes back, and nothing had to be recreated.
+      // Upgrade to Professional (2 outlets): still no room for a fourth...
       await db.query("update accounts set plan='professional' where id=$1", [a.account]);
+      await expect(staff(a.owner, () => db.query('select create_outlet($1,$2)',
+        ['Wing 4', 'down-4-' + randomUUID()]))).rejects.toMatchObject({ message: expect.stringContaining('outlet_limit') });
+
+      // ...and Business (4) brings one slot back, and nothing had to be recreated.
+      await db.query("update accounts set plan='business' where id=$1", [a.account]);
       const created = await committed(a.owner, () => db.query('select create_outlet($1,$2) id',
-        ['Wing 5', 'down-5-' + randomUUID()]));
+        ['Wing 4', 'down-4-' + randomUUID()]));
       expect(created.rows[0].id).toBeTruthy();
-      expect((await db.query('select count(*)::int n from restaurants where account_id=$1', [a.account])).rows[0].n).toBe(5);
+      expect((await db.query('select count(*)::int n from restaurants where account_id=$1', [a.account])).rows[0].n).toBe(4);
     });
   });
 
@@ -393,8 +400,8 @@ describe.skipIf(!URL_VALUE)('Model C subscription and billing', () => {
       expect(other.accountId).toBe(first.accountId);
       expect(other.plan).toBe('professional');
       expect(other.outlets.used).toBe(2);
-      expect(other.outlets.limit).toBe(5);
-      expect(other.outlets.remaining).toBe(3);
+      expect(other.outlets.limit).toBe(2);
+      expect(other.outlets.remaining).toBe(0);
       // One subscription, so one answer, whichever door you come in by.
       expect(other.canWrite).toBe(first.canWrite);
     });
@@ -1062,7 +1069,7 @@ describe.skipIf(!URL_VALUE)('Model C subscription and billing', () => {
     });
 
     it('never lets two concurrent owners of one account exceed the plan limit', async () => {
-      const a = await linkedAccountWithOutlets(4); // 4 of 5 Professional outlets used
+      const a = await linkedAccountWithOutlets(1); // 1 of 2 Professional outlets used: one slot, two racers
 
       const c1 = await newClient();
       const c2 = await newClient();
@@ -1078,7 +1085,7 @@ describe.skipIf(!URL_VALUE)('Model C subscription and billing', () => {
         const refused = settled.find((r): r is PromiseRejectedResult => r.status === 'rejected');
         expect(refused).toBeTruthy();
         expect(String(refused?.reason?.message ?? refused?.reason)).toContain('outlet_limit');
-        expect((await db.query('select count(*)::int n from restaurants where account_id=$1', [a.account])).rows[0].n).toBe(5);
+        expect((await db.query('select count(*)::int n from restaurants where account_id=$1', [a.account])).rows[0].n).toBe(2);
       } finally {
         await c1.end();
         await c2.end();

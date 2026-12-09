@@ -57,6 +57,15 @@ export type TeamScreenData = {
   /** The caller's own role, so the screen can explain itself. */
   role: MemberRole;
   canManage: boolean;
+  /**
+   * Whether the account's plan carries `roles` (manager logins). Starter
+   * does not; the invite action refuses from the same list, so the panel
+   * offers what the server will actually accept rather than a dead option.
+   * A null entitlement (RPC unavailable) leaves this true: the database is
+   * still the gate, and hiding the option on a failed read would be a
+   * different lie.
+   */
+  canAddManagers: boolean;
   isOwner: boolean;
   members: TeamMember[];
   invites: PendingInvite[];
@@ -119,14 +128,18 @@ export async function getTeamScreenData(): Promise<TeamScreenData | null> {
   const staff = await getStaffContextDetailed();
   if (!staff.ok) return null;
 
-  const { supabase, restaurantId, role } = staff.context;
+  const { supabase, restaurantId, role, entitlement } = staff.context;
   const canManage = role === 'owner' || role === 'manager';
+  // The same test the invite action applies before it writes. Starter has no
+  // `roles`, so no manager option is offered there; a null entitlement leaves
+  // it to the database, which refuses anyway.
+  const canAddManagers = !(entitlement && !entitlement.features.includes('roles'));
 
   // A kitchen or cashier login reaching this far should see the screen's own
   // explanation, not a database error. The RPC would refuse them anyway; not
   // calling it is the honest version of the same answer.
   if (!canManage) {
-    return { role, canManage: false, isOwner: false, members: [], invites: [] };
+    return { role, canManage: false, canAddManagers: false, isOwner: false, members: [], invites: [] };
   }
 
   const [membersResult, invitesResult] = await Promise.all([
@@ -145,6 +158,7 @@ export async function getTeamScreenData(): Promise<TeamScreenData | null> {
     return {
       role,
       canManage,
+      canAddManagers,
       isOwner: role === 'owner',
       members: [],
       invites: [],
@@ -180,6 +194,7 @@ export async function getTeamScreenData(): Promise<TeamScreenData | null> {
   return {
     role,
     canManage,
+    canAddManagers,
     isOwner: role === 'owner',
     members,
     invites,

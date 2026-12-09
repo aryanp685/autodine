@@ -65,12 +65,13 @@ const read = (p) => {
 // announcement claims that survive acceptance (20261205000200), and the kitchen
 // sold-out switch (20261207000100), the KOT slip timezone guard
 // (20261208000200), the staff counter KOT copies (20261208000100), the latest
-// subscription tenant resolution (20261208000400), and optional UPI references
-// for counter and table-session settlement (20261209000100).
+// subscription tenant resolution (20261208000400), optional UPI references
+// for counter and table-session settlement (20261209000100), and the approved
+// price/outlet-allowance restore (20261209000000).
 const migDir = join(root, 'supabase/migrations');
 const migFiles = readdirSync(migDir).filter((f) => f.endsWith('.sql')).sort();
 const versions = migFiles.map((f) => f.slice(0, 14));
-check('migration_count_141', migFiles.length === 141, `found ${migFiles.length}`);
+check('migration_count_142', migFiles.length === 142, `found ${migFiles.length}`);
 check('migration_versions_unique', new Set(versions).size === versions.length);
 check('migration_versions_14_digit', versions.every((v) => /^[0-9]{14}$/.test(v)));
 
@@ -84,7 +85,7 @@ for (const f of GST_B) check(`gst_irp_present:${f.slice(0,14)}`, migFiles.includ
 const manifest = existsSync(join(root, 'docs/migration-manifest-2026-11-14.md')) ? read('docs/migration-manifest-2026-11-14.md') : '';
 const manifestVersions = new Set([...manifest.matchAll(/`([0-9]{14})`/g)].map((m) => m[1]));
 const actualVersions = new Set(versions);
-check('manifest_tracks_all_141', actualVersions.size === manifestVersions.size && [...actualVersions].every((v) => manifestVersions.has(v)),
+check('manifest_tracks_all_142', actualVersions.size === manifestVersions.size && [...actualVersions].every((v) => manifestVersions.has(v)),
   `manifest ${manifestVersions.size} versions vs actual ${actualVersions.size}`);
 
 check('manifest_marks_gst_irp_unauthorized', manifest.includes('NOT AUTHORIZED') && manifest.includes('GST/IRP'));

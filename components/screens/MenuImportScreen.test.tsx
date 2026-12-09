@@ -100,3 +100,24 @@ describe('reading a text menu without write permission', () => {
     expect(html).toContain('you can preview an import');
   });
 });
+
+describe('a plan without menu import', () => {
+  /* Starter does not carry `import` in plan_features(), and the server action
+     refuses the write. Putting the full form in front of that account is a
+     dead end with a Save button, so the screen says what the plan includes
+     and where to change it instead. */
+  it('shows the plan notice instead of a form that cannot save', () => {
+    const html = renderToStaticMarkup(<MenuImportScreen visionEnabled planLocked />);
+
+    expect(html).toContain('not on the Starter plan');
+    expect(html).not.toContain('Paste an example');
+    expect(html).not.toContain('data-photo-panel');
+  });
+
+  it('leaves the form in place for a plan that carries import', () => {
+    const html = renderToStaticMarkup(<MenuImportScreen visionEnabled />);
+
+    expect(html).not.toContain('not on the Starter plan');
+    expect(html).toContain('Paste an example');
+  });
+});

@@ -29,8 +29,8 @@ const TOC = [
 
 const PLAN_TABLE = [
   { name: 'Starter', price: '₹999 / month', outlets: '1 outlet', fit: 'Single dining room, menu & counter' },
-  { name: 'Professional', price: '₹1,999 / month', outlets: 'Up to 5 outlets', fit: 'Full floor, kitchen display & team roles' },
-  { name: 'Business', price: '₹3,699 / month', outlets: 'Unlimited outlets', fit: 'Multi-outlet operations & priority tools' },
+  { name: 'Professional', price: '₹1,999 / month', outlets: 'Up to 2 outlets', fit: 'Full floor, kitchen display & team roles' },
+  { name: 'Business', price: '₹3,699 / month', outlets: 'Up to 4 outlets', fit: 'Multi-outlet operations & priority tools' },
 ] as const;
 
 export default function TermsPage() {

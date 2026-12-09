@@ -29,12 +29,17 @@ export default async function MenuImportPage() {
   // 'unconfigured' is demo mode: the text can still be pasted and read, but
   // there is no restaurant to write into, so the save button refuses.
   const blocked = !staff.ok && staff.reason !== 'unconfigured' ? staff.reason : undefined;
+  // Starter does not carry `import`. The server action refuses the write from
+  // the same feature list, so this only decides what is worth showing: a form
+  // that can never save is a dead end with a Save button on it.
+  const planLocked = staff.ok && !staff.context.entitlement?.features.includes('import');
 
   return (
     <MenuImportScreen
       outlet={outlet}
       role={staff.ok ? staff.context.role : undefined}
       blocked={blocked}
+      planLocked={planLocked}
       // An environment fact, so it is read here rather than in the screen: the
       // photo path is only offered when a model can actually read the photo.
       visionEnabled={visionConfigured()}

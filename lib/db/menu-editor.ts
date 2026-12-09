@@ -143,6 +143,12 @@ export type MenuEditorData = {
    * writes and says which of the two it is; RLS still decides.
    */
   readOnlyReason: 'role' | 'plan' | null;
+  /**
+   * Whether menu import is on for this account's plan. Starter does not
+   * carry `import`; its owner gets no entry point, while the server action
+   * still refuses the write itself (plan_features is the authority).
+   */
+  canImport: boolean;
   /** Set when the caller has no restaurant to show. See lib/db/staff.ts. */
   blocked?: 'signed-out' | 'no-membership';
 };
@@ -179,6 +185,7 @@ export async function getMenuEditorData(preferredMenuId?: string): Promise<MenuE
       categories: [],
       items: [],
       readOnlyReason: null,
+      canImport: false,
       blocked: staff.reason,
     };
   }
@@ -187,6 +194,10 @@ export async function getMenuEditorData(preferredMenuId?: string): Promise<MenuE
   // A hint, never the gate: the database checks the same two things on every
   // write, and the screen's actions check it again before touching a row.
   const readOnlyReason = writeLockReason(role, entitlement);
+  // Same source as the server action's importAllowed(): the database's
+  // feature list. Starter does not carry `import`, so it gets no entry point
+  // here; the action still refuses the write, so a failed read cannot open it.
+  const canImport = Boolean(entitlement?.features.includes('import'));
 
   /**
    * Every menu, drafts included -- this is the editor, and a draft is exactly
@@ -226,6 +237,7 @@ export async function getMenuEditorData(preferredMenuId?: string): Promise<MenuE
       categories: [],
       items: [],
       readOnlyReason,
+      canImport,
     };
   }
 
@@ -428,6 +440,7 @@ export async function getMenuEditorData(preferredMenuId?: string): Promise<MenuE
     menus,
     published: Boolean(menu.is_published),
     readOnlyReason,
+    canImport,
     categories: (categoriesResult.data ?? []).map((row) => ({
       id: row.id as string,
       name: row.name as string,

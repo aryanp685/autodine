@@ -28,6 +28,7 @@ function team(over: Partial<TeamScreenData> = {}): TeamScreenData {
   return {
     role: 'owner',
     canManage: true,
+    canAddManagers: true,
     isOwner: true,
     members: [
       {
@@ -91,6 +92,15 @@ describe('Settings → People', () => {
   it('offers the manager role to an owner', () => {
     const html = render(team());
     expect(html).toContain('value="manager"');
+  });
+
+  it('does not offer a manager login on a plan without roles', () => {
+    // Starter carries no `roles` feature; the invite action refuses from the
+    // same list, so the option is not drawn and the panel says why.
+    const html = render(team({ canAddManagers: false }));
+    expect(html).not.toContain('value="manager"');
+    expect(html).toContain('value="cashier"');
+    expect(html).toMatch(/Manager logins are part of the Professional and Business plans/i);
   });
 
   it('does not offer a role a manager cannot hand out', () => {

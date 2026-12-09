@@ -87,7 +87,8 @@ export function PeoplePanel({
 
   const joinUrl = flash ? `${origin}${joinPath(flash.code)}` : '';
   const rolesForCaller = INVITABLE_ROLES.filter(
-    (option) => option.role !== 'manager' || data.isOwner,
+    (option) =>
+      (option.role !== 'manager' || data.isOwner) && (option.role !== 'manager' || data.canAddManagers),
   );
 
   return (
@@ -217,6 +218,12 @@ export function PeoplePanel({
         title="Invite someone"
         bodyClassName="px-5 py-5"
       >
+        {!data.canAddManagers ? (
+          <Notice tone="plain" label="On Starter">
+            Cashier, kitchen and waiter logins are included. Manager logins are part of the Professional and
+            Business plans, so a manager cannot be invited on this plan.
+          </Notice>
+        ) : null}
         <form action={createInviteAction} className="flex flex-col gap-3.5">
           <label className="flex flex-col gap-1.5">
             <span className="text-[12.5px] font-medium text-gink">Which role?</span>

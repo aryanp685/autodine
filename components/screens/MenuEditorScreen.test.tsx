@@ -60,6 +60,7 @@ function data(over: Partial<MenuEditorData> = {}): MenuEditorData {
     items: [],
     categories: [],
     readOnlyReason: null,
+    canImport: true,
     ...over,
   };
 }
@@ -1075,5 +1076,20 @@ describe('the masthead counters', () => {
 
     expect(dishes).toBe(4);
     expect(available + soldOut).toBe(dishes);
+  });
+});
+
+describe('menu import entry point', () => {
+  /* Starter does not carry `import` in plan_features(), and the server action
+     refuses the write from that same list. A button that leads to a refusal is
+     worse than no button: the plan is stated on the pricing page instead. */
+  it('offers Import a menu when the plan carries import', () => {
+    const html = renderToStaticMarkup(<MenuEditorScreen data={data()} />);
+    expect(html).toContain('Import a menu');
+  });
+
+  it('hides the import entry when the plan does not carry import', () => {
+    const html = renderToStaticMarkup(<MenuEditorScreen data={data({ canImport: false })} />);
+    expect(html).not.toContain('Import a menu');
   });
 });

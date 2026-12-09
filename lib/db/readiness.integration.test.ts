@@ -1342,7 +1342,7 @@ describe.skipIf(!URL_VALUE)('native PostgreSQL commercial boundary regression', 
         const access = (await db.query('select restaurant_access($1) access', [restaurant])).rows[0].access;
         expect(access.plan).toBe('trial');
         expect(access.outlets.used).toBe(1);
-        expect(access.outlets.limit).toBe(5);
+        expect(access.outlets.limit).toBe(4);
         expect(access.can_write).toBe(true);
       });
     });
@@ -1365,13 +1365,13 @@ describe.skipIf(!URL_VALUE)('native PostgreSQL commercial boundary regression', 
     });
 
     it('caps new outlets at the plan allowance, and a downgrade keeps every existing one', async () => {
-      const { account, owner } = await newAccount('professional'); // five outlets
-      for (let i = 0; i < 4; i += 1) {
+      const { account, owner } = await newAccount('professional'); // two outlets
+      for (let i = 0; i < 1; i += 1) {
         await asStaffCommitted(owner, async () => {
           await db.query('select create_outlet($1,$2)', ['Outlet ' + i, 'outlet-' + randomUUID()]);
         });
       }
-      expect((await db.query('select account_outlet_count($1) n', [account])).rows[0].n).toBe(5);
+      expect((await db.query('select account_outlet_count($1) n', [account])).rows[0].n).toBe(2);
       await asStaff(owner, async () => {
         await expect(db.query('select create_outlet($1,$2)', ['One too many', 'over-' + randomUUID()])).rejects.toThrow(/outlet_limit/);
       });
@@ -1381,7 +1381,7 @@ describe.skipIf(!URL_VALUE)('native PostgreSQL commercial boundary regression', 
       await db.query(
         "update accounts set plan='starter', plan_status='active', plan_expires_at=statement_timestamp()+interval '30 days' where id=$1",
         [account]);
-      expect((await db.query('select count(*) n from restaurants where account_id=$1', [account])).rows[0].n).toBe('5');
+      expect((await db.query('select count(*) n from restaurants where account_id=$1', [account])).rows[0].n).toBe('2');
       expect((await db.query('select account_can_write($1) can', [account])).rows[0].can).toBe(true);
       await asStaff(owner, async () => {
         await expect(db.query('select create_outlet($1,$2)', ['Still too many', 'over2-' + randomUUID()])).rejects.toThrow(/outlet_limit/);
