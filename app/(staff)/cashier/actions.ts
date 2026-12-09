@@ -88,9 +88,8 @@ export async function recordPaymentAction(input: {
    */
   idempotencyKey: string;
   /**
-   * UPI transaction reference (UPI TRN / transaction ID). Required when
-   * method is 'upi'; the database rejects a blank or missing ref for UPI.
-   * Null for cash/card. The action forwards it; validation lives in the RPC.
+   * Optional UPI transaction reference (UPI TRN / transaction ID). Missing
+   * or blank values are normalized to NULL; cash/card never store one.
    */
   upiRef?: string;
 }): Promise<RecordPaymentResult> {
@@ -172,13 +171,18 @@ export async function recordPaymentAction(input: {
     return { ok: false, error: `Order ${order.code} has no outstanding balance.` };
   }
 
+  const upiRef =
+    method === 'upi' && typeof input.upiRef === 'string'
+      ? input.upiRef.trim() || null
+      : null;
+
   const { data: paymentId, error } = await supabase.rpc('record_counter_payment', {
     p_restaurant_slug: slug,
     p_order_id: orderId,
     p_method: method,
     p_amount_paise: outstanding,
     p_idempotency_key: key,
-    p_upi_ref: input.upiRef ?? null,
+    p_upi_ref: upiRef,
   });
 
   if (error) {

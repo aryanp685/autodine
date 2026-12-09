@@ -34,6 +34,26 @@ test.describe('the queue and the bill', () => {
     await expect(page.getByText('₹4,164 outstanding')).toBeVisible();
   });
 
+  test('search narrows the queue by dish and clearing it restores all tickets', async ({ page }) => {
+    await page.goto('/cashier');
+    await waitForAppReady(page);
+
+    const search = page.getByRole('searchbox', { name: 'Search counter tickets' });
+    await search.fill('Subz Dum Biryani');
+
+    await expect(
+      page.getByRole('button', { name: 'Select A-1038 at T9, ₹737 outstanding' }),
+    ).toBeVisible();
+    await expect(page.getByRole('button', { name: /Select A-1041/ })).toHaveCount(0);
+    await expect(page.getByText('1 of 3 shown')).toBeVisible();
+    // The headline remains the whole-counter balance, not just the search result.
+    await expect(page.getByText('₹4,164 outstanding')).toBeVisible();
+
+    await search.fill('');
+    await expect(page.getByRole('button', { name: /Select A-1041/ })).toBeVisible();
+    await expect(page.getByText('3 open')).toBeVisible();
+  });
+
   test('selecting a ticket shows its bill: items, and the exact amount outstanding', async ({
     page,
   }) => {

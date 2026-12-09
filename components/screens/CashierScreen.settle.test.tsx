@@ -76,11 +76,11 @@ afterEach(() => {
   recordPaymentAction.mockClear();
 });
 
-function render(): HTMLDivElement {
+function render(screenData: CashierScreenData = data): HTMLDivElement {
   host = document.createElement('div');
   document.body.appendChild(host);
   root = createRoot(host);
-  act(() => root!.render(<Cashier data={data} />));
+  act(() => root!.render(<Cashier data={screenData} />));
   return host;
 }
 
@@ -114,5 +114,90 @@ describe('Cashier — a settled ticket leaves the queue', () => {
     expect(scope.querySelectorAll('[data-counter-ticket="true"]')).toHaveLength(0);
     expect(scope.textContent).not.toContain('Record cash ₹349');
     expect(scope.textContent).toContain('Recorded ₹349 in cash.');
+  });
+
+  it('allows an UPI payment with the reference left blank', async () => {
+    const scope = render();
+    const method = scope.querySelector('[role="group"][aria-label="Payment method"]');
+    expect(method).not.toBeNull();
+
+    await act(async () => {
+      buttonWithText(method as HTMLElement, 'UPI').click();
+    });
+
+    const reference = scope.querySelector<HTMLInputElement>(
+      'input[aria-label="UPI transaction reference (optional)"]',
+    );
+    expect(reference).not.toBeNull();
+    expect(reference?.value).toBe('');
+    const cta = buttonWithText(scope, 'Record UPI ₹349');
+    expect(cta.disabled).toBe(false);
+
+    await act(async () => {
+      cta.click();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(recordPaymentAction).toHaveBeenCalledWith(
+      expect.objectContaining({ orderId: 'o1', method: 'upi', upiRef: undefined }),
+    );
+    expect(scope.querySelectorAll('[data-counter-ticket="true"]')).toHaveLength(0);
+  });
+
+  it('never reuses a UPI reference after switching to a different ticket', async () => {
+    const twoOrders: CashierScreenData = {
+      ...data,
+      queue: [
+        data.queue[0],
+        {
+          ...data.queue[0],
+          id: 'o2',
+          code: 'A-1042',
+          table: 'T4',
+          total: 200,
+          outstanding: 200,
+          subtotalPaise: 20_000,
+          totalPaise: 20_000,
+        },
+      ],
+    };
+    const scope = render(twoOrders);
+    await act(async () => buttonWithText(scope, 'UPI').click());
+    const reference = scope.querySelector<HTMLInputElement>(
+      'input[aria-label="UPI transaction reference (optional)"]',
+    );
+    expect(reference).not.toBeNull();
+    await act(async () => {
+      reference!.value = 'TRN-FOR-1041';
+      reference!.dispatchEvent(new Event('input', { bubbles: true }));
+      reference!.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+
+    const second = Array.from(scope.querySelectorAll<HTMLButtonElement>('[data-counter-ticket]'))
+      .find((button) => button.getAttribute('aria-label')?.startsWith('Select A-1042'));
+    expect(second).toBeDefined();
+    await act(async () => second!.click());
+
+    const nextReference = scope.querySelector<HTMLInputElement>(
+      'input[aria-label="UPI transaction reference (optional)"]',
+    );
+    expect(nextReference?.value).toBe('');
+    expect(buttonWithText(scope, 'Record UPI ₹200').disabled).toBe(false);
+  });
+
+  it('restores the ticket and reports a retry-safe error if the action rejects', async () => {
+    const scope = render();
+    recordPaymentAction.mockRejectedValueOnce(new Error('offline'));
+
+    await act(async () => {
+      buttonWithText(scope, 'Record cash ₹349').click();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(scope.querySelectorAll('[data-counter-ticket="true"]')).toHaveLength(1);
+    expect(scope.textContent).toContain('same attempt key prevents a duplicate');
+    expect(buttonWithText(scope, 'Record cash ₹349').disabled).toBe(false);
   });
 });

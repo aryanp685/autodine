@@ -1215,13 +1215,16 @@ export type Database = {
         Returns: string;
       };
       /**
-       * P4: one authenticated staff tick settles every remaining order in an
-       * open table session. No amount, method, restaurant or actor comes from
-       * the browser; the function derives all of them and stores a manual
-       * ledger/audit entry transactionally.
+       * Atomically settles the remaining orders in an open table session.
+       * The method is selected by staff; balances and actor are database-derived.
+       * A UPI transaction reference is optional and stored only when supplied.
        */
       mark_order_session_paid: {
-        Args: { p_order_session_id: string };
+        Args: {
+          p_order_session_id: string;
+          p_method: 'cash' | 'card' | 'upi' | 'manual';
+          p_upi_ref?: string | null;
+        };
         Returns: string;
       };
       place_public_order_attempt: {
@@ -1372,6 +1375,8 @@ export type Database = {
        *     client, and reuse it if the call is retried.
        *   - p_method is part of the idempotency key, so a cash attempt and a
        *     card attempt cannot be answered with each other's payment.
+       *   - p_upi_ref is an optional reconciliation aid, not a payment
+       *     requirement; blank values are stored as NULL.
        *
        * 'online' is rejected here on purpose. An online payment is initiated
        * by the guest through a provider and arrives by webhook with a
@@ -1384,6 +1389,7 @@ export type Database = {
           p_method: 'cash' | 'card' | 'upi';
           p_amount_paise: number;
           p_idempotency_key: string;
+          p_upi_ref?: string | null;
         };
         Returns: string; // payment id (uuid)
       };

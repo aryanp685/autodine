@@ -101,7 +101,7 @@ test.describe('cashier — real database', () => {
     await expect(guest.getByText('Paid. Thank you.', { exact: true })).toBeVisible();
   });
 
-  test('UPI is recorded by staff only; guests cannot claim an online payment', async ({ context }) => {
+  test('staff can record UPI without a reference; guests cannot claim an online payment', async ({ context }) => {
     test.skip(!GUEST_READY, skipUnless(false, 'guest env for the order half'));
     const guestUrl = await placeCounterOrder(context, 'e2e: staff-recorded UPI fixture');
     const code = codeFromOrderUrl(guestUrl);
@@ -121,11 +121,10 @@ test.describe('cashier — real database', () => {
     // The fixture menu's single dish is ₹349 (zero tax) — the counter CTA
     // must show the database-held outstanding for the order this spec placed.
     await expect(till.locator('[data-counter-cta]')).toHaveText('Record UPI ₹349');
-    await expect(till.locator('[data-counter-cta]')).toBeDisabled();
-    await till.getByPlaceholder('UPI TRN / transaction ID').fill('   ');
-    await expect(till.locator('[data-counter-cta]')).toBeDisabled();
-    await till.getByPlaceholder('UPI TRN / transaction ID').fill(`E2E-UPI-${code}`);
+    await expect(till.getByLabel('UPI transaction reference (optional)')).toBeVisible();
     await expect(till.locator('[data-counter-cta]')).toBeEnabled();
+    // The optional reference is deliberately left blank: this proves the
+    // server/database path can record the method and exact balance without it.
     await till.locator('[data-counter-cta]').click();
     await expect(till.getByText(new RegExp(`UPI.*recorded for ${code}`))).toBeVisible({ timeout: 20_000 });
 
