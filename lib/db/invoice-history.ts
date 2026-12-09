@@ -128,7 +128,13 @@ function toHistoryRow(
  * while the invoice link itself remains protected by the financial-read RLS.
  */
 export async function getInvoiceHistory(options: { page?: number } = {}): Promise<InvoiceHistoryResult> {
-  const staff = await getStaffContextDetailed();
+  let staff: Awaited<ReturnType<typeof getStaffContextDetailed>>;
+  try {
+    staff = await getStaffContextDetailed();
+  } catch (error) {
+    console.error('[invoice-history] staff context read failed', error instanceof Error ? error.message : String(error));
+    return { ok: false, reason: 'unavailable' };
+  }
   if (!staff.ok) return { ok: false, reason: staff.reason };
   const { supabase, restaurantId, role, timezone } = staff.context;
   if (!(CASHIER_ROLES as readonly MemberRole[]).includes(role)) {
@@ -152,8 +158,8 @@ export async function getInvoiceHistory(options: { page?: number } = {}): Promis
       console.error('[invoice-history] closed-session query failed', sessionsResult.error.message);
       return { ok: false, reason: 'unavailable' };
     }
-    if (sessionsResult.count == null) {
-      console.error('[invoice-history] closed-session query did not return an exact count');
+    if (typeof sessionsResult.count !== 'number' || !Number.isSafeInteger(sessionsResult.count) || sessionsResult.count < 0) {
+      console.error('[invoice-history] closed-session query did not return a valid exact count');
       return { ok: false, reason: 'unavailable' };
     }
 
@@ -162,14 +168,18 @@ export async function getInvoiceHistory(options: { page?: number } = {}): Promis
     page = Math.min(requestedPage, lastPage);
     if (page !== requestedPage) {
       sessionsResult = await loadSessions(page);
-      if (sessionsResult.error || sessionsResult.count == null) {
+      if (sessionsResult.error || typeof sessionsResult.count !== 'number' || !Number.isSafeInteger(sessionsResult.count) || sessionsResult.count < 0) {
         console.error('[invoice-history] clamped closed-session query failed', sessionsResult.error?.message ?? 'count unavailable');
         return { ok: false, reason: 'unavailable' };
       }
       totalSessions = sessionsResult.count;
     }
+    if (!Array.isArray(sessionsResult.data)) {
+      console.error('[invoice-history] closed-session query returned no row set');
+      return { ok: false, reason: 'unavailable' };
+    }
 
-    const sessionRows = (sessionsResult.data ?? []) as unknown as OrderSession[];
+    const sessionRows = sessionsResult.data as unknown as OrderSession[];
     if (!sessionRows.length) {
       return { ok: true, rows: [], page, pageSize: PAGE_SIZE, totalSessions, timezone, role };
     }
@@ -196,10 +206,14 @@ export async function getInvoiceHistory(options: { page?: number } = {}): Promis
       console.error('[invoice-history] invoice query failed', invoicesResult.error.message);
       return { ok: false, reason: 'unavailable' };
     }
+    if (!Array.isArray(tablesResult.data) || !Array.isArray(invoicesResult.data)) {
+      console.error('[invoice-history] label or invoice query returned no row set');
+      return { ok: false, reason: 'unavailable' };
+    }
 
-    const labels = new Map((tablesResult.data ?? []).map((table) => [table.id, table.label]));
+    const labels = new Map(tablesResult.data.map((table) => [table.id, table.label]));
     const invoices = new Map<string, RestaurantInvoice>();
-    for (const row of (invoicesResult.data ?? []) as unknown as RestaurantInvoice[]) {
+    for (const row of invoicesResult.data as unknown as RestaurantInvoice[]) {
       // Keep the latest replacement/void record for a session; its immutable
       // supersedes link provides the trail to earlier documents.
       if (!invoices.has(row.order_session_id)) invoices.set(row.order_session_id, row);

@@ -25,6 +25,7 @@ type SetupOptions = {
   total?: unknown;
   snapshot?: string | null;
   errorTable?: string;
+  nullDataTable?: string;
   sessions?: typeof session[];
   totalSessions?: number;
   invoiceOverrides?: Record<string, unknown>;
@@ -35,6 +36,7 @@ function setup(options: SetupOptions = {}) {
   const total = options.total === undefined ? 2500 : options.total;
   const snapshot = options.snapshot === undefined ? 'Original table' : options.snapshot;
   const errorTable = options.errorTable ?? '';
+  const nullDataTable = options.nullDataTable ?? '';
   const sessions = options.sessions ?? [session];
   const totalSessions = options.totalSessions ?? sessions.length;
   const invoiceOverrides = options.invoiceOverrides ?? {};
@@ -54,7 +56,7 @@ function setup(options: SetupOptions = {}) {
       order: vi.fn(() => chain),
       range: vi.fn((start: number, end: number) => { call.range = [start, end]; return chain; }),
       then: (resolve: (value: unknown) => unknown) => {
-        const data = table === errorTable
+        const data = table === errorTable || table === nullDataTable
           ? null
           : table === 'order_sessions' && call.range
             ? rows[table].slice(call.range[0], call.range[1] + 1)
@@ -159,8 +161,18 @@ describe('invoice history', () => {
     expect(await getInvoiceHistory()).toEqual({ ok: false, reason });
   });
 
+  it('returns unavailable when resolving the authorized staff context throws', async () => {
+    mocks.staff.mockRejectedValue(new Error('membership connection failed'));
+    expect(await getInvoiceHistory()).toEqual({ ok: false, reason: 'unavailable' });
+  });
+
   it.each(['order_sessions', 'dining_tables', 'restaurant_invoices'])('returns an unavailable state for %s read errors', async (errorTable) => {
     setup({ errorTable });
+    expect(await getInvoiceHistory()).toEqual({ ok: false, reason: 'unavailable' });
+  });
+
+  it.each(['order_sessions', 'dining_tables', 'restaurant_invoices'])('fails closed when %s omits its row set without an error', async (nullDataTable) => {
+    setup({ nullDataTable });
     expect(await getInvoiceHistory()).toEqual({ ok: false, reason: 'unavailable' });
   });
 
