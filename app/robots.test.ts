@@ -10,8 +10,10 @@ function ruleFor(userAgent: string) {
 }
 
 describe('robots.txt', () => {
-  it('points crawlers at the sitemap', () => {
-    expect(robots.sitemap).toBe('/sitemap.xml');
+  it('points crawlers at the sitemap with an absolute URL', () => {
+    // Absolute, not '/sitemap.xml': Bing and several AI crawlers skip a
+    // host-relative Sitemap line without reporting anything.
+    expect(robots.sitemap).toMatch(/^https:\/\/.+\/sitemap\.xml$/);
   });
 
   it('lets the wildcard crawl the marketing pages but not the app', () => {
