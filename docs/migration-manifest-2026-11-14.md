@@ -1,4 +1,4 @@
-# Production migration manifest — 2026-11-14 (all 141 files accounted for; updated 2026-12-09)
+# Production migration manifest — 2026-11-14 (all 142 files accounted for; updated 2026-12-09)
 
 **Generated from `supabase/migrations/` on branch `arena/9b120325-autodine`;
 extended 2026-11-16 on `arena/2670dd12-autodine`; extended 2026-11-19 on

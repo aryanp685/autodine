@@ -88,7 +88,7 @@ try {
   // 141 migrations are expected, including the forward-only optional-UPI-
   // reference settlement change. Keep this in sync with
   // scripts/release/verify-release-readiness.mjs and the migration manifest.
-  const expectedRepositoryMigrations = 141;
+  const expectedRepositoryMigrations = 142;
   const requiredBoundaryMigrations = [
     '20261112000500_role_scoped_order_reads.sql',
     '20261112000600_cap_subscription_history_ceiling.sql',
