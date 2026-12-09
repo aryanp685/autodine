@@ -136,18 +136,33 @@ export function AnalyticsDiagnostics() {
     });
 
     // 6. Did Google write its own cookie?
-    const gaCookies = document.cookie
-      .split(';')
-      .map((c) => c.trim())
-      .filter((c) => /^_ga/.test(c));
+    //
+    // This is the last thing to happen, and it happens asynchronously: gtag.js
+    // has to download and run before it sets _ga. Checking immediately after
+    // load reports "none" on a perfectly healthy page. It is also not a
+    // failure even when it never appears -- a visitor whose browser blocks
+    // storage is still being measured -- so this is a warning at worst and
+    // says which of the two it is.
+
+    // 7. Did a measurement request actually leave the browser?
+    //
+    // Everything above can pass while nothing is sent: gtag configures itself,
+    // then sends its first hit on its own schedule. Resource timing is the only
+    // in-page evidence that a beacon reached the network at all -- not that
+    // Google accepted it, but that the browser tried.
+    const beaconHosts = (performance.getEntriesByType('resource') as PerformanceResourceTiming[])
+      .map((entry) => entry.name)
+      .filter((name) => /google-analytics\.com|analytics\.google\.com|googletagmanager\.com\/g\//.test(name));
     next.push({
-      id: 'cookies',
-      label: 'Google wrote its own cookie',
-      status: gaCookies.length ? 'ok' : 'warn',
-      detail: gaCookies.length ? gaCookies[0].split('=')[0] : 'None — no beacon has been accepted yet',
+      id: 'beacon',
+      label: 'A measurement request left this browser',
+      status: beaconHosts.length ? 'ok' : 'warn',
+      detail: beaconHosts.length
+        ? `${beaconHosts.length} request(s), e.g. ${new URL(beaconHosts[0]).host}`
+        : 'None yet. The first hit is sent shortly after config; reload this page once analytics is allowed.',
     });
 
-    // 7. Can this network reach Google at all?
+    // 8. Can this network reach Google at all?
     try {
       await fetch('https://www.googletagmanager.com/gtag/js?id=G-FEFHYC684E', {
         mode: 'no-cors',
@@ -160,6 +175,26 @@ export function AnalyticsDiagnostics() {
 
     setChecks(next);
     setRunning(false);
+
+    // gtag.js is async; give it time to download and set its cookies, then
+    // report what actually happened rather than what was true at t=0.
+    for (const delay of [1500, 4000]) {
+      window.setTimeout(() => {
+        const gaCookies = document.cookie
+          .split(';')
+          .map((c) => c.trim())
+          .filter((c) => /^_ga/.test(c));
+        const cookieCheck: Check = {
+          id: 'cookies',
+          label: 'Google wrote its own cookie',
+          status: gaCookies.length ? 'ok' : 'warn',
+          detail: gaCookies.length
+            ? `${gaCookies[0].split('=')[0]} — the tag ran and stored its client id`
+            : 'None yet. The tag ran without it, which is normal when the browser blocks storage; measurement still happens.',
+        };
+        setChecks((current) => [...current.filter((c) => c.id !== 'cookies'), cookieCheck]);
+      }, delay);
+    }
   }, []);
 
   useEffect(() => {
