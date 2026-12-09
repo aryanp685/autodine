@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { parseInvoice, type ReceiptData } from '@/lib/db/invoice';
+import { invoiceCopyBlockReason } from '@/lib/invoice';
+import { qrSvg } from '@/lib/qr';
 import type { RestaurantInvoice, RestaurantInvoiceLine } from '@/lib/db/types';
 
 type JsonObject = Record<string, unknown>;
@@ -24,7 +26,21 @@ export async function getSharedInvoiceData(token: string): Promise<ReceiptData |
   const rawInvoice = object(payload.invoice);
   const invoiceId = text(rawInvoice.id);
   const issuedAt = text(rawInvoice.issued_at);
-  if (!invoiceId || !issuedAt) return null;
+  const documentType = rawInvoice.document_type === 'gst_tax_invoice'
+    ? 'gst_tax_invoice'
+    : rawInvoice.document_type === 'bill_of_supply'
+      ? 'bill_of_supply'
+      : rawInvoice.document_type === 'receipt'
+        ? 'receipt'
+        : null;
+  const status = rawInvoice.status === 'issued' ? rawInvoice.status : null;
+  if (!invoiceId || !issuedAt || !documentType || !status) return null;
+
+  const rawIrpStatus = rawInvoice.irp_status;
+  const irpStatus = rawIrpStatus === 'pending' || rawIrpStatus === 'generated'
+    || rawIrpStatus === 'failed' || rawIrpStatus === 'cancelled' || rawIrpStatus === 'not_required'
+    ? rawIrpStatus
+    : 'unknown';
 
   const invoice = {
     id: invoiceId,
@@ -33,18 +49,18 @@ export async function getSharedInvoiceData(token: string): Promise<ReceiptData |
     invoice_number: text(rawInvoice.invoice_number),
     financial_year: text(rawInvoice.financial_year),
     sequence_number: 0,
-    document_type:
-      rawInvoice.document_type === 'gst_tax_invoice' ? 'gst_tax_invoice'
-      : rawInvoice.document_type === 'bill_of_supply' ? 'bill_of_supply'
-      : 'receipt',
-    irp_status:
-      rawInvoice.irp_status === 'pending' || rawInvoice.irp_status === 'generated'
-      || rawInvoice.irp_status === 'failed' || rawInvoice.irp_status === 'cancelled'
-        ? rawInvoice.irp_status
-        : 'not_required',
+    document_type: documentType,
+    irp_status: irpStatus,
     irn: nullableText(rawInvoice.irn),
+    ack_no: nullableText(rawInvoice.ack_no),
+    ack_date: nullableText(rawInvoice.ack_date),
+    signed_qr_payload: nullableText(rawInvoice.signed_qr_payload),
+    irp_provider: nullableText(rawInvoice.irp_provider),
+    irp_generated_at: nullableText(rawInvoice.irp_generated_at),
+    irp_cancelled_at: nullableText(rawInvoice.irp_cancelled_at),
+    irp_cancel_reason: nullableText(rawInvoice.irp_cancel_reason),
     gst_snapshot: rawInvoice.gst_snapshot ?? null,
-    status: rawInvoice.status === 'voided' ? 'voided' : 'issued',
+    status,
     issued_at: issuedAt,
     issued_by: null,
     table_label_snapshot: nullableText(rawInvoice.table_label_snapshot),
@@ -78,5 +94,10 @@ export async function getSharedInvoiceData(token: string): Promise<ReceiptData |
       })
     : [];
   const timezone = text(payload.timezone) || 'Asia/Kolkata';
-  return parseInvoice(invoice, lines, [], timezone);
+  const parsed = parseInvoice(invoice, lines, [], timezone);
+  if (invoiceCopyBlockReason(parsed)) return null;
+  return {
+    ...parsed,
+    signedQrSvg: parsed.signedQrPayload ? await qrSvg(parsed.signedQrPayload) : null,
+  };
 }

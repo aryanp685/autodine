@@ -102,6 +102,7 @@ export function InvoiceNotesPanel({ notes, sources }: { notes: InvoiceNoteRow[];
         A note covers the whole source document; partial corrections are void + re-issue. The app does not
         decide whether one is legally due — amounts and tax come from the immutable parent snapshot. Notes
         against e-invoice-applicable documents stay IRN-pending until a provider issues one; none is issued here.
+        Eligible source documents are listed from the current history page; use the pager below to reach older sessions.
       </p>
 
       {message ? (
@@ -113,8 +114,8 @@ export function InvoiceNotesPanel({ notes, sources }: { notes: InvoiceNoteRow[];
 
       {sources.length === 0 ? (
         <p className="mt-3 text-[11.5px] leading-[1.5] text-gink-64">
-          No issued GST documents on this screen yet. Plain receipts never admit a note; once a GST tax
-          invoice or Bill of Supply exists here, notes can be issued against it.
+          No issued GST documents are on this history page. Plain receipts never admit a note; check another
+          page if you need to find an older tax invoice or Bill of Supply.
         </p>
       ) : (
         <ul className="mt-3 divide-y divide-hair">

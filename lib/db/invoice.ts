@@ -20,7 +20,7 @@ export type GstSnapshotData = {
   notice: string | null;
 };
 
-export type GstIrnStatus = 'not_required' | 'pending' | 'generated' | 'failed' | 'cancelled';
+export type GstIrnStatus = 'not_required' | 'pending' | 'generated' | 'failed' | 'cancelled' | 'unknown';
 
 export type InvoiceLineData = {
   id: string;
@@ -120,7 +120,7 @@ export type ReceiptData = {
     totalPaise: number;
     paidPaise: number;
     outstandingPaise: number;
-    paymentStatus: 'paid' | 'unpaid';
+    paymentStatus: 'paid' | 'unpaid' | 'unknown';
   };
   printCount?: number;
   payments: InvoicePaymentData[];
@@ -143,7 +143,11 @@ const text = (value: unknown, fallback = ''): string =>
 const nullableText = (value: unknown): string | null =>
   typeof value === 'string' && value.trim() ? value : null;
 const integer = (value: unknown): number => {
-  const parsed = typeof value === 'number' ? value : Number(value);
+  const parsed = typeof value === 'number'
+    ? value
+    : typeof value === 'string' && /^\d+$/.test(value.trim())
+      ? Number(value)
+      : Number.NaN;
   if (!Number.isSafeInteger(parsed) || parsed < 0) {
     throw new Error('The saved receipt contains an invalid money or quantity value.');
   }
@@ -153,7 +157,11 @@ const nullableInteger = (value: unknown): number | null =>
   value == null ? null : integer(value);
 const signedInteger = (value: unknown): number => {
   if (value == null) return 0;
-  const parsed = typeof value === 'number' ? value : Number(value);
+  const parsed = typeof value === 'number'
+    ? value
+    : typeof value === 'string' && /^-?\d+$/.test(value.trim())
+      ? Number(value)
+      : Number.NaN;
   if (!Number.isSafeInteger(parsed)) {
     throw new Error('The saved receipt contains an invalid round-off value.');
   }
@@ -236,6 +244,13 @@ function parseGstSnapshot(value: unknown): GstSnapshotData | null {
 }
 
 const IRP_STATUSES: readonly GstIrnStatus[] = ['not_required', 'pending', 'generated', 'failed', 'cancelled'];
+const DOCUMENT_TYPES = ['receipt', 'gst_tax_invoice', 'bill_of_supply'] as const;
+const INVOICE_STATUSES = ['issued', 'voided'] as const;
+
+function parsedEnum<const T extends readonly string[]>(value: unknown, values: T, message: string): T[number] {
+  if (typeof value !== 'string' || !(values as readonly string[]).includes(value)) throw new Error(message);
+  return value as T[number];
+}
 
 function parsePayment(value: unknown, timezone: string): InvoicePaymentData | null {
   const payment = object(value);
@@ -274,7 +289,23 @@ export function parseInvoice(
     : [];
   const lineData = rows.map(parseLine);
 
-  const irpStatus = IRP_STATUSES.includes(row.irp_status) ? row.irp_status : 'not_required';
+  const documentType = parsedEnum(
+    row.document_type,
+    DOCUMENT_TYPES,
+    'The saved document carries an unknown document type.',
+  );
+  const status = parsedEnum(
+    row.status,
+    INVOICE_STATUSES,
+    'The saved document carries an unknown invoice status.',
+  );
+  const recordedIrpStatus = IRP_STATUSES.includes(row.irp_status) ? row.irp_status : 'unknown';
+  const irn = nullableText(row.irn);
+  const signedQrPayload = nullableText(row.signed_qr_payload);
+  const irpStatus = recordedIrpStatus === 'generated' &&
+    (!irn || !/^[0-9a-f]{64}$/.test(irn) || !signedQrPayload)
+    ? 'unknown'
+    : recordedIrpStatus;
   const customer = object(row.customer_snapshot);
   const recipientGstin = nullableText(customer.gstin);
   const recipient = recipientGstin
@@ -291,19 +322,19 @@ export function parseInvoice(
     restaurantId: row.restaurant_id,
     number: row.invoice_number,
     financialYear: row.financial_year,
-    documentType: row.document_type,
+    documentType,
     irpStatus,
-    irn: nullableText(row.irn),
+    irn,
     ackNo: nullableText(row.ack_no),
     ackDate: row.ack_date ? formatWhen(row.ack_date, timezone) : null,
-    signedQrPayload: nullableText(row.signed_qr_payload),
+    signedQrPayload,
     irpProvider: nullableText(row.irp_provider),
     irpGeneratedAt: row.irp_generated_at ?? null,
     irpCancelledAt: row.irp_cancelled_at ? formatWhen(row.irp_cancelled_at, timezone) : null,
     irpCancelReason: nullableText(row.irp_cancel_reason),
     recipient,
     gst: parseGstSnapshot(row.gst_snapshot),
-    status: row.status,
+    status,
     issuedAt: formatWhen(row.issued_at, timezone),
     issuedBy: row.issued_by,
     supersedesInvoiceId: row.supersedes_invoice_id,
@@ -339,7 +370,9 @@ export function parseInvoice(
       totalPaise: integer(totals.total_paise),
       paidPaise: integer(totals.amount_paid_paise),
       outstandingPaise: integer(totals.outstanding_paise),
-      paymentStatus: totals.payment_status === 'paid' ? 'paid' : 'unpaid',
+      paymentStatus: totals.payment_status === 'paid' || totals.payment_status === 'unpaid'
+        ? totals.payment_status
+        : 'unknown',
     },
     payments,
     paymentReceipts: paymentReceiptRows.map((payment) => parsePaymentReceipt(payment, timezone)),

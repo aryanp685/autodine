@@ -166,7 +166,9 @@ export async function attemptEinvoiceAction(invoiceId: string): Promise<Einvoice
       recorded: !recorded.error,
       invoiceNumber: payload.documentNumber,
       irn: null,
-      message: `The provider could not be reached (${outcome.message}). The attempt was recorded as a transport error.${sandboxNote}`,
+      message: recorded.error
+        ? `The provider could not be reached (${outcome.message}), and the outcome could not be saved (${recorded.error.message}). Ask an operator to reconcile this attempt before retrying.${sandboxNote}`
+        : `The provider could not be reached (${outcome.message}). The attempt was recorded as a transport error.${sandboxNote}`,
     };
   }
 
@@ -186,7 +188,9 @@ export async function attemptEinvoiceAction(invoiceId: string): Promise<Einvoice
     recorded: !recorded.error,
     invoiceNumber: payload.documentNumber,
     irn: null,
-    message: `The provider rejected the document (${outcome.code}: ${outcome.message}). The attempt was recorded; fix the cause and retry.${sandboxNote}`,
+    message: recorded.error
+      ? `The provider rejected the document (${outcome.code}: ${outcome.message}), but saving the outcome failed (${recorded.error.message}). Ask an operator to reconcile this attempt before retrying.${sandboxNote}`
+      : `The provider rejected the document (${outcome.code}: ${outcome.message}). The attempt was recorded; fix the cause and retry.${sandboxNote}`,
   };
 }
 

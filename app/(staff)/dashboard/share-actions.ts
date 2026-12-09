@@ -21,6 +21,29 @@ export async function createInvoiceShareLinkAction(invoiceId: string): Promise<I
     return { ok: false, error: 'Only owner, manager and cashier roles can create receipt links.' };
   }
 
+  const { data: invoice, error: invoiceError } = await staff.supabase
+    .from('restaurant_invoices')
+    .select('status, document_type, irp_status, irn, signed_qr_payload')
+    .eq('id', id)
+    .eq('restaurant_id', staff.restaurantId)
+    .maybeSingle();
+  if (invoiceError) return { ok: false, error: `Could not verify this invoice before sharing: ${invoiceError.message}` };
+  if (!invoice || invoice.status !== 'issued') {
+    return { ok: false, error: 'Only an issued invoice can be shared.' };
+  }
+  if (!['receipt', 'gst_tax_invoice', 'bill_of_supply'].includes(String(invoice.document_type))) {
+    return { ok: false, error: 'This invoice type cannot be shared until it has been verified.' };
+  }
+  if (invoice.document_type === 'gst_tax_invoice') {
+    if (invoice.irp_status !== 'not_required' && invoice.irp_status !== 'generated') {
+      return { ok: false, error: 'Resolve the e-Invoice IRN before sharing this GST tax invoice.' };
+    }
+    if (invoice.irp_status === 'generated' &&
+      (!/^[0-9a-f]{64}$/.test(invoice.irn ?? '') || !invoice.signed_qr_payload?.trim())) {
+      return { ok: false, error: 'The generated IRN could not be verified. Ask an administrator to reconcile this invoice before sharing.' };
+    }
+  }
+
   const token = randomBytes(32).toString('base64url');
   const tokenHash = createHash('sha256').update(token).digest('hex');
   const { data, error } = await staff.supabase.rpc('create_restaurant_invoice_share_link', {

@@ -194,6 +194,18 @@ describe('attemptEinvoiceAction — the audited attempt path', () => {
     expect(mocks.rpc.mock.calls[2][1].p_error_code).toBe('ADAPTER-EXCEPTION');
   });
 
+  it('does not claim a rejection was recorded when its outcome write fails', async () => {
+    mocks.generateIrn.mockResolvedValue({ ok: false, code: '2150', message: 'Invalid GSTIN of recipient' });
+    mocks.rpc
+      .mockResolvedValueOnce({ data: 'a', error: null })
+      .mockResolvedValueOnce({ data: 'b', error: null })
+      .mockResolvedValueOnce({ data: null, error: { message: 'audit table unavailable' } });
+    const result = await attemptEinvoiceAction(INVOICE_ID);
+    expect(result).toMatchObject({ ok: true, outcome: 'rejected', recorded: false });
+    expect(result.ok && result.message).toMatch(/saving the outcome failed/);
+    expect(result.ok && result.message).toMatch(/reconcile this attempt before retrying/);
+  });
+
   it('if payload_built cannot be recorded, the provider is never called', async () => {
     mocks.rpc.mockResolvedValueOnce({ data: null, error: { message: 'not authorized' } });
     const result = await attemptEinvoiceAction(INVOICE_ID);

@@ -32,17 +32,19 @@ export async function recordInvoiceReprintAction(
     p_format: format,
   });
   if (error) {
-    // Graceful fallback when running against pre-v2 DBs without record_invoice_reprint.
     const msg = error.message.toLowerCase();
     if (msg.includes('could not find the function') || msg.includes('does not exist')) {
-      return { ok: true, copyNumber: 1, isDuplicate: false };
+      return { ok: false, error: 'Invoice copy history is not available on this database. No print was started.' };
     }
     return { ok: false, error: error.message };
   }
 
   const obj = (data && typeof data === 'object' && !Array.isArray(data) ? data : {}) as Record<string, unknown>;
-  const copyNumber = typeof obj.copy_number === 'number' ? obj.copy_number : 1;
-  const isDuplicate = Boolean(obj.is_duplicate);
+  const copyNumber = obj.copy_number;
+  const isDuplicate = obj.is_duplicate;
+  if (typeof copyNumber !== 'number' || !Number.isSafeInteger(copyNumber) || copyNumber < 1 || typeof isDuplicate !== 'boolean') {
+    return { ok: false, error: 'The server did not confirm a copy number. No print was started.' };
+  }
 
   revalidatePath(`/invoice/${id}`);
   return { ok: true, copyNumber, isDuplicate };

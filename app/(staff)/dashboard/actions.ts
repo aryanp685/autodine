@@ -6,6 +6,7 @@ import { loadRestaurantPrinters } from '@/lib/db/printers';
 import { CASHIER_ROLES, getStaffContext } from '@/lib/db/staff';
 import { isCounterMethod } from '@/lib/payment-methods';
 import { checkGstin } from '@/lib/gst/gstin';
+import { invoiceCopyBlockReason } from '@/lib/invoice';
 import { tryAutoRegisterInvoiceIrp } from '@/lib/gst/einvoice-auto';
 import { buildThermalPrintJob, type PrintBridgeJob } from '@/lib/print-bridge';
 
@@ -18,10 +19,11 @@ export type CheckoutSessionResult =
       ok: true;
       invoiceId: string;
       invoiceUrl: string;
-      irpStatus?: 'not_required' | 'pending' | 'generated' | 'failed';
+      irpStatus?: 'not_required' | 'pending' | 'generated' | 'failed' | 'cancelled' | 'unknown';
       irn?: string | null;
       irpMessage?: string | null;
       printJob?: PrintBridgeJob | null;
+      printBlockedReason?: string | null;
     }
   | { ok: false; error: string };
 
@@ -141,34 +143,43 @@ export async function checkoutSessionAction(sessionId: string, recipient?: Check
   }
 
   let printJob: PrintBridgeJob | null = null;
+  let printBlockedReason: string | null = null;
   if (autoPrinter) {
     try {
       const invRes = await getInvoiceData(data);
-      if (invRes.ok) {
-        printJob = buildThermalPrintJob(invRes.invoice, {
-          widthMm: autoPrinter.paperWidth === '58mm' ? 58 : 80,
-          paperFormat: autoPrinter.paperWidth,
-          copyNumber: 1,
-          printerTarget: {
-            printerId: autoPrinter.id,
-            printerName: autoPrinter.name,
-            connectionType: autoPrinter.connectionType,
-            bridgePrinterName: autoPrinter.bridgePrinterName,
-            networkHost: autoPrinter.networkHost,
-            networkPort: autoPrinter.networkPort,
-          },
-        });
+      if (!invRes.ok) {
+        printBlockedReason = 'The invoice could not be verified for automatic printing. Open the invoice to review it.';
+      } else {
+        const restriction = invoiceCopyBlockReason(invRes.invoice);
+        if (restriction) {
+          printBlockedReason = `Automatic print skipped. ${restriction}`;
+        } else {
+          printJob = buildThermalPrintJob(invRes.invoice, {
+            widthMm: autoPrinter.paperWidth === '58mm' ? 58 : 80,
+            paperFormat: autoPrinter.paperWidth,
+            copyNumber: 1,
+            printerTarget: {
+              printerId: autoPrinter.id,
+              printerName: autoPrinter.name,
+              connectionType: autoPrinter.connectionType,
+              bridgePrinterName: autoPrinter.bridgePrinterName,
+              networkHost: autoPrinter.networkHost,
+              networkPort: autoPrinter.networkPort,
+            },
+          });
+        }
       }
-    } catch {
-      // Never fail checkout if pre-building the print job raises.
+    } catch (error) {
+      printBlockedReason = `Automatic print could not be prepared. Open the invoice to review it${error instanceof Error ? `: ${error.message}` : '.'}`;
     }
   }
 
   return {
     ...baseResult,
-    ...(autoIrp.attempted
+    ...(autoIrp.attempted || autoIrp.irpStatus !== 'not_required'
       ? { irpStatus: autoIrp.irpStatus, irn: autoIrp.irn, irpMessage: autoIrp.message }
       : {}),
     ...(printJob ? { printJob } : {}),
+    ...(printBlockedReason ? { printBlockedReason } : {}),
   };
 }

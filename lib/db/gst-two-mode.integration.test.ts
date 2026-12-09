@@ -605,6 +605,71 @@ describe.skipIf(!URL_VALUE)('GST two-mode (disposable PostgreSQL)', () => {
     expect(shared.invoice.customer_snapshot?.name).toBe('Share Buyer LLP');
   }, 20000);
 
+  it('blocks direct share and reprint calls for pending IRNs, then revokes eligibility after cancellation', async () => {
+    const user = randomUUID(); const slug = `${slugBase}-copy-guard-${randomUUID().slice(0,4)}`;
+    const { restaurant, item, gstin, pan } = await makeRestaurant(slug, user);
+    await setGstConfig(restaurant, {
+      mode: 'regular', regular_profile: 'other_than_specified_premises',
+      gstin, legal_name: 'Copy Guard Pvt Ltd',
+      address: 'Registered office, Test Lane, Nagpur', state_code: '27', pan,
+      registration_type: 'regular', preceding_fy_turnover_paise: 6_000_000_000_00,
+    });
+    const { sitting } = await placeOrder(slug, item, 1);
+    await db.query("update order_sessions set status='closed', closed_at=statement_timestamp(), closed_by=$2 where id=$1", [sitting, user]);
+    await db.query("select set_config('request.jwt.claim.sub',$1,false)", [user]);
+    let invoiceId: string;
+    try {
+      invoiceId = (await db.query('select issue_closed_session_receipt($1,$2::jsonb) id', [
+        sitting,
+        JSON.stringify({ name: 'Copy Guard Buyer LLP', gstin: '29ABCDE1234F1ZW' }),
+      ])).rows[0].id;
+    } finally {
+      await db.query("select set_config('request.jwt.claim.sub','',false)");
+    }
+    expect((await db.query('select irp_status from restaurant_invoices where id=$1', [invoiceId])).rows[0].irp_status).toBe('pending');
+
+    const token = randomUUID().replaceAll('-', '') + randomUUID().replaceAll('-', '');
+    const { createHash } = await import('node:crypto');
+    const hash = createHash('sha256').update(token).digest('hex');
+    await db.query("select set_config('request.jwt.claim.sub',$1,false)", [user]);
+    try {
+      await expect(db.query('select * from create_restaurant_invoice_share_link($1,$2)', [invoiceId, hash]))
+        .rejects.toMatchObject({ code: 'P0001' });
+      await expect(db.query("select record_invoice_reprint($1,'80mm')", [invoiceId]))
+        .rejects.toMatchObject({ code: 'P0001' });
+
+      await db.query(`select complete_restaurant_invoice_irp(
+        $1, 'integration-provider', 'generated', $2, 'ACK-1', statement_timestamp(), 'signed-qr-payload'
+      )`, [invoiceId, 'f'.repeat(64)]);
+      const created = (await db.query('select * from create_restaurant_invoice_share_link($1,$2)', [invoiceId, hash])).rows[0];
+      expect(created.share_link_id).toBeTruthy();
+      const printed = (await db.query("select record_invoice_reprint($1,'80mm') result", [invoiceId])).rows[0].result;
+      expect(printed.copy_number).toBe(1);
+      expect(printed.is_duplicate).toBe(false);
+      const shared = (await db.query('select read_shared_restaurant_invoice($1) payload', [hash])).rows[0].payload;
+      expect(shared.invoice).toMatchObject({
+        irp_status: 'generated',
+        irn: 'f'.repeat(64),
+        ack_no: 'ACK-1',
+        signed_qr_payload: 'signed-qr-payload',
+      });
+
+      await db.query(`select cancel_restaurant_invoice_irp(
+        $1, 'integration-provider', '2', 'duplicate registration', statement_timestamp()
+      )`, [invoiceId]);
+    } finally {
+      await db.query("select set_config('request.jwt.claim.sub','',false)");
+    }
+    expect((await db.query('select read_shared_restaurant_invoice($1) payload', [hash])).rows[0].payload).toBeNull();
+    await db.query("select set_config('request.jwt.claim.sub',$1,false)", [user]);
+    try {
+      await expect(db.query("select record_invoice_reprint($1,'80mm')", [invoiceId]))
+        .rejects.toMatchObject({ code: 'P0001' });
+    } finally {
+      await db.query("select set_config('request.jwt.claim.sub','',false)");
+    }
+  }, 20000);
+
   it('the reconciliation view surfaces the pending IRP document with its attempt count', async () => {
     const user = randomUUID(); const slug = `${slugBase}-recon-${randomUUID().slice(0,4)}`;
     const { restaurant, item, gstin, pan } = await makeRestaurant(slug, user);

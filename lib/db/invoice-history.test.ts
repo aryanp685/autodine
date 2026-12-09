@@ -9,40 +9,69 @@ vi.mock('./staff', () => ({
 import { getInvoiceHistory } from './invoice-history';
 
 const session = {
-  id: 'session-1', restaurant_id: 'restaurant-1', table_id: 'table-1',
+  id: 'session-1', restaurant_id: 'restaurant-1', table_id: 'table-1', order_channel: 'dine_in',
   opened_at: '2026-11-22T08:00:00Z', closed_at: '2026-11-22T09:00:00Z', status: 'closed',
 };
 const invoice = {
   id: 'invoice-1', order_session_id: 'session-1', invoice_number: 'INV-1',
   status: 'issued', issued_at: '2026-11-22T09:00:00Z', table_label_snapshot: 'Original table',
-  document_type: 'receipt', irp_status: 'not_required',
+  document_type: 'receipt', irp_status: 'not_required', supersedes_invoice_id: null,
+  seller_snapshot: { order_channel: 'dine_in' },
   totals_snapshot: { total_paise: 2500, payment_status: 'paid' },
 };
 
-function setup({ role = 'owner', total = 2500 as unknown, snapshot = 'Original table' as string | null, errorTable = '', sessions = [session] } = {}) {
+type SetupOptions = {
+  role?: string;
+  total?: unknown;
+  snapshot?: string | null;
+  errorTable?: string;
+  sessions?: typeof session[];
+  totalSessions?: number;
+  invoiceOverrides?: Record<string, unknown>;
+};
+
+function setup(options: SetupOptions = {}) {
+  const role = options.role ?? 'owner';
+  const total = options.total === undefined ? 2500 : options.total;
+  const snapshot = options.snapshot === undefined ? 'Original table' : options.snapshot;
+  const errorTable = options.errorTable ?? '';
+  const sessions = options.sessions ?? [session];
+  const totalSessions = options.totalSessions ?? sessions.length;
+  const invoiceOverrides = options.invoiceOverrides ?? {};
   const rows: Record<string, unknown[]> = {
     order_sessions: sessions,
     dining_tables: [{ id: 'table-1', label: 'Renamed table' }],
-    restaurant_invoices: [{ ...invoice, table_label_snapshot: snapshot, totals_snapshot: { total_paise: total, payment_status: 'paid' } }],
+    restaurant_invoices: [{ ...invoice, ...invoiceOverrides, table_label_snapshot: snapshot, totals_snapshot: { total_paise: total, payment_status: 'paid' } }],
   };
-  const calls: { table: string; filters: [string, unknown][] }[] = [];
+  const calls: { table: string; filters: [string, unknown][]; range: [number, number] | null }[] = [];
   const from = vi.fn((table: string) => {
-    const call = { table, filters: [] as [string, unknown][] };
+    const call = { table, filters: [] as [string, unknown][], range: null as [number, number] | null };
     calls.push(call);
     const chain = {
       select: vi.fn(() => chain),
       eq: vi.fn((column: string, value: unknown) => { call.filters.push([column, value]); return chain; }),
       in: vi.fn(() => chain),
       order: vi.fn(() => chain),
-      limit: vi.fn(() => chain),
-      then: (resolve: (value: unknown) => unknown) => Promise.resolve({
-        data: table === errorTable ? null : rows[table],
-        error: table === errorTable ? { message: 'read failed' } : null,
-      }).then(resolve),
+      range: vi.fn((start: number, end: number) => { call.range = [start, end]; return chain; }),
+      then: (resolve: (value: unknown) => unknown) => {
+        const data = table === errorTable
+          ? null
+          : table === 'order_sessions' && call.range
+            ? rows[table].slice(call.range[0], call.range[1] + 1)
+            : rows[table];
+        return Promise.resolve({
+          data,
+          count: table === 'order_sessions' ? totalSessions : null,
+          error: table === errorTable ? { message: 'read failed' } : null,
+        }).then(resolve);
+      },
     };
     return chain;
   });
-  mocks.staff.mockResolvedValue({ ok: true, context: { role, restaurantId: 'restaurant-1', supabase: { from } } });
+  mocks.staff.mockResolvedValue({
+    ok: true,
+    context: { role, restaurantId: 'restaurant-1', timezone: 'Asia/Kolkata', supabase: { from } },
+  });
   return { from, calls };
 }
 
@@ -65,14 +94,53 @@ describe('invoice history', () => {
     const { calls } = setup();
     const result = await getInvoiceHistory();
     expect(result.ok && result.rows[0].tableLabel).toBe('Original table');
+    expect(result.ok && result.rows[0].tableLabelIsCurrent).toBe(false);
+    expect(result).toMatchObject({ ok: true, page: 1, pageSize: 50, totalSessions: 1, timezone: 'Asia/Kolkata' });
     expect(calls).toHaveLength(3);
     for (const call of calls) expect(call.filters).toContainEqual(['restaurant_id', 'restaurant-1']);
   });
 
-  it('uses the live label when a legacy invoice has no saved label', async () => {
+  it('marks a legacy live table name as current rather than a historical snapshot', async () => {
     setup({ snapshot: null });
     const result = await getInvoiceHistory();
     expect(result.ok && result.rows[0].tableLabel).toBe('Renamed table');
+    expect(result.ok && result.rows[0].tableLabelIsCurrent).toBe(true);
+  });
+
+  it('prefers the immutable invoice channel snapshot to the live session value', async () => {
+    setup({
+      snapshot: 'Takeaway',
+      sessions: [{ ...session, order_channel: 'delivery' }],
+    });
+    const result = await getInvoiceHistory();
+    expect(result.ok && result.rows[0].channel).toBe('dine_in');
+  });
+
+  it('does not mark a malformed generated IRN as ready in history', async () => {
+    setup({ invoiceOverrides: { irp_status: 'generated', irn: null, signed_qr_payload: null } });
+    const result = await getInvoiceHistory();
+    expect(result.ok && result.rows[0].invoice?.irpStatus).toBe('unknown');
+  });
+
+  it.each([
+    { status: 'draft' },
+    { document_type: 'proforma' },
+  ])('fails closed when an invoice status/type is unfamiliar: %j', async (invoiceOverrides) => {
+    setup({ invoiceOverrides });
+    expect(await getInvoiceHistory()).toEqual({ ok: false, reason: 'unavailable' });
+  });
+
+  it('clamps an out-of-range page to the last real page and reports exact totals', async () => {
+    const sessions = Array.from({ length: 51 }, (_, index) => ({
+      ...session,
+      id: `session-${index + 1}`,
+    }));
+    const { calls } = setup({ sessions, totalSessions: 51 });
+    const result = await getInvoiceHistory({ page: 999 });
+    const sessionCalls = calls.filter((call) => call.table === 'order_sessions');
+    expect(result).toMatchObject({ ok: true, page: 2, pageSize: 50, totalSessions: 51 });
+    expect(result.ok && result.rows).toHaveLength(1);
+    expect(sessionCalls.map((call) => call.range)).toEqual([[49_900, 49_949], [50, 99]]);
   });
 
   it.each(['owner', 'manager', 'cashier'])('allows %s to read invoices', async (role) => {
@@ -91,14 +159,21 @@ describe('invoice history', () => {
     expect(await getInvoiceHistory()).toEqual({ ok: false, reason });
   });
 
-  it.each(['order_sessions', 'dining_tables', 'restaurant_invoices'])('surfaces %s read errors', async (errorTable) => {
+  it.each(['order_sessions', 'dining_tables', 'restaurant_invoices'])('returns an unavailable state for %s read errors', async (errorTable) => {
     setup({ errorTable });
-    await expect(getInvoiceHistory()).rejects.toThrow('read failed');
+    expect(await getInvoiceHistory()).toEqual({ ok: false, reason: 'unavailable' });
   });
 
   it('returns a genuine empty state without querying invoices', async () => {
     const { from } = setup({ sessions: [] });
-    expect(await getInvoiceHistory()).toEqual({ ok: true, rows: [] });
+    expect(await getInvoiceHistory()).toMatchObject({
+      ok: true,
+      rows: [],
+      page: 1,
+      pageSize: 50,
+      totalSessions: 0,
+      timezone: 'Asia/Kolkata',
+    });
     expect(from).toHaveBeenCalledTimes(1);
   });
 });

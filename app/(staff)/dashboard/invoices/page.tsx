@@ -13,8 +13,19 @@ import { getOutletBar } from '@/lib/db/outlet-bar';
 export const metadata: Metadata = { title: 'Invoice history · AutoDine', robots: { index: false, follow: false } };
 export const dynamic = 'force-dynamic';
 
-export default async function InvoiceHistoryPage() {
-  const [result, outlet, reconciliation, notesResult] = await Promise.all([getInvoiceHistory(), getOutletBar(), getEinvoiceReconciliation(), getInvoiceNotes()]);
+export default async function InvoiceHistoryPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ page?: string }>;
+}) {
+  const params = await searchParams;
+  const requestedPage = params.page ? Number(params.page) : 1;
+  const [result, outlet, reconciliation, notesResult] = await Promise.all([
+    getInvoiceHistory({ page: requestedPage }),
+    getOutletBar(),
+    getEinvoiceReconciliation(),
+    getInvoiceNotes(),
+  ]);
   const reconciliationPanel =
     reconciliation.ok && reconciliation.visible ? <EinvoiceReconciliationPanel rows={reconciliation.rows} /> : null;
   if (!result.ok) {
@@ -22,13 +33,22 @@ export default async function InvoiceHistoryPage() {
       ? 'Invoice history is available only to owner, manager and cashier roles.'
       : result.reason === 'unconfigured'
         ? 'Connect the restaurant database to view saved invoice history.'
-        : 'Sign in with an authorized restaurant account to view invoice history.';
+        : result.reason === 'unavailable'
+          ? 'We could not read the invoice ledger right now. No partial figures or stale rows are being shown. Refresh in a moment or ask an administrator to check the database connection.'
+          : 'Sign in with an authorized restaurant account to view invoice history.';
+    const status = result.reason === 'unconfigured'
+      ? 'Not connected'
+      : result.reason === 'unavailable'
+        ? 'Temporarily unavailable'
+        : result.reason === 'role-denied'
+          ? 'Access restricted'
+          : 'Sign-in needed';
     return (
       <main data-surface="owner" className="min-h-dvh bg-paper text-gink">
         <OpsSurface tone="welcome">
           <header className="overview-welcome invoices-hero">
             <div className="overview-welcome-copy">
-              <p className="overview-eyebrow"><span aria-hidden="true" /> Billing · locked</p>
+              <p className="overview-eyebrow"><span aria-hidden="true" /> Billing · {status.toLowerCase()}</p>
               <h1>Invoice history</h1>
               <div className="overview-actions">
                 <Link href="/dashboard" className="overview-action-primary">
@@ -41,7 +61,7 @@ export default async function InvoiceHistoryPage() {
             </div>
             <div className="overview-clock">
               <span className="overview-clock-label">Status</span>
-              <strong>Not connected</strong>
+              <strong>{status}</strong>
             </div>
           </header>
           <section className="ledger-empty" aria-label="Invoice history unavailable">
@@ -75,11 +95,21 @@ export default async function InvoiceHistoryPage() {
         </section>
       )
       : null;
-  return <InvoiceHistoryScreen rows={result.rows} outlet={outlet} einvoiceFollowUps={<>{reconciliationPanel}{notesPanel}</>} />;
+  return (
+    <InvoiceHistoryScreen
+      rows={result.rows}
+      outlet={outlet}
+      page={result.page}
+      pageSize={result.pageSize}
+      totalSessions={result.totalSessions}
+      timezone={result.timezone}
+      einvoiceFollowUps={<>{reconciliationPanel}{notesPanel}</>}
+    />
+  );
 }
 
-/** Issued GST documents are the only note-eligible sources. Voided and plain
- * receipts are excluded here AND refused by the database. */
+/** Issued GST documents on the current history page are the note-eligible
+ * sources. Older documents remain reachable through the history pager. */
 function noteSources(rows: { invoice: { id: string; number: string; status: 'issued' | 'voided'; totalPaise: number | null; documentType: 'receipt' | 'gst_tax_invoice' | 'bill_of_supply' } | null }[]): NoteSourceDocument[] {
   const seen = new Map<string, NoteSourceDocument>();
   for (const row of rows) {

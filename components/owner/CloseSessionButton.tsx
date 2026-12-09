@@ -39,7 +39,7 @@ export function CloseSessionButton({
   const [buyer, setBuyer] = useState({ name: '', gstin: '', address: '', email: '' });
   const [issued, setIssued] = useState<IssuedSuccess | null>(null);
   const [printState, setPrintState] = useState<{
-    status: 'printing' | 'printed' | 'failed';
+    status: 'printing' | 'printed' | 'failed' | 'printed-unlogged' | 'blocked';
     message: string;
   } | null>(null);
   const [pending, startTransition] = useTransition();
@@ -93,12 +93,18 @@ export function CloseSessionButton({
     });
 
     if (res.ok) {
-      void recordInvoiceReprintAction(outcome.invoiceId, 'escpos');
-      const irpPrefix = outcome.irpStatus === 'generated' ? 'Registered & Printed' : 'Issued & Printed';
-      setPrintState({
-        status: 'printed',
-        message: `${irpPrefix} (${autoPrinter.name}).`,
-      });
+      const irpPrefix = outcome.irpStatus === 'generated' ? 'Registered & printed' : 'Issued & printed';
+      try {
+        const audit = await recordInvoiceReprintAction(outcome.invoiceId, 'escpos');
+        setPrintState(audit.ok
+          ? { status: 'printed', message: `${irpPrefix} to ${autoPrinter.name}.` }
+          : { status: 'printed-unlogged', message: `${irpPrefix} to ${autoPrinter.name}, but copy #1 could not be added to invoice history: ${audit.error}` });
+      } catch (error) {
+        setPrintState({
+          status: 'printed-unlogged',
+          message: `${irpPrefix} to ${autoPrinter.name}, but the copy could not be audited: ${error instanceof Error ? error.message : 'unknown audit error'}`,
+        });
+      }
     } else {
       setPrintState({
         status: 'failed',
@@ -129,6 +135,12 @@ export function CloseSessionButton({
         setConfirm(false);
         return;
       }
+      if (autoPrinter && result.printBlockedReason) {
+        setIssued(result);
+        setPrintState({ status: 'blocked', message: result.printBlockedReason });
+        setConfirm(false);
+        return;
+      }
       if (autoPrinter && result.printJob && autoPrinter.connectionType !== 'browser_os') {
         setIssued(result);
         setConfirm(false);
@@ -149,7 +161,7 @@ export function CloseSessionButton({
         <div
           role="status"
           className={`w-full rounded-[var(--p-r-control)] border px-3 py-2 text-[11.5px] leading-[1.45] ${
-            printState.status === 'failed'
+            printState.status === 'failed' || printState.status === 'printed-unlogged' || printState.status === 'blocked'
               ? 'border-[var(--p-due)] bg-paper-deep text-[var(--p-due)]'
               : 'border-[var(--p-accent)] bg-paper-deep text-gink'
           }`}

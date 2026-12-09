@@ -18,11 +18,14 @@ import type { InvoiceHistoryRow } from '@/lib/db/invoice-history';
 import { formatBillMoney } from '@/lib/bill';
 import type { OutletBar } from '@/lib/outlets';
 
-function when(value: string) {
+function when(value: string, timeZone: string) {
   const date = new Date(value);
-  return Number.isNaN(date.getTime())
-    ? '—'
-    : new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short' }).format(date);
+  if (Number.isNaN(date.getTime())) return '—';
+  try {
+    return new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short', timeZone }).format(date);
+  } catch {
+    return date.toISOString();
+  }
 }
 
 const DOCUMENT_LABEL: Record<'receipt' | 'gst_tax_invoice' | 'bill_of_supply', string> = {
@@ -31,25 +34,92 @@ const DOCUMENT_LABEL: Record<'receipt' | 'gst_tax_invoice' | 'bill_of_supply', s
   bill_of_supply: 'Bill of supply',
 };
 
-/** The figures on the strip are counted, never estimated: a receipt with no
- *  readable total is left out of the value rather than counted as zero. */
+/** A page-level amount is shown only when every issued document has a valid
+ *  total and their sum still fits the safe integer range. */
 function summarise(rows: InvoiceHistoryRow[]) {
-  const receipts = rows.filter((row) => row.invoice && row.invoice.status === 'issued');
-  const value = receipts.reduce((sum, row) => sum + (row.invoice?.totalPaise ?? 0), 0);
+  const issuedDocuments = rows.filter((row) => row.invoice?.status === 'issued');
+  let value = 0;
+  let valueOverflow = false;
+  for (const row of issuedDocuments) {
+    const documentValue = row.invoice?.totalPaise;
+    if (documentValue == null) continue;
+    const next = value + documentValue;
+    if (!Number.isSafeInteger(next)) valueOverflow = true;
+    value = next;
+  }
+  const unreadableTotals = issuedDocuments.filter((row) => row.invoice?.totalPaise == null).length;
+  const unpaid = issuedDocuments.filter((row) => row.invoice?.paymentStatus === 'unpaid').length;
+  const unverifiedPayment = issuedDocuments.filter((row) => row.invoice?.paymentStatus == null).length;
+  const voided = rows.filter((row) => row.invoice?.status === 'voided').length;
+  const missing = rows.filter((row) => !row.invoice).length;
+  const irpAttention = issuedDocuments.filter((row) =>
+    row.invoice?.documentType === 'gst_tax_invoice' &&
+    row.invoice.irpStatus !== 'not_required' &&
+    row.invoice.irpStatus !== 'generated',
+  ).length;
+  const needsReview = rows.filter((row) => {
+    const invoice = row.invoice;
+    return !invoice || invoice.status === 'voided' || invoice.totalPaise == null || invoice.paymentStatus == null ||
+      (invoice.documentType === 'gst_tax_invoice' && invoice.irpStatus !== 'not_required' && invoice.irpStatus !== 'generated');
+  }).length;
+  const valueComplete = issuedDocuments.length > 0 && unreadableTotals === 0 && !valueOverflow;
+
   return {
     closed: rows.length,
-    issued: receipts.length,
-    paid: receipts.filter((row) => row.invoice?.paymentStatus === 'paid').length,
-    unpaid: receipts.filter((row) => row.invoice?.paymentStatus === 'unpaid').length,
-    voided: rows.filter((row) => row.invoice?.status === 'voided').length,
-    missing: rows.filter((row) => !row.invoice).length,
-    value,
-    valueKnown: receipts.some((row) => row.invoice?.totalPaise != null),
+    issued: issuedDocuments.length,
+    paid: issuedDocuments.filter((row) => row.invoice?.paymentStatus === 'paid').length,
+    unpaid,
+    unverifiedPayment,
+    voided,
+    missing,
+    irpAttention,
+    unreadableTotals,
+    needsReview,
+    value: valueComplete ? value : null,
+    valueComplete,
+    valueOverflow,
   };
 }
 
-export function InvoiceHistoryScreen({ rows, outlet, einvoiceFollowUps }: { rows: InvoiceHistoryRow[]; outlet: OutletBar | null; einvoiceFollowUps?: ReactNode }) {
+function locationLabel(row: InvoiceHistoryRow): string {
+  if (row.channel === 'takeaway') {
+    return !row.tableLabel || row.tableLabel === 'Takeaway' ? 'Takeaway' : `Takeaway · ${row.tableLabel}`;
+  }
+  if (row.channel === 'delivery') {
+    return !row.tableLabel || row.tableLabel === 'Delivery' ? 'Delivery' : `Delivery · ${row.tableLabel}`;
+  }
+  return row.tableLabel ? `Table ${row.tableLabel}` : 'Dine-in table';
+}
+
+function irpLabel(status: NonNullable<InvoiceHistoryRow['invoice']>['irpStatus']): string | null {
+  switch (status) {
+    case 'pending': return 'IRN pending';
+    case 'failed': return 'IRN failed';
+    case 'cancelled': return 'IRN cancelled';
+    case 'unknown': return 'IRN status unknown';
+    default: return null;
+  }
+}
+
+export function InvoiceHistoryScreen({
+  rows,
+  outlet,
+  einvoiceFollowUps,
+  page = 1,
+  pageSize = 50,
+  totalSessions = rows.length,
+  timezone = 'Asia/Kolkata',
+}: {
+  rows: InvoiceHistoryRow[];
+  outlet: OutletBar | null;
+  einvoiceFollowUps?: ReactNode;
+  page?: number;
+  pageSize?: number;
+  totalSessions?: number;
+  timezone?: string;
+}) {
   const totals = summarise(rows);
+  const pageCount = Math.max(1, Math.ceil(totalSessions / pageSize));
   return (
     <OwnerPage active="invoices" outlet={outlet} signOut wide>
       <OpsSurface tone="welcome">
@@ -67,12 +137,12 @@ export function InvoiceHistoryScreen({ rows, outlet, einvoiceFollowUps }: { rows
           </div>
         </div>
         <div className="overview-clock">
-          <span className="overview-clock-label">In this window</span>
-          <strong>{totals.issued} receipt{totals.issued === 1 ? '' : 's'}</strong>
+          <span className="overview-clock-label">On this page</span>
+          <strong>{totals.issued} document{totals.issued === 1 ? '' : 's'} issued</strong>
           <span>
             {totals.closed === 0
-              ? 'no closed sessions yet'
-              : `${totals.paid} paid${totals.unpaid > 0 ? ` · ${totals.unpaid} unpaid` : ''}${totals.missing > 0 ? ` · ${totals.missing} not issued` : ''}`}
+              ? totalSessions === 0 ? 'no closed sessions yet' : 'no sessions on this page'
+              : `${totals.paid} paid${totals.unpaid > 0 ? ` · ${totals.unpaid} unpaid` : ''}${totals.unverifiedPayment > 0 ? ` · ${totals.unverifiedPayment} status unverified` : ''}`}
           </span>
         </div>
       </header>
@@ -93,15 +163,15 @@ export function InvoiceHistoryScreen({ rows, outlet, einvoiceFollowUps }: { rows
       ) : null}
 
       {rows.length > 0 ? (
-        <section aria-label="Receipts at a glance" className="ledger-stats">
+        <section aria-label="Invoice history summary for this page" className="ledger-stats">
           <div className="ledger-stat">
             <div className="staff-kpi-row">
               <KpiIcon name="receipt" tone="forest" />
               <div className="staff-kpi-body">
-                <span className="ledger-stat-label">Receipts issued</span>
+                <span className="ledger-stat-label">Documents issued</span>
                 <strong className="ledger-stat-value">{totals.issued}</strong>
                 <span className="ledger-stat-note">
-                  of {totals.closed} closed session{totals.closed === 1 ? '' : 's'}
+                  of {totals.closed} closed session{totals.closed === 1 ? '' : 's'} on this page
                 </span>
               </div>
             </div>
@@ -113,10 +183,16 @@ export function InvoiceHistoryScreen({ rows, outlet, einvoiceFollowUps }: { rows
               <div className="staff-kpi-body">
                 <span className="ledger-stat-label">Issued value</span>
                 <strong className="ledger-stat-value">
-                  {totals.valueKnown ? formatBillMoney(totals.value) : '—'}
+                  {totals.value == null ? '—' : formatBillMoney(totals.value)}
                 </strong>
                 <span className="ledger-stat-note">
-                  {totals.valueKnown ? 'across issued receipts' : 'no readable totals yet'}
+                  {totals.issued === 0
+                    ? 'no issued documents on this page'
+                    : totals.unreadableTotals > 0
+                      ? `${totals.unreadableTotals} total${totals.unreadableTotals === 1 ? '' : 's'} unreadable · amount withheld`
+                      : totals.valueOverflow
+                        ? 'aggregate outside safe range · amount withheld'
+                        : `all ${totals.issued} issued documents on this page`}
                 </span>
               </div>
             </div>
@@ -129,28 +205,33 @@ export function InvoiceHistoryScreen({ rows, outlet, einvoiceFollowUps }: { rows
                 <span className="ledger-stat-label">Settled</span>
                 <strong className="ledger-stat-value">{totals.paid}</strong>
                 <span className="ledger-stat-note">
-                  {totals.unpaid > 0 ? `${totals.unpaid} still unpaid` : 'marked paid in the snapshot'}
+                  {totals.issued === 0
+                    ? 'no issued documents on this page'
+                    : [
+                        totals.unpaid > 0 ? `${totals.unpaid} unpaid` : null,
+                        totals.unverifiedPayment > 0 ? `${totals.unverifiedPayment} status unavailable` : null,
+                      ].filter(Boolean).join(' · ') || 'all issued documents marked paid in snapshot'}
                 </span>
               </div>
             </div>
             <KpiWave tone="green" variant="c" id="inv-wave-paid" />
           </div>
-          <div
-            className="ledger-stat"
-            data-tone={totals.voided + totals.missing > 0 ? 'due' : undefined}
-          >
+          <div className="ledger-stat" data-tone={totals.needsReview > 0 ? 'due' : undefined}>
             <div className="staff-kpi-row">
-              <KpiIcon
-                name="alert"
-                tone={totals.voided + totals.missing > 0 ? 'due' : 'orange'}
-              />
+              <KpiIcon name="alert" tone={totals.needsReview > 0 ? 'due' : 'orange'} />
               <div className="staff-kpi-body">
-                <span className="ledger-stat-label">Needs a look</span>
-                <strong className="ledger-stat-value">{totals.voided + totals.missing}</strong>
+                <span className="ledger-stat-label">Needs review</span>
+                <strong className="ledger-stat-value">{totals.needsReview}</strong>
                 <span className="ledger-stat-note">
-                  {totals.voided > 0 || totals.missing > 0
-                    ? [totals.voided > 0 ? `${totals.voided} voided` : null, totals.missing > 0 ? `${totals.missing} not issued` : null].filter(Boolean).join(' · ')
-                    : 'every session has a receipt'}
+                  {totals.needsReview > 0
+                    ? [
+                        totals.missing > 0 ? `${totals.missing} not issued` : null,
+                        totals.voided > 0 ? `${totals.voided} voided` : null,
+                        totals.unreadableTotals > 0 ? `${totals.unreadableTotals} total unreadable` : null,
+                        totals.unverifiedPayment > 0 ? `${totals.unverifiedPayment} payment status unavailable` : null,
+                        totals.irpAttention > 0 ? `${totals.irpAttention} IRN unresolved` : null,
+                      ].filter(Boolean).join(' · ')
+                    : 'no known gaps on this page'}
                 </span>
               </div>
             </div>
@@ -162,109 +243,144 @@ export function InvoiceHistoryScreen({ rows, outlet, einvoiceFollowUps }: { rows
       {einvoiceFollowUps}
 
       {!rows.length ? (
-        <section className="ledger-empty" aria-label="No closed sessions">
+        <section className="ledger-empty" aria-label="No closed sessions on this page">
           <span className="ledger-empty-mark" aria-hidden="true">
             <StaffIcon name="receipt" size={22} />
           </span>
-          <h2>No closed table sessions yet</h2>
-          <Link href="/cashier" className="staff-action-forest">
-            Open counter billing <span aria-hidden="true">→</span>
-          </Link>
+          <h2>{totalSessions === 0 ? 'No closed table sessions yet' : 'No sessions on this page'}</h2>
+          {totalSessions === 0 ? (
+            <Link href="/cashier" className="staff-action-forest">
+              Open counter billing <span aria-hidden="true">→</span>
+            </Link>
+          ) : (
+            <Link href={`/dashboard/invoices?page=${Math.max(1, page - 1)}`} className="staff-action-forest">
+              Go to previous page <span aria-hidden="true">→</span>
+            </Link>
+          )}
         </section>
       ) : (
-        <Panel
-          title={`${totals.closed} closed session${totals.closed === 1 ? '' : 's'}`}
-          meta="Newest first · latest 100"
-          className="invoices-ledger"
-          bodyClassName=""
-        >
-          <ul className="divide-y divide-hair sm:hidden">
-            {rows.map((row) => {
-              const receiptLabel = row.invoice ? row.invoice.number : 'Not issued';
-              const voided = row.invoice?.status === 'voided';
-              return (
-                <li
-                  key={row.sessionId}
-                  className={['flex flex-col gap-2 px-4 py-3', voided ? 'bg-paper-deep' : '']
-                    .filter(Boolean)
-                    .join(' ')}
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <span
-                        className={[
-                          'block truncate text-[13px] font-semibold text-gink',
-                          voided ? 'line-through decoration-hair-strong' : '',
-                        ]
-                          .filter(Boolean)
-                          .join(' ')}
-                      >
+        <>
+          <Panel
+            title={`Closed sessions ${(page - 1) * pageSize + 1}–${Math.min(page * pageSize, totalSessions)} of ${totalSessions}`}
+            meta={`Newest first · page ${page} of ${pageCount}`}
+            className="invoices-ledger"
+            bodyClassName=""
+          >
+            <ul className="divide-y divide-hair sm:hidden">
+              {rows.map((row) => {
+                const documentLabel = row.invoice ? row.invoice.number : 'Document not issued';
+                const voided = row.invoice?.status === 'voided';
+                const irp = row.invoice ? irpLabel(row.invoice.irpStatus) : null;
+                return (
+                  <li
+                    key={row.sessionId}
+                    className={['flex flex-col gap-2 px-4 py-3', voided ? 'bg-paper-deep' : '']
+                      .filter(Boolean)
+                      .join(' ')}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <span
+                          className={[
+                            'block truncate text-[13px] font-semibold text-gink',
+                            voided ? 'line-through decoration-hair-strong' : '',
+                          ]
+                            .filter(Boolean)
+                            .join(' ')}
+                        >
+                          {row.invoice ? (
+                            <Link
+                              className="underline decoration-hair-strong underline-offset-2 hover:text-gink"
+                              href={`/invoice/${row.invoice.id}`}
+                            >
+                              {documentLabel}
+                            </Link>
+                          ) : (
+                            documentLabel
+                          )}
+                        </span>
+                        <span className="mt-0.5 block text-[11.5px] text-gink-64">
+                          {locationLabel(row)}{row.tableLabelIsCurrent ? ' · current label' : ''} · {when(row.closedAt, timezone)}
+                        </span>
                         {row.invoice ? (
-                          <Link
-                            className="underline decoration-hair-strong underline-offset-2 hover:text-gink"
-                            href={`/invoice/${row.invoice.id}`}
-                          >
-                            {receiptLabel}
-                          </Link>
+                          <span className="mt-1 flex flex-wrap items-center gap-1.5 text-[10.5px] text-gink-46">
+                            {DOCUMENT_LABEL[row.invoice.documentType]}
+                            {voided ? <Tag tone="failed">Voided</Tag> : null}
+                            {row.invoice.supersedesInvoiceId ? <Tag tone="neutral">Replacement</Tag> : null}
+                            {irp ? <Tag tone="due">{irp}</Tag> : null}
+                          </span>
+                        ) : null}
+                      </div>
+                      {row.invoice ? (
+                        row.invoice.paymentStatus ? (
+                          <Tag tone={row.invoice.paymentStatus === 'paid' ? 'live' : 'due'}>
+                            <span className="capitalize">{row.invoice.paymentStatus}</span>
+                          </Tag>
                         ) : (
-                          receiptLabel
-                        )}
-                      </span>
-                      <span className="mt-0.5 block text-[11.5px] text-gink-64">
-                        {row.tableLabel ? `Table ${row.tableLabel}` : 'Table'} · {when(row.closedAt)}
+                          <Tag tone="neutral">Unverified</Tag>
+                        )
+                      ) : (
+                        <Tag tone="neutral">No document</Tag>
+                      )}
+                    </div>
+                    <div className="flex items-baseline justify-between gap-3 border-t border-hair/60 pt-2 text-[11.5px] text-gink-46 tabular-nums">
+                      <span className="font-mono">{row.sessionId.slice(0, 8).toUpperCase()}</span>
+                      <span className="text-[13.5px] font-semibold text-gink">
+                        {row.invoice?.totalPaise == null ? '—' : formatBillMoney(row.invoice.totalPaise)}
                       </span>
                     </div>
-                    {row.invoice ? (
-                      row.invoice.paymentStatus ? (
-                        <Tag tone={row.invoice.paymentStatus === 'paid' ? 'live' : 'due'}>
-                          <span className="capitalize">{row.invoice.paymentStatus}</span>
-                        </Tag>
-                      ) : (
-                        <Tag tone="neutral">Unverified</Tag>
-                      )
-                    ) : (
-                      <Tag tone="neutral">No receipt</Tag>
-                    )}
-                  </div>
-                  <div className="flex items-baseline justify-between gap-3 border-t border-hair/60 pt-2 text-[11.5px] text-gink-46 tabular-nums">
-                    <span className="font-mono">{row.sessionId.slice(0, 8).toUpperCase()}</span>
-                    <span className="text-[13.5px] font-semibold text-gink">
-                      {row.invoice?.totalPaise == null ? '—' : formatBillMoney(row.invoice.totalPaise)}
-                    </span>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-          <div className="hidden sm:block">
-          <TableWrap>
-            <table className={tableClass}>
-              <thead>
-                <tr>
-                  <Th>Receipt</Th>
-                  <Th>Table</Th>
-                  <Th>Closed</Th>
-                  <Th align="right">Final total</Th>
-                  <Th>Payment</Th>
-                  <Th align="right">Session</Th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((row) => <HistoryRow key={row.sessionId} row={row} />)}
-              </tbody>
-            </table>
-          </TableWrap>
-          </div>
-        </Panel>
+                  </li>
+                );
+              })}
+            </ul>
+            <div className="hidden sm:block">
+              <TableWrap>
+                <table className={tableClass}>
+                  <thead>
+                    <tr>
+                      <Th>Document</Th>
+                      <Th>Location</Th>
+                      <Th>Closed</Th>
+                      <Th align="right">Final total</Th>
+                      <Th>Payment</Th>
+                      <Th align="right">Session</Th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rows.map((row) => <HistoryRow key={row.sessionId} row={row} timezone={timezone} />)}
+                  </tbody>
+                </table>
+              </TableWrap>
+            </div>
+          </Panel>
+          {pageCount > 1 ? (
+            <nav aria-label="Invoice history pages" className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-hair bg-card px-4 py-3">
+              <span className="text-[11.5px] text-gink-64">Page {page} of {pageCount} · {totalSessions} closed sessions</span>
+              <div className="flex items-center gap-2">
+                {page > 1 ? (
+                  <Link href={`/dashboard/invoices?page=${page - 1}`} rel="prev" className={btn('ghost', 'sm')}>
+                    ← Newer
+                  </Link>
+                ) : <span className="px-2 py-1 text-[11.5px] text-gink-46">Newest page</span>}
+                {page < pageCount ? (
+                  <Link href={`/dashboard/invoices?page=${page + 1}`} rel="next" className={btn('ghost', 'sm')}>
+                    Older →
+                  </Link>
+                ) : <span className="px-2 py-1 text-[11.5px] text-gink-46">Oldest page</span>}
+              </div>
+            </nav>
+          ) : null}
+        </>
       )}
       </OpsSurface>
     </OwnerPage>
   );
 }
 
-function HistoryRow({ row }: { row: InvoiceHistoryRow }) {
-  const receiptLabel = row.invoice ? row.invoice.number : 'Not issued';
+function HistoryRow({ row, timezone }: { row: InvoiceHistoryRow; timezone: string }) {
+  const documentLabel = row.invoice ? row.invoice.number : 'Document not issued';
   const voided = row.invoice?.status === 'voided';
+  const irp = row.invoice ? irpLabel(row.invoice.irpStatus) : null;
   return (
     <Tr className={voided ? 'bg-paper-deep' : undefined}>
       <Td>
@@ -272,23 +388,27 @@ function HistoryRow({ row }: { row: InvoiceHistoryRow }) {
           <span className={voided ? 'font-medium line-through decoration-hair-strong' : 'font-medium'}>
             {row.invoice ? (
               <Link className="underline decoration-hair-strong underline-offset-2 hover:text-gink" href={`/invoice/${row.invoice.id}`}>
-                {receiptLabel}
+                {documentLabel}
               </Link>
-            ) : receiptLabel}
+            ) : documentLabel}
           </span>
           <span className="flex flex-wrap items-center gap-1.5">
             {row.invoice ? (
               <span className="text-[11.5px] text-gink-46">{DOCUMENT_LABEL[row.invoice.documentType]}</span>
             ) : null}
             {voided ? <Tag tone="failed">Voided</Tag> : null}
-            {row.invoice?.irpStatus === 'pending' ? <Tag tone="due">IRN pending</Tag> : null}
+            {row.invoice?.supersedesInvoiceId ? <Tag tone="neutral">Replacement</Tag> : null}
+            {irp ? <Tag tone="due">{irp}</Tag> : null}
           </span>
         </div>
       </Td>
-      <Td>{row.tableLabel ? `Table ${row.tableLabel}` : 'Table (label unavailable)'}</Td>
+      <Td>
+        <span>{locationLabel(row)}</span>
+        {row.tableLabelIsCurrent ? <span className="ml-1 text-[10.5px] text-gink-46">(current label)</span> : null}
+      </Td>
       <Td className="whitespace-nowrap">
-        <span className="block text-gink">{when(row.closedAt)}</span>
-        <span className="block text-[11.5px] text-gink-46">opened {when(row.openedAt)}</span>
+        <span className="block text-gink">{when(row.closedAt, timezone)}</span>
+        <span className="block text-[11.5px] text-gink-46">opened {when(row.openedAt, timezone)}</span>
       </Td>
       <Td align="right">
         {row.invoice?.totalPaise == null ? '—' : formatBillMoney(row.invoice.totalPaise)}
@@ -303,7 +423,7 @@ function HistoryRow({ row }: { row: InvoiceHistoryRow }) {
             <Tag tone="neutral">Unverified snapshot</Tag>
           )
         ) : (
-          <Tag tone="neutral">No receipt</Tag>
+          <Tag tone="neutral">No document</Tag>
         )}
       </Td>
       <Td align="right">
