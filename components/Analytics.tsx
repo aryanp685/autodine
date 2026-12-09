@@ -79,6 +79,18 @@ export function Analytics() {
     // Every AutoDine event funnels into the gtag queue as its GA4 name; the
     // sink is removed the moment consent is withdrawn.
     setAnalyticsSink(forwardToGtag);
+
+    // send_page_view is false, and `useAnalytics` sends the page view for the
+    // path it mounted on -- which, on a first visit, happens before this grant
+    // exists. Without this send, a visitor grants on the homepage and gtag is
+    // configured with nothing to report: no page_view, no session, nothing in
+    // GA4 until they navigate. That is precisely "everything passes but no
+    // measurement request ever leaves".
+    forwardToGtag({
+      name: 'page_viewed',
+      properties: { path: window.location.pathname },
+    });
+
     return () => setAnalyticsSink(null);
   }, [choice?.analytics]);
 
@@ -103,6 +115,11 @@ export function Analytics() {
     window.dispatchEvent(new Event(CONSENT_CHANGED_EVENT));
   };
 
+  // The banner belongs on the pages a visitor reads before deciding anything.
+  // The tag itself does not: `useAnalytics` above and the sink effect next to
+  // it must run on every page, or a visitor who granted on the homepage stops
+  // being measured the moment they navigate. Returning before those effects is
+  // what made every page after the first silent.
   if (!isConsentBannerPath(pathname)) return null;
   if (!shouldShowConsentBanner({ resolved, choice, reopened })) return null;
   return (

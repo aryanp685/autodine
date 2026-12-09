@@ -162,15 +162,35 @@ export function AnalyticsDiagnostics() {
         : 'None yet. The first hit is sent shortly after config; reload this page once analytics is allowed.',
     });
 
-    // 8. Can this network reach Google at all?
+    // 8. Can this network reach the host the BEACON goes to?
+    //
+    // The previous version probed googletagmanager.com -- the host that serves
+    // the script. The hits go somewhere else entirely (region1.google-
+    // analytics.com and friends), and a network filter that blocks the second
+    // is easy to install and impossible to see from here. That is exactly the
+    // shape of "the tag loaded, everything passes, nothing is ever measured".
+    const beaconProbe = [
+      'https://region1.google-analytics.com/g/collect?v=2&tid=G-FEFHYC684E&cid=probe',
+      'https://www.google-analytics.com/g/collect?v=2&tid=G-FEFHYC684E&cid=probe',
+    ];
+    const beaconResults: string[] = [];
+    for (const url of beaconProbe) {
+      try {
+        await fetch(url, { mode: 'no-cors', cache: 'no-store' });
+        beaconResults.push(`ok ${new URL(url).host}`);
+        break;
+      } catch {
+        beaconResults.push(`BLOCKED ${new URL(url).host}`);
+      }
+    }
     try {
       await fetch('https://www.googletagmanager.com/gtag/js?id=G-FEFHYC684E', {
         mode: 'no-cors',
         cache: 'no-store',
       });
-      setReachable('yes');
+      setReachable(beaconResults.every((r) => r.startsWith('ok')) ? 'yes' : `partial: ${beaconResults.join('; ')}`);
     } catch (error) {
-      setReachable(`BLOCKED: ${String(error)}`);
+      setReachable(`BLOCKED (script host): ${String(error)}`);
     }
 
     setChecks(next);
