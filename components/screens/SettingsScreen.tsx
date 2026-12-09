@@ -152,7 +152,11 @@ function PageSection({
         <span className="staff-step-num">
           {n}
         </span>
-        <h2 id={id} className="text-[15px] font-bold tracking-[-0.02em] text-gink">
+        {/* The anchor lives on the heading, so the scroll margin has to live
+            there too: a margin on the section does not apply to the heading
+            the browser actually scrolls to. On a phone the sticky index sits
+            under the app bar, so the heading needs to clear both. */}
+        <h2 id={id} className="scroll-mt-40 text-[15px] font-bold tracking-[-0.02em] text-gink lg:scroll-mt-24">
           {title}
         </h2>
         <span aria-hidden="true" className="hidden h-px min-w-6 flex-1 bg-hair sm:block" />
