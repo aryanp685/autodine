@@ -607,7 +607,7 @@ export function InvoiceScreen({ invoice, shared = false, staffRole }: { invoice:
                         </div>
                       ) : null}
                     </div>
-                    <p className="mt-2 text-[9px] leading-[1.4] text-gink-64" data-einvoice-proof-note>
+                    <p className="mt-2 text-[10px] leading-[1.4] text-gink-64" data-einvoice-proof-note>
                       QR fields match this invoice. AutoDine does not cryptographically verify the IRP signature; verify with an official IRP/GST utility.
                     </p>
                   </div>
