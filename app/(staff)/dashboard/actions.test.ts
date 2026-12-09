@@ -150,6 +150,21 @@ describe('markSessionPaidAction', () => {
     });
   });
 
+  it.each([undefined, '', '   ', ' \t\n '])('allows UPI settlement with a missing or blank reference (%s)', async (upiRef) => {
+    mocks.staff.result = { supabase: { rpc: mocks.rpc }, role: 'owner' };
+    mocks.rpc.mockResolvedValue({ data: '2026-11-23T19:20:00.000Z', error: null });
+
+    expect(await markSessionPaidAction(SESSION_ID, 'upi', upiRef)).toEqual({
+      ok: true,
+      paidAt: '2026-11-23T19:20:00.000Z',
+    });
+    expect(mocks.rpc).toHaveBeenCalledWith('mark_order_session_paid', {
+      p_order_session_id: SESSION_ID,
+      p_method: 'upi',
+      p_upi_ref: null,
+    });
+  });
+
   it('returns the database refusal without pretending the table was paid', async () => {
     mocks.staff.result = { supabase: { rpc: mocks.rpc }, role: 'cashier' };
     mocks.rpc.mockResolvedValue({ data: null, error: { message: 'read-only restaurant' } });

@@ -243,7 +243,11 @@ describe('Counter, the redesign', () => {
       <Cashier nav={nav} data={{ ...liveData, role: 'waiter' }} />,
     );
     expect(waiterHtml).toContain('+ New counter order');
-    expect(waiterHtml).toContain('Waiter login');
+    expect(waiterHtml).toContain('Waiter view');
+    expect(waiterHtml).toContain('Active tickets');
+    expect(waiterHtml).not.toContain('Bill total');
+    expect(waiterHtml).not.toContain('To collect');
+    expect(waiterHtml).not.toContain('₹250');
     expect(waiterHtml).not.toContain('Apply coupon');
     expect(waiterHtml).not.toContain('Record CASH');
     expect(waiterHtml).not.toContain('Refunds (owner / manager)');

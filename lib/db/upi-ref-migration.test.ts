@@ -16,7 +16,7 @@ function functionBody(): string {
   return sql.slice(start, close);
 }
 
-describe('UPI transaction reference required at Mark Paid', () => {
+describe('20261121000200 — original required-reference migration contract', () => {
   it('adds the upi_ref column additively', () => {
     expect(sql).toContain("alter table public.payments add column if not exists upi_ref text;");
   });

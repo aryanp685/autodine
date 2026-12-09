@@ -80,6 +80,17 @@ describe('getCashierScreenData', () => {
     await expect(getCashierScreenData()).rejects.toThrow(/database unavailable/);
   });
 
+  it('returns the outlet id for waiter order-recovery storage', async () => {
+    const staff = signedIn(
+      fakeSupabase({ orders: [order()], dining_tables: [{ id: 't-3', label: 'T3' }] }),
+    );
+    mocks.staff.result = { ...staff, context: { ...staff.context, role: 'waiter' } };
+
+    const data = await getCashierScreenData();
+    expect(data?.restaurantId).toBe('r-1');
+    expect(data?.queue).toHaveLength(1);
+  });
+
   it('does not hide a failed table read when the queue is empty', async () => {
     mocks.staff.result = signedIn(fakeSupabase({}, { dining_tables: 'database unavailable' }));
     await expect(getCashierScreenData()).rejects.toThrow(/database unavailable/);

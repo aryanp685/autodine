@@ -1,4 +1,4 @@
-# Production migration manifest — 2026-11-14 (all 140 files accounted for; updated 2026-12-08)
+# Production migration manifest — 2026-11-14 (all 141 files accounted for; updated 2026-12-09)
 
 **Generated from `supabase/migrations/` on branch `arena/9b120325-autodine`;
 extended 2026-11-16 on `arena/2670dd12-autodine`; extended 2026-11-19 on
@@ -169,6 +169,7 @@ without separate written authorization each.
 | `20261208000200` | `kot_sync_timezone_guard` | Replaces the KOT sync trigger body's `pg_timezone_names` scan with a guarded `at time zone` validation (same Asia/Kolkata fallback) and syncs KOTs once per order per transaction instead of once per line. Order commit had fallen to ~50/s with p95 7.2s under the previous body. Function-only change; `kitchen_tickets` rows are unchanged. | Added 2026-12-08; pending explicit owner authorization for hosted production apply. |
 | `20261208000300` | `kot_type_from_deltas` | Replaces the KOT sync body so a slip's type follows its own deltas: a later round of new dishes on the same order is `addon` (it was `modified`), a removed line or a cancelled order is `void`, and a quantity change stays `modified`. Carries `curr_qty` inside the internal delta rows only; no table, column or grant changes. | Added 2026-12-08; pending explicit owner authorization for hosted production apply. |
 | `20261208000400` | `subscription_tenant_by_slug` | Adds `public.subscription_account_for(text)`, which resolves a payment's tenant handle by restaurant id, then slug, then display name, and recreates `record_subscription_payment`, `record_subscription_payment_failure` and `record_subscription_refund` to use it. Fixes a paid subscription landing on `restaurant_ambiguous` when two accounts share a restaurant name. Signatures, defaults and grants are unchanged. | Added 2026-12-08; pending explicit owner authorization for hosted production apply. |
+| `20261209000100` | `optional_upi_reference` | Makes UPI transaction references optional for counter and table-session settlement; blank references are stored as NULL while method, amount, idempotency, tenant and audit protections remain. No existing payment rows are changed. | Added in the current branch; no hosted application requested or performed. |
 
 ## Owner-operation (never applied automatically — separate on purpose)
 

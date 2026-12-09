@@ -9,8 +9,8 @@ import { COUNTER_METHODS, COUNTER_METHOD_LABEL, type CounterMethod } from '@/lib
  * Settlement control for the table's consolidated sitting. The staff member
  * first states how the guest actually paid — cash, card or UPI — so the
  * ledger, the sales analysis and the bill carry the real method instead of a
- * generic manual marker. UPI asks for the transaction reference, matching the
- * cashier screen's contract.
+ * generic manual marker. A UPI transaction reference can be recorded when
+ * available, but settlement must not depend on it.
  *
  * The controls come from the owner kit (`chipClass`, `btn`, `inputClass`), not
  * from hand-written colours: an earlier pass styled them with the marketing
@@ -26,23 +26,27 @@ export function MarkSessionPaidButton({ sessionId, table }: { sessionId: string;
   const [error, setError] = useState('');
   const inFlight = useRef(false);
 
-  const upiReady = method !== 'upi' || upiRef.trim() !== '';
-  const canSubmit = method !== null && upiReady && !pending;
+  const canSubmit = method !== null && !pending;
 
   function markPaid() {
-    if (inFlight.current || !method || !upiReady) return;
+    if (inFlight.current || !method) return;
     inFlight.current = true;
     setMessage('');
     setError('');
 
     startTransition(async () => {
-      const result = await markSessionPaidAction(sessionId, method, upiRef);
-      if (result.ok) {
-        setMessage(`Marked paid (${COUNTER_METHOD_LABEL[method]}).`);
-      } else {
-        setError(result.error);
+      try {
+        const result = await markSessionPaidAction(sessionId, method, upiRef);
+        if (result.ok) {
+          setMessage(`Marked paid (${COUNTER_METHOD_LABEL[method]}).`);
+        } else {
+          setError(result.error);
+        }
+      } catch {
+        setError('Could not confirm the settlement. Refresh the table and verify its status before retrying.');
+      } finally {
+        inFlight.current = false;
       }
-      inFlight.current = false;
     });
   }
 
@@ -57,7 +61,10 @@ export function MarkSessionPaidButton({ sessionId, table }: { sessionId: string;
             role="radio"
             aria-checked={method === m}
             data-mark-method={m}
-            onClick={() => setMethod(method === m ? null : m)}
+            onClick={() => {
+              setMethod((current) => (current === m ? null : m));
+              setUpiRef('');
+            }}
             className={`${chipClass(method === m)} h-8! px-3! text-[11.5px]! ${
               method === m
                 ? 'bg-[var(--p-accent-deep)]! font-semibold text-[var(--p-on-ink)]!'
@@ -69,15 +76,26 @@ export function MarkSessionPaidButton({ sessionId, table }: { sessionId: string;
         ))}
       </div>
       {method === 'upi' && (
-        <input
-          type="text"
-          value={upiRef}
-          onChange={(event) => setUpiRef(event.target.value)}
-          placeholder="UPI transaction reference (TRN)"
-          aria-label="UPI transaction reference"
-          data-mark-upi-ref
-          className={`${inputClass} h-9! text-[12.5px]!`}
-        />
+        <div className="w-full">
+          <label htmlFor={`mark-upi-ref-${sessionId}`} className="sr-only">
+            UPI transaction reference (optional)
+          </label>
+          <input
+            id={`mark-upi-ref-${sessionId}`}
+            type="text"
+            value={upiRef}
+            onChange={(event) => setUpiRef(event.target.value)}
+            placeholder="UPI transaction reference (optional)"
+            aria-label="UPI transaction reference (optional)"
+            data-mark-upi-ref
+            autoComplete="off"
+            spellCheck={false}
+            className={`${inputClass} h-9! text-[12.5px]!`}
+          />
+          <p className="mt-1 text-left text-[10.5px] leading-[1.4] text-gink-46">
+            Optional — leave blank if the guest&rsquo;s TRN is not available.
+          </p>
+        </div>
       )}
       <button
         type="button"

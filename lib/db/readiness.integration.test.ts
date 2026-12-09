@@ -450,6 +450,39 @@ describe.skipIf(!URL_VALUE)('native PostgreSQL commercial boundary regression', 
     expect((await db.query('select count(*)::int n from payment_audit_events where order_id=$1',[f.order])).rows[0].n).toBe(0);
   });
 
+  it('records counter UPI when the reference argument is omitted', async () => {
+    const f = await fixture();
+    await withActor(f.user, () =>
+      db.query('select record_counter_payment($1,$2,$3,$4,$5)', [
+        f.slug, f.order, 'upi', 25000, randomUUID(),
+      ]),
+    );
+    expect((await db.query("select method, upi_ref, amount_paise from payments where order_id=$1", [f.order])).rows)
+      .toEqual([{ method: 'upi', upi_ref: null, amount_paise: '25000' }]);
+  });
+
+  it('normalizes a blank counter UPI reference to NULL', async () => {
+    const f = await fixture();
+    await withActor(f.user, () =>
+      db.query('select record_counter_payment($1,$2,$3,$4,$5,$6)', [
+        f.slug, f.order, 'upi', 25000, randomUUID(), ' \t\n ',
+      ]),
+    );
+    expect((await db.query("select upi_ref from payments where order_id=$1", [f.order])).rows)
+      .toEqual([{ upi_ref: null }]);
+  });
+
+  it('keeps a supplied counter UPI reference for reconciliation', async () => {
+    const f = await fixture();
+    await withActor(f.user, () =>
+      db.query('select record_counter_payment($1,$2,$3,$4,$5,$6)', [
+        f.slug, f.order, 'upi', 25000, randomUUID(), '  TRN-COUNTER-1042  ',
+      ]),
+    );
+    expect((await db.query("select upi_ref from payments where order_id=$1", [f.order])).rows)
+      .toEqual([{ upi_ref: 'TRN-COUNTER-1042' }]);
+  });
+
   it('keeps exactly one record_counter_payment, authenticated-only, with the session lock and pending-online guard', async () => {
     const fns=(await db.query(`select pg_get_function_identity_arguments(p.oid) args, pg_get_functiondef(p.oid) def,
         has_function_privilege('anon',p.oid,'EXECUTE') anon_execute,
@@ -461,7 +494,8 @@ describe.skipIf(!URL_VALUE)('native PostgreSQL commercial boundary regression', 
     expect(fns[0].args).toMatch(/p_upi_ref text/);
     expect(fns[0].def).toMatch(/for update of s/);
     expect(fns[0].def).toMatch(/An online payment is in progress for this order/);
-    expect(fns[0].def).toMatch(/UPI transaction reference is required/);
+    expect(fns[0].def).not.toMatch(/UPI transaction reference is required/);
+    expect(fns[0].def).toContain("nullif(regexp_replace(p_upi_ref, '^[[:space:]]+|[[:space:]]+$', '', 'g'), '')");
   });
 
   it('gates safe table delete on write access and waiter-call history, and keeps announcement claims recoverable but final', async () => {
@@ -1084,6 +1118,33 @@ describe.skipIf(!URL_VALUE)('native PostgreSQL commercial boundary regression', 
       await expect(asStaff(a.user,()=>db.query('select cancel_order($1,null,null)',[a.order]))).rejects.toThrow(/online payment/i);
     } finally {await db.query('delete from payments where id=$1',[payment]);}
   });
+  it('settles a table by UPI when the reference argument is omitted', async () => {
+    const f = await fixture();
+    await withActor(f.user, () =>
+      db.query('select mark_order_session_paid($1,$2)', [f.sitting, 'upi']),
+    );
+    expect((await db.query("select method, upi_ref, amount_paise from payments where order_id=$1", [f.order])).rows)
+      .toEqual([{ method: 'upi', upi_ref: null, amount_paise: '25000' }]);
+  });
+
+  it('normalizes a blank table-session UPI reference to NULL', async () => {
+    const f = await fixture();
+    await withActor(f.user, () =>
+      db.query('select mark_order_session_paid($1,$2,$3)', [f.sitting, 'upi', ' \t\n ']),
+    );
+    expect((await db.query("select upi_ref from payments where order_id=$1", [f.order])).rows)
+      .toEqual([{ upi_ref: null }]);
+  });
+
+  it('keeps a supplied table-session UPI reference for reconciliation', async () => {
+    const f = await fixture();
+    await withActor(f.user, () =>
+      db.query('select mark_order_session_paid($1,$2,$3)', [f.sitting, 'upi', '  TRN-SESSION-1042  ']),
+    );
+    expect((await db.query("select upi_ref from payments where order_id=$1", [f.order])).rows)
+      .toEqual([{ upi_ref: 'TRN-SESSION-1042' }]);
+  });
+
   it('settles a table once, issues a durable invoice, and returns the same invoice on retry',async()=>{
     await db.query("select set_config('request.jwt.claim.sub',$1,false)",[a.user]);
     await db.query('select mark_order_session_paid($1)',[a.sitting]);
@@ -1126,9 +1187,11 @@ describe.skipIf(!URL_VALUE)('native PostgreSQL commercial boundary regression', 
 
     const invoice=await withActor(c.user,async()=>{
       await db.query('select record_counter_payment($1,$2,$3,$4,$5)',[c.slug,c.order,'cash',25000,randomUUID()]);
-      await db.query('select record_counter_payment($1,$2,$3,$4,$5,$6)',[c.slug,secondOrder,'upi',12500,randomUUID(),'UPI-TRN-0001']);
+      await db.query('select record_counter_payment($1,$2,$3,$4,$5,$6)',[c.slug,secondOrder,'upi',12500,randomUUID(),null]);
       return (await db.query('select close_order_session_and_issue_receipt($1) id',[c.sitting])).rows[0].id as string;
     });
+    expect((await db.query("select upi_ref from payments where order_id=$1 and method='upi'",[secondOrder])).rows)
+      .toEqual([{upi_ref:null}]);
     const snapshot=(await db.query('select totals_snapshot from restaurant_invoices where id=$1',[invoice])).rows[0].totals_snapshot;
     expect(snapshot).toMatchObject({total_paise:37500,amount_paid_paise:37500,outstanding_paise:0,payment_status:'paid'});
     expect((await withActor(c.user,()=>db.query('select close_order_session_and_issue_receipt($1) id',[c.sitting]))).rows[0].id).toBe(invoice);

@@ -53,6 +53,8 @@ import {
 } from '@/components/owner/chrome';
 
 /** One row in the queue, in the shape the locked markup renders. */
+type CounterDraftLine = { itemId: string; variantId?: string; qty: number };
+
 type QueueRow = {
   key: string;
   /** Database UUID. Absent on demo rows, which therefore cannot be paid. */
@@ -82,6 +84,7 @@ type QueueRow = {
   taxPaise?: number;
   totalPaise?: number;
   paidPaise?: number;
+  recordedPayments?: CounterOrder['recordedPayments'];
 };
 
 function fromDemo(order: (typeof counterQueue)[number]): QueueRow {
@@ -98,6 +101,10 @@ function fromDemo(order: (typeof counterQueue)[number]): QueueRow {
     items: order.items,
     pendingOnline: false,
   };
+}
+
+function counterLineKey(itemId: string, variantId?: string): string {
+  return `${itemId}::${variantId ?? ''}`;
 }
 
 function fromLive(order: CounterOrder): QueueRow {
@@ -129,6 +136,7 @@ function fromLive(order: CounterOrder): QueueRow {
     taxPaise: order.taxPaise,
     totalPaise: order.totalPaise,
     paidPaise: order.paidPaise,
+    recordedPayments: order.recordedPayments,
   };
 }
 
@@ -203,9 +211,9 @@ export function Cashier({
 }) {
   const router = useRouter();
   const [method, setMethod] = useState<CounterMethod>('cash');
-  const [upiRef, setUpiRef] = useState('');
-  // A UPI reference only matters while UPI is selected; switching methods
-  // discards it so a stale ref is never forwarded by mistake.
+  const [upiRefDraft, setUpiRefDraft] = useState<{ orderKey: string; value: string } | null>(null);
+  // A UPI reference is scoped to one ticket. Switching methods or tickets
+  // clears it so a previous guest's TRN can never be attached to this payment.
   const [message, setMessage] = useState('');
   const [paymentReceiptUrl, setPaymentReceiptUrl] = useState<string | null>(null);
   const [error, setError] = useState('');
@@ -224,18 +232,21 @@ export function Cashier({
   const [demoDone, setDemoDone] = useState<string[]>([]);
   /** Which ticket the cashier is looking at. Null means "the oldest one". */
   const [selectedKey, setSelectedKey] = useState<string | null>(focus?.trim() || null);
+  const [queueSearch, setQueueSearch] = useState('');
   /** Has the cashier dismissed the note about a bill that is no longer waiting? */
   const [focusDismissed, setFocusDismissed] = useState(false);
   /** The order the cashier has asked to cancel, before they confirm. */
   const [confirmCancel, setConfirmCancel] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+  const [isQueueRefreshPending, startQueueRefreshTransition] = useTransition();
 
   // Billing Spec v2.0 counter POS panels
   const [showNewOrder, setShowNewOrder] = useState(false);
   const [newChannel, setNewChannel] = useState<'dine_in' | 'takeaway' | 'delivery'>('dine_in');
   const [newTableId, setNewTableId] = useState(data?.tables?.[0]?.id ?? '');
-  const [newLines, setNewLines] = useState<Array<{ itemId: string; variantId?: string; qty: number }>>([]);
+  const [newLines, setNewLines] = useState<CounterDraftLine[]>([]);
+  const [menuSearch, setMenuSearch] = useState('');
   const [newCustomerName, setNewCustomerName] = useState('');
   const [newCustomerPhone, setNewCustomerPhone] = useState('');
   const [newNote, setNewNote] = useState('');
@@ -282,7 +293,7 @@ export function Cashier({
   const keys = useRef<Record<string, string>>({});
 
   useEffect(() => {
-    setUpiRef('');
+    setUpiRefDraft(null);
   }, [method]);
 
   /**
@@ -298,6 +309,7 @@ export function Cashier({
 
   const live = Boolean(data);
   const blocked = data?.blocked;
+  const isWaiter = data?.role === 'waiter';
   const outletId = data?.restaurantId ?? '';
 
   useEffect(() => {
@@ -316,6 +328,14 @@ export function Cashier({
   const visible = queue.filter(
     (row) => !settling.includes(row.key) && !settledNow.includes(row.key),
   );
+  const normalizedQueueSearch = queueSearch.trim().toLowerCase();
+  const filteredVisible = normalizedQueueSearch
+    ? visible.filter((row) =>
+        `${row.code} ${row.table} ${row.items} ${row.state} ${row.channel ?? ''}`
+          .toLowerCase()
+          .includes(normalizedQueueSearch),
+      )
+    : visible;
   // The refreshed queue is the authority again: once it arrives, a ticket it
   // still lists (a part payment) belongs back on screen with its new balance.
   const lastQueueData = useRef(data);
@@ -324,10 +344,11 @@ export function Cashier({
     lastQueueData.current = data;
     setSettledNow([]);
   }, [data]);
-  // The selection follows the queue: when the chosen ticket is settled it
-  // leaves, and the panel falls back to the oldest one still waiting, which
-  // is where a cashier's attention goes next anyway.
-  const order = visible.find((row) => row.key === selectedKey) ?? visible[0];
+  // The selection follows the filtered queue. A search narrows both the list
+  // and the detail pane, so a hidden ticket can never look like a search result.
+  const order = filteredVisible.find((row) => row.key === selectedKey) ?? filteredVisible[0];
+  const currentUpiRef =
+    order && upiRefDraft?.orderKey === order.key ? upiRefDraft.value : '';
   /**
    * A bill can leave the queue between the ledger being drawn and the tap:
    * somebody at the counter settles it, or the kitchen cancels it.
@@ -346,6 +367,19 @@ export function Cashier({
   const outstanding = useMemo(
     () => visible.reduce((sum, item) => sum + item.outstanding, 0),
     [visible],
+  );
+  const matchingMenuItems = (data?.menuItems ?? []).filter((item) => {
+    const query = menuSearch.trim().toLowerCase();
+    return !query || item.name.toLowerCase().includes(query) || item.variants.some((variant) => variant.name.toLowerCase().includes(query));
+  });
+  const newOrderSubtotalPaise = useMemo(
+    () =>
+      newLines.reduce((sum, line) => {
+        const item = data?.menuItems?.find((option) => option.id === line.itemId);
+        const variant = item?.variants.find((option) => option.id === line.variantId);
+        return sum + (variant?.pricePaise ?? item?.pricePaise ?? 0) * line.qty;
+      }, 0),
+    [data?.menuItems, newLines],
   );
 
   const recordPayment = () => {
@@ -385,31 +419,40 @@ export function Cashier({
     setSettling((current) => [...current, paidId]);
 
     startTransition(async () => {
-      const result = await recordPaymentAction({
-        orderId: paidId,
-        method,
-        idempotencyKey: keys.current[paidId],
-        upiRef: method === 'upi' ? upiRef : undefined,
-      });
+      try {
+        const result = await recordPaymentAction({
+          orderId: paidId,
+          method,
+          idempotencyKey: keys.current[paidId],
+          upiRef: method === 'upi' ? currentUpiRef.trim() || undefined : undefined,
+        });
 
-      release();
+        release();
 
-      if (!result.ok) {
+        if (!result.ok) {
+          setSettling((current) => current.filter((id) => id !== paidId));
+          setError(result.error);
+          return;
+        }
+
+        // Success: the key has done its job, so the next order gets a fresh one.
+        delete keys.current[paidId];
+        // Off the in-flight list, onto the settled one, and the server is asked
+        // for the queue again. The ticket stays hidden until that answer lands --
+        // showing it for one render would offer the same bill a second time.
         setSettling((current) => current.filter((id) => id !== paidId));
-        setError(result.error);
-        return;
+        setSettledNow((current) => (current.includes(paidId) ? current : [...current, paidId]));
+        setUpiRefDraft(null);
+        setMessage(result.message);
+        setPaymentReceiptUrl(result.paymentReceiptUrl ?? null);
+        router.refresh();
+      } catch {
+        release();
+        setSettling((current) => current.filter((id) => id !== paidId));
+        setError(
+          'The connection was interrupted before the payment could be confirmed. Refresh the queue or retry safely; the same attempt key prevents a duplicate.',
+        );
       }
-
-      // Success: the key has done its job, so the next order gets a fresh one.
-      delete keys.current[paidId];
-      // Off the in-flight list, onto the settled one, and the server is asked
-      // for the queue again. The ticket stays hidden until that answer lands --
-      // showing it for one render would offer the same bill a second time.
-      setSettling((current) => current.filter((id) => id !== paidId));
-      setSettledNow((current) => (current.includes(paidId) ? current : [...current, paidId]));
-      setMessage(result.message);
-      setPaymentReceiptUrl(result.paymentReceiptUrl ?? null);
-      router.refresh();
     });
   };
 
@@ -477,7 +520,6 @@ export function Cashier({
   };
 
   const canManageRefunds = data?.role === 'owner' || data?.role === 'manager';
-  const isWaiter = data?.role === 'waiter';
 
   const submitApplyCoupon = async (code: string) => {
     if (!order?.orderId || couponBusy) return;
@@ -552,6 +594,44 @@ export function Cashier({
     setAdjComplimentary(Boolean(order.isComplimentary));
     setAdjCompReason('');
     setShowAdjust((prev) => !prev);
+  };
+
+  const invalidateCounterDraftKey = () => {
+    // A failed/uncertain submit may still be recoverable under the old key.
+    // Editing creates a new payload, so it must get a different key while the
+    // original snapshot stays in the pending-recovery list.
+    counterDraftKeyRef.current = null;
+  };
+
+  const addMenuLine = (itemId: string, variantId?: string) => {
+    invalidateCounterDraftKey();
+    setNewLines((current) => {
+      const existing = current.find(
+        (line) => counterLineKey(line.itemId, line.variantId) === counterLineKey(itemId, variantId),
+      );
+      if (existing) {
+        if (existing.qty >= 99) return current;
+        return current.map((line) =>
+          counterLineKey(line.itemId, line.variantId) === counterLineKey(itemId, variantId)
+            ? { ...line, qty: line.qty + 1 }
+            : line,
+        );
+      }
+      return [...current, { itemId, ...(variantId ? { variantId } : {}), qty: 1 }];
+    });
+    setError('');
+  };
+
+  const updateMenuLineQuantity = (itemId: string, variantId: string | undefined, qty: number) => {
+    invalidateCounterDraftKey();
+    const key = counterLineKey(itemId, variantId);
+    setNewLines((current) =>
+      current.flatMap((line) => {
+        if (counterLineKey(line.itemId, line.variantId) !== key) return [line];
+        if (qty <= 0) return [];
+        return [{ ...line, qty: Math.min(99, qty) }];
+      }),
+    );
   };
 
   const submitCounterOrder = async () => {
@@ -721,22 +801,34 @@ export function Cashier({
 
     const paidId = order.orderId;
     if (!keys.current[paidId]) keys.current[paidId] = newIdempotencyKey();
+    setSettling((current) => (current.includes(paidId) ? current : [...current, paidId]));
 
     startTransition(async () => {
-      const res = await recordSplitPaymentAction({
-        orderId: paidId,
-        splits,
-        idempotencyKey: keys.current[paidId],
-      });
-      release();
-      if (!res.ok) {
-        setError(res.error);
-        return;
+      try {
+        const res = await recordSplitPaymentAction({
+          orderId: paidId,
+          splits,
+          idempotencyKey: keys.current[paidId],
+        });
+        release();
+        if (!res.ok) {
+          setSettling((current) => current.filter((id) => id !== paidId));
+          setError(res.error);
+          return;
+        }
+        delete keys.current[paidId];
+        setSettling((current) => current.filter((id) => id !== paidId));
+        setSettledNow((current) => (current.includes(paidId) ? current : [...current, paidId]));
+        setMessage(res.message);
+        setSplitMode(false);
+        router.refresh();
+      } catch {
+        release();
+        setSettling((current) => current.filter((id) => id !== paidId));
+        setError(
+          'The connection was interrupted before the payment could be confirmed. Refresh the queue or retry safely; the same attempt key prevents a duplicate.',
+        );
       }
-      delete keys.current[paidId];
-      setMessage(res.message);
-      setSplitMode(false);
-      router.refresh();
     });
   };
 
@@ -762,8 +854,13 @@ export function Cashier({
     router.refresh();
   };
 
-  const outstandingNote =
-    visible.length === 1 ? '1 ticket awaiting payment' : `${visible.length} tickets awaiting payment`;
+  const outstandingNote = isWaiter
+    ? visible.length === 1
+      ? '1 active ticket'
+      : `${visible.length} active tickets`
+    : visible.length === 1
+      ? '1 ticket awaiting payment'
+      : `${visible.length} tickets awaiting payment`;
 
   // Is the rail already on screen, rendered by the staff layout?
   const inShell = useInStaffShell();
@@ -808,11 +905,11 @@ export function Cashier({
                 <div className="overview-welcome-copy">
                   <p className="overview-eyebrow">
                     <span aria-hidden="true" />
-                    {live ? 'Counter · open' : 'Counter · rehearsal'}
+                    {live ? (isWaiter ? 'Waiter · live orders' : 'Counter · open') : 'Counter · rehearsal'}
                   </p>
                   <h1>{live ? data?.restaurantName || 'This restaurant' : restaurant.name}</h1>
                   <div className="overview-actions">
-                    {live && (data?.menuItems?.length ?? 0) > 0 ? (
+                    {live ? (
                       <button
                         type="button"
                         className="counter-action"
@@ -828,68 +925,125 @@ export function Cashier({
                   </div>
                 </div>
                 <div className="overview-clock counter-clock">
-                  <span className="overview-clock-label">At the counter</span>
-                  <strong className="tnum">{inr(outstanding)} outstanding</strong>
-                  <span>{outstandingNote}</span>
+                  <span className="overview-clock-label">{isWaiter ? 'Service queue' : 'At the counter'}</span>
+                  <strong className="tnum">
+                    {isWaiter ? `${visible.length} active` : `${inr(outstanding)} outstanding`}
+                  </strong>
+                  <span>
+                    {isWaiter
+                      ? 'Prep status and items only · payment handled by cashier or manager'
+                      : outstandingNote}
+                  </span>
                   <span className="counter-live">
                     <Dot tone={live ? 'live' : 'idle'} />
-                    {live ? 'Ledger connected' : 'Preview · nothing saved'}
+                    {live ? (isWaiter ? 'Live orders loaded' : 'Ledger connected') : 'Preview · nothing saved'}
                   </span>
                 </div>
               </header>
 
-              <section aria-label="Counter at a glance" className="ledger-stats counter-stats">
-                <div
-                  className="ledger-stat counter-stat"
-                  data-tone="accent"
-                  data-live={visible.length > 0 ? 'true' : undefined}
-                >
-                  <div className="staff-kpi-row">
-                    <KpiIcon name="clock" tone="orange" />
-                    <div className="staff-kpi-body">
-                      <span className="ledger-stat-label">Awaiting payment</span>
-                      <strong className="ledger-stat-value tnum">{visible.length}</strong>
+              {isWaiter ? (
+                <section aria-label="Active orders at a glance" className="ledger-stats counter-stats">
+                  <div className="ledger-stat counter-stat" data-tone="accent" data-live={visible.length > 0 ? 'true' : undefined}>
+                    <div className="staff-kpi-row">
+                      <KpiIcon name="clock" tone="orange" />
+                      <div className="staff-kpi-body">
+                        <span className="ledger-stat-label">Active tickets</span>
+                        <strong className="ledger-stat-value tnum">{visible.length}</strong>
+                      </div>
                     </div>
+                    <KpiWave tone="orange" variant="a" id="waiter-pos-active" />
                   </div>
-                  <KpiWave tone="orange" variant="a" id="pos-wave-wait" />
-                </div>
-                <div className="ledger-stat ledger-stat--money counter-stat" data-tone="money">
-                  <div className="staff-kpi-row">
-                    <KpiIcon name="wallet" tone="forest" />
-                    <div className="staff-kpi-body">
-                      <span className="ledger-stat-label">To collect</span>
-                      <strong className="ledger-stat-value tnum">{inr(outstanding)}</strong>
+                  <div className="ledger-stat counter-stat" data-tone="ink">
+                    <div className="staff-kpi-row">
+                      <KpiIcon name="split" tone="pine" />
+                      <div className="staff-kpi-body">
+                        <span className="ledger-stat-label">New</span>
+                        <strong className="ledger-stat-value tnum">
+                          {visible.filter((row) => row.state.toLowerCase() === 'new').length}
+                        </strong>
+                      </div>
                     </div>
+                    <KpiWave tone="green" variant="b" id="waiter-pos-new" />
                   </div>
-                  <KpiWave tone="green" variant="b" id="pos-wave-due" />
-                </div>
-                <div className="ledger-stat counter-stat" data-tone="ink">
-                  <div className="staff-kpi-row">
-                    <KpiIcon name="split" tone="pine" />
-                    <div className="staff-kpi-body">
-                      <span className="ledger-stat-label">Partly paid</span>
-                      <strong className="ledger-stat-value tnum">
-                        {visible.filter((row) => row.paid > 0).length}
-                      </strong>
+                  <div className="ledger-stat counter-stat" data-tone="calm">
+                    <div className="staff-kpi-row">
+                      <KpiIcon name="clock" tone="forest" />
+                      <div className="staff-kpi-body">
+                        <span className="ledger-stat-label">Preparing</span>
+                        <strong className="ledger-stat-value tnum">
+                          {visible.filter((row) => row.state.toLowerCase() === 'preparing').length}
+                        </strong>
+                      </div>
                     </div>
+                    <KpiWave tone="green" variant="c" id="waiter-pos-preparing" />
                   </div>
-                  <KpiWave tone="green" variant="c" id="pos-wave-part" />
-                </div>
-                <div className="ledger-stat counter-stat" data-tone="calm">
-                  <div className="staff-kpi-row">
-                    <KpiIcon name="check" tone="orange" />
-                    <div className="staff-kpi-body">
-                      <span className="ledger-stat-label">
-                        {live ? 'Settled sittings' : 'Settled'}
-                      </span>
-                      <strong className="ledger-stat-value tnum">
-                        {live ? (data?.settledSessions?.length ?? 0) : demoDone.length}
-                      </strong>
+                  <div className="ledger-stat counter-stat" data-tone="calm">
+                    <div className="staff-kpi-row">
+                      <KpiIcon name="check" tone="orange" />
+                      <div className="staff-kpi-body">
+                        <span className="ledger-stat-label">Ready</span>
+                        <strong className="ledger-stat-value tnum">
+                          {visible.filter((row) => row.state.toLowerCase() === 'ready').length}
+                        </strong>
+                      </div>
                     </div>
+                    <KpiWave tone="orange" variant="d" id="waiter-pos-ready" />
                   </div>
-                  <KpiWave tone="orange" variant="d" id="pos-wave-done" />
-                </div>
-              </section>
+                </section>
+              ) : (
+                <section aria-label="Counter at a glance" className="ledger-stats counter-stats">
+                  <div
+                    className="ledger-stat counter-stat"
+                    data-tone="accent"
+                    data-live={visible.length > 0 ? 'true' : undefined}
+                  >
+                    <div className="staff-kpi-row">
+                      <KpiIcon name="clock" tone="orange" />
+                      <div className="staff-kpi-body">
+                        <span className="ledger-stat-label">Awaiting payment</span>
+                        <strong className="ledger-stat-value tnum">{visible.length}</strong>
+                      </div>
+                    </div>
+                    <KpiWave tone="orange" variant="a" id="pos-wave-wait" />
+                  </div>
+                  <div className="ledger-stat ledger-stat--money counter-stat" data-tone="money">
+                    <div className="staff-kpi-row">
+                      <KpiIcon name="wallet" tone="forest" />
+                      <div className="staff-kpi-body">
+                        <span className="ledger-stat-label">To collect</span>
+                        <strong className="ledger-stat-value tnum">{inr(outstanding)}</strong>
+                      </div>
+                    </div>
+                    <KpiWave tone="green" variant="b" id="pos-wave-due" />
+                  </div>
+                  <div className="ledger-stat counter-stat" data-tone="ink">
+                    <div className="staff-kpi-row">
+                      <KpiIcon name="split" tone="pine" />
+                      <div className="staff-kpi-body">
+                        <span className="ledger-stat-label">Partly paid</span>
+                        <strong className="ledger-stat-value tnum">
+                          {visible.filter((row) => row.paid > 0).length}
+                        </strong>
+                      </div>
+                    </div>
+                    <KpiWave tone="green" variant="c" id="pos-wave-part" />
+                  </div>
+                  <div className="ledger-stat counter-stat" data-tone="calm">
+                    <div className="staff-kpi-row">
+                      <KpiIcon name="check" tone="orange" />
+                      <div className="staff-kpi-body">
+                        <span className="ledger-stat-label">
+                          {live ? 'Settled sittings' : 'Settled'}
+                        </span>
+                        <strong className="ledger-stat-value tnum">
+                          {live ? (data?.settledSessions?.length ?? 0) : demoDone.length}
+                        </strong>
+                      </div>
+                    </div>
+                    <KpiWave tone="orange" variant="d" id="pos-wave-done" />
+                  </div>
+                </section>
+              )}
             </>
           )}
 
@@ -943,6 +1097,15 @@ export function Cashier({
                           · {entry.itemCount} {entry.itemCount === 1 ? 'item' : 'items'}
                         </span>
                       </div>
+                      <p className="mt-1 truncate text-[11.5px] text-gink-64">
+                        {entry.lines
+                          .map((line) => {
+                            const item = data?.menuItems?.find((option) => option.id === line.itemId);
+                            const variant = item?.variants.find((option) => option.id === line.variantId);
+                            return `${line.qty} × ${item?.name ?? 'Item'}${variant ? ` · ${variant.name}` : ''}`;
+                          })
+                          .join(' · ')}
+                      </p>
                       {entry.errorMessage ? (
                         <p className="mt-0.5 text-[12.5px] text-[var(--p-due)]">{entry.errorMessage}</p>
                       ) : null}
@@ -976,14 +1139,17 @@ export function Cashier({
             </Panel>
           ) : null}
 
-          {!blocked && live && showNewOrder && (data?.menuItems?.length ?? 0) > 0 ? (
+          {!blocked && live && showNewOrder ? (
             <Panel title="New counter order" meta="Dine-in · Takeaway · Delivery" className="mb-5">
               <div className="flex flex-wrap gap-2">
                 {(['dine_in', 'takeaway', 'delivery'] as const).map((ch) => (
                   <button
                     key={ch}
                     type="button"
-                    onClick={() => setNewChannel(ch)}
+                    onClick={() => {
+                      if (newChannel !== ch) invalidateCounterDraftKey();
+                      setNewChannel(ch);
+                    }}
                     className={btn(newChannel === ch ? 'solid' : 'ghost', 'sm')}
                   >
                     {ch === 'dine_in' ? 'Dine-in' : ch === 'takeaway' ? 'Takeaway' : 'Delivery'}
@@ -996,8 +1162,12 @@ export function Cashier({
                     Table
                     <select
                       value={newTableId}
-                      onChange={(e) => setNewTableId(e.target.value)}
-                      className="mt-1 w-full rounded-[var(--p-r-control)] border border-hair bg-paper px-2.5 py-2 text-[13px] text-gink"
+                      disabled={(data?.tables?.length ?? 0) === 0}
+                      onChange={(e) => {
+                        invalidateCounterDraftKey();
+                        setNewTableId(e.target.value);
+                      }}
+                      className="mt-1 w-full rounded-[var(--p-r-control)] border border-hair bg-paper px-2.5 py-2 text-[13px] text-gink disabled:opacity-55"
                     >
                       {(data?.tables ?? []).map((t) => (
                         <option key={t.id} value={t.id}>
@@ -1005,6 +1175,11 @@ export function Cashier({
                         </option>
                       ))}
                     </select>
+                    {(data?.tables?.length ?? 0) === 0 ? (
+                      <span className="mt-1 block text-[11.5px] text-[var(--p-due)]">
+                        No active tables. Choose Takeaway or Delivery, or add a table in settings.
+                      </span>
+                    ) : null}
                   </label>
                 ) : (
                   <>
@@ -1012,7 +1187,10 @@ export function Cashier({
                       Customer name (optional)
                       <input
                         value={newCustomerName}
-                        onChange={(e) => setNewCustomerName(e.target.value)}
+                        onChange={(e) => {
+                          invalidateCounterDraftKey();
+                          setNewCustomerName(e.target.value);
+                        }}
                         className="mt-1 w-full rounded-[var(--p-r-control)] border border-hair bg-paper px-2.5 py-2 text-[13px] text-gink"
                         placeholder="Guest name"
                       />
@@ -1021,7 +1199,10 @@ export function Cashier({
                       Phone (optional)
                       <input
                         value={newCustomerPhone}
-                        onChange={(e) => setNewCustomerPhone(e.target.value)}
+                        onChange={(e) => {
+                          invalidateCounterDraftKey();
+                          setNewCustomerPhone(e.target.value);
+                        }}
                         className="mt-1 w-full rounded-[var(--p-r-control)] border border-hair bg-paper px-2.5 py-2 text-[13px] text-gink"
                         placeholder="10-digit mobile"
                       />
@@ -1032,61 +1213,147 @@ export function Cashier({
                   Kitchen / counter note (optional)
                   <input
                     value={newNote}
-                    onChange={(e) => setNewNote(e.target.value)}
+                    onChange={(e) => {
+                      invalidateCounterDraftKey();
+                      setNewNote(e.target.value);
+                    }}
                     className="mt-1 w-full rounded-[var(--p-r-control)] border border-hair bg-paper px-2.5 py-2 text-[13px] text-gink"
                     placeholder="Extra spicy, pack separate…"
                   />
                 </label>
               </div>
-              <div className="mt-3 flex flex-wrap gap-1.5">
-                {(data?.menuItems ?? []).slice(0, 24).map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() =>
-                      setNewLines((prev) => {
-                        const existing = prev.find((l) => l.itemId === item.id && !l.variantId);
-                        if (existing) {
-                          return prev.map((l) =>
-                            l.itemId === item.id && !l.variantId ? { ...l, qty: l.qty + 1 } : l,
-                          );
-                        }
-                        return [...prev, { itemId: item.id, qty: 1 }];
-                      })
-                    }
-                    className="rounded-full border border-hair bg-paper px-3 py-1 text-[12.5px] text-gink hover:border-hair-strong"
-                  >
-                    + {item.name} ({inr(paiseToRupees(item.pricePaise))})
-                  </button>
-                ))}
+              <div className="mt-4">
+                <label className="block text-[12.5px] text-gink-64">
+                  Find a dish
+                  <input
+                    type="search"
+                    aria-label="Search menu items"
+                    value={menuSearch}
+                    onChange={(event) => setMenuSearch(event.target.value)}
+                    placeholder="Search all available dishes"
+                    className="mt-1 w-full rounded-[var(--p-r-control)] border border-hair bg-paper px-2.5 py-2 text-[13px] text-gink"
+                  />
+                </label>
+                <p className="mt-1 text-[11.5px] text-gink-46">
+                  Choose a portion where options are listed. The server calculates the final bill and outlet charges.
+                </p>
               </div>
-              {newLines.length > 0 ? (
-                <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-hair pt-3">
-                  <div className="flex flex-wrap gap-2 text-[12.5px] text-gink">
-                    {newLines.map((line) => {
-                      const item = data?.menuItems?.find((m) => m.id === line.itemId);
-                      return (
-                        <span key={line.itemId} className="inline-flex items-center gap-1.5 rounded bg-paper-deep px-2 py-1">
-                          {line.qty} × {item?.name ?? 'Item'}
+              {matchingMenuItems.length > 0 ? (
+                <ul aria-label="Available menu items" className="mt-3 grid list-none gap-2 p-0 sm:grid-cols-2">
+                  {matchingMenuItems.map((item) => (
+                    <li key={item.id} className="flex min-w-0 flex-col justify-between gap-2 rounded-[var(--p-r-control)] border border-hair bg-paper p-3">
+                      <div className="flex items-baseline justify-between gap-2">
+                        <strong className="min-w-0 text-[13px] text-gink">{item.name}</strong>
+                        <span className="shrink-0 text-[11.5px] text-gink-46">
+                          {item.variants.length > 0 ? 'Choose a portion' : inr(paiseToRupees(item.pricePaise))}
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {item.variants.length > 0 ? (
+                          item.variants.map((variant) => (
+                            <button
+                              key={variant.id}
+                              type="button"
+                              aria-label={`Add ${item.name}, ${variant.name}`}
+                              onClick={() => addMenuLine(item.id, variant.id)}
+                              className="rounded-full border border-hair bg-paper-deep px-2.5 py-1 text-[11.5px] font-medium text-gink hover:border-hair-strong"
+                            >
+                              + {variant.name} · {inr(paiseToRupees(variant.pricePaise))}
+                            </button>
+                          ))
+                        ) : (
                           <button
                             type="button"
-                            className="text-gink-46 hover:text-gink"
-                            onClick={() => setNewLines((prev) => prev.filter((l) => l.itemId !== line.itemId))}
+                            aria-label={`Add ${item.name}`}
+                            onClick={() => addMenuLine(item.id)}
+                            className="rounded-full border border-hair bg-paper-deep px-2.5 py-1 text-[11.5px] font-medium text-gink hover:border-hair-strong"
                           >
-                            ×
+                            + Add · {inr(paiseToRupees(item.pricePaise))}
                           </button>
-                        </span>
+                        )}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <Empty>
+                  {menuSearch.trim()
+                    ? `No available dishes match “${menuSearch.trim()}”.`
+                    : 'No available menu items to add.'}
+                </Empty>
+              )}
+              {newLines.length > 0 ? (
+                <div className="mt-4 border-t border-hair pt-3">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <strong className="text-[12.5px] text-gink">Order items</strong>
+                    <span className="text-[12.5px] text-gink-64">
+                      Menu-price estimate <strong className="tnum text-gink">{inr(paiseToRupees(newOrderSubtotalPaise))}</strong>
+                    </span>
+                  </div>
+                  <ul aria-label="New order items" className="mt-2 flex list-none flex-col divide-y divide-hair p-0">
+                    {newLines.map((line) => {
+                      const item = data?.menuItems?.find((option) => option.id === line.itemId);
+                      const variant = item?.variants.find((option) => option.id === line.variantId);
+                      const name = `${item?.name ?? 'Item'}${variant ? ` · ${variant.name}` : ''}`;
+                      const unitPricePaise = variant?.pricePaise ?? item?.pricePaise ?? 0;
+                      const identity = counterLineKey(line.itemId, line.variantId);
+                      return (
+                        <li key={identity} className="flex flex-wrap items-center justify-between gap-3 py-2">
+                          <div className="min-w-0 flex-1">
+                            <strong className="block truncate text-[12.5px] text-gink">
+                              {line.qty} × {name}
+                            </strong>
+                            <span className="text-[11.5px] text-gink-46">
+                              {inr(paiseToRupees(unitPricePaise))} each · {inr(paiseToRupees(unitPricePaise * line.qty))}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              aria-label={`Remove one ${name}`}
+                              onClick={() => updateMenuLineQuantity(line.itemId, line.variantId, line.qty - 1)}
+                              className="size-8 rounded-full border border-hair text-[15px] leading-none text-gink hover:border-hair-strong"
+                            >
+                              −
+                            </button>
+                            <span className="min-w-4 text-center text-[12.5px] tabular-nums text-gink">{line.qty}</span>
+                            <button
+                              type="button"
+                              aria-label={`Add one ${name}`}
+                              disabled={line.qty >= 99}
+                              onClick={() => updateMenuLineQuantity(line.itemId, line.variantId, line.qty + 1)}
+                              className="size-8 rounded-full border border-hair text-[15px] leading-none text-gink hover:border-hair-strong disabled:opacity-45"
+                            >
+                              +
+                            </button>
+                            <button
+                              type="button"
+                              aria-label={`Remove ${name} from order`}
+                              onClick={() => updateMenuLineQuantity(line.itemId, line.variantId, 0)}
+                              className="px-1 text-[11.5px] text-gink-46 underline underline-offset-2 hover:text-gink"
+                            >
+                              Remove
+                            </button>
+                          </div>
+                        </li>
                       );
                     })}
+                  </ul>
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-hair pt-3">
+                    <button
+                      type="button"
+                      className={btn('primary', 'sm')}
+                      disabled={creatingOrder || (newChannel === 'dine_in' && !newTableId)}
+                      onClick={submitCounterOrder}
+                    >
+                      {creatingOrder ? 'Creating…' : 'Create counter order'}
+                    </button>
+                    {newChannel === 'dine_in' && !newTableId ? (
+                      <span role="status" className="text-[11.5px] text-[var(--p-due)]">
+                        Add an active table in settings or choose Takeaway / Delivery.
+                      </span>
+                    ) : null}
                   </div>
-                  <button
-                    type="button"
-                    className={btn('primary', 'sm')}
-                    disabled={creatingOrder}
-                    onClick={submitCounterOrder}
-                  >
-                    {creatingOrder ? 'Creating…' : 'Create counter order'}
-                  </button>
                 </div>
               ) : null}
             </Panel>
@@ -1097,12 +1364,44 @@ export function Cashier({
               {/* -------------------------------------------------------- queue */}
               <section aria-labelledby="counter-queue">
                 <SectionHead
-                  title={<span id="counter-queue">Awaiting payment</span>}
-                  meta={visible.length ? `${visible.length} open` : 'clear'}
+                  title={<span id="counter-queue">{isWaiter ? 'Active tickets' : 'Awaiting payment'}</span>}
+                  meta={
+                    visible.length
+                      ? normalizedQueueSearch
+                        ? `${filteredVisible.length} of ${visible.length} shown`
+                        : `${visible.length} open`
+                      : 'clear'
+                  }
                 />
-                {visible.length ? (
+                <div className="mb-3 flex flex-wrap items-end gap-2">
+                  <label className="min-w-[180px] flex-1 text-[11.5px] text-gink-64">
+                    Find by order, table or dish
+                    <input
+                      type="search"
+                      aria-label="Search counter tickets"
+                      value={queueSearch}
+                      onChange={(event) => setQueueSearch(event.target.value)}
+                      placeholder="e.g. T3 or Biryani"
+                      className="mt-1 w-full rounded-[var(--p-r-control)] border border-hair bg-paper px-2.5 py-2 text-[12.5px] text-gink"
+                    />
+                  </label>
+                  {live ? (
+                    <button
+                      type="button"
+                      className={btn('ghost', 'sm')}
+                      disabled={isQueueRefreshPending}
+                      onClick={() => startQueueRefreshTransition(() => router.refresh())}
+                    >
+                      {isQueueRefreshPending ? 'Checking…' : 'Refresh queue'}
+                    </button>
+                  ) : null}
+                  <span className="pb-2 text-[10.5px] text-gink-46">
+                    {live ? 'Auto-updates every 20 seconds' : 'Preview queue · nothing saved'}
+                  </span>
+                </div>
+                {filteredVisible.length ? (
                   <ul className="m-0 flex list-none flex-col gap-2 p-0" data-counter-queue>
-                    {visible.map((item, index) => {
+                    {filteredVisible.map((item, index) => {
                       const selected = order?.key === item.key;
                       return (
                         <li
@@ -1115,10 +1414,15 @@ export function Cashier({
                             data-counter-ticket
                             data-selected={selected ? 'true' : 'false'}
                             aria-pressed={selected}
-                            aria-label={`Select ${item.code} at ${item.table}, ${inr(item.outstanding)} outstanding`}
+                            aria-label={
+                              isWaiter
+                                ? `Select ${item.code} at ${item.table}, ${item.state}`
+                                : `Select ${item.code} at ${item.table}, ${inr(item.outstanding)} outstanding`
+                            }
                             onClick={() => {
                               setSelectedKey(item.key);
                               setConfirmCancel(null);
+                              setUpiRefDraft(null);
                               setError('');
                             }}
                             className={[
@@ -1148,28 +1452,35 @@ export function Cashier({
                                 <Tag tone="neutral">{item.state}</Tag>
                                 {item.paid > 0 ? <Tag tone="due">Part paid</Tag> : null}
                               </span>
-                              <span className="shrink-0 text-[15px] leading-none font-semibold whitespace-nowrap text-gink tabular-nums">
-                                {/* Outstanding, not total: what the till actually
-                                    wants, at the size a cashier reads across a
-                                    counter. It was 13.5px next to a 13.5px code. */}
-                                {inr(item.outstanding)}
-                                {item.paid > 0 && (
-                                  <span className="ml-1 text-[11.5px] font-normal text-gink-46">
-                                    of {inr(item.total)}
-                                  </span>
-                                )}
-                              </span>
+                              {isWaiter ? (
+                                <span className="shrink-0 text-[11.5px] font-medium text-gink-64">View details →</span>
+                              ) : (
+                                <span className="shrink-0 text-[15px] leading-none font-semibold whitespace-nowrap text-gink tabular-nums">
+                                  {inr(item.outstanding)}
+                                  {item.paid > 0 && (
+                                    <span className="ml-1 text-[11.5px] font-normal text-gink-46">
+                                      of {inr(item.total)}
+                                    </span>
+                                  )}
+                                </span>
+                              )}
                             </span>
                           </button>
                         </li>
                       );
                     })}
                   </ul>
+                ) : visible.length > 0 ? (
+                  <Empty>
+                    No tickets match “{queueSearch.trim()}”. Clear the search to see the full queue.
+                  </Empty>
                 ) : (
                   <Empty>
-                    {live
-                      ? 'No orders are waiting for payment.'
-                      : 'No demo orders are waiting for payment.'}
+                    {isWaiter
+                      ? 'No active tickets are waiting for the floor team.'
+                      : live
+                        ? 'No orders are waiting for payment.'
+                        : 'No demo orders are waiting for payment.'}
                   </Empty>
                 )}
                 {/* The rehearsal reset belongs to the QUEUE, not to the empty
@@ -1177,7 +1488,7 @@ export function Cashier({
                     not only after the last one. Rendered only while the queue
                     still has rows, so it never competes with the copy in the
                     "Queue clear" panel (same action, one at a time). */}
-                {!live && visible.length > 0 && demoDone.length > 0 && (
+                {!live && filteredVisible.length > 0 && demoDone.length > 0 && (
                   <button
                     type="button"
                     className={`${btn('ghost')} mt-4`}
@@ -1217,7 +1528,34 @@ export function Cashier({
                     </Notice>
                   ) : null}
 
-                  <Card>
+                  {isWaiter ? (
+                    <Card>
+                      <div className="counter-bill-head">
+                        <div className="flex flex-wrap items-start justify-between gap-4">
+                          <div className="min-w-0">
+                            <p className="text-[11.5px] font-medium tracking-[0.03em] text-gink-46">
+                              Active ticket · {order.at}
+                            </p>
+                            <h2 id="cashier-order-title" className="counter-bill-amount">
+                              Order {order.code}
+                            </h2>
+                            <p className="counter-bill-caption">
+                              {order.table} · {order.channel === 'dine_in' ? 'Dine-in' : order.channel === 'delivery' ? 'Delivery' : 'Takeaway'}
+                            </p>
+                          </div>
+                          <Tag tone="neutral">{order.state}</Tag>
+                        </div>
+                      </div>
+                      <div className="px-5 py-4">
+                        <h3 className="text-[12.5px] font-semibold text-gink">Items for this ticket</h3>
+                        <p className="mt-2 text-[13px] leading-[1.55] text-gink-64">{order.items}</p>
+                        <Notice tone="plain" className="mt-4 mb-0" label="Waiter view">
+                          Payment totals and settlement controls are only shown to cashiers and managers. Ask a cashier or manager to confirm when this guest is ready to pay.
+                        </Notice>
+                      </div>
+                    </Card>
+                  ) : (
+                    <Card>
                     {/* the amount is the one large thing on this screen */}
                     <div className="counter-bill-head">
                       <div className="flex flex-wrap items-start justify-between gap-4">
@@ -1274,12 +1612,36 @@ export function Cashier({
                     </div>
 
                     <div className="px-5 py-4">
+                      {order.pendingOnline ? (
+                        <Notice tone="due" className="mb-3" label="Online payment is in progress">
+                          Do not collect at the counter while the guest&rsquo;s online attempt is unresolved. The payment button is paused to prevent double collection.
+                        </Notice>
+                      ) : null}
                       {order.paid > 0 && (
                         <p className="mb-3 text-[12.5px] leading-[1.5] text-gink-64">
                           {inr(order.paid)} already recorded on this order, against a bill of{' '}
                           {inr(order.total)}. Take the remaining {inr(order.outstanding)}.
                         </p>
                       )}
+                      {(order.recordedPayments?.length ?? 0) > 0 ? (
+                        <div className="mb-4 rounded-[var(--p-r-control)] border border-hair bg-paper-deep p-3">
+                          <p className="text-[11.5px] font-semibold text-gink">Payments already recorded</p>
+                          <ul aria-label="Recorded payments" className="mt-1.5 flex list-none flex-col gap-1 p-0">
+                            {(order.recordedPayments ?? []).map((payment) => (
+                              <li key={payment.id} className="flex items-baseline justify-between gap-3 text-[11.5px]">
+                                <span className="min-w-0 text-gink-64">
+                                  {payment.method.toUpperCase()}
+                                  {payment.splitLabel ? ` · ${payment.splitLabel}` : ''}
+                                  {' · '}{payment.recordedAt}
+                                </span>
+                                <strong className="shrink-0 tabular-nums text-gink">
+                                  {inr(paiseToRupees(payment.amountPaise))}
+                                </strong>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      ) : null}
 
                       <ul className="m-0 flex list-none flex-col gap-2 p-0">
                         <li className="flex items-baseline justify-between gap-4 text-[13px] text-gink-64">
@@ -1687,25 +2049,26 @@ export function Cashier({
 
                       {method === 'upi' && (
                         <div className="mt-5">
-                          <div className="mb-1.5 text-[12.5px] font-medium text-gink-64">
-                            UPI transaction reference
-                          </div>
+                          <label htmlFor="cashier-upi-ref" className="mb-1.5 block text-[12.5px] font-medium text-gink-64">
+                            UPI transaction reference (optional)
+                          </label>
                           <input
                             id="cashier-upi-ref"
                             type="text"
-                            value={upiRef}
-                            onChange={(e) => setUpiRef(e.target.value.trim())}
-                            placeholder="UPI TRN / transaction ID"
+                            aria-label="UPI transaction reference (optional)"
+                            value={currentUpiRef}
+                            onChange={(event) => setUpiRefDraft({ orderKey: order.key, value: event.target.value })}
+                            placeholder="UPI TRN, if available"
                             className="counter-field w-full"
                             autoComplete="off"
                             spellCheck={false}
                           />
                           <p className="mt-1 text-[11.5px] leading-[1.4] text-gink-46">
-                            Required when paying by UPI — used to match this settlement to the
-                            guest&rsquo;s app transaction.
+                            Leave blank if the guest&rsquo;s TRN is unavailable. The payment can still be recorded; a reference only helps with reconciliation.
                           </p>
                         </div>
-                      )}<p className="mt-3 text-[11.5px] leading-[1.5] text-gink-46">
+                      )}
+                      <p className="mt-3 text-[11.5px] leading-[1.5] text-gink-46">
                         This records a counter payment. Nothing is charged here &mdash; the guest
                         pays on the terminal or by scanning the shop&rsquo;s code, and this writes
                         down that it happened.
@@ -1730,7 +2093,7 @@ export function Cashier({
                         type="button"
                         data-counter-cta
                         className={`${btn('primary')} mt-4 w-full`}
-                        disabled={isPending || order.pendingOnline || Boolean(live && !order.orderId) || (method === 'upi' && !upiRef)}
+                        disabled={isPending || order.pendingOnline || Boolean(live && !order.orderId)}
                         aria-busy={isPending}
                         onClick={recordPayment}
                       >
@@ -1783,7 +2146,7 @@ export function Cashier({
                         <button
                           type="button"
                           className={`${btn('quiet', 'sm')} mt-1`}
-                          disabled={isPending || order.pendingOnline || Boolean(live && !order.orderId) || (method === 'upi' && !upiRef)}
+                          disabled={isPending || order.pendingOnline || Boolean(live && !order.orderId)}
                           onClick={cancelOrder}
                         >
                           Cancel this order
@@ -1810,16 +2173,39 @@ export function Cashier({
                         </>
                       )}
                     </div>
-                  </Card>
+                    </Card>
+                  )}
                 </section>
               ) : (
                 <section aria-live="polite" className="min-w-0">
-                  <Panel title="Queue clear" meta={live ? 'all settled' : 'preview'}>
+                  <Panel
+                    title={
+                      visible.length > 0
+                        ? 'No matching tickets'
+                        : isWaiter
+                          ? 'All caught up'
+                          : 'Queue clear'
+                    }
+                    meta={visible.length > 0 ? 'search' : live ? 'all settled' : 'preview'}
+                  >
                     <p className="m-0 text-[13px] leading-[1.55] text-gink-64">
-                      {live
-                        ? 'Every order from the last day has been settled.'
-                        : 'Every demo order in this preview has been settled.'}
+                      {visible.length > 0
+                        ? 'No open ticket matches this search. Clear the search field to restore the full queue.'
+                        : isWaiter
+                          ? 'There are no active tickets waiting for the floor team.'
+                          : live
+                            ? 'Every order from the last day has been settled.'
+                            : 'Every demo order in this preview has been settled.'}
                     </p>
+                    {visible.length > 0 ? (
+                      <button
+                        type="button"
+                        className={`${btn('ghost', 'sm')} mt-3`}
+                        onClick={() => setQueueSearch('')}
+                      >
+                        Clear search
+                      </button>
+                    ) : null}
                     {message && (
                       <p role="status" className="mt-3 text-[12.5px] leading-[1.5] text-gink-64">
                         {message}

@@ -85,11 +85,10 @@ try {
   // Keep this exact count synchronized with the migration chain: a lower
   // bound would allow one or more missing files to be hidden by the current
   // count, and an added migration must deliberately update this assertion.
-  // 125 since 2026-11-28: the one-rupee Starter test price, the cancellation
-  // flow, the coupon-use release and the sign-in attempt refund joined the
-  // chain (the release guard in scripts/release/verify-release-readiness.mjs
-  // carries the same number).
-  const expectedRepositoryMigrations = 140;
+  // 141 migrations are expected, including the forward-only optional-UPI-
+  // reference settlement change. Keep this in sync with
+  // scripts/release/verify-release-readiness.mjs and the migration manifest.
+  const expectedRepositoryMigrations = 141;
   const requiredBoundaryMigrations = [
     '20261112000500_role_scoped_order_reads.sql',
     '20261112000600_cap_subscription_history_ceiling.sql',
@@ -107,6 +106,7 @@ try {
     '20261123000300_print_devices_and_einvoice_irp.sql',
     '20261123000400_operating_modes_kot_handoff.sql',
     '20261123000500_order_reliability_and_traceability.sql',
+    '20261209000100_optional_upi_reference.sql',
   ];
   const missingBoundaryMigrations = requiredBoundaryMigrations.filter((file) => !migrationFiles.includes(file));
   if (migrationFiles.length !== expectedRepositoryMigrations || missingBoundaryMigrations.length > 0) {

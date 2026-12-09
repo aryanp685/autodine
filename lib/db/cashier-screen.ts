@@ -4,7 +4,7 @@
  */
 
 import { getStaffContextDetailed } from '@/lib/db/staff';
-import { clockTimeInZone } from './time';
+import { dateTimeInZone, clockTimeInZone } from './time';
 
 export { COUNTER_METHODS, SPLIT_METHODS, isCounterMethod, isSplitMethod } from '@/lib/payment-methods';
 export type { CounterMethod, SplitMethod } from '@/lib/payment-methods';
@@ -224,7 +224,7 @@ export async function getCashierScreenData(): Promise<CashierScreenData | null> 
       code: row.code,
       table: (row.table_id && labelByTable.get(row.table_id)) || channelLabel((row as { order_channel?: string }).order_channel),
       channel: ((row as { order_channel?: OrderChannel }).order_channel) ?? (row.table_id ? 'dine_in' : 'takeaway'),
-      at: clockTimeInZone(timezone, row.placed_at),
+      at: dateTimeInZone(timezone, row.placed_at),
       state: PREP_LABEL[row.prep_status] ?? row.prep_status,
       total: 0,
       paid: 0,
@@ -232,7 +232,7 @@ export async function getCashierScreenData(): Promise<CashierScreenData | null> 
       items: (itemsByOrder.get(row.id) ?? []).join(' · ') || 'No items recorded',
       pendingOnline: false,
     }));
-    return { restaurantName, role, queue, tables, menuItems, ...modeAProps };
+    return { restaurantName, restaurantId, role, queue, tables, menuItems, ...modeAProps };
   }
 
   type FinanceOrderRow = {
@@ -547,8 +547,9 @@ export async function getCashierScreenData(): Promise<CashierScreenData | null> 
       : Promise.resolve({ data: [], error: null }),
     supabase
       .from('payments')
-      .select('id, order_id, amount_paise, status, method, created_at')
-      .in('order_id', orderIds),
+      .select('id, order_id, amount_paise, status, method, split_label, created_at')
+      .in('order_id', orderIds)
+      .order('created_at', { ascending: true }),
   ]);
 
   if (itemsResult.error) {
@@ -577,7 +578,7 @@ export async function getCashierScreenData(): Promise<CashierScreenData | null> 
       id: p.id,
       method: p.method,
       amountPaise: p.amount_paise,
-      splitLabel: null,
+      splitLabel: p.split_label ?? null,
       status: p.status,
       recordedAt: clockTimeInZone(timezone, p.created_at),
     });
@@ -612,7 +613,7 @@ export async function getCashierScreenData(): Promise<CashierScreenData | null> 
       code: row.code,
       table: sessionLabel || (row.table_id && labelByTable.get(row.table_id)) || channelLabel(row.order_channel),
       channel: row.order_channel ?? (row.table_id ? 'dine_in' : 'takeaway'),
-      at: clockTimeInZone(timezone, row.placed_at),
+      at: dateTimeInZone(timezone, row.placed_at),
       state: PREP_LABEL[row.prep_status] ?? row.prep_status,
       total: paiseToRupees(row.total_paise),
       paid: paiseToRupees(paidPaise),
