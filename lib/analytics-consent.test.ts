@@ -32,16 +32,36 @@ function fakeStorage(): { store: Map<string, string>; storage: Storage } {
 }
 
 function fakeWindow(): Window {
+  // A minimal Document: createElement, head.appendChild, and the querySelector
+  // that `gtagLoaded` uses to tell whether the tag is really in the page.
   const appended: HTMLScriptElement[] = [];
-  const win = {
-    document: {
-      createElement: vi.fn(() => ({ src: '', async: false }) as unknown as HTMLScriptElement),
-      head: { appendChild: vi.fn((node: HTMLScriptElement) => void appended.push(node)) },
+  const isTag = (node: unknown) =>
+    Boolean((node as { attrs?: Record<string, string> } | null)?.attrs?.['data-autodine-ga4']);
+  const document = {
+    createElement: vi.fn(() => {
+      const attrs: Record<string, string> = {};
+      return {
+        src: '',
+        async: false,
+        attrs,
+        setAttribute: (name: string, value: string) => {
+          attrs[name] = value;
+        },
+      } as unknown as HTMLScriptElement;
+    }),
+    head: {
+      appendChild: vi.fn((node: HTMLScriptElement) => {
+        appended.push(node);
+      }),
     },
-    dataLayer: [] as unknown[],
-    gtag: undefined,
+    querySelector: vi.fn((selector: string) =>
+      selector === 'script[data-autodine-ga4]' && appended.some(isTag) ? appended.find(isTag) : null,
+    ),
+    cookie: '',
+    location: { hostname: 'localhost' },
   };
-  Object.assign(win, { document: win.document });
+  const win = { document, dataLayer: [] as unknown[], gtag: undefined };
+  Object.assign(win, { document });
   return win as unknown as Window;
 }
 
@@ -128,7 +148,7 @@ describe('loadGoogleAnalytics', () => {
   it('is idempotent: a loaded gtag is never loaded twice', () => {
     const w = fakeWindow();
     loadGoogleAnalytics('G-ABC1234567', true, w);
-    expect(gtagLoaded(w)).toBe(true);
+    expect(gtagLoaded(w.document)).toBe(true);
     const head = (w.document as unknown as { head: { appendChild: ReturnType<typeof vi.fn> } }).head;
     loadGoogleAnalytics('G-ABC1234567', true, w);
     expect(head.appendChild).toHaveBeenCalledTimes(1);
@@ -175,5 +195,42 @@ describe('clearAnalyticsCookies', () => {
     expect(names).not.toContain('_ga');
     expect(names).not.toContain('_gid');
     expect(names).toContain('autodine.consent');
+  });
+});
+
+describe('the queue can never silently swallow a call', () => {
+  /**
+   * The bug this pins: `gtagLoaded` used to answer "already loaded" as soon as
+   * `window.gtag` existed -- which our own queue stub does. Combined with a
+   * caller that re-runs on every consent change, the second call returned
+   * before re-sending `config`, so the tag was configured with nothing to
+   * report and every later event went into a queue nobody was draining.
+   */
+  it('installs the tag when only a queue stub is present', () => {
+    const w = fakeWindow();
+    // A page that already has a stub, as one that granted and then re-rendered.
+    (w as unknown as { gtag: unknown }).gtag = () => {};
+    expect(gtagLoaded(w.document)).toBe(false);
+
+    loadGoogleAnalytics('G-ABC1234567', true, w);
+    expect(gtagLoaded(w.document)).toBe(true);
+  });
+
+  it('sends config again on a second load, because a re-render must not lose it', () => {
+    const w = fakeWindow();
+    loadGoogleAnalytics('G-ABC1234567', true, w);
+    loadGoogleAnalytics('G-ABC1234567', true, w);
+    const layer = (w as unknown as { dataLayer: unknown[][] }).dataLayer;
+    const configs = layer.filter((call) => call[0] === 'config');
+    expect(configs.length, 'config must be re-sent so a stale queue is refreshed').toBe(2);
+    const scripts = layer.length;
+    expect(scripts).toBeGreaterThan(0);
+  });
+
+  it('queues rather than discards when nothing has drained the layer yet', () => {
+    const w = fakeWindow();
+    loadGoogleAnalytics('G-ABC1234567', true, w);
+    const layer = (w as unknown as { dataLayer: unknown[][] }).dataLayer;
+    expect(layer.map((c) => c[0])).toEqual(['js', 'consent', 'consent', 'config']);
   });
 });

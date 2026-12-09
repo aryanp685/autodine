@@ -113,35 +113,64 @@ type GtagWindow = Window & {
   gtag?: (...args: unknown[]) => void;
 };
 
-/** True when a gtag.js queue is present (loaded by us or, in theory, something else). */
-export function gtagLoaded(w: Window = window): boolean {
-  return typeof (w as GtagWindow).gtag === 'function' && Array.isArray((w as GtagWindow).dataLayer);
+/**
+ * Install the gtag queue, once, without ever discarding a call.
+ *
+ * gtag.js drains `dataLayer` when it loads. Our job is only to queue; the real
+ * script replaces nothing and reads the array as it is.
+ *
+ * This used to install a stub that pushed into dataLayer *only while the sink
+ * was installed*, and was then left in place afterwards. The sink is uninstalled
+ * whenever consent state re-runs, so the page ended up holding a `gtag` function
+ * that silently threw every call away -- including the page_view sent at the
+ * moment of granting. Everything looked configured and nothing was ever sent.
+ * A queue that is always present cannot have that failure.
+ */
+function ensureQueue(win: GtagWindow): void {
+  win.dataLayer = win.dataLayer || [];
+  if (typeof win.gtag === 'function') return;
+  win.gtag = function gtag(...args: unknown[]) {
+    win.dataLayer!.push(args);
+  };
+}
+
+/**
+ * True when the gtag.js *script element* is already in the page.
+ *
+ * This deliberately does not ask whether `window.gtag` exists. We install a
+ * queue stub ourselves, so `window.gtag` is a function from the moment we
+ * document.write our own queue -- asking that question answered "already
+ * loaded" before the script had ever been requested, and the second call
+ * returned early leaving the page with a queue and no gtag.js.
+ */
+export function gtagLoaded(doc: Document = document): boolean {
+  return Boolean(doc.querySelector('script[data-autodine-ga4]'));
 }
 
 /** Inject gtag.js with denied defaults, then set the granted signals. Idempotent. */
 export function loadGoogleAnalytics(measurement: string, analytics: boolean, w: Window = window): void {
-  if (gtagLoaded(w)) return;
   const win = w as GtagWindow;
-  const script = w.document.createElement('script');
-  script.async = true;
-  script.src = `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(measurement)}`;
-  w.document.head.appendChild(script);
+  ensureQueue(win);
 
-  win.dataLayer = win.dataLayer || [];
-  // The exact stub gtag.js documents; calls made before the real script
-  // arrives are queued in dataLayer and replayed by it.
-  win.gtag = function gtag(...args: unknown[]) {
-    win.dataLayer!.push(args);
-  };
-  win.gtag('js', new Date());
-  win.gtag('consent', 'default', {
+  const already = gtagLoaded(w.document);
+  if (!already) {
+    const script = w.document.createElement('script');
+    script.async = true;
+    script.src = `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(measurement)}`;
+    // A handle for `gtagLoaded`, and a way to tell our tag from any other.
+    script.setAttribute('data-autodine-ga4', measurement);
+    w.document.head.appendChild(script);
+  }
+
+  win.gtag!('js', new Date());
+  win.gtag!('consent', 'default', {
     analytics_storage: 'denied',
     ad_storage: 'denied',
     ad_user_data: 'denied',
     ad_personalization: 'denied',
   });
-  win.gtag('consent', 'update', consentModeSignals(analytics));
-  win.gtag('config', measurement, { anonymize_ip: true, send_page_view: false });
+  win.gtag!('consent', 'update', consentModeSignals(analytics));
+  win.gtag!('config', measurement, { anonymize_ip: true, send_page_view: false });
 }
 
 /** Update Consent Mode signals for a changed choice. */
