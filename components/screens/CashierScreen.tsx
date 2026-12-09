@@ -1312,7 +1312,7 @@ export function Cashier({
                               type="button"
                               aria-label={`Remove one ${name}`}
                               onClick={() => updateMenuLineQuantity(line.itemId, line.variantId, line.qty - 1)}
-                              className="size-8 rounded-full border border-hair text-[16px] leading-none text-gink hover:border-hair-strong"
+                              className="size-8 rounded-full border border-hair text-[15px] leading-none text-gink hover:border-hair-strong"
                             >
                               −
                             </button>
@@ -1322,7 +1322,7 @@ export function Cashier({
                               aria-label={`Add one ${name}`}
                               disabled={line.qty >= 99}
                               onClick={() => updateMenuLineQuantity(line.itemId, line.variantId, line.qty + 1)}
-                              className="size-8 rounded-full border border-hair text-[16px] leading-none text-gink hover:border-hair-strong disabled:opacity-45"
+                              className="size-8 rounded-full border border-hair text-[15px] leading-none text-gink hover:border-hair-strong disabled:opacity-45"
                             >
                               +
                             </button>
