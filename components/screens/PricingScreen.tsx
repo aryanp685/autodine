@@ -13,7 +13,7 @@ const FAQS = [
   { q: 'Do I need special hardware?', a: 'Use a phone for guest ordering and a compatible browser on a laptop or tablet for staff. Table cards can be printed on ordinary paper. Receipt printing depends on your browser and printer setup.' },
   {
     q: 'Can one account run more than one outlet?',
-    a: `One subscription covers the account, not each outlet. During the trial an account can add up to five. Plan outlet limits are ${PLANS.map((plan) => `${plan.name}: ${outletLimitLabel(plan.outlets)}`).join(' · ')}.`,
+    a: `One subscription covers the account, not each outlet. During the trial an account can add up to four. Plan outlet limits are ${PLANS.map((plan) => `${plan.name}: ${outletLimitLabel(plan.outlets)}`).join(' · ')}.`,
   },
 ];
 
@@ -60,8 +60,8 @@ const CAPABILITY_COPY: Record<string, string> = {
 
 const FOCUS = {
   starter: ['A straightforward setup', 'For a single-room restaurant or café: one outlet, everything switched on.'],
-  professional: ['A busier service', 'For a full floor with a kitchen team, and up to five outlets on one subscription.'],
-  business: ['A larger operation', 'For teams running service across several rooms, with no outlet ceiling.'],
+  professional: ['A busier service', 'For a full floor with a kitchen team, and up to two outlets on one subscription.'],
+  business: ['A larger operation', 'For teams running service across several rooms, with up to four outlets on one subscription.'],
 };
 
 /** Public pricing is informational, not a checkout or an entitlement promise.

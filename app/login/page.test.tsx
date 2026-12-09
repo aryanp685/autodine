@@ -30,6 +30,8 @@ vi.mock('@/components/screens/LoginScreen', () => ({
 }));
 
 import LoginPage from './page';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { AuthShell } from '@/components/AuthShell';
 
 async function render(query: { error?: string; notice?: string; next?: string } = {}) {
   return LoginPage({ searchParams: Promise.resolve(query) });
@@ -48,6 +50,23 @@ describe('Login page', () => {
     await expect(render({ next: '/dashboard/orders' })).rejects.toThrow(
       'redirect:/dashboard/orders',
     );
+  });
+
+  it('honours a forced screen outside the dashboard, keeping its query', async () => {
+    mocks.user.value = { id: 'staff-1' };
+
+    await expect(render({ next: '/onboarding' })).rejects.toThrow('redirect:/onboarding');
+
+    mocks.redirect.mockReset();
+    await expect(render({ next: '/invoice/abc?print=1' })).rejects.toThrow(
+      'redirect:/invoice/abc?print=1',
+    );
+  });
+
+  it('refuses a destination that is a public page, so no form is re-entered', async () => {
+    mocks.user.value = { id: 'staff-1' };
+
+    await expect(render({ next: '/pricing' })).rejects.toThrow('redirect:/dashboard');
   });
 
   it('falls back to the dashboard when no destination was carried', async () => {
@@ -83,5 +102,37 @@ describe('Login page', () => {
 
     expect(await render()).toBeTruthy();
     expect(mocks.redirect).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * The tilted script tagline is decoration, but its two lines and the hand-drawn
+ * underline were once three separate boxes inside the rotated block. A rotated
+ * box's axis-aligned footprint swells past its own line, so the lines and the
+ * underline overlapped each other at phone width. One paragraph owns the whole
+ * callout now, which is what this pins.
+ */
+describe('sign-in shell tagline', () => {
+  it('keeps the two tilted lines and their underline in one paragraph', () => {
+    const html = renderToStaticMarkup(
+      <AuthShell
+        eyebrow="Welcome Back"
+        title="Sign in to your restaurant"
+        lede="Manage service from one place."
+        tagline={{ line1: 'Build a Smarter', line2: 'Restaurant Business' }}
+      >
+        <p>form</p>
+      </AuthShell>,
+    );
+
+    const callouts = html.match(/<p[^>]*class="auth-script[^"]*"[^>]*>[\s\S]*?<\/p>/g) ?? [];
+
+    expect(callouts).toHaveLength(2); // the phone banner and the desktop scene
+    for (const callout of callouts) {
+      expect(callout).toContain('Build a Smarter');
+      expect(callout).toContain('Restaurant Business');
+      expect(callout).toContain('<svg');
+      expect(callout).not.toContain('class="block"');
+    }
   });
 });

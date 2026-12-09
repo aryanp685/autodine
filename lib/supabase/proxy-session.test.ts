@@ -185,3 +185,124 @@ describe('two tabs, one session', () => {
     expect(result.location).toContain('/login');
   });
 });
+
+describe('every screen needs a session', () => {
+  beforeAll(() => {
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', base);
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY', 'sb_publishable_test');
+    vi.stubEnv('AUTODINE_MODE', 'live');
+    vi.resetModules();
+  });
+
+  it.each([
+    '/onboarding',
+    '/choose-plan',
+    '/signup/complete',
+    '/admin/renew-trial',
+    '/invoice/an-invoice',
+    '/dashboard/menus',
+    '/dashboard/display',
+    '/kitchen',
+    '/cashier',
+    '/kot/any',
+    '/bill/any',
+  ])('sends a signed-out visitor at %s to the login page, remembering the address', async (path) => {
+    reset(-5);
+    const jar: Jar = new Map();
+
+    const result = await send(path, jar);
+
+    expect(result.status).toBe(307);
+    expect(result.location).toContain('/login');
+    expect(result.location).toContain(encodeURIComponent(path));
+  });
+
+  it.each(['/pricing', '/terms', '/privacy', '/cookies', '/t/abc123/problem', '/receipt-share/abc123'])(
+    'leaves the public screen %s open',
+    async (path) => {
+      reset(-5);
+      const jar: Jar = new Map();
+
+      const result = await send(path, jar);
+
+      expect(result.status).toBe(200);
+      expect(result.location).toBeNull();
+    },
+  );
+
+  it('answers a visitor with no cookie without an auth round trip, so no alert is logged', async () => {
+    reset(-5);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    const result = await send('/onboarding', new Map());
+
+    expect(result.status).toBe(307);
+    expect(
+      warn.mock.calls.some(([line]) => String(line).includes('session_refresh_failed')),
+    ).toBe(false);
+    warn.mockRestore();
+  });
+
+  it('lets a signed-in owner open a screen that the old prefix list missed', async () => {
+    reset(3600);
+    const { sessionStorageKey } = await import('@/lib/supabase/session');
+    const jar: Jar = new Map([[sessionStorageKey(base), sessionCookie()]]);
+
+    const result = await send('/onboarding', jar);
+
+    expect(result.status).toBe(200);
+    expect(result.location).toBeNull();
+  });
+});
+
+describe('the landing page for a signed-in visitor', () => {
+  beforeAll(() => {
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', base);
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY', 'sb_publishable_test');
+    vi.stubEnv('AUTODINE_MODE', 'live');
+    vi.resetModules();
+  });
+
+  it('sends an owner who never signed out straight into the app', async () => {
+    reset(3600);
+    const { sessionStorageKey } = await import('@/lib/supabase/session');
+    const key = sessionStorageKey(base);
+    const stored = sessionCookie();
+    const jar: Jar = new Map([[key, stored]]);
+
+    const result = await send('/', jar);
+
+    expect(result.status).toBe(307);
+    expect(result.location).toContain('/dashboard');
+    // The visitor's own token is the one the hop carries: nothing was retired
+    // on the way, so the dashboard opens instead of asking to sign in.
+    expect(jar.get(key)).toBe(stored);
+  });
+
+  it('renders the sales pitch to a visitor with no session', async () => {
+    reset(3600);
+    const jar: Jar = new Map();
+
+    const result = await send('/', jar);
+
+    expect(result.status).toBe(200);
+    expect(result.location).toBeNull();
+  });
+
+  it('still lands on the app when the stored token has expired, carrying the rotated one', async () => {
+    reset(-5);
+    const { sessionStorageKey } = await import('@/lib/supabase/session');
+    const key = sessionStorageKey(base);
+    const expired = sessionCookie();
+    const jar: Jar = new Map([[key, expired]]);
+
+    const hop = await send('/', jar);
+
+    expect(hop.status).toBe(307);
+    expect(hop.location).toContain('/dashboard');
+    // The hop wrote the rotated token onto the jar, options included: the
+    // dashboard then accepts it instead of bouncing back to /login.
+    expect(jar.get(key)).not.toBe(expired);
+    expect((await send('/dashboard', jar)).status).toBe(200);
+  });
+});

@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { LoginScreen } from '@/components/screens/LoginScreen';
 import { safeLocalPath } from '@/lib/safe-next-path';
+import { isProtectedAppPath } from '@/lib/route-policy';
 import { createSupabaseServerClient, getValidStoredUser } from '@/lib/supabase/server';
 
 export const metadata: Metadata = { title: 'Sign in · AutoDine', robots: { index: false, follow: false } };
@@ -9,19 +10,17 @@ export const metadata: Metadata = { title: 'Sign in · AutoDine', robots: { inde
 const APP_DESTINATION = '/dashboard';
 
 /**
- * Where a signed-in visitor goes instead of the form: inside the staff app.
- * `next` is untrusted, so anything outside the app falls back to the
+ * Where a signed-in visitor goes instead of the form: the screen they asked
+ * for, as long as it is an application screen. `next` is untrusted, so a
+ * public page, another sign-in form or anywhere off site falls back to the
  * dashboard — which also means this page can never send the browser back to a
  * form, itself included, so no redirect loop is possible.
  */
 function signedInDestination(next: string | undefined): string {
   const target = safeLocalPath(next, APP_DESTINATION);
-  const inApp =
-    target === APP_DESTINATION ||
-    target.startsWith(`${APP_DESTINATION}/`) ||
-    target.startsWith(`${APP_DESTINATION}?`);
+  const pathname = target.split('?')[0];
 
-  return inApp ? target : APP_DESTINATION;
+  return isProtectedAppPath(pathname) ? target : APP_DESTINATION;
 }
 
 export default async function LoginPage({

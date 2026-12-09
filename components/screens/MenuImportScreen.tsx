@@ -103,12 +103,19 @@ export function MenuImportScreen({
   outlet,
   role,
   blocked,
+  planLocked = false,
   visionEnabled = false,
 }: {
   outlet?: OutletBar | null;
   /** owner/manager can write; anyone else can read this screen and not save. */
   role?: string;
   blocked?: 'signed-out' | 'no-membership';
+  /**
+   * The account's plan does not carry `import` (Starter). The form is not
+   * shown at all: a screen that invites work the server will refuse is the
+   * same lie as a price the database does not charge.
+   */
+  planLocked?: boolean;
   /** Does this deployment have a vision key for the optional photo path? */
   visionEnabled?: boolean;
 }) {
@@ -292,6 +299,27 @@ export function MenuImportScreen({
         setError('Something went wrong saving the menu. Try again — nothing was changed.');
       }
     });
+  }
+
+  if (planLocked) {
+    return (
+      <OwnerPage active="import" outlet={outlet}>
+        <OpsSurface>
+          <section className="mx-auto mt-6 max-w-xl" aria-label="Import a menu">
+            <Notice tone="accent" label="Professional and Business">
+              Reading a menu from a photo or a paste is not on the Starter plan. Your menu board, categories and
+              dishes are all yours to edit on Starter; to bring in a whole card at once, change plan under
+              Subscription.
+            </Notice>
+            <div className="mt-4">
+              <Link href="/dashboard/menus" className="import-back">
+                Back to the menu board
+              </Link>
+            </div>
+          </section>
+        </OpsSurface>
+      </OwnerPage>
+    );
   }
 
   return (

@@ -28,6 +28,7 @@ function team(over: Partial<TeamScreenData> = {}): TeamScreenData {
   return {
     role: 'owner',
     canManage: true,
+    canAddManagers: true,
     isOwner: true,
     members: [
       {
@@ -93,6 +94,15 @@ describe('Settings → People', () => {
     expect(html).toContain('value="manager"');
   });
 
+  it('does not offer a manager login on a plan without roles', () => {
+    // Starter carries no `roles` feature; the invite action refuses from the
+    // same list, so the option is not drawn and the panel says why.
+    const html = render(team({ canAddManagers: false }));
+    expect(html).not.toContain('value="manager"');
+    expect(html).toContain('value="cashier"');
+    expect(html).toMatch(/Manager logins are part of the Professional and Business plans/i);
+  });
+
   it('does not offer a role a manager cannot hand out', () => {
     // A manager may hire a cook or a cashier. Only the owner may create another
     // manager, and the database refuses the rest -- so the option is not drawn.
@@ -142,5 +152,18 @@ describe('Settings → People', () => {
   it('says a read failed instead of implying the team is empty', () => {
     const html = render(team({ members: [], invites: [], unavailable: 'The team list could not be read.' }));
     expect(html).toContain('The team list could not be read.');
+  });
+});
+
+describe('with no database (demo mode)', () => {
+  /* The rest of the settings page keeps its controls on screen, disabled,
+     with the reason beside them. The People panel does the same instead of
+     disappearing and leaving its section empty. */
+  it('shows the invite panel disabled, and says nothing is saved', () => {
+    const html = render(null);
+    expect(html).toContain('Invite someone');
+    expect(html).toContain('The database is not connected.');
+    expect(html).toContain('nothing here is saved');
+    expect(html).toMatch(/<select[^>]*disabled/);
   });
 });

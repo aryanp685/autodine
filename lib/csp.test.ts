@@ -62,25 +62,26 @@ describe('buildCsp', () => {
   });
 
   /**
-   * The bug this guards against: the policy allowed no Google host, so the
-   * browser refused gtag.js and every beacon without a visible error. The
-   * visitor could accept analytics, the measurement ID could be correct, and
-   * GA4 still reported "No data received from your website".
+   * The bug this guards against, twice over.
+   *
+   * First the policy allowed no Google host at all, so the browser refused
+   * gtag.js and every beacon without a visible error. Then the fix made the
+   * allowance conditional on the measurement ID being visible to the process
+   * building the header -- a different fact from whether the client bundle
+   * ships the tag, so the header could omit the host while the page loaded it
+   * anyway. The policy is not conditional any more, and this asserts that.
    */
-  it('allows the Google tag only in a build that ships one', () => {
-    const withGa = buildCsp({ nonce: 'n', gaMeasurementId: 'G-FEFHYC684E' });
-    expect(withGa).toMatch(/script-src[^;]*https:\/\/www\.googletagmanager\.com/);
-    expect(withGa).toMatch(/connect-src[^;]*google-analytics\.com/);
-    expect(withGa).toMatch(/connect-src[^;]*analytics\.google\.com/);
-    // The beacon can arrive as an image too (no-JS fallback).
-    expect(withGa).toMatch(/img-src[^;]*google-analytics\.com/);
-
-    const withoutGa = buildCsp({ nonce: 'n', gaMeasurementId: '' });
-    expect(withoutGa).not.toContain('googletagmanager');
-    expect(withoutGa).not.toContain('google-analytics');
-
-    const unset = buildCsp({ nonce: 'n' });
-    expect(unset).not.toContain('googletagmanager');
+  it('always allows the Google tag, whatever the environment', () => {
+    for (const gaMeasurementId of [undefined, '', 'G-FEFHYC684E', '   ']) {
+      const policy = buildCsp({ nonce: 'n', gaMeasurementId });
+      expect(policy, `omitted the tag host for ${JSON.stringify(gaMeasurementId)}`).toMatch(
+        /script-src[^;]*https:\/\/www\.googletagmanager\.com/,
+      );
+      expect(policy).toMatch(/connect-src[^;]*google-analytics\.com/);
+      expect(policy).toMatch(/connect-src[^;]*analytics\.google\.com/);
+      // The beacon can arrive as an image too (no-JS fallback).
+      expect(policy).toMatch(/img-src[^;]*google-analytics\.com/);
+    }
   });
 
   it('keeps the Google allowance from widening anything else', () => {

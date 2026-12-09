@@ -105,7 +105,7 @@ export function outletEntitlementOf(
   };
 }
 
-/** "3 of 5 outlets", "Unlimited outlets", or '' when nothing is known. */
+/** "1 of 2 outlets", "3 of 4 outlets", or '' when nothing is known. */
 export function outletSummary(access: RestaurantAccess | null | undefined): string {
   if (!access?.outlets) return '';
   return entitlementSummary(outletEntitlementOf(access));

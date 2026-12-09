@@ -200,7 +200,10 @@ describe('pricing', () => {
     expect(section.match(/data-matrix-row/g)).toHaveLength(10);
     for (const plan of PLANS) expect(section).toContain(`data-matrix-plan="${plan.id}"`);
     expect(section).toContain('Outlets on one account');
-    expect(section).toContain('Unlimited');
+    // Every plan is bounded now (1 / 2 / 4), so the matrix states numbers and
+    // no plan can promise "Unlimited".
+    expect(section).not.toContain('Unlimited');
+    expect(section).toContain('4 outlets');
     expect(section).toContain('Not included');
     expect(section).not.toContain('Recommended');
     expect(section).toContain(`What the ${BILLING.trialDays} days look like`);

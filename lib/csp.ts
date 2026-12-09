@@ -37,9 +37,19 @@ export type CspInput = {
   /** NEXT_PUBLIC_SUPABASE_URL; empty in demo mode. */
   supabaseUrl?: string | null;
   /**
-   * NEXT_PUBLIC_GA4_MEASUREMENT_ID. Present means the build ships the Google
-   * tag, so the policy must let it load; absent means nothing should be
-   * allowed to phone home, and the policy stays shut.
+   * NEXT_PUBLIC_GA4_MEASUREMENT_ID, used only to decide whether the tag is
+   * expected at all.
+   *
+   * DEPRECATED as a gate. Gating the policy on this value made the header
+   * depend on *when* the variable became visible to the process serving the
+   * request, which is not the same moment as when the build shipped the tag.
+   * A middleware process that started before the variable existed sent a
+   * policy that refused gtag.js, while the client bundle -- which reads the
+   * same variable at request time -- happily tried to load it, and the
+   * deployment reported itself configured. Both facts were true and the
+   * result was still "no data received".
+   *
+   * The policy no longer branches on it. See buildCsp below.
    */
   gaMeasurementId?: string | null;
   /**
@@ -80,9 +90,8 @@ const GA_CONNECT_HOSTS = [
 ];
 const GA_IMG_HOSTS = ['https://*.google-analytics.com', 'https://*.googletagmanager.com'];
 
-export function buildCsp({ nonce, supabaseUrl, gaMeasurementId, dev = false }: CspInput): string {
+export function buildCsp({ nonce, supabaseUrl, dev = false }: CspInput): string {
   const supabase = httpsOrigin(supabaseUrl);
-  const googleAnalytics = Boolean(gaMeasurementId?.trim());
 
   const scriptSrc = ["'self'", `'nonce-${nonce}'`];
   // React's development build eval()s to reconstruct call stacks; without it
@@ -107,15 +116,25 @@ export function buildCsp({ nonce, supabaseUrl, gaMeasurementId, dev = false }: C
     connectSrc.push(supabase, supabase.replace('https://', 'wss://'));
   }
 
-  // Only a build that actually ships the tag gets the allowance. Without this
-  // the browser refused gtag.js and every beacon silently: the consent banner
-  // appeared, the visitor accepted, and nothing was ever measured -- the exact
-  // shape of a "No data received" property with a correct measurement ID.
-  if (googleAnalytics) {
-    scriptSrc.push(...GA_SCRIPT_HOSTS);
-    connectSrc.push(...GA_CONNECT_HOSTS);
-    imgSrc.push(...GA_IMG_HOSTS);
-  }
+  // Always allowed, deliberately.
+  //
+  // This used to be conditional on the measurement ID being visible to the
+  // process building the header. That is a different fact from whether the
+  // client bundle ships the tag: the browser reads the same NEXT_PUBLIC_
+  // variable at request time, so a process that started before the variable
+  // was set sent 'script-src 'self' 'nonce-...'' while the page still tried to
+  // load gtag.js. The tag was blocked, every beacon after it was blocked, and
+  // nothing in the deployment said so -- which is exactly the "No data
+  // received" report that sent us looking in the first place.
+  //
+  // Allowing these hosts unconditionally costs nothing when no measurement ID
+  // is configured: without gtag.js on the page, a policy entry that permits
+  // one host is not reachable. What it buys is that the header stops depending
+  // on variable-visibility timing, which is the kind of coupling that fails
+  // silently and only in production.
+  scriptSrc.push(...GA_SCRIPT_HOSTS);
+  connectSrc.push(...GA_CONNECT_HOSTS);
+  imgSrc.push(...GA_IMG_HOSTS);
 
   return [
     "default-src 'self'",

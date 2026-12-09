@@ -137,6 +137,13 @@ export function MenuEditorScreen({
   const readOnlyReason = live ? (data?.readOnlyReason ?? null) : null;
   const readOnly = readOnlyReason !== null;
   /*
+   * Menu import is a Professional/Business feature. In the demo board there
+   * is no account to ask, so the link stays (the page it leads to is inert);
+   * a real account shows it only when the database says the plan carries
+   * `import`, which is the same list the server action checks.
+   */
+  const canImport = live ? Boolean(data?.canImport) : true;
+  /*
    * The category the sample board shows: the one picked in the rail, or the one
    * the selected sample dish belongs to. Without the second half, opening a
    * dessert by link (or by pressing it in the table) left the panel editing
@@ -425,9 +432,11 @@ export function MenuEditorScreen({
           </p>
           <h1>{menuName}</h1>
           <div className="overview-actions">
-            <BtnLink href="/dashboard/menus/import" tone="accent" size="md">
-              Import a menu <span aria-hidden="true">→</span>
-            </BtnLink>
+            {canImport && (
+              <BtnLink href="/dashboard/menus/import" tone="accent" size="md">
+                Import a menu <span aria-hidden="true">→</span>
+              </BtnLink>
+            )}
             <Link href="/dashboard/menus/translate" className="staff-action-forest">
               Translate menu <span aria-hidden="true">→</span>
             </Link>

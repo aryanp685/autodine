@@ -33,7 +33,7 @@ export type PlanId = 'starter' | 'professional' | 'business';
  * still decides, because a hidden button is not a permission.
  *
  * `trial` carries the Professional set for TRIAL_DAYS: menu import, manager
- * roles and up to five outlets, but not the Business-only extras.
+ * roles and up to four outlets, but not the Business-only extras.
  */
 export type FeatureId =
   | 'menus'
@@ -87,9 +87,11 @@ export type Plan = {
   /** One line, in the voice of the restaurant, not the vendor. */
   fit: string;
   /**
-   * How many outlets one account may own on this plan. `null` is unlimited.
-   * Mirrors public.account_outlet_limit() in migration 20261110001000;
-   * lib/plans.test.ts parses that file so the two cannot drift.
+   * How many outlets one account may own on this plan. Every plan is
+   * bounded (1 / 2 / 4); `null` is kept in the type because the label
+   * helper still understands it. Mirrors public.account_outlet_limit()
+   * in migration 20261209000000; lib/plans.test.ts parses that file so
+   * the two cannot drift.
    */
   outlets: number | null;
   /** The plan we would recommend, and why it is marked. */
@@ -100,9 +102,7 @@ export const PLANS: Plan[] = [
   {
     id: 'starter',
     name: 'Starter',
-    // TEMPORARY live-payment test price. Revert to 999 with the same commit
-    // that restores public.plan_price_paise() in the database.
-    price: 1,
+    price: 999,
     fit: 'One room, one menu, one counter.',
     outlets: 1,
   },
@@ -111,7 +111,7 @@ export const PLANS: Plan[] = [
     name: 'Professional',
     price: 1999,
     fit: 'A full floor, a kitchen board and a manager.',
-    outlets: 5,
+    outlets: 2,
     recommended: true,
   },
   {
@@ -119,24 +119,22 @@ export const PLANS: Plan[] = [
     name: 'Business',
     price: 3699,
     fit: 'Several rooms, several screens, a team.',
-    outlets: null,
+    outlets: 4,
   },
 ];
 
 /**
  * Outlets per plan, keyed the way the database keys them.
  *
- * `null` is unlimited (Business). `trial` is the same number the product has
- * always used as its self-serve stop: adding an outlet is free and anonymous
- * until a plan is chosen, so an unbounded "add outlet" button is an unbounded
- * free trial. The trial matches Professional, outlets included; it is not a
- * licence to mint unlimited workspaces.
+ * Every plan is bounded now: Business carries 4, not "unlimited". `trial`
+ * matches Professional (the same feature set, the same allowance), so an
+ * unrecognised plan falls back to the smallest number rather than a big one.
  */
 export const PLAN_OUTLET_LIMITS: Record<PlanId | 'trial', number | null> = {
-  trial: 5,
+  trial: 4,
   starter: 1,
-  professional: 5,
-  business: null,
+  professional: 2,
+  business: 4,
 };
 
 /**
@@ -151,7 +149,7 @@ export function planOutletLimit(plan: string): number | null {
   return plan in table ? (table[plan] ?? null) : PLAN_OUTLET_LIMITS.starter;
 }
 
-/** "1 outlet" / "5 outlets" / "Unlimited outlets". Never says "null". */
+/** "1 outlet" / "2 outlets" / "4 outlets". Never says "null". */
 export function outletLimitLabel(limit: number | null): string {
   if (limit === null) return 'Unlimited outlets';
   return `${limit} ${limit === 1 ? 'outlet' : 'outlets'}`;

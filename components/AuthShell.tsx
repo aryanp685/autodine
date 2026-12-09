@@ -63,6 +63,9 @@ function ScriptCallout({ tagline, compact = false }: { tagline: AuthTagline; com
         compact ? 'max-w-[190px] sm:max-w-[230px]' : 'max-w-[230px] lg:max-w-[280px] xl:max-w-[330px]'
       }`}
     >
+      {/* One text block with its underline inside it: the whole callout tilts as
+          a single element, so no tilted box sits beside another and the only
+          glyph boxes are the lines of this one paragraph. */}
       <p
         className={`auth-script leading-[1.12] text-[var(--auth-script)] ${
           compact
@@ -70,29 +73,30 @@ function ScriptCallout({ tagline, compact = false }: { tagline: AuthTagline; com
             : 'text-[clamp(1.45rem,2.6vw,2.75rem)]'
         }`}
       >
-        <span className="block">{tagline.line1}</span>
-        <span className="block">{tagline.line2}</span>
+        {tagline.line1}
+        <br />
+        {tagline.line2}
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 260 22"
+          fill="none"
+          className={`mx-auto mt-1 block overflow-visible ${compact ? 'h-[11px] w-[76%]' : 'h-[14px] w-[74%] xl:h-[18px]'}`}
+        >
+          <path
+            d="M12 16.5C68 5.2 166 1.8 248 6.4"
+            stroke="var(--auth-accent)"
+            strokeWidth="4.4"
+            strokeLinecap="round"
+          />
+          <path
+            d="M16 17C76 6.8 172 3.4 246 7.4"
+            stroke="var(--auth-accent-bright)"
+            strokeWidth="1.6"
+            strokeLinecap="round"
+            opacity="0.7"
+          />
+        </svg>
       </p>
-      <svg
-        aria-hidden="true"
-        viewBox="0 0 260 22"
-        fill="none"
-        className={`mx-auto mt-1 overflow-visible ${compact ? 'h-[11px] w-[76%]' : 'h-[14px] w-[74%] xl:h-[18px]'}`}
-      >
-        <path
-          d="M12 16.5C68 5.2 166 1.8 248 6.4"
-          stroke="var(--auth-accent)"
-          strokeWidth="4.4"
-          strokeLinecap="round"
-        />
-        <path
-          d="M16 17C76 6.8 172 3.4 246 7.4"
-          stroke="var(--auth-accent-bright)"
-          strokeWidth="1.6"
-          strokeLinecap="round"
-          opacity="0.7"
-        />
-      </svg>
     </div>
   );
 }
