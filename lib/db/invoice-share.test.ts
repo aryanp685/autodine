@@ -8,6 +8,15 @@ import { getSharedInvoiceData } from './invoice-share';
 const TOKEN = 'A'.repeat(43);
 
 function payload(overrides: Record<string, unknown> = {}) {
+  const irn = 'b'.repeat(64);
+  const signedQrPayload = Buffer.from(JSON.stringify({
+    SellerGstin: '27ABCDE1234F1Z5',
+    BuyerGstin: '29ABCDE1234F1ZW',
+    DocNo: 'INV/26-27/000001',
+    DocTyp: 'INV',
+    TotInvVal: 10.5,
+    Irn: irn,
+  })).toString('base64');
   return {
     timezone: 'Asia/Kolkata',
     invoice: {
@@ -68,11 +77,11 @@ function payload(overrides: Record<string, unknown> = {}) {
       recipient_state_code: '29',
       recipient_address: null,
       recipient_email: null,
-      irn: 'b'.repeat(64),
+      irn,
       irp_status: 'generated',
       ack_no: '1234567890',
       ack_date: '2026-11-22T09:05:00.000Z',
-      signed_qr_payload: 'signed-qr-payload',
+      signed_qr_payload: signedQrPayload,
       irp_provider: 'live-provider',
       irp_generated_at: '2026-11-22T09:05:00.000Z',
       irp_cancelled_at: null,
@@ -107,7 +116,7 @@ describe('getSharedInvoiceData', () => {
       recipient: { name: 'Buyer Foods LLP', gstin: '29ABCDE1234F1ZW' },
     });
     expect(result?.ackDate).toContain('Nov');
-    expect(result?.signedQrPayload).toBe('signed-qr-payload');
+    expect(result?.signedQrPayload).toBe(payload().invoice.signed_qr_payload);
     expect(result?.signedQrSvg).toContain('<svg');
     expect(mocks.rpc).toHaveBeenCalledWith('read_shared_restaurant_invoice', {
       p_token_hash: expect.stringMatching(/^[0-9a-f]{64}$/),
@@ -135,6 +144,23 @@ describe('getSharedInvoiceData', () => {
   it('refuses generated state without valid IRN and signed QR proof', async () => {
     mocks.rpc.mockResolvedValue({
       data: payload({ irp_status: 'generated', irn: 'A'.repeat(64), signed_qr_payload: null }),
+      error: null,
+    });
+    expect(await getSharedInvoiceData(TOKEN)).toBeNull();
+  });
+
+  it('refuses a validly-shaped QR whose invoice binding does not match the shared snapshot', async () => {
+    const irn = 'b'.repeat(64);
+    const mismatched = Buffer.from(JSON.stringify({
+      SellerGstin: '27ABCDE1234F1Z5',
+      BuyerGstin: '29ABCDE1234F1ZW',
+      DocNo: 'INV/OTHER/000001',
+      DocTyp: 'INV',
+      TotInvVal: 10.5,
+      Irn: irn,
+    })).toString('base64');
+    mocks.rpc.mockResolvedValue({
+      data: payload({ signed_qr_payload: mismatched }),
       error: null,
     });
     expect(await getSharedInvoiceData(TOKEN)).toBeNull();

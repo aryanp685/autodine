@@ -79,9 +79,36 @@ describe('parseInvoice snapshot validation', () => {
     expect(parse({ irp_status: 'queued_for_review' }).irpStatus).toBe('unknown');
   });
 
-  it('requires a valid IRN and signed QR proof before trusting generated status', () => {
-    expect(parse({ irp_status: 'generated', irn: 'a'.repeat(64), signed_qr_payload: 'signed-payload' }).irpStatus).toBe('generated');
-    expect(parse({ irp_status: 'generated', irn: 'A'.repeat(64), signed_qr_payload: 'signed-payload' }).irpStatus).toBe('unknown');
-    expect(parse({ irp_status: 'generated', irn: 'a'.repeat(64), signed_qr_payload: '   ' }).irpStatus).toBe('unknown');
+  it('requires a structurally valid QR bound to the invoice before trusting generated status', () => {
+    const irn = 'a'.repeat(64);
+    const signedQrPayload = Buffer.from(JSON.stringify({
+      SellerGstin: '27AAAAA0000A1Z2',
+      BuyerGstin: null,
+      DocNo: 'INV/26-27/000001',
+      DocTyp: 'INV',
+      TotInvVal: 10,
+      Irn: irn,
+    })).toString('base64');
+    const valid = {
+      document_type: 'gst_tax_invoice',
+      irp_status: 'generated',
+      irn,
+      signed_qr_payload: signedQrPayload,
+      seller_snapshot: { name: 'Test Restaurant', address: '1 Test Road', gstin: '27AAAAA0000A1Z2' },
+    };
+    expect(parse(valid).irpStatus).toBe('generated');
+    expect(parse({ ...valid, irn: 'A'.repeat(64) }).irpStatus).toBe('unknown');
+    const malformed = parse({ ...valid, signed_qr_payload: 'signed-payload' });
+    expect(malformed.irpStatus).toBe('unknown');
+    expect(malformed.signedQrPayload).toBeNull();
+    const mismatched = parse({
+      ...valid,
+      signed_qr_payload: Buffer.from(JSON.stringify({
+        SellerGstin: '27AAAAA0000A1Z2', BuyerGstin: null,
+        DocNo: 'INV/26-27/000001', DocTyp: 'INV', TotInvVal: 11, Irn: irn,
+      })).toString('base64'),
+    });
+    expect(mismatched.irpStatus).toBe('unknown');
+    expect(mismatched.signedQrPayload).toBeNull();
   });
 });

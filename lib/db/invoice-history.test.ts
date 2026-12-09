@@ -118,10 +118,34 @@ describe('invoice history', () => {
     expect(result.ok && result.rows[0].channel).toBe('dine_in');
   });
 
-  it('does not mark a malformed generated IRN as ready in history', async () => {
-    setup({ invoiceOverrides: { irp_status: 'generated', irn: null, signed_qr_payload: null } });
+  it('only marks a generated IRN ready when its signed QR binds to the invoice snapshot', async () => {
+    const irn = 'a'.repeat(64);
+    const signedQrPayload = Buffer.from(JSON.stringify({
+      SellerGstin: '27AAAAA0000A1Z2', BuyerGstin: null,
+      DocNo: 'INV-1', DocTyp: 'INV', TotInvVal: 25, Irn: irn,
+    })).toString('base64');
+    setup({ invoiceOverrides: {
+      document_type: 'gst_tax_invoice',
+      irp_status: 'generated',
+      irn,
+      signed_qr_payload: signedQrPayload,
+      seller_snapshot: { name: 'Test Restaurant', order_channel: 'dine_in', gstin: '27AAAAA0000A1Z2' },
+    } });
     const result = await getInvoiceHistory();
-    expect(result.ok && result.rows[0].invoice?.irpStatus).toBe('unknown');
+    expect(result.ok && result.rows[0].invoice?.irpStatus).toBe('generated');
+
+    setup({ invoiceOverrides: {
+      document_type: 'gst_tax_invoice',
+      irp_status: 'generated',
+      irn,
+      signed_qr_payload: Buffer.from(JSON.stringify({
+        SellerGstin: '27AAAAA0000A1Z2', BuyerGstin: null,
+        DocNo: 'INV-OTHER', DocTyp: 'INV', TotInvVal: 25, Irn: irn,
+      })).toString('base64'),
+      seller_snapshot: { name: 'Test Restaurant', order_channel: 'dine_in', gstin: '27AAAAA0000A1Z2' },
+    } });
+    const mismatched = await getInvoiceHistory();
+    expect(mismatched.ok && mismatched.rows[0].invoice?.irpStatus).toBe('unknown');
   });
 
   it.each([

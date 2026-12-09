@@ -1,5 +1,6 @@
 import { CASHIER_ROLES, getStaffContextDetailed } from '@/lib/db/staff';
 import type { MemberRole } from '@/lib/db/database';
+import { validateSignedQrInvoiceBinding } from '@/lib/gst/irp/validate';
 import type { OrderChannel, OrderSession, RestaurantInvoice } from '@/lib/db/types';
 
 const PAGE_SIZE = 50;
@@ -20,6 +21,11 @@ type TotalsSnapshot = {
 
 type SellerSnapshot = {
   order_channel?: unknown;
+  gstin?: unknown;
+};
+
+type CustomerSnapshot = {
+  gstin?: unknown;
 };
 
 export type InvoiceHistoryRow = {
@@ -80,6 +86,8 @@ function toHistoryRow(
 ): InvoiceHistoryRow {
   const totals = (invoice?.totals_snapshot ?? {}) as TotalsSnapshot;
   const seller = (invoice?.seller_snapshot ?? {}) as SellerSnapshot;
+  const customer = (invoice?.customer_snapshot ?? {}) as CustomerSnapshot;
+  const totalPaise = positiveMoney(totals.total_paise);
   const snapshotLabel = typeof invoice?.table_label_snapshot === 'string' && invoice.table_label_snapshot.trim()
     ? invoice.table_label_snapshot.trim()
     : null;
@@ -94,8 +102,17 @@ function toHistoryRow(
   const recordedIrpStatus = invoice && IRP_STATUSES.includes(invoice.irp_status as (typeof IRP_STATUSES)[number])
     ? invoice.irp_status
     : 'unknown';
-  const irpStatus = invoice && recordedIrpStatus === 'generated' &&
-    (!/^[0-9a-f]{64}$/.test(invoice.irn ?? '') || !invoice.signed_qr_payload?.trim())
+  const irpProof = invoice && recordedIrpStatus === 'generated'
+    ? validateSignedQrInvoiceBinding(invoice.signed_qr_payload ?? '', {
+        irn: invoice.irn,
+        sellerGstin: seller.gstin,
+        buyerGstin: customer.gstin,
+        documentNumber: invoice.invoice_number,
+        documentType: invoice.document_type,
+        totalPaise: totals.total_paise,
+      })
+    : null;
+  const irpStatus = invoice && recordedIrpStatus === 'generated' && !irpProof?.ok
     ? 'unknown'
     : invoice ? recordedIrpStatus : null;
 
@@ -111,7 +128,7 @@ function toHistoryRow(
       number: invoice.invoice_number,
       status: status!,
       issuedAt: invoice.issued_at,
-      totalPaise: positiveMoney(totals.total_paise),
+      totalPaise,
       paymentStatus: totals.payment_status === 'paid' || totals.payment_status === 'unpaid'
         ? totals.payment_status
         : null,

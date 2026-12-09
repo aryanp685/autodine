@@ -1,4 +1,5 @@
 import { getStaffContextDetailed } from '@/lib/db/staff';
+import { validateSignedQrInvoiceBinding } from '@/lib/gst/irp/validate';
 import { qrSvg } from '@/lib/qr';
 import { publicAssetUrl } from '@/lib/storage/assets';
 import type { RestaurantInvoice, RestaurantInvoiceLine, RestaurantPaymentReceipt } from '@/lib/db/types';
@@ -281,6 +282,7 @@ export function parseInvoice(
   timezone: string,
 ): ReceiptData {
   const seller = object(row.seller_snapshot);
+  const customer = object(row.customer_snapshot);
   const totals = object(row.totals_snapshot);
   const payments = Array.isArray(row.payment_snapshot)
     ? row.payment_snapshot
@@ -302,11 +304,20 @@ export function parseInvoice(
   const recordedIrpStatus = IRP_STATUSES.includes(row.irp_status) ? row.irp_status : 'unknown';
   const irn = nullableText(row.irn);
   const signedQrPayload = nullableText(row.signed_qr_payload);
-  const irpStatus = recordedIrpStatus === 'generated' &&
-    (!irn || !/^[0-9a-f]{64}$/.test(irn) || !signedQrPayload)
+  const totalPaise = integer(totals.total_paise);
+  const irpProof = recordedIrpStatus === 'generated'
+    ? validateSignedQrInvoiceBinding(signedQrPayload ?? '', {
+        irn,
+        sellerGstin: seller.gstin,
+        buyerGstin: customer.gstin,
+        documentNumber: row.invoice_number,
+        documentType,
+        totalPaise,
+      })
+    : null;
+  const irpStatus = recordedIrpStatus === 'generated' && !irpProof?.ok
     ? 'unknown'
     : recordedIrpStatus;
-  const customer = object(row.customer_snapshot);
   const recipientGstin = nullableText(customer.gstin);
   const recipient = recipientGstin
     ? {
@@ -327,7 +338,7 @@ export function parseInvoice(
     irn,
     ackNo: nullableText(row.ack_no),
     ackDate: row.ack_date ? formatWhen(row.ack_date, timezone) : null,
-    signedQrPayload,
+    signedQrPayload: irpStatus === 'generated' ? signedQrPayload : null,
     irpProvider: nullableText(row.irp_provider),
     irpGeneratedAt: row.irp_generated_at ?? null,
     irpCancelledAt: row.irp_cancelled_at ? formatWhen(row.irp_cancelled_at, timezone) : null,
@@ -367,7 +378,7 @@ export function parseInvoice(
       taxablePaise: nullableInteger(totals.taxable_paise),
       taxPaise: integer(totals.tax_paise),
       otherChargesPaise: integer(totals.other_charges_paise),
-      totalPaise: integer(totals.total_paise),
+      totalPaise,
       paidPaise: integer(totals.amount_paid_paise),
       outstandingPaise: integer(totals.outstanding_paise),
       paymentStatus: totals.payment_status === 'paid' || totals.payment_status === 'unpaid'
@@ -456,7 +467,9 @@ export async function getInvoiceData(invoiceId: string): Promise<InvoiceResult> 
     (paymentReceipts ?? []) as unknown as RestaurantPaymentReceipt[],
     timezone,
   );
-  const signedQrSvg = parsed.signedQrPayload ? await qrSvg(parsed.signedQrPayload) : null;
+  const signedQrSvg = parsed.irpStatus === 'generated' && parsed.signedQrPayload
+    ? await qrSvg(parsed.signedQrPayload)
+    : null;
 
   return {
     ok: true,

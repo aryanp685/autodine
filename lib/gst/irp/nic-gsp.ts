@@ -9,6 +9,8 @@
  * - Aborts slow IRP calls at 8 seconds so POS checkout never hangs.
  */
 
+import { fingerprint } from './fingerprint';
+import { validateSignedQrInvoiceBinding } from './validate';
 import type {
   IrpAdapter,
   IrpCancelOutcome,
@@ -255,14 +257,46 @@ export class NicGspIrpAdapter implements IrpAdapter {
       const data = (body.Data && typeof body.Data === 'object' ? body.Data : body) as Record<string, unknown>;
       const irn = typeof data.Irn === 'string' ? data.Irn.toLowerCase() : '';
       const signedQrCode = typeof data.SignedQRCode === 'string' ? data.SignedQRCode : '';
+      const responseSha256 = fingerprint({
+        irn: data.Irn ?? null,
+        ackNo: data.AckNo ?? null,
+        ackDate: data.AckDt ?? null,
+        signedQrCode,
+        signedInvoice: typeof data.SignedInvoice === 'string' ? data.SignedInvoice : null,
+      });
 
-      if (!res.ok || body.Status === 0 || !/^[0-9a-f]{64}$/.test(irn) || !signedQrCode) {
+      if (!res.ok || body.Status === 0) {
         const errList = Array.isArray(body.ErrorDetails) ? body.ErrorDetails : [];
         const first = (errList[0] ?? {}) as Record<string, unknown>;
         return {
           ok: false,
           code: String(first.ErrorCode ?? `IRP-${res.status}`),
           message: String(first.ErrorMessage ?? body.ErrorMessage ?? 'IRP rejected the e-Invoice payload.'),
+        };
+      }
+      if (!/^[0-9a-f]{64}$/.test(irn) || !signedQrCode) {
+        return {
+          ok: false,
+          code: 'IRP-INVALID-ACK',
+          message: 'IRP returned a successful response without a valid IRN and signed QR payload.',
+          responseSha256,
+        };
+      }
+
+      const qrBinding = validateSignedQrInvoiceBinding(signedQrCode, {
+        irn,
+        sellerGstin: payload.seller.gstin,
+        buyerGstin: payload.buyer?.gstin ?? null,
+        documentNumber: payload.documentNumber,
+        documentType: payload.documentType,
+        totalPaise: payload.values.totalPaise,
+      });
+      if (!qrBinding.ok) {
+        return {
+          ok: false,
+          code: 'IRP-INVALID-ACK',
+          message: `IRP acknowledgement QR does not match the submitted invoice: ${qrBinding.reason}`,
+          responseSha256,
         };
       }
 

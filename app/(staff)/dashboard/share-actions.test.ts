@@ -92,10 +92,57 @@ describe('createInvoiceShareLinkAction', () => {
 
   it('refuses a generated GST status with missing IRN proof', async () => {
     mocks.invoice = { status: 'issued', document_type: 'gst_tax_invoice', irp_status: 'generated', irn: null, signed_qr_payload: null };
-    expect(await createInvoiceShareLinkAction(INVOICE_ID)).toEqual({
+    const result = await createInvoiceShareLinkAction(INVOICE_ID);
+    expect(result).toMatchObject({
       ok: false,
-      error: 'The generated IRN could not be verified. Ask an administrator to reconcile this invoice before sharing.',
+      error: expect.stringContaining('The invoice IRN is missing or malformed.'),
     });
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
+  it('allows generated GST sharing only when decoded QR identity and total match the invoice', async () => {
+    const irn = 'f'.repeat(64);
+    const qr = Buffer.from(JSON.stringify({
+      SellerGstin: '27AAAAA0000A1Z2',
+      BuyerGstin: null,
+      DocNo: 'INV/26-27/000042',
+      DocTyp: 'INV',
+      TotInvVal: 105,
+      Irn: irn,
+    })).toString('base64');
+    mocks.invoice = {
+      status: 'issued',
+      document_type: 'gst_tax_invoice',
+      irp_status: 'generated',
+      irn,
+      signed_qr_payload: qr,
+      invoice_number: 'INV/26-27/000042',
+      seller_snapshot: { gstin: '27AAAAA0000A1Z2' },
+      customer_snapshot: null,
+      totals_snapshot: { total_paise: 10500 },
+    };
+    expect((await createInvoiceShareLinkAction(INVOICE_ID)).ok).toBe(true);
+    expect(mocks.rpc).toHaveBeenCalledWith('create_restaurant_invoice_share_link', expect.any(Object));
+  });
+
+  it('refuses a structurally valid QR that is bound to a different invoice', async () => {
+    const irn = 'f'.repeat(64);
+    mocks.invoice = {
+      status: 'issued',
+      document_type: 'gst_tax_invoice',
+      irp_status: 'generated',
+      irn,
+      signed_qr_payload: Buffer.from(JSON.stringify({
+        SellerGstin: '27AAAAA0000A1Z2', BuyerGstin: null,
+        DocNo: 'INV/OTHER/000001', DocTyp: 'INV', TotInvVal: 105, Irn: irn,
+      })).toString('base64'),
+      invoice_number: 'INV/26-27/000042',
+      seller_snapshot: { gstin: '27AAAAA0000A1Z2' },
+      customer_snapshot: null,
+      totals_snapshot: { total_paise: 10500 },
+    };
+    const result = await createInvoiceShareLinkAction(INVOICE_ID);
+    expect(result).toMatchObject({ ok: false, error: expect.stringContaining('Signed QR document number does not match the invoice.') });
     expect(mocks.rpc).not.toHaveBeenCalled();
   });
 

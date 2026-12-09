@@ -106,6 +106,36 @@ describe.skipIf(!URL_VALUE)('GST two-mode (disposable PostgreSQL)', () => {
   afterAll(async () => { await db?.end(); });
   beforeEach(async () => { await db.query("select set_config('request.jwt.claim.sub','',false)"); });
 
+  it('keeps the QR binding helper private and limits invoice RPC grants to their intended roles', async () => {
+    const { rows } = await db.query(`
+      select
+        has_function_privilege('anon', 'public.restaurant_invoice_signed_qr_matches(text,text,text,jsonb,jsonb,jsonb)'::regprocedure, 'EXECUTE') as helper_anon,
+        has_function_privilege('authenticated', 'public.restaurant_invoice_signed_qr_matches(text,text,text,jsonb,jsonb,jsonb)'::regprocedure, 'EXECUTE') as helper_authenticated,
+        has_function_privilege('service_role', 'public.restaurant_invoice_signed_qr_matches(text,text,text,jsonb,jsonb,jsonb)'::regprocedure, 'EXECUTE') as helper_service,
+        has_function_privilege('authenticated', 'public.complete_restaurant_invoice_irp(uuid,text,text,text,text,timestamptz,text,text,text,text,text)'::regprocedure, 'EXECUTE') as complete_authenticated,
+        has_function_privilege('service_role', 'public.complete_restaurant_invoice_irp(uuid,text,text,text,text,timestamptz,text,text,text,text,text)'::regprocedure, 'EXECUTE') as complete_service,
+        has_function_privilege('anon', 'public.create_restaurant_invoice_share_link(uuid,text)'::regprocedure, 'EXECUTE') as share_anon,
+        has_function_privilege('authenticated', 'public.create_restaurant_invoice_share_link(uuid,text)'::regprocedure, 'EXECUTE') as share_authenticated,
+        has_function_privilege('anon', 'public.read_shared_restaurant_invoice(text)'::regprocedure, 'EXECUTE') as read_anon,
+        has_function_privilege('service_role', 'public.read_shared_restaurant_invoice(text)'::regprocedure, 'EXECUTE') as read_service,
+        has_function_privilege('authenticated', 'public.record_invoice_reprint(uuid,text)'::regprocedure, 'EXECUTE') as reprint_authenticated,
+        has_function_privilege('service_role', 'public.record_invoice_reprint(uuid,text)'::regprocedure, 'EXECUTE') as reprint_service
+    `);
+    expect(rows[0]).toEqual({
+      helper_anon: false,
+      helper_authenticated: false,
+      helper_service: false,
+      complete_authenticated: true,
+      complete_service: false,
+      share_anon: false,
+      share_authenticated: true,
+      read_anon: true,
+      read_service: false,
+      reprint_authenticated: true,
+      reprint_service: false,
+    });
+  }, 20000);
+
   it('off mode (default) issues the historical non-GST receipt unchanged', async () => {
     const user = randomUUID(); const slug = `${slugBase}-off-${randomUUID().slice(0,4)}`;
     const { item } = await makeRestaurant(slug, user);
@@ -549,9 +579,27 @@ describe.skipIf(!URL_VALUE)('GST two-mode (disposable PostgreSQL)', () => {
       const first = (await db.query("select record_restaurant_irp_request($1,'sandbox','v1','submitted','aa','bb') id", [invoiceId])).rows[0].id;
       const second = (await db.query("select record_restaurant_irp_request($1,'sandbox','v1','rejected','cc','dd','2150','Invalid GSTIN of recipient') id", [invoiceId])).rows[0].id;
       expect(first).not.toBe(second);
+
+      const concurrentClients: Client[] = [];
+      try {
+        for (let i = 0; i < 2; i += 1) {
+          const client = new Client({ connectionString: URL_VALUE });
+          concurrentClients.push(client);
+          await client.connect();
+          await client.query("select set_config('request.jwt.claim.sub',$1,false)", [owner]);
+        }
+        await Promise.all(concurrentClients.map((client, index) => client.query(
+          "select record_restaurant_irp_request($1,'sandbox','v1',$2) id",
+          [invoiceId, index === 0 ? 'submitted' : 'rejected'],
+        )));
+      } finally {
+        await Promise.all(concurrentClients.map((client) => client.end()));
+      }
+
       const attempts = (await db.query('select attempt_no, status from restaurant_irp_requests where invoice_id=$1 order by attempt_no', [invoiceId])).rows;
-      expect(attempts.map((a: { attempt_no: number }) => a.attempt_no)).toEqual([1, 2]);
-      expect(attempts.map((a: { status: string }) => a.status)).toEqual(['submitted', 'rejected']);
+      expect(attempts.map((a: { attempt_no: number }) => a.attempt_no)).toEqual([1, 2, 3, 4]);
+      expect(attempts.slice(0, 2).map((a: { status: string }) => a.status)).toEqual(['submitted', 'rejected']);
+      expect(new Set(attempts.slice(2).map((a: { status: string }) => a.status))).toEqual(new Set(['submitted', 'rejected']));
       await expect(db.query("select record_restaurant_irp_request($1,'sandbox','v1','bogus')", [invoiceId])).rejects.toMatchObject({ code: '23514' });
       // the audit row is append-only at the database privilege layer: even an
       // authenticated role cannot write it directly
@@ -638,9 +686,57 @@ describe.skipIf(!URL_VALUE)('GST two-mode (disposable PostgreSQL)', () => {
       await expect(db.query("select record_invoice_reprint($1,'80mm')", [invoiceId]))
         .rejects.toMatchObject({ code: 'P0001' });
 
+      const proofInvoice = (await db.query(
+        'select invoice_number, seller_snapshot, customer_snapshot, totals_snapshot from restaurant_invoices where id=$1',
+        [invoiceId],
+      )).rows[0];
+      const proofIrn = 'f'.repeat(64);
+      const qrFields = {
+        SellerGstin: proofInvoice.seller_snapshot.gstin,
+        BuyerGstin: proofInvoice.customer_snapshot?.gstin ?? null,
+        DocNo: proofInvoice.invoice_number,
+        DocTyp: 'INV',
+        TotInvVal: Number(proofInvoice.totals_snapshot.total_paise) / 100,
+        Irn: proofIrn,
+      };
+      const encodeQr = (fields: Record<string, unknown>) => Buffer.from(JSON.stringify(fields)).toString('base64');
+      const signedQrPayload = encodeQr(qrFields);
+      const sqlQrBinding = async (payload: string) => (await db.query(
+        `select public.restaurant_invoice_signed_qr_matches(
+          $1, $2, $3, $4::jsonb, $5::jsonb, $6::jsonb
+        ) matches`,
+        [
+          payload,
+          proofIrn,
+          proofInvoice.invoice_number,
+          JSON.stringify(proofInvoice.seller_snapshot),
+          JSON.stringify(proofInvoice.customer_snapshot),
+          JSON.stringify(proofInvoice.totals_snapshot),
+        ],
+      )).rows[0].matches;
+      expect(await sqlQrBinding(signedQrPayload)).toBe(true);
+      const badQrFields = [
+        { ...qrFields, SellerGstin: '27BBBBB1111B1Z9' },
+        { ...qrFields, BuyerGstin: '29BBBBB1111B1ZW' },
+        { ...qrFields, BuyerGstin: ` ${qrFields.BuyerGstin}` },
+        { ...qrFields, DocNo: 'INV/OTHER/000001' },
+        { ...qrFields, DocTyp: 'CRN' },
+        { ...qrFields, TotInvVal: qrFields.TotInvVal + 0.01 },
+        { ...qrFields, Irn: 'e'.repeat(64) },
+        { ...qrFields, BuyerGstin: { invalid: true } },
+      ];
+      for (const fields of badQrFields) expect(await sqlQrBinding(encodeQr(fields))).toBe(false);
+      expect(await sqlQrBinding('not-base64!!!')).toBe(false);
+
+      const mismatchedQr = encodeQr({ ...qrFields, DocNo: 'INV/OTHER/000001' });
+      await expect(db.query(`select complete_restaurant_invoice_irp(
+        $1, 'integration-provider', 'generated', $2, 'ACK-1', statement_timestamp(), $3
+      )`, [invoiceId, proofIrn, mismatchedQr])).rejects.toMatchObject({ code: '22023' });
+      expect((await db.query('select irp_status from restaurant_invoices where id=$1', [invoiceId])).rows[0].irp_status).toBe('pending');
+
       await db.query(`select complete_restaurant_invoice_irp(
-        $1, 'integration-provider', 'generated', $2, 'ACK-1', statement_timestamp(), 'signed-qr-payload'
-      )`, [invoiceId, 'f'.repeat(64)]);
+        $1, 'integration-provider', 'generated', $2, 'ACK-1', statement_timestamp(), $3
+      )`, [invoiceId, proofIrn, signedQrPayload]);
       const created = (await db.query('select * from create_restaurant_invoice_share_link($1,$2)', [invoiceId, hash])).rows[0];
       expect(created.share_link_id).toBeTruthy();
       const printed = (await db.query("select record_invoice_reprint($1,'80mm') result", [invoiceId])).rows[0].result;
@@ -651,7 +747,7 @@ describe.skipIf(!URL_VALUE)('GST two-mode (disposable PostgreSQL)', () => {
         irp_status: 'generated',
         irn: 'f'.repeat(64),
         ack_no: 'ACK-1',
-        signed_qr_payload: 'signed-qr-payload',
+        signed_qr_payload: signedQrPayload,
       });
 
       await db.query(`select cancel_restaurant_invoice_irp(

@@ -594,12 +594,24 @@ describe.skipIf(!URL_VALUE)('Billing Spec v2.0 (disposable PostgreSQL)', () => {
       ),
     ).rejects.toThrow(/sandbox/i);
 
-    // Live provider ('nic_gsp') persists IRN + Ack No + Signed QR Payload + audit row
+    // Live provider ('nic_gsp') persists IRN + Ack No + invoice-bound Signed QR + audit row
     const liveIrn = 'd'.repeat(64);
+    const proofInvoice = (await db.query(
+      'select invoice_number, seller_snapshot, customer_snapshot, totals_snapshot from restaurant_invoices where id=$1',
+      [invId],
+    )).rows[0];
+    const signedQrPayload = Buffer.from(JSON.stringify({
+      SellerGstin: proofInvoice.seller_snapshot.gstin,
+      BuyerGstin: proofInvoice.customer_snapshot?.gstin ?? null,
+      DocNo: proofInvoice.invoice_number,
+      DocTyp: 'INV',
+      TotInvVal: Number(proofInvoice.totals_snapshot.total_paise) / 100,
+      Irn: liveIrn,
+    })).toString('base64');
     const genRes = await asUser(cashierId, async () => {
       const r = await db.query(
-        `select complete_restaurant_invoice_irp($1, 'nic_gsp', 'generated', $2, '9988776655', now(), 'SIGNED-QR-JWT', 'reqsha', 'ressha') as res`,
-        [invId, liveIrn],
+        `select complete_restaurant_invoice_irp($1, 'nic_gsp', 'generated', $2, '9988776655', now(), $3, 'reqsha', 'ressha') as res`,
+        [invId, liveIrn, signedQrPayload],
       );
       return r.rows[0].res;
     });
@@ -616,7 +628,7 @@ describe.skipIf(!URL_VALUE)('Billing Spec v2.0 (disposable PostgreSQL)', () => {
       irp_status: 'generated',
       irn: liveIrn,
       ack_no: '9988776655',
-      signed_qr_payload: 'SIGNED-QR-JWT',
+      signed_qr_payload: signedQrPayload,
       irp_provider: 'nic_gsp',
     });
 

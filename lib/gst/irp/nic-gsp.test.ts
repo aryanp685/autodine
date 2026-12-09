@@ -3,6 +3,16 @@ import { getIrpAdapter } from '@/lib/gst/adapter';
 import { NicGspIrpAdapter, toNicEinvoiceV103 } from './nic-gsp';
 import type { IrpPayloadV1 } from './types';
 
+const LIVE_IRN = 'f'.repeat(64);
+const VALID_SIGNED_QR = Buffer.from(JSON.stringify({
+  SellerGstin: '27AAAAA0000A1Z2',
+  BuyerGstin: '27BBBBB1111B1Z9',
+  DocNo: 'INV/26-27/000042',
+  DocTyp: 'INV',
+  TotInvVal: 525,
+  Irn: LIVE_IRN,
+})).toString('base64');
+
 const SAMPLE_PAYLOAD: IrpPayloadV1 = {
   schemaVersion: 'autodine.irp.v1',
   documentType: 'INV',
@@ -117,10 +127,10 @@ describe('NIC / GSP e-Invoice adapter', () => {
           JSON.stringify({
             Status: 1,
             Data: {
-              Irn: 'f'.repeat(64),
+              Irn: LIVE_IRN,
               AckNo: 112233445566,
               AckDt: '2026-11-21T12:00:00.000Z',
-              SignedQRCode: 'SIGNED-QR-JWT-PAYLOAD',
+              SignedQRCode: VALID_SIGNED_QR,
               SignedInvoice: 'SIGNED-INV-JWS',
             },
           }),
@@ -152,9 +162,9 @@ describe('NIC / GSP e-Invoice adapter', () => {
     const gen = await adapter.generateIrn(SAMPLE_PAYLOAD);
     expect(gen.ok).toBe(true);
     if (gen.ok) {
-      expect(gen.ack.irn).toBe('f'.repeat(64));
+      expect(gen.ack.irn).toBe(LIVE_IRN);
       expect(gen.ack.ackNo).toBe(112233445566);
-      expect(gen.ack.signedQrCode).toBe('SIGNED-QR-JWT-PAYLOAD');
+      expect(gen.ack.signedQrCode).toBe(VALID_SIGNED_QR);
     }
 
     const cancel = await adapter.cancelIrn({
@@ -165,5 +175,49 @@ describe('NIC / GSP e-Invoice adapter', () => {
     expect(cancel.ok).toBe(true);
     // Token was cached across generateIrn -> cancelIrn (only 1 auth call)
     expect(calls.filter((u) => u.endsWith('/auth'))).toHaveLength(1);
+  });
+
+  it('treats a successful IRP response without a usable IRN/QR as an invalid acknowledgement', async () => {
+    const fetchMock = vi.fn(async (url: string) => new Response(JSON.stringify(
+      url.endsWith('/eivital/v1.04/auth')
+        ? { Status: 1, Data: { AuthToken: 'tok', TokenExpiry: new Date(Date.now() + 3600_000).toISOString() } }
+        : { Status: 1, Data: { Irn: LIVE_IRN, SignedQRCode: '' } },
+    ), { status: 200 }));
+    const adapter = new NicGspIrpAdapter({
+      baseUrl: 'https://gsp.example.in', clientId: 'cid', clientSecret: 'csec',
+      username: 'u', password: 'p', fetchImpl: fetchMock as unknown as typeof fetch,
+    });
+    expect(await adapter.generateIrn(SAMPLE_PAYLOAD)).toMatchObject({
+      ok: false,
+      code: 'IRP-INVALID-ACK',
+      message: expect.stringContaining('successful response'),
+      responseSha256: expect.stringMatching(/^[0-9a-f]{64}$/),
+    });
+  });
+
+  it('rejects an IRP acknowledgement whose well-formed QR names a different invoice', async () => {
+    const mismatchedQr = Buffer.from(JSON.stringify({
+      SellerGstin: SAMPLE_PAYLOAD.seller.gstin,
+      BuyerGstin: SAMPLE_PAYLOAD.buyer?.gstin,
+      DocNo: 'INV/OTHER/000001',
+      DocTyp: 'INV',
+      TotInvVal: 525,
+      Irn: LIVE_IRN,
+    })).toString('base64');
+    const fetchMock = vi.fn(async (url: string) => new Response(JSON.stringify(
+      url.endsWith('/eivital/v1.04/auth')
+        ? { Status: 1, Data: { AuthToken: 'tok', TokenExpiry: new Date(Date.now() + 3600_000).toISOString() } }
+        : { Status: 1, Data: { Irn: LIVE_IRN, SignedQRCode: mismatchedQr } },
+    ), { status: 200 }));
+    const adapter = new NicGspIrpAdapter({
+      baseUrl: 'https://gsp.example.in', clientId: 'cid', clientSecret: 'csec',
+      username: 'u', password: 'p', fetchImpl: fetchMock as unknown as typeof fetch,
+    });
+    expect(await adapter.generateIrn(SAMPLE_PAYLOAD)).toMatchObject({
+      ok: false,
+      code: 'IRP-INVALID-ACK',
+      message: expect.stringContaining('document number'),
+      responseSha256: expect.stringMatching(/^[0-9a-f]{64}$/),
+    });
   });
 });

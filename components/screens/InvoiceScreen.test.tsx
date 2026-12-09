@@ -439,7 +439,7 @@ describe('P10 real-world receipt scenarios', () => {
     expect(shared).toContain('Total payable: ₹548.00');
   });
 
-  it('renders registered IRN, Ack No, Ack Date, and genuine signed QR SVG on B2B GST tax invoices', () => {
+  it('renders IRN acknowledgement, QR data, and the cryptographic-verification limitation on B2B GST tax invoices', () => {
     const b2b = invoice({
       documentType: 'gst_tax_invoice',
       irpStatus: 'generated',
@@ -473,5 +473,6 @@ describe('P10 real-world receipt scenarios', () => {
     expect(rendered).toContain('21 Nov 2026, 8:45 pm');
     expect(rendered).toContain('data-einvoice-qr');
     expect(rendered).toContain('aria-label="Signed QR"');
+    expect(rendered).toContain('QR fields match this invoice. AutoDine does not cryptographically verify the IRP signature');
   });
 });

@@ -77,7 +77,14 @@ const ACK = {
   irn: 'a'.repeat(64),
   ackNo: 1234567890,
   ackDateIso: '2026-11-14T00:00:00.000Z',
-  signedQrCode: Buffer.from('qr').toString('base64'),
+  signedQrCode: Buffer.from(JSON.stringify({
+    SellerGstin: '27AAAAA0000A1Z2',
+    BuyerGstin: '29ABCDE1234F1ZW',
+    DocNo: 'INV/26-27/000001',
+    DocTyp: 'INV',
+    TotInvVal: 105,
+    Irn: 'a'.repeat(64),
+  })).toString('base64'),
   signedInvoice: Buffer.from('si').toString('base64'),
 };
 
@@ -173,6 +180,40 @@ describe('attemptEinvoiceAction — the audited attempt path', () => {
     }
     const accepted = mocks.rpc.mock.calls[2][1];
     expect(accepted.p_response_sha256).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it('records a live acknowledgement with a mismatched QR as unresolved, never generated', async () => {
+    mocks.getAdapter.mockReturnValue({
+      ok: true as const,
+      adapter: { providerId: 'nic_gsp', generateIrn: (...args: unknown[]) => mocks.generateIrn(...args) },
+    });
+    mocks.generateIrn.mockResolvedValue({
+      ok: true,
+      ack: {
+        ...ACK,
+        signedQrCode: Buffer.from(JSON.stringify({
+          SellerGstin: '27AAAAA0000A1Z2',
+          BuyerGstin: '29ABCDE1234F1ZW',
+          DocNo: 'INV/OTHER/000001',
+          DocTyp: 'INV',
+          TotInvVal: 105,
+          Irn: ACK.irn,
+        })).toString('base64'),
+      },
+    });
+    const result = await attemptEinvoiceAction(INVOICE_ID);
+    expect(result).toMatchObject({
+      ok: true,
+      outcome: 'transport_error',
+      recorded: true,
+      irn: null,
+      message: expect.stringContaining('Reconcile with the provider before retrying'),
+    });
+    expect(mocks.rpc.mock.calls.map((call) => call[1].p_status ?? call[1].p_outcome))
+      .toEqual(['payload_built', 'submitted', 'transport_error']);
+    expect(mocks.rpc.mock.calls[2][0]).toBe('complete_restaurant_invoice_irp');
+    expect(mocks.rpc.mock.calls[2][1]).toMatchObject({ p_outcome: 'transport_error', p_error_code: 'IRP-INVALID-ACK' });
+    expect(mocks.rpc.mock.calls[2][1].p_response_sha256).toMatch(/^[0-9a-f]{64}$/);
   });
 
   it('a provider rejection is recorded as rejected with the provider code', async () => {
