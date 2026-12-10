@@ -27,6 +27,18 @@
  */
 export const RESTAURANT_TIME_ZONE = 'Asia/Kolkata';
 
+/** Keep an invalid restaurant setting from breaking date selection or formatting. */
+export function normalizeTimeZone(timeZone: string | null | undefined): string {
+  const candidate = timeZone?.trim();
+  if (!candidate) return RESTAURANT_TIME_ZONE;
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: candidate }).format(0);
+    return candidate;
+  } catch {
+    return RESTAURANT_TIME_ZONE;
+  }
+}
+
 /**
  * Offset in milliseconds between the given zone and UTC at a given instant.
  *
@@ -35,7 +47,7 @@ export const RESTAURANT_TIME_ZONE = 'Asia/Kolkata';
  */
 export function timeZoneOffsetMs(timeZone: string, at: Date): number {
   const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone,
+    timeZone: normalizeTimeZone(timeZone),
     hour12: false,
     year: 'numeric',
     month: '2-digit',
@@ -89,7 +101,7 @@ export function localDateParts(
   at: Date,
 ): { year: number; month: number; day: number } {
   const isoDate = new Intl.DateTimeFormat('en-CA', {
-    timeZone,
+    timeZone: normalizeTimeZone(timeZone),
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
@@ -148,7 +160,7 @@ export function startOfDayOffsetUtc(timeZone: string, at: Date, daysAgo: number)
 /** Hour of day (0-23) in the given zone. */
 export function hourInZone(timeZone: string, at: Date): number {
   const hour = new Intl.DateTimeFormat('en-US', {
-    timeZone,
+    timeZone: normalizeTimeZone(timeZone),
     hour12: false,
     hour: '2-digit',
   }).format(at);
@@ -206,7 +218,7 @@ export function calendarLabelInZone(
   const date = at instanceof Date ? at : new Date(at);
   if (Number.isNaN(date.getTime())) return '—';
   return date.toLocaleDateString('en-GB', {
-    timeZone: timeZone || RESTAURANT_TIME_ZONE,
+    timeZone: normalizeTimeZone(timeZone),
     weekday: 'short',
     day: 'numeric',
     month: 'short',
@@ -220,7 +232,7 @@ export function clockTimeInZone(
   const date = at instanceof Date ? at : new Date(at);
   if (Number.isNaN(date.getTime())) return '—';
   return date.toLocaleTimeString('en-IN', {
-    timeZone: timeZone || RESTAURANT_TIME_ZONE,
+    timeZone: normalizeTimeZone(timeZone),
     hour: 'numeric',
     minute: '2-digit',
     hour12: true,
@@ -239,7 +251,7 @@ export function dateTimeInZone(
   const date = at instanceof Date ? at : new Date(at);
   if (Number.isNaN(date.getTime())) return '—';
   return date.toLocaleString('en-IN', {
-    timeZone: timeZone || RESTAURANT_TIME_ZONE,
+    timeZone: normalizeTimeZone(timeZone),
     day: '2-digit',
     month: 'short',
     hour: 'numeric',

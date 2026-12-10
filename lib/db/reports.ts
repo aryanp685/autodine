@@ -30,6 +30,7 @@ import {
   hourInZone,
   localDateKey,
   localDateParts,
+  normalizeTimeZone,
   startOfDayOffsetUtc,
   startOfLocalDayUtc,
   startOfDayUtc,
@@ -45,6 +46,15 @@ export const MAX_RANGE_DAYS = 366;
 
 /** How many orders the screen lists. The totals above it never truncate. */
 export const REPORT_ORDER_LIMIT = 100;
+
+/** Database ceiling for an order CSV; larger ranges fail closed instead of exporting a partial file. */
+export const REPORT_ORDER_EXPORT_LIMIT = 10_000;
+
+/** Database cap on the inline bill register; its note always distinguishes this from summary totals. */
+export const REPORT_BILL_REGISTER_LIMIT = 200;
+
+/** Database cap on item lines in one CSV export. Reaching it fails closed. */
+export const REPORT_LINE_EXPORT_LIMIT = 20_000;
 
 export function isReportRangeKey(value: string | undefined | null): value is ReportRangeKey {
   return value === 'today' || value === '7d' || value === '30d' || value === 'custom';
@@ -140,6 +150,7 @@ export function resolveRange(
   now: Date = new Date(),
   custom: { from?: string; to?: string } = {},
 ): ReportRange {
+  timeZone = normalizeTimeZone(timeZone);
   if (key === 'custom') {
     const fromParts = parseIsoDate(custom.from);
     const toParts = parseIsoDate(custom.to);
@@ -401,6 +412,7 @@ export function zeroFillBuckets(
   timeZone: string,
   now: Date = new Date(),
 ): ReportBucket[] {
+  timeZone = normalizeTimeZone(timeZone);
   const byKey = new Map<string, ReportBucketRow>();
   for (const row of rows) byKey.set(row.key, row);
 
@@ -452,24 +464,49 @@ export function zeroFillBuckets(
 
 /* ========================================================================= csv */
 
+const CSV_NUMERIC_VALUE = Symbol('csv-numeric-value');
+type CsvNumeric = { readonly [CSV_NUMERIC_VALUE]: string };
+type CsvValue = string | number | CsvNumeric;
+
+const CSV_REPORT_NAME = 'AutoDine sales report';
+const CSV_CONTEXT_HEADERS = [
+  'Report',
+  'Restaurant',
+  'Range',
+  'Range start UTC',
+  'Range end UTC (exclusive)',
+  'Time zone',
+  'Generated at UTC',
+  'Report currency',
+];
+
 /**
- * One CSV cell.
- *
- * Two jobs, both of which have bitten spreadsheets before:
- *   - quote anything with a comma, quote or newline, doubling inner quotes
- *   - neutralise a leading = + - @ so an item an owner typed as "-Dal" (or a
- *     planted "=HYPERLINK(...)") is data, not a formula Excel will run.
+ * One CSV cell. Text is quoted per RFC 4180 and spreadsheet formulas are
+ * neutralised. Numeric strings are deliberately kept separate from user text:
+ * a negative money value must remain a number in Excel, not an apostrophe-
+ * prefixed text cell.
  */
-export function csvCell(value: string | number): string {
-  let s = String(value);
-  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
-  if (/["\n\r,]/.test(s)) s = `"${s.replace(/"/g, '""')}"`;
-  return s;
+function serializeCsvCell(value: CsvValue): string {
+  const isNumeric =
+    typeof value === 'number' ||
+    (typeof value === 'object' && value !== null && CSV_NUMERIC_VALUE in value);
+  let text =
+    typeof value === 'object' && value !== null && CSV_NUMERIC_VALUE in value
+      ? value[CSV_NUMERIC_VALUE]
+      : String(value);
+
+  if (!isNumeric && /^[\s\uFEFF]*[=+\-@]/.test(text)) text = `'${text}`;
+  if (/["\n\r,\t]/.test(text)) text = `"${text.replace(/"/g, '""')}"`;
+  return text;
 }
 
-export function toCsv(rows: Array<Array<string | number>>): string {
+export function csvCell(value: string | number): string {
+  return serializeCsvCell(value);
+}
+
+export function toCsv(rows: Array<Array<CsvValue>>): string {
   // CRLF and a trailing newline: Excel on Windows is the main consumer.
-  return `${rows.map((row) => row.map(csvCell).join(',')).join('\r\n')}\r\n`;
+  return `${rows.map((row) => row.map(serializeCsvCell).join(',')).join('\r\n')}\r\n`;
 }
 
 /** Rupees with two decimals. Reports are read by accountants, not by a screen. */
@@ -479,7 +516,37 @@ export function rupees(paise: number): string {
   return `${sign}${Math.floor(abs / 100)}.${String(abs % 100).padStart(2, '0')}`;
 }
 
+function csvAmount(paise: number): CsvNumeric {
+  const value = rupees(paise);
+  if (!/^-?\d+(?:\.\d+)?$/.test(value)) {
+    throw new Error('CSV money value is not a plain decimal number.');
+  }
+  return { [CSV_NUMERIC_VALUE]: value };
+}
+
+export type ReportCsvContext = {
+  restaurantName: string;
+  range: ReportRange;
+  timeZone: string;
+  /** Set once by the route so every row in one file shares the same timestamp. */
+  generatedAt?: Date;
+};
+
+function csvContextCells(context: ReportCsvContext): string[] {
+  return [
+    CSV_REPORT_NAME,
+    context.restaurantName,
+    context.range.label,
+    context.range.fromIso,
+    context.range.toIso,
+    normalizeTimeZone(context.timeZone),
+    (context.generatedAt ?? new Date()).toISOString(),
+    'INR',
+  ];
+}
+
 function stamp(timeZone: string, iso: string): { date: string; time: string } {
+  timeZone = normalizeTimeZone(timeZone);
   const at = new Date(iso);
   if (Number.isNaN(at.getTime())) return { date: '', time: '' };
   const parts = new Intl.DateTimeFormat('en-CA', {
@@ -489,7 +556,7 @@ function stamp(timeZone: string, iso: string): { date: string; time: string } {
     day: '2-digit',
     hour: '2-digit',
     minute: '2-digit',
-    hour12: false,
+    hourCycle: 'h23',
   }).formatToParts(at);
   const pick = (type: string) => parts.find((p) => p.type === type)?.value ?? '';
   return {
@@ -498,100 +565,219 @@ function stamp(timeZone: string, iso: string): { date: string; time: string } {
   };
 }
 
-export function ordersCsv(report: ReportView, timeZone: string): string {
+/**
+ * One row per order. Cancelled orders remain in this ledger; all money fields
+ * are explicit INR amounts and keep recorded payments, refunds and the
+ * pre-refund balance separate.
+ */
+export function ordersCsv(report: ReportView, context: ReportCsvContext): string {
+  const timeZone = normalizeTimeZone(context.timeZone);
+  const common = csvContextCells({ ...context, timeZone });
+  const basis =
+    'Orders are selected by restaurant-local placement time. Cancelled orders are included here but excluded from billed sales totals. Recorded payments and refunds are gross amounts linked to these orders; their payment date may differ from the order date. Balance before refunds = max(order total − recorded payments, 0); refunds do not reduce it. For cancelled orders this arithmetic balance is not an amount due.';
   const head = [
-    'Date',
-    'Time',
-    'Reference',
+    'Record type',
+    ...CSV_CONTEXT_HEADERS,
+    'Order ID',
+    'Placed date (restaurant local)',
+    'Placed time (restaurant local)',
+    'Order reference',
     'Table',
-    'Kitchen',
-    'Payment',
-    'Subtotal',
-    'Discount',
-    'Tax',
-    'Total',
-    'Paid',
-    'Refunded',
-    'Outstanding',
+    'Kitchen status',
+    'Payment status',
+    'Subtotal (INR)',
+    'Discount (INR)',
+    'Order tax (INR)',
+    'Order total (INR)',
+    'Recorded payments gross (INR)',
+    'Refunds gross (INR)',
+    'Balance before refunds (INR)',
+    'Data basis',
   ];
 
-  const rows = report.orders.map((o) => {
-    const at = stamp(timeZone, o.placedAt);
+  const rows: CsvValue[][] = report.orders.map((order) => {
+    const at = stamp(timeZone, order.placedAt);
     return [
+      'order',
+      ...common,
+      order.id,
       at.date,
       at.time,
-      o.code,
-      o.tableLabel ?? 'Takeaway',
-      o.prepStatus,
-      o.paymentStatus,
-      rupees(o.subtotalPaise),
-      rupees(o.discountPaise),
-      rupees(o.taxPaise),
-      rupees(o.totalPaise),
-      rupees(o.paidPaise),
-      rupees(o.refundedPaise),
-      rupees(Math.max(0, o.totalPaise - o.paidPaise)),
+      order.code,
+      order.tableLabel ?? '',
+      order.prepStatus,
+      order.paymentStatus,
+      csvAmount(order.subtotalPaise),
+      csvAmount(order.discountPaise),
+      csvAmount(order.taxPaise),
+      csvAmount(order.totalPaise),
+      csvAmount(order.paidPaise),
+      csvAmount(order.refundedPaise),
+      csvAmount(Math.max(0, order.totalPaise - order.paidPaise)),
+      basis,
     ];
   });
 
   return toCsv([head, ...rows]);
 }
 
-export function itemsCsv(report: ReportView, timeZone: string): string {
-  const head = ['Date', 'Time', 'Reference', 'Item', 'Portion', 'Qty', 'Unit price', 'Line total'];
-  const rows = report.lines.map((line) => {
+/** One row per non-cancelled order-item line, not per distinct menu item. */
+export function itemsCsv(report: ReportView, context: ReportCsvContext): string {
+  const timeZone = normalizeTimeZone(context.timeZone);
+  const common = csvContextCells({ ...context, timeZone });
+  const basis =
+    'One row per non-cancelled order-item line. Line sales = quantity × saved order-item unit price; excludes order-level discounts, tax, service charges, packaging charges and delivery charges.';
+  const head = [
+    'Record type',
+    ...CSV_CONTEXT_HEADERS,
+    'Placed date (restaurant local)',
+    'Placed time (restaurant local)',
+    'Order reference',
+    'Item',
+    'Portion',
+    'Quantity',
+    'Unit price (INR)',
+    'Line sales (INR)',
+    'Data basis',
+  ];
+
+  const rows: CsvValue[][] = report.lines.map((line) => {
     const at = stamp(timeZone, line.placedAt);
     return [
+      'order_item_line',
+      ...common,
       at.date,
       at.time,
       line.code,
       line.name,
       line.variant ?? '',
       line.qty,
-      rupees(line.unitPricePaise),
-      rupees(line.unitPricePaise * line.qty),
+      csvAmount(line.unitPricePaise),
+      csvAmount(line.unitPricePaise * line.qty),
+      basis,
     ];
   });
   return toCsv([head, ...rows]);
 }
 
 /**
- * The one-page summary. Sections are stacked with a blank line between them:
- * CSV has no concept of two tables, and an accountant reading this in Excel
- * understands a blank row far better than three files.
+ * A normalized, single-table summary. `Record type` plus stable metric keys
+ * makes it easy to filter or pivot, while every row carries the report window,
+ * outlet, time zone, currency and its own calculation basis.
  */
-export function summaryCsv(report: ReportView, range: ReportRange, timeZone: string): string {
-  const t = report.totals;
-  const rows: Array<Array<string | number>> = [
-    ['AutoDine sales report'],
-    ['Range', range.label],
-    ['From', range.fromIso],
-    ['To (exclusive)', range.toIso],
-    ['Time zone', timeZone],
-    [],
-    ['Summary', ''],
-    ['Bills', t.bills],
-    ['Cancelled (excluded)', t.cancelled],
-    ['Sales (billed)', rupees(t.billedPaise)],
-    ['Collected', rupees(t.collectedPaise)],
-    ['Outstanding', rupees(t.unpaidPaise)],
-    ['Refunded', rupees(t.refundedPaise)],
-    ['GST on bills', rupees(t.taxPaise)],
-    ['Discounts', rupees(t.discountPaise)],
-    ['Average bill', rupees(t.averageBillPaise)],
-    [],
-    ['Period', 'Bills', 'Sales'],
-    ...report.buckets.map((b) => [b.label, b.bills, rupees(b.revenuePaise)]),
-    [],
-    ['Item', 'Qty', 'Sales'],
-    ...report.topItems.map((i) => [i.name, i.qty, rupees(i.revenuePaise)]),
-    [],
-    ['Category', 'Qty', 'Sales'],
-    ...report.categories.map((c) => [c.name, c.qty, rupees(c.revenuePaise)]),
-    [],
-    ['Payment method', 'Payments', 'Recorded', 'Refunded'],
-    ...report.methods.map((m) => [m.method, m.count, rupees(m.recordedPaise), rupees(m.refundedPaise)]),
+export function summaryCsv(report: ReportView, context: ReportCsvContext): string {
+  const timeZone = normalizeTimeZone(context.timeZone);
+  const common = csvContextCells({ ...context, timeZone });
+  const head = [
+    'Record type',
+    ...CSV_CONTEXT_HEADERS,
+    'Section',
+    'Metric key',
+    'Metric',
+    'Label',
+    'Value',
+    'Unit',
+    'Basis',
   ];
+  const rows: CsvValue[][] = [head];
+  const add = (
+    recordType: string,
+    section: string,
+    metricKey: string,
+    metric: string,
+    label: string,
+    value: CsvValue,
+    unit: string,
+    basis: string,
+  ) => {
+    rows.push([recordType, ...common, section, metricKey, metric, label, value, unit, basis]);
+  };
+  const totals = report.totals;
+
+  add(
+    'metric', 'Summary', 'billed_order_count', 'Billed orders', '', totals.bills, 'orders',
+    'Count of non-cancelled orders selected by restaurant-local placement time.',
+  );
+  add(
+    'metric', 'Summary', 'cancelled_order_count', 'Cancelled orders', '', totals.cancelled, 'orders',
+    'Cancelled orders in the selected range. Included in the order ledger but excluded from billed sales, tax, average bill, sales buckets and item/category sales.',
+  );
+  add(
+    'metric', 'Summary', 'sales_billed', 'Sales (billed)', '', csvAmount(totals.billedPaise), 'INR',
+    'Sum of order totals for non-cancelled orders placed in the selected range.',
+  );
+  add(
+    'metric', 'Summary', 'recorded_payments_gross', 'Collected (gross recorded payments)', '', csvAmount(totals.collectedPaise), 'INR',
+    'Gross recorded payment rows linked to orders placed in range; refunds are separate and not netted here.',
+  );
+  add(
+    'metric', 'Summary', 'refunds_gross', 'Refunds (gross)', '', csvAmount(totals.refundedPaise), 'INR',
+    'Gross refunded payment rows linked to orders placed in range; a refund may have been recorded on a different date.',
+  );
+  add(
+    'metric', 'Summary', 'outstanding_before_refunds', 'Outstanding before refunds', '', csvAmount(totals.unpaidPaise), 'INR',
+    'Sum of max(billed order total − recorded payments, 0) for non-cancelled orders. Refunds do not reduce this balance.',
+  );
+  add(
+    'metric', 'Summary', 'order_tax', 'Order tax', '', csvAmount(totals.taxPaise), 'INR',
+    'Order-level tax on non-cancelled orders placed in range; not invoice-snapshot GST or a filing-ready return.',
+  );
+  add(
+    'metric', 'Summary', 'discounts', 'Discounts', '', csvAmount(totals.discountPaise), 'INR',
+    'Order-level discounts on non-cancelled orders placed in range.',
+  );
+  add(
+    'metric', 'Summary', 'average_bill', 'Average bill', '', csvAmount(totals.averageBillPaise), 'INR',
+    'Billed sales divided by billed order count; rounded to whole paise before formatting.',
+  );
+
+  for (const bucket of report.buckets) {
+    add(
+      'period', 'Sales by period', 'billed_order_count', 'Billed orders', bucket.key, bucket.bills, 'orders',
+      'Restaurant-local placement-time bucket. Cancelled orders are excluded; empty buckets are included as zero.',
+    );
+    add(
+      'period', 'Sales by period', 'sales_billed', 'Sales (billed)', bucket.key, csvAmount(bucket.revenuePaise), 'INR',
+      'Sum of non-cancelled order totals placed in this restaurant-local period.',
+    );
+  }
+
+  for (const item of report.topItems) {
+    add(
+      'top_item', 'Top items (up to 20)', 'quantity_sold', 'Quantity sold', item.name, item.qty, 'items',
+      'Top items are limited to 20 and ranked by saved order-item line sales; cancelled orders are excluded.',
+    );
+    add(
+      'top_item', 'Top items (up to 20)', 'line_sales', 'Line sales', item.name, csvAmount(item.revenuePaise), 'INR',
+      'Quantity × saved order-item unit price; excludes order-level discounts, tax and service/packaging/delivery charges.',
+    );
+  }
+
+  for (const category of report.categories) {
+    add(
+      'category', 'Category sales', 'quantity_sold', 'Quantity sold', category.name, category.qty, 'items',
+      'Non-cancelled item lines; category attribution follows the current menu category.',
+    );
+    add(
+      'category', 'Category sales', 'line_sales', 'Line sales', category.name, csvAmount(category.revenuePaise), 'INR',
+      'Quantity × saved order-item unit price; category attribution follows the current menu category and excludes order-level adjustments.',
+    );
+  }
+
+  for (const method of report.methods) {
+    add(
+      'payment_method', 'Payment methods', 'payment_refund_entry_count', 'Payment/refund entries', method.method, method.count, 'entries',
+      'Counts recorded and refunded payment rows linked to orders placed in range; includes both statuses and is not an order count.',
+    );
+    add(
+      'payment_method', 'Payment methods', 'recorded_gross', 'Recorded payments (gross)', method.method, csvAmount(method.recordedPaise), 'INR',
+      'Gross recorded payment rows linked to orders placed in range; refunds are reported separately.',
+    );
+    add(
+      'payment_method', 'Payment methods', 'refunded_gross', 'Refunds (gross)', method.method, csvAmount(method.refundedPaise), 'INR',
+      'Gross refunded payment rows linked to orders placed in range.',
+    );
+  }
 
   return toCsv(rows);
 }
@@ -667,16 +853,18 @@ export type ReportsScreenData = {
   report: ReportView;
   billingSummary?: BillingSummaryReport | null;
   dayClosing?: DayEndClosingReport | null;
-  /** True when the range holds more bills than the table lists. */
+  /** True when the range holds more orders than the ledger lists. */
   ordersTruncated: boolean;
+  /** Non-fatal failures in billing/day-end sections; sales totals still loaded. */
+  warnings?: string[];
   blocked?: 'signed-out' | 'no-membership';
 };
 
 /**
- * `includeLines` and `orderLimit` exist for the CSV export, which wants the
- * whole ledger rather than the hundred rows the screen lists. The screen never
- * sets them: a page that pulled every line of a 30-day range would be slower
- * for no reason.
+ * `includeLines` and `orderLimit` control export payload size. The orders CSV
+ * requests up to the database's 10,000-row ceiling; item exports request lines
+ * but zero order rows, and the summary uses aggregates only. The screen never
+ * pulls every line of a 30-day range just to render a page.
  */
 export type ReportsQueryParams = {
   range?: string;
@@ -698,7 +886,8 @@ export async function getReportsScreenDataForStaff(
   params: ReportsQueryParams = {},
   now: Date = new Date(),
 ): Promise<ReportsScreenData> {
-  const { supabase, restaurantId, restaurantName, timezone, tagline } = context;
+  const { supabase, restaurantId, restaurantName, tagline } = context;
+  const timezone = normalizeTimeZone(context.timezone);
   const key = isReportRangeKey(params.range) ? params.range : 'today';
   const range = resolveRange(key, timezone, now, { from: params.from, to: params.to });
 
@@ -718,9 +907,12 @@ export async function getReportsScreenDataForStaff(
 
   let billingSummary: BillingSummaryReport | null = null;
   let dayClosing: DayEndClosingReport | null = null;
+  const warnings: string[] = [];
   if (!params.includeLines && params.orderLimit === undefined) {
     const todayKey = localDateKey(timezone, now);
-    const [sumRes, closeRes] = await Promise.all([
+    // These sections enrich the sales report but must not turn a successful
+    // sales query into a failed page if one secondary endpoint times out.
+    const [sumAttempt, closeAttempt] = await Promise.allSettled([
       supabase.rpc('report_billing_summary', {
         p_restaurant_id: restaurantId,
         p_from: range.fromIso,
@@ -733,6 +925,12 @@ export async function getReportsScreenDataForStaff(
         p_timezone: timezone,
       }),
     ]);
+    const sumRes = sumAttempt.status === 'fulfilled'
+      ? sumAttempt.value
+      : { data: null, error: sumAttempt.reason };
+    const closeRes = closeAttempt.status === 'fulfilled'
+      ? closeAttempt.value
+      : { data: null, error: closeAttempt.reason };
 
     if (!sumRes.error && sumRes.data && typeof sumRes.data === 'object' && !Array.isArray(sumRes.data)) {
       const raw = sumRes.data as Record<string, unknown>;
@@ -782,6 +980,8 @@ export async function getReportsScreenDataForStaff(
             }))
           : [],
       };
+    } else {
+      warnings.push('GST summary, channel mix, and bill register are temporarily unavailable.');
     }
 
     if (!closeRes.error && closeRes.data && typeof closeRes.data === 'object' && !Array.isArray(closeRes.data)) {
@@ -806,6 +1006,8 @@ export async function getReportsScreenDataForStaff(
         cancelledOrders: Number(d.cancelled_orders ?? 0),
         openUnpaidOrders: Number(d.open_unpaid_orders ?? 0),
       };
+    } else {
+      warnings.push('Day-end closing is temporarily unavailable.');
     }
   }
 
@@ -817,6 +1019,7 @@ export async function getReportsScreenDataForStaff(
     report: { ...report, buckets: zeroFillBuckets(range, report.buckets, timezone, now) },
     billingSummary,
     dayClosing,
+    ...(warnings.length > 0 ? { warnings } : {}),
     // `bills` excludes cancelled orders but `orders` includes them, so
     // comparing bills to the array length can miss a truncated list when
     // cancelled orders pad it. Compare the whole order count instead.

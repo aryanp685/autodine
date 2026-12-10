@@ -12,9 +12,9 @@
  *   - Provider-independent and real: request a cancellation, withdraw the
  *     request, and everything that only reads.
  *   - Provider-dependent, and real only once a provider is configured: choosing
- *     a paid plan opens a Cashfree checkout (lib/billing/cashfree.ts). The plan
- *     itself is still switched by the webhook, never by this file; without
- *     credentials the action fails closed with `PROVIDER_UNAVAILABLE_MESSAGE`.
+ *     a paid plan opens a one-time provider checkout. The plan itself is still
+ *     switched by the webhook, never by this file; without credentials the
+ *     action fails closed.
  *
  * Nothing here trusts the browser. The restaurant id comes from the session's
  * membership (lib/db/staff.ts), the price is read from the server's catalog,
@@ -24,9 +24,10 @@
 
 'use server';
 
+import { randomUUID } from 'node:crypto';
 import { revalidatePath } from 'next/cache';
 
-import { getStaffContextDetailed } from '@/lib/db/staff';
+import { getStaffContextDetailed, type StaffContext } from '@/lib/db/staff';
 import { siteOrigin } from '@/lib/site-origin';
 import { formatBillMoney } from '@/lib/bill';
 import { BILLING_CURRENCY, BILLING_PERIOD_MONTHS, planName, planPriceForMonths } from './catalog';
@@ -37,17 +38,71 @@ export type SubscriptionActionResult = {
   message: string;
   /** Set when the refusal is "no provider yet", so the UI can say so plainly. */
   providerUnavailable?: boolean;
-  /** Cashfree / provider hosted checkout URL when a live provider is active. */
+  /** Provider checkout URL; sandbox URLs are rehearsal-only and move no money. */
   checkoutUrl?: string;
 };
 
+/** Create a one-time checkout. Reaching this helper never charges a mandate. */
+async function startPlanCheckout(
+  context: StaffContext,
+  plan: string,
+  unavailableMessage: string,
+): Promise<SubscriptionActionResult> {
+  const months = BILLING_PERIOD_MONTHS;
+  const amountPaise = planPriceForMonths(plan, months);
+  if (amountPaise === null) {
+    return { ok: false, message: 'That plan has no price.' };
+  }
+
+  const tenantSlug = context.slug.trim();
+  if (!tenantSlug) {
+    return {
+      ok: false,
+      message: 'Checkout could not identify this account. Contact support before trying again.',
+      providerUnavailable: true,
+    };
+  }
+
+  const provider = getBillingProvider();
+  if (!provider) {
+    return { ok: false, message: unavailableMessage, providerUnavailable: true };
+  }
+
+  try {
+    const checkoutReference = `ad_${randomUUID().replace(/-/g, '')}`;
+    const session = await provider.createCheckoutSession({
+      accountId: tenantSlug,
+      checkoutReference,
+      plan,
+      months,
+      amountPaise,
+      currency: BILLING_CURRENCY,
+      // The same opaque reference is returned by the provider webhook and
+      // carried to the welcome screen, so a different checkout cannot falsely
+      // confirm this one.
+      returnPath: `/dashboard/subscription/welcome/${plan}?checkout_reference=${encodeURIComponent(checkoutReference)}`,
+      // Cashfree sends the browser back from its own checkout, so it needs a
+      // full URL; relative would land the owner nowhere.
+      origin: await siteOrigin(),
+    });
+    return {
+      ok: true,
+      checkoutUrl: session.url,
+      message: provider.mode === 'sandbox'
+        ? `Sandbox checkout ready for ${planName(plan)}. No real payment will be taken.`
+        : `One-time checkout ready for ${planName(plan)} (${formatBillMoney(amountPaise)} ${BILLING_CURRENCY}).`,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      message: err instanceof Error ? err.message : unavailableMessage,
+    };
+  }
+}
+
 /**
- * Choose a paid plan.
- *
- * Today this ALWAYS refuses, and says why. It is the honest shape of the
- * feature: the plan, the price and the outlet limit are all known, the
- * checkout is not. No session is created, nothing is recorded as a sale, and
- * no plan is activated on an unverified request.
+ * Choose a paid plan. The price comes from the server catalog; the database
+ * activates it only after a verified provider payment event.
  */
 export async function choosePlanAction(plan: string): Promise<SubscriptionActionResult> {
   const context = await getStaffContextDetailed();
@@ -62,50 +117,20 @@ export async function choosePlanAction(plan: string): Promise<SubscriptionAction
     return { ok: false, message: 'That is not a plan.' };
   }
 
-  const months = BILLING_PERIOD_MONTHS;
-  const amountPaise = planPriceForMonths(plan, months);
+  const amountPaise = planPriceForMonths(plan, BILLING_PERIOD_MONTHS);
   if (amountPaise === null) {
     return { ok: false, message: 'That plan has no price.' };
   }
 
-  const provider = getBillingProvider();
-  if (!provider) {
-    // Fail closed, and say what is true. The owner pressed a price, so the
-    // answer repeats it: the figure is approved, the checkout is not, and the
-    // trial keeps running in the meantime.
-    return {
-      ok: false,
-      providerUnavailable: true,
-      message: `${PROVIDER_UNAVAILABLE_MESSAGE} ${planName(plan)} is ${formatBillMoney(amountPaise)} ${BILLING_CURRENCY} a month when it is switched on.`,
-    };
-  }
+  const access = context.context.access;
+  const trialStillRunning = access?.plan === 'trial'
+    && access.status === 'trialing'
+    && access.canWrite;
+  const unavailableMessage = trialStillRunning
+    ? `${PROVIDER_UNAVAILABLE_MESSAGE} ${planName(plan)} is ${formatBillMoney(amountPaise)} ${BILLING_CURRENCY} a month when paid checkout is available.`
+    : `Online payment is not switched on. ${planName(plan)} is ${formatBillMoney(amountPaise)} ${BILLING_CURRENCY} a month for reference, but choosing it will not activate a plan or take payment.`;
 
-  try {
-    const session = await provider.createCheckoutSession({
-      accountId: context.context.slug || context.context.restaurantId,
-      plan,
-      months,
-      amountPaise,
-      currency: BILLING_CURRENCY,
-      // The browser comes back to the welcome screen, not the subscription
-      // list: Cashfree appends its own query params to return_url, so the plan
-      // travels in the path where nothing can overwrite it.
-      returnPath: `/dashboard/subscription/welcome/${plan}`,
-      // Cashfree sends the browser back from its own checkout, so it needs a
-      // full URL; relative would land the owner nowhere.
-      origin: await siteOrigin(),
-    });
-    return {
-      ok: true,
-      checkoutUrl: session.url,
-      message: `Checkout ready for ${planName(plan)} (${formatBillMoney(amountPaise)} ${BILLING_CURRENCY}).`,
-    };
-  } catch (err) {
-    return {
-      ok: false,
-      message: err instanceof Error ? err.message : PROVIDER_UNAVAILABLE_MESSAGE,
-    };
-  }
+  return startPlanCheckout(context.context, plan, unavailableMessage);
 }
 
 /**
@@ -201,10 +226,11 @@ export async function requestCancellationAction(): Promise<SubscriptionActionRes
 }
 
 /**
- * Retry a failed payment.
+ * Start a fresh one-time checkout after a failed payment attempt.
  *
- * Also refused while no provider is configured: there is no mandate to charge
- * and nothing to retry. The account keeps whatever access its period allows.
+ * This does not retry a saved mandate or charge automatically. It is available
+ * only for an owner whose account is actually past due; the webhook activates
+ * the paid period only after it verifies the new payment.
  */
 export async function retryPaymentAction(): Promise<SubscriptionActionResult> {
   const context = await getStaffContextDetailed();
@@ -215,11 +241,14 @@ export async function retryPaymentAction(): Promise<SubscriptionActionResult> {
     return { ok: false, message: 'Only an owner of this account can manage the subscription.' };
   }
 
-  if (!getBillingProvider()) {
-    return { ok: false, message: PROVIDER_UNAVAILABLE_MESSAGE, providerUnavailable: true };
+  const access = context.context.access;
+  if (!access || access.status !== 'past_due') {
+    return { ok: false, message: 'There is no failed paid-period payment to try again.' };
   }
 
-  // With a provider configured this asks it to charge the saved mandate again.
-  // The plan is only extended when the provider confirms the money.
-  return { ok: false, message: PROVIDER_UNAVAILABLE_MESSAGE, providerUnavailable: true };
+  return startPlanCheckout(
+    context.context,
+    access.plan,
+    'Online checkout is not available, so no automatic retry or charge will happen. Try again only after checkout is switched on.',
+  );
 }

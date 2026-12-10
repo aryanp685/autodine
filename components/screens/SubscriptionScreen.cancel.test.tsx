@@ -40,7 +40,7 @@ function data(): SubscriptionScreenData {
     history: [],
     payments: [],
     catalog: PLAN_PRICES,
-    providerConfigured: true,
+    providerMode: 'live',
   };
 }
 

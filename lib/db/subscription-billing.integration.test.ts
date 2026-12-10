@@ -80,11 +80,17 @@ async function newAccount(name = 'Billing ' + randomUUID()): Promise<Account> {
 }
 
 /** Put an account on a paid plan for a number of months, by recording a payment. */
-async function payFor(restaurantName: string, plan: string, eventId = randomUUID(), months = 1) {
+async function payFor(
+  restaurantName: string,
+  plan: string,
+  eventId = randomUUID(),
+  months = 1,
+  providerReference = `test_checkout_${eventId}`,
+) {
   const price = Number((await db.query('select plan_price_paise($1) p', [plan])).rows[0].p);
   const result = await db.query(
-    `select record_subscription_payment($1,'test-provider',$2,$3,$4,'INR',$5,now()) result`,
-    [restaurantName, eventId, plan, price * months, months],
+    `select record_subscription_payment($1,'test-provider',$2,$3,$4,'INR',$5,now(),$6) result`,
+    [restaurantName, eventId, plan, price * months, months, providerReference],
   );
   return result.rows[0].result as Record<string, unknown>;
 }
@@ -387,6 +393,33 @@ describe.skipIf(!URL_VALUE)('Model C subscription and billing', () => {
       expect((await db.query("select count(*)::int n from subscription_events where account_id=$1 and kind='expired'", [a.account])).rows[0].n).toBe(1);
     });
 
+    it('keeps the import feature visible after expiry but rejects menu writes at RLS', async () => {
+      const a = await newAccount();
+      await payFor(a.name, 'professional');
+      await db.query("update accounts set plan_expires_at = now() - interval '1 day' where id=$1", [a.account]);
+      await db.query('select expire_subscriptions()');
+
+      const access = await staff(a.owner, async () => (await db.query(
+        'select restaurant_access($1) value', [a.restaurant],
+      )).rows[0].value as { features: string[]; can_write: boolean; read_only: boolean });
+      expect(access.features).toContain('import');
+      expect(access.can_write).toBe(false);
+      expect(access.read_only).toBe(true);
+      expect((await db.query('select restaurant_can_write($1) can', [a.restaurant])).rows[0].can).toBe(false);
+
+      // createImportedMenuAction writes through this authenticated client; its
+      // insert is refused by the same menu policy when the account has expired.
+      const attemptedName = `Expired import ${randomUUID()}`;
+      await expect(staff(a.owner, () => db.query(
+        'insert into public.menus(restaurant_id,name,is_published) values($1,$2,false) returning id',
+        [a.restaurant, attemptedName],
+      ))).rejects.toMatchObject({ code: '42501' });
+      expect((await db.query(
+        'select count(*)::int n from public.menus where restaurant_id=$1 and name=$2',
+        [a.restaurant, attemptedName],
+      )).rows[0].n).toBe(0);
+    });
+
     it('reads the same entitlement from either outlet', async () => {
       const a = await newAccount();
       // Professional: the plan has to allow a second outlet for there to be
@@ -649,9 +682,10 @@ describe.skipIf(!URL_VALUE)('Model C subscription and billing', () => {
 
   // ─────────────────────────────────────────────────────────────────────────
   describe('payments', () => {
-    it('records a payment once, with a receipt, and extends the period', async () => {
+    it('records a payment once with its exact checkout reference and receipt, and extends the period', async () => {
       const a = await newAccount();
-      const first = await payFor(a.name, 'professional');
+      const checkoutReference = 'ad_integration_checkout_1';
+      const first = await payFor(a.slug, 'professional', randomUUID(), 1, checkoutReference);
       expect(first.status).toBe('recorded');
       expect(Number(first.period_end) > 0 || typeof first.period_end === 'string').toBe(true);
 
@@ -660,13 +694,56 @@ describe.skipIf(!URL_VALUE)('Model C subscription and billing', () => {
       expect(account.plan_status).toBe('active');
       expect(new Date(account.plan_expires_at).getTime()).toBeGreaterThan(Date.now());
 
-      const payments = (await db.query('select id, status, amount_paise from subscription_payments where account_id=$1', [a.account])).rows;
+      const payments = (await db.query('select id, status, amount_paise, provider_reference from subscription_payments where account_id=$1', [a.account])).rows;
       expect(payments).toHaveLength(1);
       expect(Number(payments[0].amount_paise)).toBe(199900);
+      expect(payments[0].provider_reference).toBe(checkoutReference);
+
+      const history = await staff(a.owner, async () =>
+        (await db.query('select account_payment_history($1) rows', [a.restaurant])).rows[0].rows as Array<Record<string, unknown>>,
+      );
+      expect(history[0].providerReference).toBe(checkoutReference);
 
       const receipts = (await db.query('select receipt_number, amount_paise from subscription_receipts where account_id=$1', [a.account])).rows;
       expect(receipts).toHaveLength(1);
       expect(receipts[0].receipt_number).toMatch(/^AD-SUB-\d{4}-\d{6}$/);
+    });
+
+    it('refuses successful payments without an exact checkout reference', async () => {
+      const a = await newAccount();
+      await expect(db.query(
+        `select record_subscription_payment($1,'test-provider',$2,'starter',99900,'INR',1,now())`,
+        [a.slug, randomUUID()],
+      )).rejects.toMatchObject({ message: expect.stringContaining('checkout_reference_required') });
+      expect((await db.query('select plan_status from accounts where id=$1', [a.account])).rows[0].plan_status)
+        .toBe('trialing');
+      expect((await db.query('select count(*)::int n from subscription_payments where account_id=$1', [a.account])).rows[0].n)
+        .toBe(0);
+    });
+
+    it('does not grant the same checkout reference to two accounts under different event ids', async () => {
+      const a = await newAccount();
+      const b = await newAccount();
+      const checkoutReference = 'ad_single_checkout_' + randomUUID().replaceAll('-', '');
+      const [paymentA, paymentB] = await Promise.all([
+        payFor(a.slug, 'starter', randomUUID(), 1, checkoutReference),
+        payFor(b.slug, 'starter', randomUUID(), 1, checkoutReference),
+      ]);
+
+      expect([paymentA.status, paymentB.status].sort()).toEqual(['duplicate', 'recorded']);
+      const recorded = paymentA.status === 'recorded' ? paymentA : paymentB;
+      expect([a.account, b.account]).toContain(recorded.account_id);
+      expect((await db.query(
+        'select count(*)::int n from subscription_payments where provider=$1 and provider_reference=$2 and status=\'succeeded\'',
+        ['test-provider', checkoutReference],
+      )).rows[0].n).toBe(1);
+      const statuses = (await db.query(
+        'select plan_status from accounts where id = any($1::uuid[])', [[a.account, b.account]],
+      )).rows.map((row) => row.plan_status).sort();
+      expect(statuses).toEqual(['active', 'trialing']);
+      expect((await db.query(
+        'select count(*)::int n from subscription_receipts where account_id = any($1::uuid[])', [[a.account, b.account]],
+      )).rows[0].n).toBe(1);
     });
 
     it('lands the payment on the account whose slug was tagged, even when another account shares the restaurant name', async () => {
@@ -1095,15 +1172,16 @@ describe.skipIf(!URL_VALUE)('Model C subscription and billing', () => {
     it('records a replayed provider event only once, even concurrently', async () => {
       const a = await newAccount();
       const eventId = randomUUID();
+      const checkoutReference = `test_checkout_${eventId}`;
       const price = Number((await db.query("select plan_price_paise('starter') p")).rows[0].p);
 
       const c1 = await newClient();
       const c2 = await newClient();
       try {
-        const q = `select record_subscription_payment($1,'test-provider',$2,'starter',$3,'INR',1,now()) result`;
+        const q = `select record_subscription_payment($1,'test-provider',$2,'starter',$3,'INR',1,now(),$4) result`;
         const [r1, r2] = await Promise.all([
-          c1.query(q, [a.name, eventId, price]),
-          c2.query(q, [a.name, eventId, price]),
+          c1.query(q, [a.name, eventId, price, checkoutReference]),
+          c2.query(q, [a.name, eventId, price, checkoutReference]),
         ]);
         const statuses = [r1.rows[0].result.status, r2.rows[0].result.status].sort();
         expect(statuses).toEqual(['duplicate', 'recorded']);
@@ -1170,10 +1248,12 @@ describe.skipIf(!URL_VALUE)('Model C subscription and billing', () => {
       const c1 = await newClient();
       const c2 = await newClient();
       try {
-        const q = `select record_subscription_payment($1,'test-provider',$2,'professional',$3,'INR',1,now()) result`;
+        const q = `select record_subscription_payment($1,'test-provider',$2,'professional',$3,'INR',1,now(),$4) result`;
+        const eventId1 = randomUUID();
+        const eventId2 = randomUUID();
         const [r1, r2] = await Promise.all([
-          c1.query(q, [a.name, randomUUID(), price]),
-          c2.query(q, [a.name, randomUUID(), price]),
+          c1.query(q, [a.name, eventId1, price, `test_checkout_${eventId1}`]),
+          c2.query(q, [a.name, eventId2, price, `test_checkout_${eventId2}`]),
         ]);
         expect([r1.rows[0].result.status, r2.rows[0].result.status]).toEqual(['recorded', 'recorded']);
 

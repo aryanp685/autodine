@@ -17,7 +17,7 @@
  *               the state, and -- for a trial -- a thin rule from the day it
  *               began to the day it stops, so "how long have I got" is one
  *               glance rather than a date to work out. The facts that matter
- *               (price, renewal, outlets, writing) sit beside it.
+ *               (price, paid-through date, outlets, writing) sit beside it.
  *   the plans   three cards, priced from the server catalog, with what each
  *               plan actually switches on. The current one is marked, not
  *               disabled, so it reads as a comparison and not a form.
@@ -50,7 +50,7 @@ import { SubmitButton } from '@/components/owner/SubmitButton';
 import { formatBillMoney } from '@/lib/bill';
 import { planName } from '@/lib/billing/catalog';
 import { PROVIDER_UNAVAILABLE_MESSAGE } from '@/lib/billing/provider';
-import { ENTITLEMENTS, PLANS } from '@/lib/plans';
+import { PLANS, capabilitiesFor } from '@/lib/plans';
 import { TRIAL_DAYS } from '@/lib/trial';
 import {
   choosePlanAction,
@@ -93,7 +93,8 @@ function statusLine(data: SubscriptionScreenData): string {
     return 'This subscription has ended. Every outlet, menu, order and report is still here and still readable — nothing has been deleted. Choose a plan to start writing again.';
   }
   if (state.pastDue) {
-    return 'The last payment did not go through. Everything keeps working until the end of the period; add a payment method or choose a plan to continue after that.';
+    const paidThrough = state.period.expiresAt ? when(state.period.expiresAt) : 'the end of the paid period';
+    return `The last payment did not go through. Everything keeps working until ${paidThrough}. To continue, the owner must complete a new one-time checkout; there is no automatic retry or charge.`;
   }
   if (state.status === 'cancel_requested') {
     return state.cancellation?.effectiveAt
@@ -106,7 +107,7 @@ function statusLine(data: SubscriptionScreenData): string {
   if (state.plan !== 'trial') {
     return state.period.expiresAt
       ? `${planName(state.plan)} · paid until ${when(state.period.expiresAt)}.`
-      : `${planName(state.plan)} · no renewal date recorded yet.`;
+      : `${planName(state.plan)} · no paid-through date recorded yet.`;
   }
   return 'No plan is active on this account.';
 }
@@ -171,20 +172,6 @@ function trialSpan(state: SubscriptionState): { total: number; left: number; pct
  */
 const RECOMMENDED = new Set(PLANS.filter((plan) => plan.recommended).map((plan) => plan.id));
 
-/** A short, honest label for each capability, in the order the catalog lists them. */
-const FEATURE_LABELS: Record<string, string> = {
-  menus: 'Menu editor and publishing',
-  qr: 'QR table cards and guest sessions',
-  ordering: 'Guest ordering at the table',
-  kitchen: 'Kitchen board with voice calls',
-  cashier: 'Counter, split payments and receipts',
-  reports: 'Sales, settlement and day-end reports',
-  roles: 'Manager and staff roles',
-  import: 'Menu import from a photo or paste',
-  outlets: 'Multiple outlets on one account',
-  support: 'Priority support',
-};
-
 /** A payment's status, in words an owner reads rather than the enum. */
 function paymentWord(status: string): string {
   switch (status) {
@@ -204,9 +191,11 @@ function paymentWord(status: string): string {
 export function SubscriptionScreen({
   data,
   outlet,
+  requestedPlan = null,
 }: {
   data: SubscriptionScreenData;
   outlet: OutletBar | null;
+  requestedPlan?: string | null;
 }) {
   const [flash, setFlash] = useState<SubscriptionActionResult | null>(null);
   // Cancellation is the one action on this screen that changes the bill, so it
@@ -219,6 +208,7 @@ export function SubscriptionScreen({
   // and payment retries are owner-only; each Server Action repeats that check,
   // and the cancellation RPC independently enforces it in the database.
   const isOwner = data.role === 'owner';
+  const selectedPlan = data.catalog.some((plan) => plan.id === requestedPlan) ? requestedPlan : null;
   // The day access would end if the owner cancelled now: the end of the paid
   // period for a plan, the last day of the trial for a trial.
   const cancelEndsAt =
@@ -281,16 +271,18 @@ export function SubscriptionScreen({
 
         {/* No provider: say it once, plainly, in the place an owner looks for a
             Buy button. This is not an error state; it is the current truth. */}
-        {!data.providerConfigured ? (
+        {data.providerMode === null ? (
           <div className="mt-4">
             <Notice tone="plain" label="Online payment is not switched on">
-              {/* The shared sentence promises a running trial, so it is only
-                  used where a trial is actually what is running. A paid
-                  account still has nothing to pay here, but for a different
-                  reason, and it is told that reason. */}
-              {state?.plan === 'trial' || !state
+              {state?.trial.running
                 ? PROVIDER_UNAVAILABLE_MESSAGE
-                : 'Online payment is not switched on yet, so a plan cannot be changed or paid for from this page. Nothing further is charged. Write to us and we will set the plan up directly.'}
+                : 'Online checkout is not available, so a plan cannot be changed or paid for from this page. No automatic charge is made. Write to us if you need help with your account.'}
+            </Notice>
+          </div>
+        ) : data.providerMode === 'sandbox' ? (
+          <div className="mt-4">
+            <Notice tone="plain" label="Billing sandbox · rehearsal only">
+              Checkout is running in sandbox mode. It cannot collect real money or renew a plan automatically.
             </Notice>
           </div>
         ) : null}
@@ -308,7 +300,7 @@ export function SubscriptionScreen({
             <div>
               <h2 className="text-[15px] font-semibold tracking-[-0.016em]">Choose a plan</h2>
               <p className="mt-1 text-[12.5px] text-gink-64">
-                Monthly, per account. Switch at any time — every outlet, menu and order stays.
+                Monthly, per account. Each period needs a separate one-time checkout; there is no automatic renewal.
               </p>
             </div>
             <p className="text-[11.5px] text-gink-46">
@@ -324,17 +316,18 @@ export function SubscriptionScreen({
 
           <div className="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
             {data.catalog.map((plan) => {
-              const current = state?.plan === plan.id;
+              const current = Boolean(state && !state.expired && state.plan === plan.id);
+              const selected = selectedPlan === plan.id;
               const recommended = RECOMMENDED.has(plan.id);
-              const features =
-                ENTITLEMENTS[plan.id as keyof typeof ENTITLEMENTS] ?? ([] as readonly string[]);
+              const features = capabilitiesFor(plan.id).filter((capability) => capability.state === 'live');
               return (
                 <Card
                   key={plan.id}
                   lift
+                  data-selected-plan={selected ? 'true' : 'false'}
                   className={[
                     'flex h-full min-w-0 flex-col p-5',
-                    current || recommended
+                    current || selected || recommended
                       ? 'border-[var(--p-accent)] shadow-[var(--p-shadow-2)]'
                       : '',
                   ]
@@ -345,6 +338,8 @@ export function SubscriptionScreen({
                     <h3 className="text-[13.5px] font-semibold tracking-[-0.012em]">{plan.name}</h3>
                     {current ? (
                       <Tag tone="live">Current</Tag>
+                    ) : selected ? (
+                      <Tag tone="work">Selected</Tag>
                     ) : recommended ? (
                       <Tag tone="work">Recommended</Tag>
                     ) : null}
@@ -362,12 +357,12 @@ export function SubscriptionScreen({
 
                   <ul className="mt-4 space-y-1.5 border-t border-hair pt-4 text-[12.5px] leading-[1.5] text-gink-64">
                     {features.map((feature) => (
-                      <li key={feature} className="flex gap-2">
+                      <li key={feature.id} className="flex gap-2">
                         <span
                           aria-hidden="true"
                           className="mt-[6px] h-[5px] w-[5px] shrink-0 rounded-full bg-[var(--p-accent)]"
                         />
-                        <span>{FEATURE_LABELS[feature] ?? feature}</span>
+                        <span>{feature.label}</span>
                       </li>
                     ))}
                   </ul>
@@ -379,24 +374,30 @@ export function SubscriptionScreen({
                           On this plan
                         </p>
                         <p className="-mt-1 text-[11.5px] text-gink-46">
-                          {state?.expired
-                            ? `Ended ${when(state.period.expiresAt)}`
-                            : state?.status === 'cancel_requested'
-                              ? `Ends ${when(state.cancellation?.effectiveAt)}`
-                              : `Renews ${when(state?.period.expiresAt)}`}
+                          {state?.status === 'cancel_requested'
+                            ? `Ends ${when(state.cancellation?.effectiveAt)}`
+                            : `Paid through ${when(state?.period.expiresAt)}`}
                         </p>
                       </div>
                     ) : !isOwner ? (
                       <p className="flex h-9 items-center text-[12.5px] text-gink-46">
                         Owner only
                       </p>
+                    ) : data.providerMode === null ? (
+                      <p className="flex h-9 items-center text-[12.5px] text-gink-46">
+                        Checkout unavailable
+                      </p>
                     ) : (
                       <SubmitButton
                         tone={recommended ? 'solid' : 'ghost'}
-                        pendingLabel="Checking…"
+                        pendingLabel="Opening checkout…"
                         onClick={() => run(() => choosePlanAction(plan.id))}
                       >
-                        {state?.plan === 'trial' ? `Choose ${plan.name}` : `Switch to ${plan.name}`}
+                        {selected
+                          ? `Continue with ${plan.name}`
+                          : state?.expired || state?.plan === 'trial'
+                            ? `Choose ${plan.name}`
+                            : `Switch to ${plan.name}`}
                       </SubmitButton>
                     )}
                   </div>
@@ -523,10 +524,11 @@ export function SubscriptionScreen({
           <Panel
             title="Ending the subscription"
             bodyClassName="px-5 py-5"
-            meta={state?.expired || state?.readOnly ? undefined : 'Stops the next renewal only'}
+            meta={state?.expired || state?.readOnly ? undefined : 'Ends access at the paid-through date'}
           >
             <p className="max-w-[70ch] text-[12.5px] leading-[1.6] text-gink-64">
-              Cancelling stops the next renewal. It does not close the account, and it does not
+              Cancellation records that the plan should end at the paid-through date. There is no
+              automatic recurring charge to stop. It does not close the account, and it does not
               delete an outlet, an order, a menu or a table: on the effective date every outlet
               becomes read-only and every row stays readable.
             </p>
@@ -702,15 +704,15 @@ function StatusPlate({
 
           <div className="mt-5 flex flex-wrap items-center gap-2">
             {state?.pastDue ? (
-              isOwner ? (
-                <SubmitButton tone="solid" pendingLabel="Retrying…" onClick={onRetry}>
-                  Retry payment
-                </SubmitButton>
-              ) : (
+              !isOwner ? (
                 <p className="text-[12.5px] leading-[1.6] text-gink-64">
-                  Only an owner of this account can retry a payment.
+                  Only an owner of this account can start a new checkout.
                 </p>
-              )
+              ) : data.providerMode !== null ? (
+                <SubmitButton tone="solid" pendingLabel="Opening checkout…" onClick={onRetry}>
+                  Start a new checkout
+                </SubmitButton>
+              ) : null
             ) : state?.status === 'cancel_requested' ? (
               isOwner ? (
                 <SubmitButton

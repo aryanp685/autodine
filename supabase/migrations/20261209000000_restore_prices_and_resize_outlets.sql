@@ -9,12 +9,12 @@
 --      and lib/plans.ts carries the same three numbers.
 --
 --   2. The outlet allowances change: Starter 1 (unchanged), Professional
---      5 -> 2, Business unlimited -> 4, and the trial follows Professional
---      at 4. account_outlet_limit() is re-declared here in full; nothing
+--      5 -> 2, Business unlimited -> 4, and the trial has a separate
+--      four-outlet allowance. account_outlet_limit() is re-declared in full; nothing
 --      else about Model C changes.
 --
 -- The feature matrix is NOT re-declared: plan_features() as written by
--- 20261126200000 (trial = Professional, support Business-only) is unchanged,
+-- 20261126200000 (trial has Professional features, support Business-only) is unchanged,
 -- and lib/plans.test.ts keeps reading it from there.
 
 -- ---------------------------------------------------------------------------
@@ -54,7 +54,7 @@ as $$
     when 'starter'      then 1
     when 'professional' then 2
     when 'business'     then 4
-    -- The trial matches Professional (same feature set, same allowance), so
+    -- Trial has the Professional feature set but its own four-outlet limit;
     -- "add outlet" stays a bounded stop rather than a free workspace mint.
     else 4
   end;

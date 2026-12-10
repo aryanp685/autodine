@@ -158,6 +158,7 @@ describe('home', () => {
     expect(home).not.toContain('things work.');
     expect(home).toContain(`Start ${TRIAL_DAYS}-day trial`);
     expect(home).toContain('href="/pricing#questions"');
+    expect(home).toContain(BILLING.note);
   });
 
   it('links every plan card to that plan, not to the top of pricing', () => {
@@ -186,10 +187,13 @@ describe('pricing', () => {
     expect(pricing).not.toMatch(/>Buy/);
   });
 
-  it('shows plans as billable through Cashfree, not as planned prices', () => {
-    expect(pricing).toContain('billed through Cashfree');
-    expect(pricing).not.toContain('not on sale');
-    expect(pricing).not.toContain('Planned ·');
+  it('marks plan prices as reference-only and says checkout is unavailable', () => {
+    expect(pricing).toContain('prices for reference · checkout unavailable');
+    expect(pricing).toContain('paid checkout is not currently available');
+    expect(pricing).toContain('no online subscription payment is taken');
+    expect(pricing).toContain('Reference price · checkout unavailable');
+    expect(pricing).not.toContain('billed through Cashfree');
+    expect(pricing).not.toContain('Cashfree checkout');
   });
 
   it('compares the catalog the product enforces, not a second list', () => {
@@ -207,7 +211,8 @@ describe('pricing', () => {
     expect(section).toContain('Not included');
     expect(section).not.toContain('Recommended');
     expect(section).toContain(`What the ${BILLING.trialDays} days look like`);
-    expect(section).toContain('Pick a plan, nothing deleted');
+    expect(section).toContain('Read-only, nothing deleted');
+    expect(section).toContain('Features marked planned are not currently available');
     expect(section).not.toMatch(/Choose|Buy now/);
   });
 

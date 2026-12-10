@@ -47,12 +47,16 @@ vi.mock('@/app/(staff)/dashboard/menus/brand-actions', () => ({
 }));
 
 vi.mock('@/components/screens/BrandReview', () => ({
-  BrandReview: () => <div data-brand-review>brand review</div>,
+  BrandReview: ({ canWrite }: { canWrite: boolean }) => (
+    <div data-brand-review data-can-write={String(canWrite)}>brand review</div>
+  ),
   brandStateToDraft: () => null,
 }));
 
 vi.mock('@/components/screens/DesignChooser', () => ({
-  DesignChooser: () => <div data-design-chooser>designs</div>,
+  DesignChooser: ({ disabled }: { disabled: boolean }) => (
+    <div data-design-chooser data-disabled={String(disabled)}>designs</div>
+  ),
 }));
 
 vi.mock('@/lib/import/crop', () => ({
@@ -77,8 +81,14 @@ const photoDraft: PhotoDraft = {
 };
 
 vi.mock('@/components/PhotoImportPanel', () => ({
-  PhotoImportPanel: ({ onDraftChange }: { onDraftChange: (draft: PhotoDraft | null) => void }) => (
-    <div data-photo-panel>
+  PhotoImportPanel: ({
+    canWrite,
+    onDraftChange,
+  }: {
+    canWrite: boolean;
+    onDraftChange: (draft: PhotoDraft | null) => void;
+  }) => (
+    <div data-photo-panel data-can-write={String(canWrite)}>
       <button type="button" data-testid="photo-read" onClick={() => onDraftChange(photoDraft)}>
         read photo
       </button>
@@ -175,6 +185,29 @@ describe('reading a pasted menu', () => {
 });
 
 describe('saving a draft', () => {
+  it('keeps previews available but gates saving for an expired read-only account', async () => {
+    await act(async () => root.render(
+      <MenuImportScreen
+        visionEnabled
+        role="owner"
+        canSaveDraft={false}
+        writeBlockedByPlan
+      />,
+    ));
+    await click(host.querySelector('[data-testid="photo-read"]'));
+
+    expect(host.textContent).toContain('Draft from your photo');
+    expect(host.textContent).toContain('designs');
+    expect(host.querySelector('[data-photo-panel]')?.getAttribute('data-can-write')).toBe('true');
+    expect(host.querySelector('[data-brand-review]')?.getAttribute('data-can-write')).toBe('true');
+    expect(host.querySelector('[data-design-chooser]')?.getAttribute('data-disabled')).toBe('true');
+    expect(host.textContent).toContain('Your trial or paid period has ended');
+    expect(Array.from(host.querySelectorAll('button')).some((button) =>
+      button.textContent?.includes('as a draft'),
+    )).toBe(false);
+    expect(state.pushed).toEqual([]);
+  });
+
   it('blocks a draft whose dishes have no usable price and says how many', async () => {
     await act(async () => root.render(<MenuImportScreen visionEnabled role="owner" />));
 

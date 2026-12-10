@@ -31,4 +31,11 @@ describe('Cookie Policy page', () => {
     expect(html).toContain('Change cookie choice');
     expect(html).toContain('Your choice on this device');
   });
+
+  it('does not claim a payment provider is active on the public site', () => {
+    const html = renderToStaticMarkup(<CookiesPage />);
+    expect(html).toContain('Paid AutoDine subscription checkout is currently unavailable');
+    expect(html).toContain('does not load a payment provider for subscription purchases');
+    expect(html).not.toContain('Cashfree');
+  });
 });

@@ -49,6 +49,20 @@ async function publishAs(user: string, menuId: string, profileId: string) {
   }
 }
 
+async function rollbackAs(user: string, restaurantId: string) {
+  await db.query('begin');
+  try {
+    await db.query("select set_config('request.jwt.claim.sub',$1,true)", [user]);
+    await db.query('set local role authenticated');
+    const result = await db.query('select public.rollback_last_publish($1) as result', [restaurantId]);
+    await db.query('commit');
+    return result.rows[0].result as { ok: boolean; already?: boolean; reason?: string };
+  } catch (error) {
+    await db.query('rollback');
+    throw error;
+  }
+}
+
 /** A draft menu with one category + one dish, as the import action writes it. */
 async function draftMenu(label: string): Promise<string> {
   const menu = (await db.query(
@@ -85,9 +99,15 @@ async function logoAsset(path: string): Promise<string> {
 
 async function restaurant() {
   return (await db.query(
-    'select name, logo_path, banner_path, brand_theme from public.restaurants where id=$1',
+    'select name, logo_path, banner_path, brand_theme, brand_profile_id from public.restaurants where id=$1',
     [f.restaurant],
-  )).rows[0] as { name: string; logo_path: string | null; banner_path: string | null; brand_theme: unknown };
+  )).rows[0] as {
+    name: string;
+    logo_path: string | null;
+    banner_path: string | null;
+    brand_theme: unknown;
+    brand_profile_id: string | null;
+  };
 }
 
 describe.skipIf(!URL_VALUE)('publishing an imported menu keeps unanswered brand fields', () => {
@@ -148,5 +168,98 @@ describe.skipIf(!URL_VALUE)('publishing an imported menu keeps unanswered brand 
     expect(live.brand_theme).toEqual({ colors: { primary: '#0F5132' } });
     expect(live.banner_path).toBe(f.liveBanner);
     expect(live.name).toBe('Tandoor Renamed');
+  });
+
+  it('restores the previous live brand and the target menu snapshot on rollback', async () => {
+    const previousLive = await restaurant();
+    const menu = await draftMenu('Rollback');
+    const profile = await brandDraft(menu, {
+      name: 'Temporary new live name',
+      theme: { colors: { primary: '#172B4D' } },
+    });
+    const category = (await db.query(
+      'select id from public.categories where menu_id=$1', [menu],
+    )).rows[0].id as string;
+    const item = (await db.query(
+      'select id from public.items where category_id=$1', [category],
+    )).rows[0].id as string;
+
+    expect(await publishAs(f.owner, menu, profile)).toEqual({ ok: true, already: false });
+    await db.query('update public.categories set name=$2 where id=$1', [category, 'Changed after publish']);
+    await db.query('update public.items set name=$2 where id=$1', [item, 'Changed after publish']);
+
+    expect(await rollbackAs(f.owner, f.restaurant)).toEqual({ ok: true, already: false });
+    expect(await restaurant()).toEqual(previousLive);
+    expect((await db.query('select is_published from public.menus where id=$1', [menu])).rows[0].is_published)
+      .toBe(false);
+    expect((await db.query('select name from public.categories where menu_id=$1', [menu])).rows)
+      .toEqual([{ name: 'Rollback' }]);
+    expect((await db.query('select name from public.items where category_id=$1', [category])).rows)
+      .toEqual([{ name: 'Rollback dish' }]);
+    expect((await db.query('select status from public.restaurant_brand_profiles where id=$1', [profile])).rows[0].status)
+      .toBe('draft');
+
+    // A second click is an idempotent acknowledgement, not another rollback.
+    expect(await rollbackAs(f.owner, f.restaurant)).toEqual({ ok: true, already: true });
+  });
+
+  it('rejects a stale promo-banner replacement instead of losing a concurrent update', async () => {
+    const initial = [
+      { id: 'slide-a', path: `${f.restaurant}/banner-a.png`, title: 'A' },
+      { id: 'slide-b', path: `${f.restaurant}/banner-b.png`, title: 'B' },
+    ];
+    await db.query('update public.restaurants set promo_banners=$2::jsonb where id=$1', [
+      f.restaurant, JSON.stringify(initial),
+    ]);
+
+    const uploader = new Client({ connectionString: URL_VALUE });
+    const reordering = new Client({ connectionString: URL_VALUE });
+    await Promise.all([uploader.connect(), reordering.connect()]);
+    try {
+      await Promise.all([uploader.query('begin'), reordering.query('begin')]);
+      await Promise.all([
+        uploader.query("select set_config('request.jwt.claim.sub',$1,true)", [f.owner]),
+        reordering.query("select set_config('request.jwt.claim.sub',$1,true)", [f.owner]),
+      ]);
+      await Promise.all([uploader.query('set local role authenticated'), reordering.query('set local role authenticated')]);
+
+      const [uploadRead, reorderRead] = await Promise.all([
+        uploader.query('select promo_banners, updated_at::text as updated_at from public.restaurants where id=$1', [f.restaurant]),
+        reordering.query('select promo_banners, updated_at::text as updated_at from public.restaurants where id=$1', [f.restaurant]),
+      ]);
+      const uploadSnapshot = uploadRead.rows[0].promo_banners as typeof initial;
+      const reorderSnapshot = reorderRead.rows[0].promo_banners as typeof initial;
+      const version = uploadRead.rows[0].updated_at as string;
+      expect(reorderRead.rows[0].updated_at).toEqual(version);
+      const appended = [...uploadSnapshot, { id: 'slide-c', path: `${f.restaurant}/banner-c.png`, title: 'C' }];
+      const reordered = [reorderSnapshot[1]!, reorderSnapshot[0]!];
+
+      const uploadWrite = await uploader.query(
+        `update public.restaurants
+            set promo_banners=$2::jsonb,
+                updated_at=greatest(statement_timestamp(), $3::timestamptz + interval '1 millisecond')
+          where id=$1 and updated_at=$3 returning id`,
+        [f.restaurant, JSON.stringify(appended), version],
+      );
+      expect(uploadWrite.rowCount).toBe(1);
+      await uploader.query('commit');
+
+      const staleWrite = await reordering.query(
+        'update public.restaurants set promo_banners=$2::jsonb where id=$1 and updated_at=$3 returning id',
+        [f.restaurant, JSON.stringify(reordered), version],
+      );
+      expect(staleWrite.rowCount).toBe(0);
+      await reordering.query('commit');
+
+      const final = (await db.query(
+        'select promo_banners from public.restaurants where id=$1', [f.restaurant],
+      )).rows[0].promo_banners as typeof initial;
+      expect(final).toEqual(appended);
+      expect(final.some((slide) => slide.id === 'slide-c')).toBe(true);
+    } finally {
+      await uploader.query('rollback').catch(() => undefined);
+      await reordering.query('rollback').catch(() => undefined);
+      await Promise.all([uploader.end(), reordering.end()]);
+    }
   });
 });

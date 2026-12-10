@@ -78,6 +78,7 @@ describe('SandboxBillingProvider', () => {
     const sandbox = provider();
     const session = await sandbox.createCheckoutSession({
       accountId: 'acct_synthetic',
+      checkoutReference: 'ad_synthetic_checkout_1',
       plan: 'starter',
       months: 1,
       amountPaise: starterAmount,
@@ -85,19 +86,20 @@ describe('SandboxBillingProvider', () => {
       returnPath: '/dashboard/subscription',
     });
     expect(session.url.startsWith('sandbox://checkout/')).toBe(true);
+    expect(session.url).toContain('checkout_reference=ad_synthetic_checkout_1');
     expect(session.reference).toMatch(/^sbx_starter_1_\d+_[a-z0-9]+$/);
     expect(session.expiresAt).not.toBeNull();
 
     await expect(sandbox.createCheckoutSession({
-      accountId: 'acct_synthetic', plan: 'starter', months: 1,
+      accountId: 'acct_synthetic', checkoutReference: 'ad_synthetic_checkout_2', plan: 'starter', months: 1,
       amountPaise: starterAmount - 1, currency: 'INR', returnPath: '/dashboard/subscription',
     })).rejects.toThrow(/does not match/);
     await expect(sandbox.createCheckoutSession({
-      accountId: 'acct_synthetic', plan: 'platinum', months: 1,
+      accountId: 'acct_synthetic', checkoutReference: 'ad_synthetic_checkout_3', plan: 'platinum', months: 1,
       amountPaise: starterAmount, currency: 'INR', returnPath: '/dashboard/subscription',
     })).rejects.toThrow(/not for sale/);
     await expect(sandbox.createCheckoutSession({
-      accountId: 'acct_synthetic', plan: 'starter', months: 1,
+      accountId: 'acct_synthetic', checkoutReference: 'ad_synthetic_checkout_4', plan: 'starter', months: 1,
       amountPaise: starterAmount, currency: 'USD', returnPath: '/dashboard/subscription',
     })).rejects.toThrow(/INR/);
   });
@@ -105,7 +107,7 @@ describe('SandboxBillingProvider', () => {
   it('verifies its own references and refuses foreign or tampered ones', async () => {
     const sandbox = provider();
     const session = await sandbox.createCheckoutSession({
-      accountId: 'acct_synthetic', plan: 'professional', months: 2,
+      accountId: 'acct_synthetic', checkoutReference: 'ad_synthetic_checkout_5', plan: 'professional', months: 2,
       amountPaise: planPriceForMonths('professional', 2)!, currency: 'INR', returnPath: '/dashboard/subscription',
     });
     const payment = await sandbox.verifyPayment(session.reference);
@@ -130,13 +132,8 @@ describe('SandboxBillingProvider', () => {
     expect(await sandbox.refundStatus('pay_live_123')).toBe('unknown');
   });
 
-  it('renews only catalog plans and cancels only with an account id', async () => {
-    const sandbox = provider();
-    const renewed = await sandbox.renew('acct_synthetic', 'business');
-    expect(renewed?.amountPaise).toBe(planPriceForMonths('business', 1));
-    expect(await sandbox.renew('acct_synthetic', 'platinum')).toBeNull();
-    expect(await sandbox.cancel('acct_synthetic')).toBe(true);
-    expect(await sandbox.cancel('  ')).toBe(false);
+  it('identifies itself as a rehearsal provider, not a live payment provider', () => {
+    expect(provider().mode).toBe('sandbox');
   });
 
   it('reconcile reports zero matches rather than inventing them', async () => {
@@ -152,6 +149,8 @@ describe('SandboxBillingProvider', () => {
       account_id: 'acct_synthetic',
       data: {
         restaurant_name: 'synthetic-kitchen',
+        checkout_reference: 'ad_synthetic_checkout_1',
+        reference: 'payment_synthetic_1',
         plan: 'starter',
         months: 1,
         amount_paise: starterAmount,
@@ -168,6 +167,7 @@ describe('SandboxBillingProvider', () => {
     expect(event!.signatureVerified).toBe(true);
     expect(event!.id).toBe('evt_rehearsal_1');
     expect(event!.accountId).toBe('acct_synthetic');
+    expect(event!.checkoutReference).toBe('ad_synthetic_checkout_1');
     expect(event!.status).toBe('succeeded');
     expect(event!.amountPaise).toBe(starterAmount);
 

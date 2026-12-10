@@ -84,6 +84,7 @@ export type SandboxBillingProviderOptions = {
 
 export class SandboxBillingProvider implements BillingProvider {
   readonly name = SANDBOX_PROVIDER_ID;
+  readonly mode = 'sandbox' as const;
   private readonly now: () => number;
   private readonly webhookSecret: string | null;
 
@@ -111,8 +112,9 @@ export class SandboxBillingProvider implements BillingProvider {
     const reference = `sbx_${request.plan}_${request.months}_${request.amountPaise}_${base36Now(this.now())}`;
     return {
       // A sandbox: URL can never resolve in a browser — clicking it is a
-      // visible rehearsal, not an accidental payment page.
-      url: `sandbox://checkout/${reference}?return=${encodeURIComponent(request.returnPath)}`,
+      // visible rehearsal, not an accidental payment page. Keep the exact
+      // checkout reference alongside the return path for webhook rehearsals.
+      url: `sandbox://checkout/${reference}?return=${encodeURIComponent(request.returnPath)}&checkout_reference=${encodeURIComponent(request.checkoutReference)}`,
       reference,
       expiresAt: new Date(this.now() + 60 * 60 * 1000).toISOString(),
     };
@@ -170,6 +172,8 @@ export class SandboxBillingProvider implements BillingProvider {
       id: event.id,
       type: event.type,
       accountId,
+      checkoutReference: event.checkoutReference,
+      reference: event.reference,
       plan: event.plan,
       amountPaise: event.amountPaise,
       currency: event.currency,
@@ -188,24 +192,6 @@ export class SandboxBillingProvider implements BillingProvider {
    */
   async reconcile(_since: string): Promise<{ matched: number; missing: string[] }> {
     return { matched: 0, missing: [] };
-  }
-
-  async renew(accountId: string, plan: string): Promise<ProviderPayment | null> {
-    void accountId; // the sandbox has no mandate to charge; shape must still hold
-    const amountPaise = planPriceForMonths(plan, 1);
-    if (amountPaise === null) return null;
-    return {
-      reference: `sbx_renew_${plan}_${base36Now(this.now())}`,
-      status: 'succeeded',
-      amountPaise,
-      currency: BILLING_CURRENCY,
-      occurredAt: new Date(this.now()).toISOString(),
-    };
-  }
-
-  async cancel(accountId: string): Promise<boolean> {
-    // Nothing external exists to cancel; the call records intent only.
-    return typeof accountId === 'string' && accountId.trim().length > 0;
   }
 
   async refundStatus(reference: string): Promise<'refunded' | 'not-refunded' | 'unknown'> {

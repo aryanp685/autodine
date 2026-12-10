@@ -7,7 +7,7 @@
  * the same PLANS the pricing page renders, no invented promises.
  *
  * Choosing a plan hands the owner to the subscription screen, which owns the
- * Cashfree checkout: this screen never pretends to take money.
+ * provider checkout. This screen never claims a payment was taken.
  */
 
 'use client';
@@ -24,17 +24,21 @@ export function ChoosePlanScreen({
   restaurantName,
   plan,
   daysRemaining,
+  isOwner,
+  providerMode,
 }: {
   restaurantName: string;
   plan: string;
   daysRemaining: number;
+  isOwner: boolean;
+  providerMode: 'live' | 'sandbox' | null;
 }) {
   const [busyPlan, setBusyPlan] = useState<string | null>(null);
 
   async function choose(planId: string) {
     setBusyPlan(planId);
     // Hand the decision to the subscription screen, where the checkout lives.
-    window.location.href = `/dashboard/subscription?plan=${encodeURIComponent(planId)}`;
+    window.location.href = `/dashboard/subscription?plan=${encodeURIComponent(planId)}#plans`;
   }
 
   const ended = daysRemaining <= 0;
@@ -44,11 +48,13 @@ export function ChoosePlanScreen({
       sceneLabel={`${restaurantName} plan selection`}
       tagline={{ line1: 'Grow Your Kitchen', line2: 'At Your Own Pace' }}
       eyebrow={`${restaurantName} · Continue`}
-      title={ended ? 'Your 21 free days are complete' : 'Choose how you want to continue'}
+      title={ended ? `Your ${BILLING.trialDays} free days are complete` : 'Choose how you want to continue'}
       lede={
-        ended
-          ? 'Your menu, tables and orders are saved — nothing was deleted while you decided. Pick a plan to continue.'
-          : `Your free run of everything ends in ${daysRemaining} ${daysRemaining === 1 ? 'day' : 'days'}. Pick a plan for after your ${BILLING.trialDays}-day trial.`
+        !isOwner
+          ? 'Your workspace is read-only after the trial. Only the account owner can choose or activate a plan; ask them to review the options below.'
+          : ended
+            ? 'Your menu, tables and orders are saved — nothing was deleted while you decided. Choose a plan when paid checkout is available.'
+            : `Your free run of everything ends in ${daysRemaining} ${daysRemaining === 1 ? 'day' : 'days'}. Review the monthly plans for after your ${BILLING.trialDays}-day trial.`
       }
       action={undefined}
       showFooterLegal
@@ -57,42 +63,58 @@ export function ChoosePlanScreen({
         {PLANS.map((p) => {
           const featured = p.id === plan;
           const busy = busyPlan === p.id;
+          const cardClass = `group w-full rounded-2xl border px-4 py-4 text-left transition-[border-color,background-color,transform,box-shadow] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+            featured
+              ? 'border-[var(--auth-accent)]/55 bg-[var(--auth-accent)]/[0.06]'
+              : 'border-hair bg-white/70'
+          }`;
+          const cardContent = (
+            <>
+              <span className="flex items-baseline justify-between gap-3">
+                <span className="text-[14.5px] font-semibold tracking-[-0.01em] text-[var(--auth-heading)]">
+                  {p.name}
+                  {featured ? (
+                    <span className="ml-2 align-middle text-[10px] font-semibold tracking-[0.1em] text-[var(--auth-accent-ink)] uppercase">
+                      trial features
+                    </span>
+                  ) : null}
+                </span>
+                <span className="shrink-0 text-[13.5px] font-semibold text-[var(--auth-heading)]">
+                  ₹{p.price.toLocaleString('en-IN')}
+                  <span className="text-[11px] font-medium text-gink-46">/mo</span>
+                </span>
+              </span>
+              <span className="mt-1 block text-[12px] leading-[1.55] text-gink-64">
+                {p.outlets === null ? 'Unlimited outlets' : `${p.outlets} ${p.outlets === 1 ? 'outlet' : 'outlets'}`} · {p.fit}
+              </span>
+            </>
+          );
           return (
             <li key={p.id}>
-              <button
-                type="button"
-                onClick={() => choose(p.id)}
-                disabled={busyPlan !== null}
-                aria-busy={busy}
-                data-plan={p.id}
-                className={`group w-full rounded-2xl border px-4 py-4 text-left transition-[border-color,background-color,transform,box-shadow] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-[var(--auth-accent-ink)] disabled:cursor-wait motion-reduce:transition-none ${
-                  featured
-                    ? 'border-[var(--auth-accent)]/55 bg-[var(--auth-accent)]/[0.06]'
-                    : 'border-hair bg-white/70 hover:border-[var(--auth-accent)]/40'
-                }`}
-              >
-                <span className="flex items-baseline justify-between gap-3">
-                  <span className="text-[14.5px] font-semibold tracking-[-0.01em] text-[var(--auth-heading)]">
-                    {p.name}
-                    {featured ? (
-                      <span className="ml-2 align-middle text-[10px] font-semibold tracking-[0.1em] text-[var(--auth-accent-ink)] uppercase">
-                        trial plan
-                      </span>
-                    ) : null}
-                  </span>
-                  <span className="shrink-0 text-[13.5px] font-semibold text-[var(--auth-heading)]">
-                    ₹{p.price.toLocaleString('en-IN')}
-                    <span className="text-[11px] font-medium text-gink-46">/mo</span>
-                  </span>
-                </span>
-                <span className="mt-1 block text-[12px] leading-[1.55] text-gink-64">
-                  {p.outlets === null ? 'Unlimited outlets' : `${p.outlets} ${p.outlets === 1 ? 'outlet' : 'outlets'}`} · {p.fit}
-                </span>
-              </button>
+              {isOwner && providerMode !== null ? (
+                <button
+                  type="button"
+                  onClick={() => choose(p.id)}
+                  disabled={busyPlan !== null}
+                  aria-busy={busy}
+                  data-plan={p.id}
+                  className={`${cardClass} hover:border-[var(--auth-accent)]/40 focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-[var(--auth-accent-ink)] disabled:cursor-wait motion-reduce:transition-none`}
+                >
+                  {cardContent}
+                </button>
+              ) : (
+                <div data-plan={p.id} aria-disabled="true" className={`${cardClass} opacity-85`}>
+                  {cardContent}
+                </div>
+              )}
             </li>
           );
         })}
       </ul>
+
+      <p className="mt-4 text-[11.5px] leading-[1.6] text-gink-46">
+        The trial has the Professional live feature set and allows up to four outlets; paid Professional allows up to two.
+      </p>
 
       <div className="mt-5">
         {busyPlan ? (
@@ -112,10 +134,17 @@ export function ChoosePlanScreen({
               </span>
             </span>
           </>
+        ) : !isOwner ? (
+          <p className="text-[11.5px] leading-[1.6] text-gink-46">
+            No plan has been changed. The account owner must make any plan selection or payment decision.
+          </p>
+        ) : providerMode === null ? (
+          <p className="text-[11.5px] leading-[1.6] text-gink-46">
+            These monthly prices are for reference. Online checkout is not available, and no payment is taken.
+          </p>
         ) : (
           <p className="text-[11.5px] leading-[1.6] text-gink-46">
-            Prices include everything in the plan — no setup fee. Checkout opens on the subscription
-            page, and you can change your plan later.
+            Each paid month requires its own checkout. There is no automatic subscription or recurring charge.
           </p>
         )}
       </div>

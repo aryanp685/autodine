@@ -33,12 +33,23 @@ export default async function MenuImportPage() {
   // the same feature list, so this only decides what is worth showing: a form
   // that can never save is a dead end with a Save button on it.
   const planLocked = staff.ok && !staff.context.entitlement?.features.includes('import');
+  // A paid plan can retain the `import` feature after expiry, while the write
+  // gate is already closed. Match both database requirements: owner/manager
+  // role and a writable account. Keep previewing, but do not offer a Save the
+  // RLS policy will refuse.
+  const canSaveDraft =
+    staff.ok &&
+    (staff.context.role === 'owner' || staff.context.role === 'manager') &&
+    staff.context.entitlement?.canWrite === true;
+  const writeBlockedByPlan = staff.ok && staff.context.entitlement?.canWrite === false;
 
   return (
     <MenuImportScreen
       outlet={outlet}
       role={staff.ok ? staff.context.role : undefined}
       blocked={blocked}
+      canSaveDraft={canSaveDraft}
+      writeBlockedByPlan={writeBlockedByPlan}
       planLocked={planLocked}
       // An environment fact, so it is read here rather than in the screen: the
       // photo path is only offered when a model can actually read the photo.
