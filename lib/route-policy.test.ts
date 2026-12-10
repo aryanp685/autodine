@@ -64,6 +64,11 @@ const GUEST_ROUTES = [
   // rank), and they read no database. Both are noindex, nofollow.
   '/debug/analytics',
   '/debug/seo',
+  // Public to reach, but it answers only to a request carrying ADMIN_SECRET:
+  // the page renders its "send one message" control regardless, while the API
+  // behind it refuses without the token. Listed here because the *screen* is
+  // not a staff screen, not because its data is open.
+  '/debug/email',
 ];
 
 const allPages = pages(APP_DIR);
