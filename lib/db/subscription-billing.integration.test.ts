@@ -393,6 +393,33 @@ describe.skipIf(!URL_VALUE)('Model C subscription and billing', () => {
       expect((await db.query("select count(*)::int n from subscription_events where account_id=$1 and kind='expired'", [a.account])).rows[0].n).toBe(1);
     });
 
+    it('keeps the import feature visible after expiry but rejects menu writes at RLS', async () => {
+      const a = await newAccount();
+      await payFor(a.name, 'professional');
+      await db.query("update accounts set plan_expires_at = now() - interval '1 day' where id=$1", [a.account]);
+      await db.query('select expire_subscriptions()');
+
+      const access = await staff(a.owner, async () => (await db.query(
+        'select restaurant_access($1) value', [a.restaurant],
+      )).rows[0].value as { features: string[]; can_write: boolean; read_only: boolean });
+      expect(access.features).toContain('import');
+      expect(access.can_write).toBe(false);
+      expect(access.read_only).toBe(true);
+      expect((await db.query('select restaurant_can_write($1) can', [a.restaurant])).rows[0].can).toBe(false);
+
+      // createImportedMenuAction writes through this authenticated client; its
+      // insert is refused by the same menu policy when the account has expired.
+      const attemptedName = `Expired import ${randomUUID()}`;
+      await expect(staff(a.owner, () => db.query(
+        'insert into public.menus(restaurant_id,name,is_published) values($1,$2,false) returning id',
+        [a.restaurant, attemptedName],
+      ))).rejects.toMatchObject({ code: '42501' });
+      expect((await db.query(
+        'select count(*)::int n from public.menus where restaurant_id=$1 and name=$2',
+        [a.restaurant, attemptedName],
+      )).rows[0].n).toBe(0);
+    });
+
     it('reads the same entitlement from either outlet', async () => {
       const a = await newAccount();
       // Professional: the plan has to allow a second outlet for there to be

@@ -1111,6 +1111,49 @@ describe.skipIf(!URL_VALUE)('native PostgreSQL commercial boundary regression', 
     await expect(asStaff(b.user,()=>db.query('select mark_order_session_paid($1)',[a.sitting]))).rejects.toMatchObject({code:'42501'});
     await expect(asStaff(a.kitchen,()=>db.query('select mark_order_session_paid($1)',[a.sitting]))).rejects.toMatchObject({code:'42501'});
   });
+  it('blocks new guest orders after closing but lets staff finish existing orders', async () => {
+    const counter = await fixture();
+    const table = await fixture();
+    await db.query('update public.restaurants set is_active=false where id = any($1::uuid[])', [
+      [counter.restaurant, table.restaurant],
+    ]);
+
+    // Closing still refuses fresh table scans, the entrypoint to new guest
+    // orders, without affecting already-open staff work.
+    const card = (await db.query(
+      'select public_token from public.table_qr_codes where table_id=$1 and restaurant_id=$2',
+      [counter.table, counter.restaurant],
+    )).rows[0].public_token as string;
+    const scan = await asGuest(() => db.query(
+      'select * from public.open_table_session($1,$2)', [card, 'b'.repeat(64)],
+    ));
+    expect(scan.rows[0].status).toBe('notserving');
+
+    // The two manual settlement paths work against already-accepted orders.
+    await asStaff(counter.user, async () => {
+      const result = await db.query(
+        'select public.record_counter_payment($1,$2,$3,$4,$5)',
+        [counter.slug, counter.order, 'cash', 25000, randomUUID()],
+      );
+      expect(result.rows[0].record_counter_payment).toBeTruthy();
+    });
+    await asStaff(table.user, async () => {
+      const result = await db.query(
+        'select public.mark_order_session_paid($1,$2)', [table.sitting, 'upi'],
+      );
+      expect(result.rows[0].mark_order_session_paid).toBeTruthy();
+    });
+
+    // Preparation remains available as well; closing the storefront is not a
+    // plan-expiry/read-only event for the restaurant.
+    await asStaff(counter.kitchen, async () => {
+      const update = await db.query(
+        "update public.orders set prep_status='preparing' where id=$1 returning id",
+        [counter.order],
+      );
+      expect(update.rowCount).toBe(1);
+    });
+  });
   it('blocks manual settlement and cancellation while an online attempt is in flight',async()=>{
     const payment=(await db.query("insert into payments(restaurant_id,order_id,method,status,amount_paise) values($1,$2,'online','pending',25000) returning id",[a.restaurant,a.order])).rows[0].id;
     try {

@@ -41,7 +41,11 @@ export function StorefrontDesignPicker({
   const [selected, setSelected] = useState<DesignId | null>(currentDesignId);
 
   const alreadyLive = selected !== null && selected === currentDesignId;
-  const disabled = !canEdit || selected === null || alreadyLive;
+  // A missing/custom live design and an already-live selection both block the
+  // submit, not the chooser. Owners still need to be able to pick a candidate
+  // from either starting state.
+  const selectionDisabled = !canEdit;
+  const applyDisabled = !canEdit || selected === null || alreadyLive;
 
   return (
     <form action={applyDesignAction}>
@@ -50,14 +54,14 @@ export function StorefrontDesignPicker({
         designs={designs}
         selectedId={selected}
         onSelect={setSelected}
-        disabled={disabled}
+        disabled={selectionDisabled}
         name={name}
         logoUrl={logoUrl}
         bannerUrl={bannerUrl}
         dishes={dishes}
       />
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        <SubmitButton pendingLabel={published ? 'Applying…' : 'Saving…'} disabled={disabled}>
+        <SubmitButton pendingLabel={published ? 'Applying…' : 'Saving…'} disabled={applyDisabled}>
           {alreadyLive
             ? published
               ? 'This design is live'
