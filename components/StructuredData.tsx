@@ -65,7 +65,26 @@ export function organizationJsonLd(origin: string) {
     slogan: 'Scan. Order. Enjoy.',
     description: SITE_DESCRIPTION,
     ...(origin ? { url: origin } : {}),
-    ...(origin ? { logo: `${origin}/brand/autodine-icon.png` } : {}),
+    /**
+     * The logo Google may show beside a result or a knowledge panel.
+     *
+     * It was `/brand/autodine-icon.png`, which is 320x259 -- wider than it is
+     * tall. Google's logo guidance asks for a square (or near-square) image at
+     * least 112x112, and publishes what it uses as the `ImageObject` with its
+     * dimensions so the crawler does not have to guess. A non-square file is
+     * one of the reasons a result falls back to a globe.
+     */
+    ...(origin
+      ? {
+          logo: {
+            '@type': 'ImageObject',
+            url: `${origin}/icons/icon-512.png`,
+            width: 512,
+            height: 512,
+          },
+          image: `${origin}/og-image.jpg`,
+        }
+      : {}),
     sameAs: [...BRAND_SAME_AS],
     areaServed: { '@type': 'Country', name: 'India' },
     knowsAbout: [

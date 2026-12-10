@@ -15,7 +15,14 @@ describe('Organization JSON-LD', () => {
 
   it('publishes absolute logo and site URLs on the request origin', () => {
     expect(organization.url).toBe('https://autodine.example');
-    expect(organization.logo).toBe('https://autodine.example/brand/autodine-icon.png');
+    // A square ImageObject with declared dimensions: Google reads width/height
+    // rather than decoding the file, and a non-square logo is one reason a
+    // result falls back to a generic globe.
+    const logo = organization.logo as { '@type': string; url: string; width: number; height: number };
+    expect(logo['@type']).toBe('ImageObject');
+    expect(logo.url).toBe('https://autodine.example/icons/icon-512.png');
+    expect(logo.width).toBe(logo.height);
+    expect(logo.width).toBeGreaterThanOrEqual(112);
   });
 
   it('omits URL fields entirely when the origin is unknown', () => {
