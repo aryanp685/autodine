@@ -41,8 +41,12 @@ export const metadata: Metadata = {
    * · AutoDine"). Every page publishes its own fully branded title instead.
    */
   title: 'AutoDine — QR ordering and restaurant management',
+  /**
+   * 152 characters. The previous one was 175 and Google truncated it mid-word
+   * in the one place the text is read by a person deciding whether to click.
+   */
   description:
-    'AutoDine — QR ordering and restaurant management for Indian restaurants. Guests scan and order, then pay at the counter while the kitchen board announces new tickets in Hindi.',
+    'AutoDine is QR ordering and restaurant management for Indian restaurants. Guests scan, order and pay at the counter; the kitchen sees every ticket live.',
   alternates: { canonical: '/' },
   openGraph: {
     type: 'website',
@@ -52,12 +56,42 @@ export const metadata: Metadata = {
     title: 'AutoDine — QR ordering and restaurant management',
     description:
       'Guests scan and order, then pay at the counter while the kitchen board announces new tickets in Hindi.',
+    /**
+     * A static 1200x630 card, so the image is the same on every platform and
+     * costs one request. `app/opengraph-image.tsx` still renders a per-page
+     * fallback for pages that do not set their own.
+     */
+    images: [
+      {
+        url: '/og-image.jpg',
+        width: 1200,
+        height: 630,
+        alt: 'AutoDine — QR ordering and restaurant management for Indian restaurants',
+      },
+    ],
   },
   twitter: {
     card: 'summary_large_image',
     title: 'AutoDine — QR ordering and restaurant management',
     description:
       'Guests scan and order, then pay at the counter while the kitchen board announces new tickets in Hindi.',
+    images: ['/og-image.jpg'],
+  },
+  /**
+   * Explicit, because the default is `index: true, follow: true` only until
+   * something sets it otherwise, and a single careless page-level override
+   * would then silently deindex the site. Stated here so it is visible.
+   */
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      'max-image-preview': 'large',
+      'max-snippet': -1,
+      'max-video-preview': -1,
+    },
   },
   manifest: '/manifest.webmanifest',
   applicationName: 'AutoDine',
@@ -67,12 +101,30 @@ export const metadata: Metadata = {
    * of the page. `appleWebApp` is what makes the launched app open without
    * Safari's chrome once it IS installed.
    */
+  /**
+   * Icons.
+   *
+   * `/favicon.ico` first, and it is the one that was missing. Google shows a
+   * result's favicon at 16px in the SERP, and its guidance is to put the file
+   * at the site root: a site with no root favicon gets a generic globe, which
+   * is what every autodine.in result looked like. Without this file the browser
+   * also has to guess, and the guess is usually a broken-image placeholder.
+   *
+   * The .ico carries 16/32/48/64/128/256 so the tab, the bookmark bar, the
+   * taskbar pin and a desktop shortcut each get a size that was drawn for it
+   * rather than a downscale of one image.
+   */
   icons: {
     icon: [
+      // The .ico first: Google reads the site root, and this file carries a
+      // size for every context a browser paints.
+      { url: '/favicon.ico', sizes: 'any' },
       { url: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
       { url: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' },
     ],
+    // iOS never reads the manifest, and ignores an SVG. 180px is what it wants.
     apple: [{ url: '/icons/apple-touch-icon.png', sizes: '180x180', type: 'image/png' }],
+    shortcut: ['/favicon.ico'],
   },
   appleWebApp: {
     capable: true,

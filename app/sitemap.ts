@@ -1,35 +1,49 @@
 import type { MetadataRoute } from 'next';
 
+/**
+ * The sitemap.
+ *
+ * Every entry must be an absolute URL on the canonical host. A relative `/pricing`
+ * makes Search Console reject the file outright, and a sitemap that is rejected
+ * discovers nothing.
+ *
+ * Only pages that are (a) public, (b) crawlable, and (c) actually reachable by a
+ * logged-out visitor belong here. Listing a page that redirects to /login is the
+ * single most common way a sitemap poisons a crawl budget.
+ */
+
 type PublicRoute = {
   path: string;
-  changeFrequency: 'weekly' | 'monthly' | 'yearly';
+  /** Ordered by how much the page matters for discovery. */
   priority: number;
+  changeFrequency: 'weekly' | 'monthly' | 'yearly';
 };
 
-/* Only the public marketing pages are listed. Restaurant menus are reached
-   by scanning a table QR, so they stay out of the sitemap on purpose. */
-const PUBLIC_ROUTES: ReadonlyArray<PublicRoute> = [
-  { path: '/', changeFrequency: 'weekly', priority: 1 },
-  { path: '/pricing', changeFrequency: 'monthly', priority: 0.8 },
-  // The public, crawlable version of the guest menu: it is a live demo of the
-  // product rather than a session-gated table session, so a crawler sees real
-  // menu markup instead of the "scan a table QR" gate.
-  { path: '/demo/menu', changeFrequency: 'monthly', priority: 0.6 },
-  { path: '/terms', changeFrequency: 'yearly', priority: 0.3 },
-  { path: '/privacy', changeFrequency: 'yearly', priority: 0.3 },
-  { path: '/cookies', changeFrequency: 'yearly', priority: 0.3 },
+const PUBLIC_ROUTES: readonly PublicRoute[] = [
+  { path: '/', priority: 1, changeFrequency: 'weekly' },
+  { path: '/pricing', priority: 0.9, changeFrequency: 'monthly' },
+  { path: '/terms', priority: 0.3, changeFrequency: 'yearly' },
+  { path: '/privacy', priority: 0.3, changeFrequency: 'yearly' },
+  { path: '/cookies', priority: 0.3, changeFrequency: 'yearly' },
 ];
 
-/* Built at build time, where there is no request: no cookies(), no headers()
-   and no database read. */
-/**
- * The origin every sitemap URL is built from.
+/*
+ * Two deliberate omissions:
  *
- * The last branch used to return an empty string, which made every entry a
- * relative path ("/pricing"). A sitemap <loc> MUST be absolute; Search Console
- * rejects the whole file when it is not, and a rejected sitemap means none of
- * the URLs in it are discovered this way at all. The production domain is a
- * correct fallback, so there is no case in which an invalid file is served.
+ * /signup   robots.ts disallows it (an auth flow, not a landing page), and
+ *           listing a disallowed URL makes Search Console report "Submitted URL
+ *           blocked by robots.txt" -- a warning that costs trust for no traffic.
+ *
+ * /demo/menu is crawlable but is NOT a destination the marketing pages link to:
+ * it exists as the guest screen's preview, and the homepage deliberately shows
+ * the product itself rather than a sample-menu detour. Submitting it would ask
+ * Google to rank a page the site refuses to point at.
+ */
+
+/**
+ * The origin, resolved the same way `app/layout.tsx` resolves `metadataBase`.
+ * A build with no configuration still emits valid absolute URLs, because an
+ * invalid sitemap is worse than a sitemap pointing at the production domain.
  */
 function configuredOrigin(): string {
   const configured = process.env.SITE_URL?.trim() || process.env.NEXT_PUBLIC_SITE_URL?.trim();
@@ -41,10 +55,8 @@ function configuredOrigin(): string {
 
 export default function sitemap(): MetadataRoute.Sitemap {
   const origin = configuredOrigin();
-  // One build timestamp for every entry: the sitemap is regenerated on each
-  // deploy, so "last modified" is the deploy that published this build.
   const lastModified = new Date();
-  return PUBLIC_ROUTES.map(({ path, changeFrequency, priority }) => ({
+  return PUBLIC_ROUTES.map(({ path, priority, changeFrequency }) => ({
     url: `${origin}${path}`,
     lastModified,
     changeFrequency,

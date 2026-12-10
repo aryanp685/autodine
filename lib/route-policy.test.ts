@@ -59,6 +59,11 @@ const GUEST_ROUTES = [
   '/t/[token]/code',
   '/t/problem',
   '/receipt-share/[token]',
+  // Diagnostics. Public because they exist to answer a question a signed-out
+  // visitor is already asking (why am I not being measured, can this page even
+  // rank), and they read no database. Both are noindex, nofollow.
+  '/debug/analytics',
+  '/debug/seo',
 ];
 
 const allPages = pages(APP_DIR);

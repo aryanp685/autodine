@@ -28,6 +28,12 @@
  *   identity      /auth/* (the OAuth callback and confirmation links have to
  *                 work before there is a session)
  *   preview       /design, /demo/menu (sample data, no database read)
+ *   diagnostics   /debug/* -- self-diagnosing pages that report what a browser
+ *                 can see for itself (analytics consent, SEO tags). They read
+ *                 no database and hold no secret, and they are only useful to
+ *                 somebody who can open them: requiring a session to find out
+ *                 why a signed-out visitor is not being measured defeats the
+ *                 question. Both are `robots: noindex, nofollow`.
  *
  * Everything else -- /dashboard/*, /kitchen, /cashier, /kot/*, /bill/*,
  * /invoice/*, /onboarding, /choose-plan, /signup/complete, /admin/* -- needs
@@ -49,6 +55,9 @@ const PUBLIC_SCREENS: readonly string[] = [
   '/demo/menu',
   // The social card is fetched by crawlers, which have no session.
   '/opengraph-image',
+  // Diagnostics. Public by design: see the note above. noindex, nofollow.
+  '/debug/analytics',
+  '/debug/seo',
 ];
 
 /** Subtrees reachable without a session; the token in the URL is the credential. */

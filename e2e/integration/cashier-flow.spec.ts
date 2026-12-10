@@ -74,7 +74,11 @@ test.describe('cashier — real database', () => {
 
     const bill = await till.context().newPage();
     await bill.goto(`${BASE}/bill/${orderId}`);
-    const billSheet = bill.locator('[data-bill-sheet]');
+    // `:visible` because the router keeps the previous page tree in a hidden
+    // div while a layout refresh commits (Next's stale-tree container); only
+    // one sheet is ever on screen, and that is the one a person is reading.
+    const billSheet = bill.locator('[data-bill-sheet]:visible');
+    await expect(billSheet).toHaveCount(1, { timeout: 20_000 });
     await expect(billSheet).toBeVisible({ timeout: 20_000 });
     await expect(billSheet.getByText('Total', { exact: true }).locator('..')).toContainText(/₹[\d,]+/);
   });
