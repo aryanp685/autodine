@@ -30,6 +30,7 @@ import {
   hourInZone,
   localDateKey,
   localDateParts,
+  normalizeTimeZone,
   startOfDayOffsetUtc,
   startOfLocalDayUtc,
   startOfDayUtc,
@@ -45,6 +46,15 @@ export const MAX_RANGE_DAYS = 366;
 
 /** How many orders the screen lists. The totals above it never truncate. */
 export const REPORT_ORDER_LIMIT = 100;
+
+/** Database ceiling for an order CSV; larger ranges fail closed instead of exporting a partial file. */
+export const REPORT_ORDER_EXPORT_LIMIT = 10_000;
+
+/** Database cap on the inline bill register; its note always distinguishes this from summary totals. */
+export const REPORT_BILL_REGISTER_LIMIT = 200;
+
+/** Database cap on item lines in one CSV export. Reaching it fails closed. */
+export const REPORT_LINE_EXPORT_LIMIT = 20_000;
 
 export function isReportRangeKey(value: string | undefined | null): value is ReportRangeKey {
   return value === 'today' || value === '7d' || value === '30d' || value === 'custom';
@@ -140,6 +150,7 @@ export function resolveRange(
   now: Date = new Date(),
   custom: { from?: string; to?: string } = {},
 ): ReportRange {
+  timeZone = normalizeTimeZone(timeZone);
   if (key === 'custom') {
     const fromParts = parseIsoDate(custom.from);
     const toParts = parseIsoDate(custom.to);
@@ -401,6 +412,7 @@ export function zeroFillBuckets(
   timeZone: string,
   now: Date = new Date(),
 ): ReportBucket[] {
+  timeZone = normalizeTimeZone(timeZone);
   const byKey = new Map<string, ReportBucketRow>();
   for (const row of rows) byKey.set(row.key, row);
 
@@ -480,6 +492,7 @@ export function rupees(paise: number): string {
 }
 
 function stamp(timeZone: string, iso: string): { date: string; time: string } {
+  timeZone = normalizeTimeZone(timeZone);
   const at = new Date(iso);
   if (Number.isNaN(at.getTime())) return { date: '', time: '' };
   const parts = new Intl.DateTimeFormat('en-CA', {
@@ -500,19 +513,20 @@ function stamp(timeZone: string, iso: string): { date: string; time: string } {
 
 export function ordersCsv(report: ReportView, timeZone: string): string {
   const head = [
-    'Date',
-    'Time',
+    'Date (restaurant local)',
+    'Time (restaurant local)',
+    'Time zone',
     'Reference',
     'Table',
     'Kitchen',
     'Payment',
     'Subtotal',
     'Discount',
-    'Tax',
+    'Order tax',
     'Total',
-    'Paid',
+    'Recorded payments (gross)',
     'Refunded',
-    'Outstanding',
+    'Balance before refunds',
   ];
 
   const rows = report.orders.map((o) => {
@@ -520,6 +534,7 @@ export function ordersCsv(report: ReportView, timeZone: string): string {
     return [
       at.date,
       at.time,
+      timeZone,
       o.code,
       o.tableLabel ?? 'Takeaway',
       o.prepStatus,
@@ -538,12 +553,23 @@ export function ordersCsv(report: ReportView, timeZone: string): string {
 }
 
 export function itemsCsv(report: ReportView, timeZone: string): string {
-  const head = ['Date', 'Time', 'Reference', 'Item', 'Portion', 'Qty', 'Unit price', 'Line total'];
+  const head = [
+    'Date (restaurant local)',
+    'Time (restaurant local)',
+    'Time zone',
+    'Reference',
+    'Item',
+    'Portion',
+    'Qty',
+    'Unit price',
+    'Line total',
+  ];
   const rows = report.lines.map((line) => {
     const at = stamp(timeZone, line.placedAt);
     return [
       at.date,
       at.time,
+      timeZone,
       line.code,
       line.name,
       line.variant ?? '',
@@ -568,6 +594,13 @@ export function summaryCsv(report: ReportView, range: ReportRange, timeZone: str
     ['From', range.fromIso],
     ['To (exclusive)', range.toIso],
     ['Time zone', timeZone],
+    ['Range basis', 'Restaurant-local window; orders are selected by placement time; the end instant is exclusive.'],
+    ['Collected basis', 'Recorded payments linked to orders placed in this range; gross of refunds, which are shown separately.'],
+    ['Refund basis', 'Refund rows linked to orders placed in this range; they may have been recorded on a different date.'],
+    ['Payment method basis', 'Counts include recorded and refunded payment rows linked to orders placed in range; amounts are separated.'],
+    ['Outstanding basis', 'Sum of max(order total − recorded payments, 0) for non-cancelled orders; refunds do not reduce this balance.'],
+    ['Tax basis', 'Order-level tax on non-cancelled orders placed in range; not invoice-snapshot GST or a filing-ready return.'],
+    ['Item/category basis', 'Non-cancelled quantity × saved order-item unit price; category attribution follows the current menu category.'],
     [],
     ['Summary', ''],
     ['Bills', t.bills],
@@ -576,7 +609,7 @@ export function summaryCsv(report: ReportView, range: ReportRange, timeZone: str
     ['Collected', rupees(t.collectedPaise)],
     ['Outstanding', rupees(t.unpaidPaise)],
     ['Refunded', rupees(t.refundedPaise)],
-    ['GST on bills', rupees(t.taxPaise)],
+    ['Order tax', rupees(t.taxPaise)],
     ['Discounts', rupees(t.discountPaise)],
     ['Average bill', rupees(t.averageBillPaise)],
     [],
@@ -589,7 +622,7 @@ export function summaryCsv(report: ReportView, range: ReportRange, timeZone: str
     ['Category', 'Qty', 'Sales'],
     ...report.categories.map((c) => [c.name, c.qty, rupees(c.revenuePaise)]),
     [],
-    ['Payment method', 'Payments', 'Recorded', 'Refunded'],
+    ['Payment method', 'Payment/refund entries', 'Recorded', 'Refunded'],
     ...report.methods.map((m) => [m.method, m.count, rupees(m.recordedPaise), rupees(m.refundedPaise)]),
   ];
 
@@ -667,16 +700,18 @@ export type ReportsScreenData = {
   report: ReportView;
   billingSummary?: BillingSummaryReport | null;
   dayClosing?: DayEndClosingReport | null;
-  /** True when the range holds more bills than the table lists. */
+  /** True when the range holds more orders than the ledger lists. */
   ordersTruncated: boolean;
+  /** Non-fatal failures in billing/day-end sections; sales totals still loaded. */
+  warnings?: string[];
   blocked?: 'signed-out' | 'no-membership';
 };
 
 /**
- * `includeLines` and `orderLimit` exist for the CSV export, which wants the
- * whole ledger rather than the hundred rows the screen lists. The screen never
- * sets them: a page that pulled every line of a 30-day range would be slower
- * for no reason.
+ * `includeLines` and `orderLimit` control export payload size. The orders CSV
+ * requests up to the database's 10,000-row ceiling; item exports request lines
+ * but zero order rows, and the summary uses aggregates only. The screen never
+ * pulls every line of a 30-day range just to render a page.
  */
 export type ReportsQueryParams = {
   range?: string;
@@ -698,7 +733,8 @@ export async function getReportsScreenDataForStaff(
   params: ReportsQueryParams = {},
   now: Date = new Date(),
 ): Promise<ReportsScreenData> {
-  const { supabase, restaurantId, restaurantName, timezone, tagline } = context;
+  const { supabase, restaurantId, restaurantName, tagline } = context;
+  const timezone = normalizeTimeZone(context.timezone);
   const key = isReportRangeKey(params.range) ? params.range : 'today';
   const range = resolveRange(key, timezone, now, { from: params.from, to: params.to });
 
@@ -718,9 +754,12 @@ export async function getReportsScreenDataForStaff(
 
   let billingSummary: BillingSummaryReport | null = null;
   let dayClosing: DayEndClosingReport | null = null;
+  const warnings: string[] = [];
   if (!params.includeLines && params.orderLimit === undefined) {
     const todayKey = localDateKey(timezone, now);
-    const [sumRes, closeRes] = await Promise.all([
+    // These sections enrich the sales report but must not turn a successful
+    // sales query into a failed page if one secondary endpoint times out.
+    const [sumAttempt, closeAttempt] = await Promise.allSettled([
       supabase.rpc('report_billing_summary', {
         p_restaurant_id: restaurantId,
         p_from: range.fromIso,
@@ -733,6 +772,12 @@ export async function getReportsScreenDataForStaff(
         p_timezone: timezone,
       }),
     ]);
+    const sumRes = sumAttempt.status === 'fulfilled'
+      ? sumAttempt.value
+      : { data: null, error: sumAttempt.reason };
+    const closeRes = closeAttempt.status === 'fulfilled'
+      ? closeAttempt.value
+      : { data: null, error: closeAttempt.reason };
 
     if (!sumRes.error && sumRes.data && typeof sumRes.data === 'object' && !Array.isArray(sumRes.data)) {
       const raw = sumRes.data as Record<string, unknown>;
@@ -782,6 +827,8 @@ export async function getReportsScreenDataForStaff(
             }))
           : [],
       };
+    } else {
+      warnings.push('GST summary, channel mix, and bill register are temporarily unavailable.');
     }
 
     if (!closeRes.error && closeRes.data && typeof closeRes.data === 'object' && !Array.isArray(closeRes.data)) {
@@ -806,6 +853,8 @@ export async function getReportsScreenDataForStaff(
         cancelledOrders: Number(d.cancelled_orders ?? 0),
         openUnpaidOrders: Number(d.open_unpaid_orders ?? 0),
       };
+    } else {
+      warnings.push('Day-end closing is temporarily unavailable.');
     }
   }
 
@@ -817,6 +866,7 @@ export async function getReportsScreenDataForStaff(
     report: { ...report, buckets: zeroFillBuckets(range, report.buckets, timezone, now) },
     billingSummary,
     dayClosing,
+    ...(warnings.length > 0 ? { warnings } : {}),
     // `bills` excludes cancelled orders but `orders` includes them, so
     // comparing bills to the array length can miss a truncated list when
     // cancelled orders pad it. Compare the whole order count instead.

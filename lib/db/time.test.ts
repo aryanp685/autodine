@@ -4,6 +4,7 @@ import {
   dateTimeInZone,
   hourLabel,
   hourRangeLabel,
+  normalizeTimeZone,
   RESTAURANT_TIME_ZONE,
 } from './time';
 
@@ -16,6 +17,18 @@ import {
  */
 
 const HALF_PAST_NOON_IST = '2026-10-21T07:01:00Z'; // 12:31 pm in Asia/Kolkata
+
+describe('normalizeTimeZone', () => {
+  it('uses the restaurant default for missing, blank, or invalid zones', () => {
+    expect(normalizeTimeZone(null)).toBe(RESTAURANT_TIME_ZONE);
+    expect(normalizeTimeZone('  ')).toBe(RESTAURANT_TIME_ZONE);
+    expect(normalizeTimeZone('Mars/Olympus_Mons')).toBe(RESTAURANT_TIME_ZONE);
+  });
+
+  it('trims and preserves a valid IANA zone', () => {
+    expect(normalizeTimeZone('  UTC  ')).toBe('UTC');
+  });
+});
 
 describe('clockTimeInZone', () => {
   it('renders the restaurant clock, not the server clock', () => {
@@ -31,11 +44,14 @@ describe('clockTimeInZone', () => {
     expect(shown).toBe(clockTimeInZone(RESTAURANT_TIME_ZONE, HALF_PAST_NOON_IST));
   });
 
-  it('falls back to the restaurant default when the zone is missing', () => {
+  it('falls back to the restaurant default when the zone is missing or invalid', () => {
     expect(clockTimeInZone(null, HALF_PAST_NOON_IST)).toBe(
       clockTimeInZone(RESTAURANT_TIME_ZONE, HALF_PAST_NOON_IST),
     );
     expect(clockTimeInZone(undefined, HALF_PAST_NOON_IST)).toBe(
+      clockTimeInZone(RESTAURANT_TIME_ZONE, HALF_PAST_NOON_IST),
+    );
+    expect(clockTimeInZone('Mars/Olympus_Mons', HALF_PAST_NOON_IST)).toBe(
       clockTimeInZone(RESTAURANT_TIME_ZONE, HALF_PAST_NOON_IST),
     );
   });
