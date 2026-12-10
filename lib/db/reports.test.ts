@@ -108,6 +108,15 @@ describe('resolveRange', () => {
     expect(range.days).toBe(1);
   });
 
+  it('falls back to the restaurant timezone for a corrupt timezone setting', () => {
+    const invalid = resolveRange('today', 'Mars/Olympus_Mons', NOON);
+    const fallback = resolveRange('today', TZ, NOON);
+
+    expect(invalid.fromIso).toBe(fallback.fromIso);
+    expect(invalid.toIso).toBe(fallback.toIso);
+    expect(invalid.label).toBe(fallback.label);
+  });
+
   it('covers seven calendar days for the week, bucketed by day', () => {
     const range = resolveRange('7d', TZ, NOON);
 
@@ -315,7 +324,11 @@ describe('csv', () => {
 
     const csv = ordersCsv(report, TZ);
     const [head, row] = csv.split('\r\n');
-    expect(head.split(',')).toContain('Outstanding');
+    expect(head).toContain('Date (restaurant local)');
+    expect(head).toContain('Time zone');
+    expect(row).toContain('2026-10-21,15:30,Asia/Kolkata');
+    expect(head).toContain('Recorded payments (gross)');
+    expect(head).toContain('Balance before refunds');
     expect(row).toContain('MA-1');
     expect(row).toContain('T1');
     expect(row).toContain('7.40'); // 507.40 billed - 500.00 paid, in rupees
@@ -328,6 +341,8 @@ describe('csv', () => {
       ],
     });
     const csv = itemsCsv(report, TZ);
+    expect(csv.split('\r\n')[0]).toContain('Time zone');
+    expect(csv).toContain('2026-10-21,15:30,Asia/Kolkata,MA-1');
     expect(csv).toContain('koko');
     expect(csv).toContain('Half');
     expect(csv).toContain('180.00');
@@ -339,6 +354,13 @@ describe('csv', () => {
     expect(csv).toContain('Sales (billed)');
     expect(csv).toContain('Collected');
     expect(csv).toContain('Outstanding');
+    expect(csv).toContain('Restaurant-local window; orders are selected by placement time');
+    expect(csv).toContain('gross of refunds, which are shown separately');
+    expect(csv).toContain('Payment method basis');
+    expect(csv).toContain('Payment/refund entries');
+    expect(csv).toContain('Non-cancelled quantity × saved order-item unit price');
+    expect(csv).toContain('Order tax');
+    expect(csv).toContain('not invoice-snapshot GST or a filing-ready return');
   });
 });
 
@@ -385,6 +407,44 @@ describe('getReportsScreenData', () => {
     });
   });
 
+  it('normalizes a corrupt outlet timezone before querying or returning the report', async () => {
+    mocks.rpc.data = { totals: { bills: 0 }, orders: [] };
+    const context = signedIn(fakeSupabase(mocks.rpc)).context;
+    context.timezone = 'Mars/Olympus_Mons';
+
+    const data = await getReportsScreenDataForStaff(context, { includeLines: true }, NOON);
+
+    expect(mocks.rpc.calls[0].p_timezone).toBe(TZ);
+    expect(data.timezone).toBe(TZ);
+    expect(data.range.fromIso).toBe(resolveRange('today', TZ, NOON).fromIso);
+  });
+
+  it('keeps the sales report available when secondary billing calls fail', async () => {
+    const supabase = {
+      rpc: vi.fn((name: string) => {
+        if (name === 'report_sales') {
+          return Promise.resolve({ data: { totals: { bills: 2, billed_paise: 2_000 }, orders: [] }, error: null });
+        }
+        if (name === 'report_billing_summary') {
+          return Promise.resolve({ data: null, error: { message: 'internal database detail' } });
+        }
+        return Promise.reject(new Error('network timeout'));
+      }),
+    };
+    const context = signedIn(supabase).context;
+
+    const data = await getReportsScreenDataForStaff(context, {}, NOON);
+
+    expect(data.report.totals.billedPaise).toBe(2_000);
+    expect(data.billingSummary).toBeNull();
+    expect(data.dayClosing).toBeNull();
+    expect(data.warnings).toEqual([
+      'GST summary, channel mix, and bill register are temporarily unavailable.',
+      'Day-end closing is temporarily unavailable.',
+    ]);
+    expect(data.warnings?.join(' ')).not.toContain('internal database detail');
+  });
+
   it('defaults to today when the range in the URL is nonsense', async () => {
     mocks.staff.result = signedIn(fakeSupabase(mocks.rpc));
     await getReportsScreenData({ range: 'all-time' }, NOON);
@@ -400,8 +460,8 @@ describe('getReportsScreenData', () => {
     expect(data?.report.totals.billedPaise).toBe(1000);
   });
 
-  it('flags a truncated order list from the bill count, not from the array length alone', async () => {
-    mocks.rpc.data = { totals: { bills: 250 }, orders: [{ id: 'o1', code: 'MA-1' }] };
+  it('flags a truncated order list from billed plus cancelled counts', async () => {
+    mocks.rpc.data = { totals: { bills: 2, cancelled: 250 }, orders: [{ id: 'o1', code: 'MA-1' }] };
     mocks.staff.result = signedIn(fakeSupabase(mocks.rpc));
 
     expect((await getReportsScreenData({}, NOON))?.ordersTruncated).toBe(true);

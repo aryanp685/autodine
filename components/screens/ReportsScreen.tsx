@@ -24,6 +24,7 @@ import {
 import { SignInPrompt } from '@/components/SignInPrompt';
 import {
   demoReport,
+  REPORT_BILL_REGISTER_LIMIT,
   type ReportOrderRow,
   type ReportRange,
   type ReportRangeKey,
@@ -429,18 +430,15 @@ function ClosingRow({ label, children }: { label: string; children: React.ReactN
 }
 
 /**
- * The demo closing, derived from the sample report rather than typed in.
+ * The demo billing summary, derived from the sample report rather than typed in.
  *
- * The screen is a demo of the whole product, and the day-end block is the part
- * an owner opens at closing time. Left empty in sample mode the page ended at
- * the ledger, and the features the billing spec added looked missing rather
- * than "not in this sample". Every figure here is arithmetic on the fictional
- * sample bills and every one of them is under the sample-data notice.
+ * A sample multi-day report has no per-day source data, so it must not present
+ * the whole period as a single Z-report closing. Show a sample close only for
+ * a one-day window; the fictional-data notice remains visible around it.
  */
 function sampleClosing(report: ReportView, timezone: string, range: ReportRange) {
   const billed = report.totals.billedPaise;
   const collected = report.totals.collectedPaise;
-  const outstanding = report.totals.unpaidPaise;
   const cash = report.methods.find((m) => m.method === 'cash')?.recordedPaise ?? 0;
   const upi = report.methods.find((m) => m.method === 'upi')?.recordedPaise ?? 0;
   const card = report.methods.find((m) => m.method === 'card')?.recordedPaise ?? 0;
@@ -448,7 +446,7 @@ function sampleClosing(report: ReportView, timezone: string, range: ReportRange)
   const taxable = Math.max(0, billed - report.totals.taxPaise);
 
   return {
-    dayClosing: {
+    dayClosing: range.days === 1 ? {
       businessDate: localDateKey(timezone, new Date(new Date(range.toIso).getTime() - 1)),
       timezone,
       grossSalesPaise: billed,
@@ -468,7 +466,7 @@ function sampleClosing(report: ReportView, timezone: string, range: ReportRange)
       voidedInvoices: 0,
       cancelledOrders: report.totals.cancelled,
       openUnpaidOrders: report.orders.filter((o) => o.paymentStatus === 'pending').length,
-    },
+    } : null,
     billingSummary: {
       gstSummary: [
         {
@@ -478,7 +476,7 @@ function sampleClosing(report: ReportView, timezone: string, range: ReportRange)
              22%", a profile that does not exist. Zero means "rate not
              stated"; a live row always carries its configured 500 or 1800. */
           rateBps: 0,
-          bills: report.totals.bills - report.totals.cancelled,
+          bills: report.totals.bills,
           taxablePaise: taxable,
           cgstPaise: Math.round(report.totals.taxPaise / 2),
           sgstPaise: report.totals.taxPaise - Math.round(report.totals.taxPaise / 2),
@@ -513,7 +511,6 @@ function sampleClosing(report: ReportView, timezone: string, range: ReportRange)
           printCount: 1,
         })),
     },
-    outstanding,
   };
 }
 
@@ -557,18 +554,23 @@ export function ReportsScreen({
 
   const totals = report.totals;
   const hasBills = totals.bills > 0;
-
-  // Says what the list below actually is. The rows are capped, so a count that
-  // does not match the totals has to be admitted rather than implied.
   const billWord = totals.bills === 1 ? 'bill' : 'bills';
-  const ledgerNote =
-    report.orders.length === 0
-      ? hasBills
-        ? `The ${totals.bills} ${billWord} behind these totals are not listed here — the totals above cover all of them`
-        : 'Newest first'
-      : report.orders.length < totals.bills
-        ? `Showing the latest ${report.orders.length} of ${totals.bills} bills — the totals above cover all of them`
-        : 'Newest first';
+  const totalOrders = totals.bills + totals.cancelled;
+  const ledgerTruncated = Boolean(data?.ordersTruncated || report.orders.length < totalOrders);
+
+  // The sales totals exclude cancellations, but the ledger intentionally lists
+  // both. Use the full order count to describe a capped list accurately.
+  const ledgerNote = ledgerTruncated
+    ? `Showing the latest ${report.orders.length} of ${
+        totalOrders > report.orders.length ? totalOrders : `at least ${report.orders.length + 1}`
+      } orders${
+        totals.cancelled > 0 ? ` · ${totals.cancelled} cancelled` : ''
+      } — sales totals cover all ${totals.bills} billed orders`
+    : totalOrders > 0
+      ? `All ${totalOrders} orders${
+          totals.cancelled > 0 ? ` · ${totals.cancelled} cancelled excluded from sales` : ''
+        }`
+      : 'No orders in this range';
   const peak = Math.max(0, ...report.buckets.map((b) => b.revenuePaise));
   // The busiest bucket, named under the chart title. A bar chart with no scale
   // tells you the shape of the day but not one number on it, and the number
@@ -590,6 +592,10 @@ export function ReportsScreen({
   const customActive = range.key === 'custom';
   const itemPeak = Math.max(0, ...report.topItems.map((i) => i.revenuePaise));
   const categoryPeak = Math.max(0, ...report.categories.map((c) => c.revenuePaise));
+  // Categories include every order-item line (deleted or uncategorised items
+  // remain grouped as "Uncategorised"), unlike the top-20 item list. Their sum
+  // is therefore the complete denominator for item-line sales shares.
+  const itemLineSalesPaise = report.categories.reduce((sum, row) => sum + row.revenuePaise, 0);
 
   // The day-end block: live documents when the database has them, and the
   // sample's own closing when the page is the labelled demo.
@@ -597,9 +603,21 @@ export function ReportsScreen({
   const dayClosing = data?.dayClosing ?? sample?.dayClosing ?? null;
   const billingSummary = data?.billingSummary ?? sample?.billingSummary ?? null;
 
-  const collectedShare = share(totals.collectedPaise, totals.billedPaise);
+  const collectedRatioPct = totals.billedPaise > 0
+    ? (totals.collectedPaise / totals.billedPaise) * 100
+    : 0;
+  const collectedPct = Math.round(collectedRatioPct);
+  const collectedAboveBilled = collectedRatioPct > 100;
+  const collectedPctLabel = collectedAboveBilled && collectedPct <= 100 ? '>100%' : `${collectedPct}%`;
+  const outstandingPct = totals.billedPaise > 0
+    ? Math.round((totals.unpaidPaise / totals.billedPaise) * 100)
+    : 0;
+  const settlementBasePaise = totals.collectedPaise + totals.unpaidPaise;
+  const collectedBarPct = settlementBasePaise > 0
+    ? (totals.collectedPaise / settlementBasePaise) * 100
+    : 0;
+  const outstandingBarPct = settlementBasePaise > 0 ? 100 - collectedBarPct : 0;
   const settled = totals.unpaidPaise <= 0;
-  const settledPct = Math.max(0, Math.min(100, collectedShare));
 
   return (
     <OwnerPage active="reports" outlet={outlet} wide>
@@ -681,8 +699,18 @@ export function ReportsScreen({
                 </Link>
               }
             >
-              Nothing was billed {customActive ? 'between the dates you picked' : 'in this window'},
-              so every block below is empty rather than wrong.
+              Nothing was billed {customActive ? 'between the dates you picked' : 'in this window'}.
+              Sales totals and sales buckets are zero; cancelled orders and any invoices or payment
+              records may still appear in the ledger and billing sections below.
+            </Notice>
+          ) : null}
+
+          {live && data?.warnings?.length ? (
+            <Notice tone="plain" label="Some report sections could not be loaded." className="mb-4">
+              <ul className="m-0 list-disc pl-5">
+                {data.warnings.map((warning) => <li key={warning}>{warning}</li>)}
+              </ul>
+              Sales totals remain available; refresh to retry the missing sections.
             </Notice>
           ) : null}
 
@@ -794,7 +822,7 @@ export function ReportsScreen({
             <Figure
               label="Collected"
               value={<Money value={totals.collectedPaise} />}
-              note="Money actually recorded"
+              note="Recorded against these orders · before refunds"
               icon="check"
               iconTone="pine"
               waveTone="green"
@@ -803,14 +831,14 @@ export function ReportsScreen({
               foot={
                 <>
                   <span>Share of sales</span>
-                  <span className="font-semibold text-[var(--p-live)]">{settledPct}%</span>
+                  <span className="font-semibold text-[var(--p-live)]">{collectedPctLabel}</span>
                 </>
               }
             />
             <Figure
               label="Outstanding"
               value={<Money value={totals.unpaidPaise} />}
-              note="Billed, not yet settled"
+              note="Order total less recorded payments"
               /* Alert, not green: this is the figure to chase. Green said
                  "this is running", which is the opposite of the meaning. */
               tone={totals.unpaidPaise > 0 ? 'due' : 'plain'}
@@ -822,9 +850,7 @@ export function ReportsScreen({
               foot={
                 <>
                   <span>Share of sales</span>
-                  <span className="font-semibold text-gink-64">
-                    {Math.max(0, 100 - settledPct)}%
-                  </span>
+                  <span className="font-semibold text-gink-64">{outstandingPct}%</span>
                 </>
               }
             />
@@ -864,24 +890,24 @@ export function ReportsScreen({
                   Settlement of {totals.bills} bill{totals.bills === 1 ? '' : 's'}
                 </h2>
                 <span className="text-[12.5px] text-gink-46 tabular-nums">
-                  {settledPct}% of {inr(paiseToRupees(totals.billedPaise))} collected
+                  {collectedPctLabel} of {inr(paiseToRupees(totals.billedPaise))} collected
                 </span>
               </div>
               <div
                 role="img"
-                aria-label={`Settlement: ${inr(paiseToRupees(totals.collectedPaise))} collected (${settledPct}%) and ${inr(
+                aria-label={`Settlement: ${inr(paiseToRupees(totals.collectedPaise))} collected (${collectedPctLabel}) and ${inr(
                   paiseToRupees(totals.unpaidPaise),
                 )} still to collect, of ${inr(paiseToRupees(totals.billedPaise))} billed.`}
                 className="mt-3.5 flex h-3 w-full overflow-hidden rounded-full bg-paper-deep shadow-[inset_0_0_0_1px_var(--p-line)]"
               >
                 <span
                   className="h-full bg-[var(--p-live)] transition-[width] duration-300 motion-reduce:transition-none"
-                  style={{ width: `${settledPct}%` }}
+                  style={{ width: `${collectedBarPct}%` }}
                 />
                 {totals.unpaidPaise > 0 ? (
                   <span
                     className="h-full bg-[var(--p-due)] transition-[width] duration-300 motion-reduce:transition-none"
-                    style={{ width: `${Math.max(1, 100 - settledPct)}%` }}
+                    style={{ width: `${outstandingBarPct}%` }}
                   />
                 ) : null}
               </div>
@@ -903,13 +929,13 @@ export function ReportsScreen({
               <dl className="mt-3.5 grid grid-cols-1 gap-x-4 gap-y-2 sm:grid-cols-3 sm:gap-x-6 sm:gap-y-0">
                 <div className="flex items-baseline justify-between gap-3 sm:block">
                   <dt className="text-[10.5px] font-medium tracking-[0.06em] text-gink-46 uppercase">
-                    At the counter
+                    Paid on these orders
                   </dt>
                   <dd className="m-0 text-[13px] text-gink tabular-nums sm:mt-0.5">
                     <Money value={totals.collectedPaise} />
                     <span className="ml-1.5 text-[10.5px] text-gink-46">
                       {' '}
-                      {settledPct}%
+                      {collectedPctLabel}
                     </span>
                   </dd>
                 </div>
@@ -927,14 +953,14 @@ export function ReportsScreen({
                     {totals.unpaidPaise > 0 ? (
                       <span className="ml-1.5 text-[10.5px] text-gink-46">
                         {' '}
-                        {100 - settledPct}%
+                        {outstandingPct}%
                       </span>
                     ) : null}
                   </dd>
                 </div>
                 <div className="flex items-baseline justify-between gap-3 border-t border-hair pt-2 sm:block sm:border-t-0 sm:border-l sm:pt-0 sm:pl-5">
                   <dt className="text-[10.5px] font-medium tracking-[0.06em] text-gink-46 uppercase">
-                    Refunded
+                    Refunded on these orders
                   </dt>
                   <dd className="m-0 text-[13px] text-gink tabular-nums sm:mt-0.5">
                     <Money value={totals.refundedPaise} />
@@ -943,9 +969,15 @@ export function ReportsScreen({
               </dl>
               <p className="mt-2.5 text-[11.5px] leading-[1.5] text-gink-46">
                 {settled
-                  ? 'Every bill in this window is settled — the bar is the whole of the day.'
-                  : 'Tables pay at the counter on the way out, so this lags the sales figure by design. The red part is what is still owed.'}
+                  ? 'Recorded payments cover the billed orders in this range. Refunds are shown separately.'
+                  : 'Collected is the gross recorded amount against orders placed in this range; the remainder is still outstanding. Refunds are shown separately.'}
               </p>
+              {collectedAboveBilled ? (
+                <p className="mt-1.5 text-[11.5px] leading-[1.5] text-[var(--p-due)]">
+                  Recorded payments exceed billed sales in this range. Review the payment records;
+                  refunds are not netted into this figure.
+                </p>
+              ) : null}
             </Card>
           ) : null}
 
@@ -1036,7 +1068,7 @@ export function ReportsScreen({
               )}
             </Panel>
 
-            <Panel title="How it was paid">
+            <Panel title="Payments on these orders" meta="Orders placed in range · payment/refund entries">
               {report.methods.length > 0 || totals.unpaidPaise > 0 ? (
                 <>
                   <ul className="m-0 flex list-none flex-col gap-3 p-0">
@@ -1058,8 +1090,7 @@ export function ReportsScreen({
                               />
                             </span>
                             <span className="w-[104px] shrink-0 whitespace-nowrap text-right text-[10.5px] text-gink-46 tabular-nums">
-                              <span className="text-gink-64">{pct}%</span> · {m.count} payment
-                              {m.count === 1 ? '' : 's'}
+                              <span className="text-gink-64">{pct}%</span> · {m.count} {m.count === 1 ? 'entry' : 'entries'}
                             </span>
                           </div>
                         </li>
@@ -1084,7 +1115,7 @@ export function ReportsScreen({
                   </p>
                   {totals.refundedPaise > 0 && (
                     <p className="mt-1 text-[11.5px] text-gink-46">
-                      Refunded: <Money value={totals.refundedPaise} />
+                      Refunded on these orders: <Money value={totals.refundedPaise} />
                     </p>
                   )}
                 </>
@@ -1096,27 +1127,39 @@ export function ReportsScreen({
 
           {/* ------------------------------------------------ what sold, ranked */}
           <div className="mt-4 grid gap-4 lg:grid-cols-2">
-            <Panel title="Top items">
+            <Panel title="Top items" meta="Share of all item-line sales">
               {report.topItems.length > 0 ? (
-                <RankList
-                  rows={report.topItems}
-                  peak={itemPeak}
-                  quantityLabel="sold"
-                  totalPaise={totals.billedPaise}
-                />
+                <>
+                  <RankList
+                    rows={report.topItems}
+                    peak={itemPeak}
+                    quantityLabel="sold"
+                    totalPaise={itemLineSalesPaise}
+                  />
+                  <p className="mt-3 border-t border-hair pt-2.5 text-[11.5px] leading-[1.5] text-gink-46">
+                    Non-cancelled line amounts use quantity × saved unit price. Discounts, charges
+                    and tax are reconciled at order level, so item shares need not add up to billed sales.
+                  </p>
+                </>
               ) : (
                 <Empty>Nothing sold in this range.</Empty>
               )}
             </Panel>
 
-            <Panel title="By category">
+            <Panel title="By category" meta="Share of all item-line sales">
               {report.categories.length > 0 ? (
-                <RankList
-                  rows={report.categories}
-                  peak={categoryPeak}
-                  quantityLabel="sold"
-                  totalPaise={totals.billedPaise}
-                />
+                <>
+                  <RankList
+                    rows={report.categories}
+                    peak={categoryPeak}
+                    quantityLabel="sold"
+                    totalPaise={itemLineSalesPaise}
+                  />
+                  <p className="mt-3 border-t border-hair pt-2.5 text-[11.5px] leading-[1.5] text-gink-46">
+                    Historical sales follow each menu item&apos;s current category; deleted or
+                    uncategorised items appear under Uncategorised.
+                  </p>
+                </>
               ) : (
                 <Empty>No dishes sold in this range.</Empty>
               )}
@@ -1128,8 +1171,7 @@ export function ReportsScreen({
             <SectionHead
               title={<span id="report-ledger">Order ledger</span>}
               meta={
-                /* The list is capped, so it is only "the bills" when it is all
-                   of them. Derived from the rows themselves. */
+                /* Distinguish the capped all-order ledger from range-wide sales totals. */
                 ledgerNote
               }
             />
@@ -1277,9 +1319,11 @@ export function ReportsScreen({
                     <tfoot>
                       <tr className="bg-paper-deep/50">
                         <Td colSpan={5} className="text-[11.5px] font-medium text-gink-64">
-                          Every bill in this range
-                          {report.orders.length < totals.bills
-                            ? ` · ${report.orders.length} of ${totals.bills} shown as rows`
+                          Sales totals for {totals.bills} billed order{totals.bills === 1 ? '' : 's'}
+                          {ledgerTruncated
+                            ? ` · ${report.orders.length} of ${
+                                totalOrders > report.orders.length ? totalOrders : `at least ${report.orders.length + 1}`
+                              } total orders shown as rows`
                             : ''}
                         </Td>
                         <Td align="right" className="text-[12.5px] font-semibold text-gink">
@@ -1310,10 +1354,12 @@ export function ReportsScreen({
           {dayClosing || billingSummary ? (
             <section className="mt-5" aria-labelledby="report-closing">
               <SectionHead
-                title={<span id="report-closing">Day-end &amp; GST</span>}
+                title={
+                  <span id="report-closing">{dayClosing ? 'Day-end & GST' : 'GST & billing'}</span>
+                }
                 meta={
                   dayClosing
-                    ? `Closing for ${dayClosing.businessDate} · Billing Spec v2.0`
+                    ? `Day-end close for ${dayClosing.businessDate} · Billing Spec v2.0`
                     : 'Issued documents in this range'
                 }
                 action={
@@ -1322,6 +1368,25 @@ export function ReportsScreen({
                   ) : undefined
                 }
               />
+              {dayClosing ? (
+                <p className="mb-2 text-[11.5px] leading-[1.5] text-gink-46">
+                  The close is for {dayClosing.businessDate} in restaurant-local time: orders use
+                  placement time, payments/refunds use record time, and invoice counts use issue time.
+                </p>
+              ) : null}
+              {live && billingSummary ? (
+                <p className="mb-3 text-[11.5px] leading-[1.5] text-gink-46">
+                  In the selected range, channel and sales adjustments use order placement; GST,
+                  register and void counts use invoice issue; refunds use payment-record time; duplicate
+                  reprints use reprint time.
+                </p>
+              ) : null}
+              {!live && range.days > 1 ? (
+                <p className="mb-3 text-[11.5px] leading-[1.5] text-gink-46">
+                  No sample Z-report is shown for a multi-day range: period totals are not a single-day
+                  close.
+                </p>
+              ) : null}
 
               <div className="grid gap-4 xl:grid-cols-3">
                 {dayClosing ? (
@@ -1343,6 +1408,15 @@ export function ReportsScreen({
                       </div>
                     </div>
                     <dl className="mt-3">
+                      <ClosingRow label="Gross sales">
+                        <Money value={dayClosing.grossSalesPaise} />
+                      </ClosingRow>
+                      <ClosingRow label="Discounts">
+                        <Money value={dayClosing.discountPaise} />
+                      </ClosingRow>
+                      <ClosingRow label="Charges">
+                        <Money value={dayClosing.chargesPaise} />
+                      </ClosingRow>
                       <ClosingRow label="Net billed">
                         <Money value={dayClosing.netBilledPaise} />
                       </ClosingRow>
@@ -1451,7 +1525,7 @@ export function ReportsScreen({
                       <ClosingRow label="Discounts">
                         <Money value={billingSummary.adjustments.discountPaise} />
                       </ClosingRow>
-                      <ClosingRow label="Charges">
+                      <ClosingRow label="Charges total">
                         <Money
                           value={
                             billingSummary.adjustments.serviceChargePaise +
@@ -1460,10 +1534,25 @@ export function ReportsScreen({
                           }
                         />
                       </ClosingRow>
-                      <ClosingRow label="Complimentary">
+                      <ClosingRow label="Service charge">
+                        <Money value={billingSummary.adjustments.serviceChargePaise} />
+                      </ClosingRow>
+                      <ClosingRow label="Packaging charge">
+                        <Money value={billingSummary.adjustments.packagingChargePaise} />
+                      </ClosingRow>
+                      <ClosingRow label="Delivery charge">
+                        <Money value={billingSummary.adjustments.deliveryChargePaise} />
+                      </ClosingRow>
+                      <ClosingRow label="Round-off">
+                        <Money value={billingSummary.adjustments.roundOffPaise} />
+                      </ClosingRow>
+                      <ClosingRow label="Complimentary orders">
                         {billingSummary.adjustments.complimentaryCount}
                       </ClosingRow>
-                      <ClosingRow label="Refunds">
+                      <ClosingRow label="Voided invoices">
+                        {billingSummary.adjustments.voidedInvoices}
+                      </ClosingRow>
+                      <ClosingRow label="Refunds posted in range">
                         <Money value={billingSummary.adjustments.refundedPaise} />
                       </ClosingRow>
                       <ClosingRow label="Duplicate reprints">
@@ -1477,7 +1566,16 @@ export function ReportsScreen({
               {billingSummary && billingSummary.billRegister.length > 0 ? (
                 <>
                   <div className="mt-4">
-                    <SectionHead title="Bill register" meta="Issued &amp; voided documents" />
+                    <SectionHead
+                      title="Bill register"
+                      meta={
+                        !live
+                          ? `${billingSummary.billRegister.length} fictional examples`
+                          : billingSummary.billRegister.length >= REPORT_BILL_REGISTER_LIMIT
+                            ? `Latest ${REPORT_BILL_REGISTER_LIMIT} documents · summary totals cover the full range`
+                            : 'All issued & voided documents in this range'
+                      }
+                    />
                   </div>
                   <Card className="overflow-hidden">
                     <ul className="divide-y divide-hair sm:hidden">
@@ -1507,7 +1605,7 @@ export function ReportsScreen({
                           </div>
                           <div className="flex items-baseline justify-between gap-3 border-t border-hair/60 pt-2 text-[11.5px] text-gink-64 tabular-nums">
                             <span>
-                              Tax <Money value={inv.taxPaise} /> · {inv.printCount} print{inv.printCount === 1 ? '' : 's'}
+                              Tax <Money value={inv.taxPaise} /> · {inv.printCount} cop{inv.printCount === 1 ? 'y' : 'ies'} logged
                             </span>
                             <span className="text-[13.5px] font-semibold text-gink">
                               <Money value={inv.totalPaise} />
@@ -1527,7 +1625,7 @@ export function ReportsScreen({
                             <Th>Status</Th>
                             <Th align="right">Tax</Th>
                             <Th align="right">Total</Th>
-                            <Th align="right">Prints</Th>
+                            <Th align="right">Copies logged</Th>
                           </tr>
                         </thead>
                         <tbody>
@@ -1570,6 +1668,10 @@ export function ReportsScreen({
                     </TableWrap>
                     </div>
                   </Card>
+                  <p className="mt-2 text-[11px] leading-[1.5] text-gink-46">
+                    Per-invoice copy counts are lifetime audit records, not confirmation that paper
+                    printed. Duplicate reprints above are filtered by reprint time in this range.
+                  </p>
                 </>
               ) : null}
             </section>

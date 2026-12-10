@@ -16,6 +16,8 @@ vi.mock('@/lib/db/staff', () => ({
 
 vi.mock('@/lib/db/reports', () => ({
   getReportsScreenDataForStaff: mocks.getReportsScreenDataForStaff,
+  REPORT_LINE_EXPORT_LIMIT: 20_000,
+  REPORT_ORDER_EXPORT_LIMIT: 10_000,
   summaryCsv: mocks.summaryCsv,
   ordersCsv: mocks.ordersCsv,
   itemsCsv: mocks.itemsCsv,
@@ -55,7 +57,7 @@ function reportData(): ReportsScreenData {
       bucket: 'hour',
       days: 1,
     },
-    report: {} as ReportsScreenData['report'],
+    report: { lines: [] } as unknown as ReportsScreenData['report'],
     ordersTruncated: false,
   };
 }
@@ -168,10 +170,58 @@ describe('GET /dashboard/reports/export authorization', () => {
         from: undefined,
         to: undefined,
         includeLines: true,
-        orderLimit: 10_000,
+        orderLimit: 0,
       },
     );
     expect(mocks.itemsCsv).toHaveBeenCalledOnce();
+  });
+
+  it('builds a summary CSV from aggregates without loading order rows or item lines', async () => {
+    const selected = context('owner');
+    mocks.getStaffContextDetailed.mockResolvedValue({ ok: true, context: selected });
+
+    const response = await GET(request('/dashboard/reports/export?type=summary&range=7d'));
+
+    expect(response.status).toBe(200);
+    expect(mocks.getReportsScreenDataForStaff).toHaveBeenCalledWith(
+      selected,
+      {
+        range: '7d',
+        from: undefined,
+        to: undefined,
+        includeLines: false,
+        orderLimit: 0,
+      },
+    );
+    expect(mocks.summaryCsv).toHaveBeenCalledOnce();
+  });
+
+  it('refuses a partial order CSV when the sales RPC capped the ledger', async () => {
+    mocks.getStaffContextDetailed.mockResolvedValue({ ok: true, context: context('owner') });
+    mocks.getReportsScreenDataForStaff.mockResolvedValue({ ...reportData(), ordersTruncated: true });
+
+    const response = await GET(request('/dashboard/reports/export?type=orders&range=30d'));
+
+    expect(response.status).toBe(413);
+    expect(await response.json()).toEqual({
+      error: 'This export exceeds 10,000 orders. Narrow the date range and export each part separately.',
+    });
+    expect(mocks.ordersCsv).not.toHaveBeenCalled();
+  });
+
+  it('refuses an item CSV at the SQL line cap rather than returning a possibly partial file', async () => {
+    mocks.getStaffContextDetailed.mockResolvedValue({ ok: true, context: context('manager') });
+    const data = reportData();
+    data.report = { lines: Array.from({ length: 20_000 }) } as unknown as ReportsScreenData['report'];
+    mocks.getReportsScreenDataForStaff.mockResolvedValue(data);
+
+    const response = await GET(request('/dashboard/reports/export?type=items&range=30d'));
+
+    expect(response.status).toBe(413);
+    expect(await response.json()).toEqual({
+      error: 'This export reached the 20,000 item-line safety limit. Narrow the date range and export each part separately.',
+    });
+    expect(mocks.itemsCsv).not.toHaveBeenCalled();
   });
 
   it('returns a safe service error when staff context resolution throws', async () => {

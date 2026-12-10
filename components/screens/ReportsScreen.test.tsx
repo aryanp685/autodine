@@ -80,13 +80,75 @@ describe('ReportsScreen', () => {
     expect(html.toLowerCase()).not.toContain('revenue today');
   });
 
-  it('says the range is empty instead of drawing an empty chart silently', () => {
+  it('shows gross collections above 100% instead of silently clipping the displayed ratio', () => {
+    const html = renderToStaticMarkup(
+      <ReportsScreen
+        data={live({
+          totals: {
+            bills: 2,
+            cancelled: 0,
+            billedPaise: 10_000,
+            taxPaise: 0,
+            discountPaise: 0,
+            collectedPaise: 12_000,
+            refundedPaise: 0,
+            unpaidPaise: 2_000,
+            averageBillPaise: 5_000,
+          },
+        })}
+      />,
+    );
+
+    expect(html).toContain('120% of');
+    expect(html).toContain('Recorded payments exceed billed sales in this range');
+  });
+
+  it('marks a small collection overage as above 100% even when whole-percent rounding would show 100%', () => {
+    const html = renderToStaticMarkup(
+      <ReportsScreen
+        data={live({
+          totals: {
+            bills: 2,
+            cancelled: 0,
+            billedPaise: 10_000,
+            taxPaise: 0,
+            discountPaise: 0,
+            collectedPaise: 10_010,
+            refundedPaise: 0,
+            unpaidPaise: 500,
+            averageBillPaise: 5_000,
+          },
+        })}
+      />,
+    );
+
+    expect(html).toContain('&gt;100% of');
+    expect(html).toContain('Recorded payments exceed billed sales in this range');
+  });
+
+  it('says sales are empty without claiming the ledger and billing sections are empty', () => {
     const html = renderToStaticMarkup(<ReportsScreen data={live()} />);
     expect(html).toContain('Nothing billed in this range yet');
     expect(html).toContain('No bills in this range');
+    expect(html).toContain('cancelled orders and any invoices or payment records may still appear');
+    expect(html).not.toContain('every block below is empty');
   });
 
-  it('warns when the ledger list is shorter than the bill count', () => {
+  it('surfaces non-fatal failures in the billing and closing sections', () => {
+    const html = renderToStaticMarkup(
+      <ReportsScreen
+        data={{
+          ...live(),
+          warnings: ['GST summary, channel mix, and bill register are temporarily unavailable.'],
+        }}
+      />,
+    );
+
+    expect(html).toContain('Some report sections could not be loaded.');
+    expect(html).toContain('refresh to retry the missing sections');
+  });
+
+  it('warns when the ledger list is shorter than the total order count', () => {
     const html = renderToStaticMarkup(
       <ReportsScreen
         data={{
@@ -95,7 +157,33 @@ describe('ReportsScreen', () => {
         }}
       />,
     );
-    expect(html).toContain('the totals above cover all of them');
+    expect(html).toContain('sales totals cover all 250 billed orders');
+  });
+
+  it('counts cancelled rows when deciding whether the order ledger is truncated', () => {
+    const orders = [
+      {
+        id: 'cancelled', code: 'MA-C', placedAt: NOW.toISOString(), prepStatus: 'cancelled',
+        paymentStatus: 'failed', subtotalPaise: 0, discountPaise: 0, taxPaise: 0,
+        totalPaise: 0, paidPaise: 0, refundedPaise: 0, tableLabel: 'T1',
+      },
+      {
+        id: 'billed', code: 'MA-B', placedAt: NOW.toISOString(), prepStatus: 'served',
+        paymentStatus: 'paid', subtotalPaise: 1_000, discountPaise: 0, taxPaise: 0,
+        totalPaise: 1_000, paidPaise: 1_000, refundedPaise: 0, tableLabel: 'T2',
+      },
+    ];
+    const html = renderToStaticMarkup(
+      <ReportsScreen
+        data={live({
+          orders,
+          totals: { ...emptyPayload().totals, bills: 2, cancelled: 1, billedPaise: 2_000 },
+        })}
+      />,
+    );
+
+    expect(html).toContain('Showing the latest 2 of 3 orders');
+    expect(html).toContain('sales totals cover all 2 billed orders');
   });
 
   it('links the exports to the CSV route with the requested range', () => {
@@ -203,7 +291,7 @@ describe('ReportsScreen, the chart axis and the outstanding card', () => {
     const html = renderToStaticMarkup(<ReportsScreen data={live(report)} />);
     const card = html.slice(html.indexOf('Outstanding'));
 
-    expect(card).toContain('Billed, not yet settled');
+    expect(card).toContain('Order total less recorded payments');
     // The owner surface has its own due colour now: --alert is the guest
     // flow's coral, and a coral wash on warm sand reads pink.
     expect(card.slice(0, 1200)).toContain('var(--p-due)');
@@ -342,14 +430,21 @@ describe('Reports, the sample range', () => {
     expect(html).toContain('href="/dashboard/reports?range=today"');
   });
 
-  it('shows the day-end block in the sample, derived from its own fictional bills', () => {
-    // Left empty in sample mode the page ended at the ledger, so the billing
-    // features looked missing rather than "not in this sample".
+  it('does not present multi-day sample totals as a single-day Z-report', () => {
     const html = renderToStaticMarkup(<ReportsScreen sampleRange={resolveRange('7d', TZ, NOW)} />);
-    expect(html).toContain('Day-end Z-Report closing');
-    expect(html).toContain('Expected cash drawer');
+    expect(html).not.toContain('Day-end Z-Report closing');
+    expect(html).not.toContain('Expected cash drawer');
+    expect(html).toContain('No sample Z-report is shown for a multi-day range');
+    expect(html).toContain('GST tax summary');
+    expect(html).toContain('60 bills · taxable');
     expect(html).toContain('Bill register');
     expect(html).toContain('derived from the fictional bills above');
+  });
+
+  it('shows a sample closing for a one-day window', () => {
+    const html = renderToStaticMarkup(<ReportsScreen sampleRange={resolveRange('today', TZ, NOW)} />);
+    expect(html).toContain('Day-end Z-Report closing');
+    expect(html).toContain('Expected cash drawer');
   });
 });
 
@@ -445,9 +540,53 @@ describe('Reports, the sample window in the past', () => {
     expect(html).toContain('CGST ₹117');
     expect(html).toContain('SGST ₹117');
     expect(html).toContain('Channel mix');
+    expect(html).toContain('Service charge');
+    expect(html).toContain('Packaging charge');
+    expect(html).toContain('Delivery charge');
+    expect(html).toContain('Voided invoices');
+    expect(html).toContain('orders use placement time');
+    expect(html).toContain('payments/refunds use record time');
+    expect(html).toContain('duplicate reprints use reprint time');
     expect(html).toContain('Duplicate reprints');
     expect(html).toContain('Bill register');
+    expect(html).toContain('Copies logged');
+    expect(html).toContain('lifetime audit records, not confirmation that paper printed');
     expect(html).toContain('INV/26-27/000014');
+  });
+
+  it('labels the database-capped bill register while keeping summary totals range-wide', () => {
+    const data = live();
+    data.billingSummary = {
+      gstSummary: [],
+      channels: [],
+      adjustments: {
+        discountPaise: 0,
+        complimentaryCount: 0,
+        serviceChargePaise: 0,
+        packagingChargePaise: 0,
+        deliveryChargePaise: 0,
+        roundOffPaise: 0,
+        refundedPaise: 0,
+        voidedInvoices: 0,
+        duplicateReprints: 0,
+      },
+      billRegister: Array.from({ length: 200 }, (_, index) => ({
+        id: `invoice-${index}`,
+        invoiceNumber: `INV-${index}`,
+        documentType: 'receipt',
+        status: 'issued',
+        issuedAt: NOW.toISOString(),
+        tableLabel: null,
+        totalPaise: 100,
+        taxPaise: 0,
+        discountPaise: 0,
+        printCount: 0,
+      })),
+    };
+
+    const html = renderToStaticMarkup(<ReportsScreen data={data} />);
+
+    expect(html).toContain('Latest 200 documents · summary totals cover the full range');
   });
 
   it('totals the ledger from every bill, not from the rows it happens to show', () => {
@@ -482,31 +621,33 @@ describe('Reports, the sample window in the past', () => {
       />,
     );
 
-    // The footer names the covered set and uses the range totals: the one row
-    // above is 6.67% of the day, so a footer summing rows would read ₹106.20.
-    expect(html).toContain('Every bill in this range');
-    expect(html).toContain('1 of 40 shown as rows');
+    // The footer names the billed total separately from the capped order rows.
+    expect(html).toContain('Sales totals for 40 billed orders');
+    expect(html).toContain('1 of 40 total orders shown as rows');
     expect(html).toContain('₹4,000');
     expect(html).toContain('₹1,000');
   });
 
-  it('states each ranked row&#39;s share of the range, so a rank is not just an order', () => {
+  it('computes item shares against all item-line sales, not billed totals', () => {
     const html = renderToStaticMarkup(
       <ReportsScreen
         data={live({
           topItems: [{ name: 'Paneer Tikka', qty: 12, revenuePaise: 60_000 }],
+          categories: [{ name: 'All dishes', qty: 20, revenuePaise: 100_000 }],
           totals: {
             ...emptyPayload().totals,
             bills: 3,
-            billedPaise: 100_000,
-            averageBillPaise: 33_333,
+            billedPaise: 120_000,
+            averageBillPaise: 40_000,
           },
         })}
       />,
     );
 
     expect(html).toContain('Paneer Tikka');
-    // ₹600 of ₹1,000 billed.
+    // ₹600 is 60% of ₹1,000 in line sales, not 50% of ₹1,200 billed.
+    expect(html).toContain('Share of all item-line sales');
     expect(html).toContain('60%');
+    expect(html).not.toContain('50%');
   });
 });

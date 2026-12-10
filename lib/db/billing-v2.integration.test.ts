@@ -358,6 +358,48 @@ describe.skipIf(!URL_VALUE)('Billing Spec v2.0 (disposable PostgreSQL)', () => {
     expect(Number(zReport.dayClose.expected_cash_drawer_paise)).toBe(8000);
   }, 25000);
 
+  it('groups delayed online collections by recorded time in the day-end close', async () => {
+    const { ownerId, cashierId, restaurantId, itemId, tableId } = await seedFixture();
+    const order = await asUser(cashierId, async () => {
+      const result = await db.query(
+        `select create_counter_order($1, 'dine_in', $2, $3::jsonb, null, null, null) as res`,
+        [restaurantId, tableId, JSON.stringify([{ item_id: itemId, qty: 1 }])],
+      );
+      return result.rows[0].res;
+    });
+    const dates = (
+      await db.query(`
+        select (now() at time zone 'Asia/Kolkata')::date::text as today,
+               ((now() at time zone 'Asia/Kolkata')::date - 1)::text as yesterday
+      `)
+    ).rows[0];
+    // Simulate an online attempt started yesterday and settled today; the
+    // status transition trigger stamps today's recorded_at independently.
+    const payment = await db.query(
+      `insert into payments (order_id, restaurant_id, method, amount_paise, status, created_at)
+       values ($1, $2, 'upi', 6000, 'pending',
+               ($3::date::timestamp at time zone 'Asia/Kolkata') + interval '12 hours')
+       returning id`,
+      [order.order_id, restaurantId, dates.yesterday],
+    );
+    await db.query(`update payments set status = 'recorded' where id = $1`, [payment.rows[0].id]);
+
+    const closes = await asUser(ownerId, async () => {
+      const yesterday = await db.query(
+        `select report_day_end_closing($1, $2::date, 'Asia/Kolkata') as report`,
+        [restaurantId, dates.yesterday],
+      );
+      const today = await db.query(
+        `select report_day_end_closing($1, $2::date, 'Asia/Kolkata') as report`,
+        [restaurantId, dates.today],
+      );
+      return { yesterday: yesterday.rows[0].report, today: today.rows[0].report };
+    });
+
+    expect(Number(closes.yesterday.upi_collected_paise)).toBe(0);
+    expect(Number(closes.today.upi_collected_paise)).toBe(6000);
+  }, 25000);
+
   it('supports waiter role boundaries, restaurant coupons, and splitting a bill into multiple sequential invoices', async () => {
     const { ownerId, cashierId, restaurantId, itemId, tableId } = await seedFixture();
 

@@ -16,6 +16,8 @@ import {
   getReportsScreenDataForStaff,
   itemsCsv,
   ordersCsv,
+  REPORT_LINE_EXPORT_LIMIT,
+  REPORT_ORDER_EXPORT_LIMIT,
   summaryCsv,
   type ReportsScreenData,
 } from '@/lib/db/reports';
@@ -35,9 +37,11 @@ function jsonError(error: string, status: number) {
 }
 
 /** RFC 4180-ish filename that survives Windows, macOS and the browser. */
-function filename(type: ExportType, fromIso: string, timeZone: string): string {
-  const day = localDateKey(timeZone, new Date(fromIso));
-  return `autodine-${type}-${day}.csv`;
+function filename(type: ExportType, fromIso: string, toIso: string, timeZone: string): string {
+  const fromDay = localDateKey(timeZone, new Date(fromIso));
+  const toDay = localDateKey(timeZone, new Date(new Date(toIso).getTime() - 1));
+  const window = fromDay === toDay ? fromDay : `${fromDay}-to-${toDay}`;
+  return `autodine-${type}-${window}.csv`;
 }
 
 export async function GET(request: Request) {
@@ -80,12 +84,29 @@ export async function GET(request: Request) {
       // The line ledger only exists for the items export; asking for it on
       // every request would make a 30-day report twice as heavy for nothing.
       includeLines: type === 'items',
-      // Exports are the whole ledger, not the hundred rows the screen shows.
-      orderLimit: 10_000,
+      // Only the orders export needs order rows; aggregate/item exports should
+      // not materialize thousands of unused ledger records.
+      orderLimit: type === 'orders' ? REPORT_ORDER_EXPORT_LIMIT : 0,
     });
   } catch (error) {
     console.error('[reports-export] request failed', error instanceof Error ? error.name : 'Error');
     return jsonError('The report could not be exported. Please try again.', 503);
+  }
+
+  // Never return a plausible-looking partial file. The sales RPC caps order
+  // rows at 10,000 and item rows at 20,000; require a narrower range if a cap
+  // was reached. Range-wide summary totals remain available on the screen.
+  if (type === 'orders' && data.ordersTruncated) {
+    return jsonError(
+      `This export exceeds ${REPORT_ORDER_EXPORT_LIMIT.toLocaleString('en-IN')} orders. Narrow the date range and export each part separately.`,
+      413,
+    );
+  }
+  if (type === 'items' && data.report.lines.length >= REPORT_LINE_EXPORT_LIMIT) {
+    return jsonError(
+      `This export reached the ${REPORT_LINE_EXPORT_LIMIT.toLocaleString('en-IN')} item-line safety limit. Narrow the date range and export each part separately.`,
+      413,
+    );
   }
 
   const body =
@@ -98,7 +119,12 @@ export async function GET(request: Request) {
   return new NextResponse(`\uFEFF${body}`, {
     headers: {
       'Content-Type': 'text/csv; charset=utf-8',
-      'Content-Disposition': `attachment; filename="${filename(type, data.range.fromIso, data.timezone)}"`,
+      'Content-Disposition': `attachment; filename="${filename(
+        type,
+        data.range.fromIso,
+        data.range.toIso,
+        data.timezone,
+      )}"`,
       // Takings are not public and must not sit in a shared cache.
       ...NO_STORE,
     },
