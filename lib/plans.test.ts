@@ -39,9 +39,14 @@ describe('plans', () => {
     }
   });
 
-  it('marks every tier difference as planned, because none of them exists yet', () => {
+  it('distinguishes implemented tier features from the two planned extras', () => {
+    expect(DIFFERENCES.filter((capability) => capability.state === 'live').map((c) => c.id)).toEqual([
+      'outlets', 'roles', 'import',
+    ]);
+    expect(DIFFERENCES.filter((capability) => capability.state === 'planned').map((c) => c.id)).toEqual([
+      'limits', 'support',
+    ]);
     for (const difference of DIFFERENCES) {
-      expect(difference.state).toBe('planned');
       expect(Array.isArray(difference.tiers)).toBe(true);
       expect((difference.tiers as string[]).length).toBeGreaterThan(0);
     }
@@ -63,18 +68,19 @@ describe('plans', () => {
   it('builds each plan’s list from the shared capabilities plus its own', () => {
     expect(capabilitiesFor('starter').every((c) => c.tiers === 'all')).toBe(true);
     expect(liveCountFor('starter')).toBe(LIVE.length);
-    expect(liveCountFor('business')).toBe(LIVE.length);
+    expect(liveCountFor('professional')).toBe(LIVE.length + 3);
+    expect(liveCountFor('business')).toBe(LIVE.length + 3);
 
-    const businessOnly = capabilitiesFor('business').filter(
-      (c) => c.tiers !== 'all' && !c.tiers.includes('starter'),
+    const tierSpecific = capabilitiesFor('professional').filter(
+      (c) => c.state === 'live' && c.tiers !== 'all' && !c.tiers.includes('starter'),
     );
-    expect(businessOnly.map((c) => c.id)).toContain('outlets');
+    expect(tierSpecific.map((c) => c.id).sort()).toEqual(['import', 'outlets', 'roles']);
   });
 
   it('states that billing is not connected, and says so once', () => {
     expect(BILLING.connected).toBe(false);
     expect(BILLING.trialDays).toBe(21);
-    expect(BILLING.note).toMatch(/not on sale/i);
+    expect(BILLING.note).toMatch(/prices are for reference.*paid checkout is not available.*nothing is charged/i);
   });
 
   it('prices the three tiers as the published specification says', () => {
@@ -88,9 +94,15 @@ describe('plans', () => {
     });
   });
 
-  it('gives every plan a bounded outlet allowance', () => {
-    // Owner-approved resize (2026-12-09): Professional 2, Business 4,
-    // trial follows Professional at 4. No plan is unlimited any more.
+  it('gives the trial the Professional features but a separate outlet allowance', () => {
+    expect(ENTITLEMENTS.trial).toEqual(ENTITLEMENTS.professional);
+    expect(PLAN_OUTLET_LIMITS).toEqual({ trial: 4, starter: 1, professional: 2, business: 4 });
+    expect(PLAN_OUTLET_LIMITS.trial).toBeGreaterThan(PLAN_OUTLET_LIMITS.professional!);
+  });
+
+  it('gives every paid plan a bounded outlet allowance', () => {
+    // Owner-approved resize (2026-12-09): Starter 1, Professional 2,
+    // Business 4. The trial separately allows 4 outlets.
     expect(PLAN_OUTLET_LIMITS).toEqual({ trial: 4, starter: 1, professional: 2, business: 4 });
     for (const plan of PLANS) expect(plan.outlets).toBe(PLAN_OUTLET_LIMITS[plan.id]);
     expect(planOutletLimit('business')).toBe(4);
@@ -204,8 +216,9 @@ describe('plan matrix cannot drift from the database', () => {
       const match = body.match(new RegExp(`when '${plan}'\\s+then\\s+(\\d+)`));
       expect(Number(match?.[1])).toBe(PLAN_OUTLET_LIMITS[plan]);
     }
-    // The trial falls to the `else` arm, and it matches Professional at 2,
-    // not a larger number.
+    // The trial falls to the `else` arm, which is 4; Professional's explicit
+    // paid allowance remains 2, so the trial allowance must not be inferred
+    // from the feature-set match.
     expect(body).toMatch(/when 'professional'\s+then\s+2/);
     expect(PLAN_OUTLET_LIMITS.trial).toBe(4);
   });
@@ -223,7 +236,7 @@ describe('plan matrix cannot drift from the database', () => {
 /**
  * The billing migration charges in paise and the app quotes in rupees. These
  * are the same price written two ways, and the one place a mistake would be
- * invisible is a page that says 2,699 while the database records 26,990. So
+ * invisible is a page that says ₹2,699 while the database records 269,900 paise. So
  * the migration's own arithmetic is read back and compared to the catalog.
  */
 describe('prices in SQL and TypeScript are the same money', () => {

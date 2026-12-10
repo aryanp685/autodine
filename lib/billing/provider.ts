@@ -9,17 +9,16 @@
  * charge, a webhook — goes through this interface, and today it is
  * unconfigured, so every call fails closed.
  *
- * `getBillingProvider()` returns null until the deployment declares a provider
- * AND supplies its credentials. It never guesses a name, never defaults to a
- * sandbox, and never invents a key. A caller that ignores the null gets a
- * thrown error from `requireBillingProvider()`, not a silent no-op that looks
- * like success.
+ * The default deployment has no approved/configured provider. A provider is
+ * available only when one is explicitly selected and its required credentials
+ * are supplied; the code never guesses a provider or invents a key. A caller
+ * that ignores the null gets a thrown error from `requireBillingProvider()`,
+ * not a silent no-op that looks like success.
  *
- * The interface is deliberately the shape a real provider has to fill: creating
- * a checkout session, verifying a payment, verifying and parsing a webhook,
- * reconciling, renewing, cancelling and reading refund status. Filling it in is
- * the whole of the provider-dependent work; nothing else in the codebase has to
- * change when that happens.
+ * The shipped checkout is one-time: each paid period needs a separate
+ * customer-authorized checkout. There is no saved mandate, automatic renewal,
+ * or provider-side cancellation call. The interface covers checkout, payment
+ * verification, webhooks, reconciliation and refund status only.
  */
 
 import { BILLING_CURRENCY } from './catalog';
@@ -36,14 +35,16 @@ export const BILLING_API_KEY_ENV = 'BILLING_API_KEY';
 export type CheckoutSession = {
   /** Where the browser goes to pay. */
   url: string;
-  /** The provider's id for this attempt, stored against the payment. */
+  /** The provider's id for this checkout attempt. */
   reference: string;
   expiresAt: string | null;
 };
 
 export type CheckoutRequest = {
-  /** Our account id. The provider is told the plan, never our internals. */
+  /** Stable tenant slug used to route provider webhooks; never supplied by the browser. */
   accountId: string;
+  /** App-generated id echoed in the return URL and provider payment record. */
+  checkoutReference: string;
   plan: string;
   months: number;
   amountPaise: number;
@@ -77,8 +78,12 @@ export type BillingEvent = {
   /** The provider's own id for the event. The replay-protection key. */
   id: string;
   type: string;
-  /** Our account id, as the provider knew it. */
+  /** Our tenant handle, as the provider knew it. */
   accountId: string | null;
+  /** Exact AutoDine checkout attempt echoed in the provider's signed event. */
+  checkoutReference: string | null;
+  /** Provider's original payment reference, used to locate a refund target. */
+  reference: string | null;
   plan: string | null;
   amountPaise: number | null;
   currency: string | null;
@@ -93,6 +98,8 @@ export type BillingEvent = {
 export type BillingProvider = {
   /** Which provider this is, as configured. */
   readonly name: string;
+  /** Whether checkout can collect real money or only rehearse the flow. */
+  readonly mode: 'live' | 'sandbox';
   /**
    * Create a checkout session. Must not be called unless a provider is
    * configured: nothing in this deployment may take money yet.
@@ -107,10 +114,6 @@ export type BillingProvider = {
   }): Promise<BillingEvent | null>;
   /** Reconcile our records against the provider's for a period. */
   reconcile(since: string): Promise<{ matched: number; missing: string[] }>;
-  /** Charge a saved mandate for the next period. */
-  renew(accountId: string, plan: string): Promise<ProviderPayment | null>;
-  /** Cancel a subscription at the end of its period. */
-  cancel(accountId: string): Promise<boolean>;
   /** Refund or chargeback status, where the provider supports it. */
   refundStatus(reference: string): Promise<'refunded' | 'not-refunded' | 'unknown'>;
 };
@@ -185,12 +188,12 @@ export function requireBillingProvider(
 /**
  * What an owner is told when they press a Buy button today.
  *
- * It says what is true: the plans and prices are approved, the billing system
- * is built, and no provider has been switched on. It does not say "coming
- * soon", because that is a promise, and it does not offer a workaround.
+ * It says what is true: prices are reference-only, no provider is switched on,
+ * and paid checkout cannot change a plan or take payment. It does not say
+ * "coming soon", because that would be a promise, and it offers no workaround.
  */
 export const PROVIDER_UNAVAILABLE_MESSAGE =
-  'Online payment is not switched on yet. Your trial keeps running, and nothing is charged. Write to us and we will set your plan up directly.';
+  'Paid checkout is not available. No plan will be activated and nothing is charged; contact us if you need help with your account.';
 
 /** The currency every amount is checked against before it is recorded. */
 export const EXPECTED_CURRENCY = BILLING_CURRENCY;

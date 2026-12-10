@@ -45,9 +45,24 @@ function data(plan: PlanId | 'trial', expired = false): SubscriptionScreenData {
       lastPayment: null,
     },
     history: [],
-    payments: [],
+    payments: plan === 'starter' ? [{
+      id: 'payment-1',
+      plan: 'starter',
+      planLabel: 'Starter',
+      amountPaise: starter.paise,
+      currency: 'INR',
+      status: 'succeeded',
+      periodStart: '2026-11-02T00:00:00Z',
+      periodEnd: '2026-12-02T00:00:00Z',
+      paidAt: '2026-11-02T00:00:00Z',
+      provider: 'cashfree',
+      providerReference: 'ad_checkout_1',
+      failureReason: null,
+      receipt: 'AD-2026-001',
+      receiptId: 'receipt-1',
+    }] : [],
     catalog: PLAN_PRICES,
-    providerConfigured: true,
+    providerMode: 'live',
   };
 }
 
@@ -71,7 +86,14 @@ afterEach(async () => {
 
 async function render(view: SubscriptionScreenData) {
   await act(async () => {
-    root.render(<PlanWelcomeScreen plan={starter} data={view} outlet={null} />);
+    root.render(
+      <PlanWelcomeScreen
+        plan={starter}
+        data={view}
+        outlet={null}
+        checkoutReference="ad_checkout_1"
+      />
+    );
   });
 }
 
@@ -93,7 +115,7 @@ describe('the confirmation poll', () => {
     await tick(25);
     // 20 attempts is the ceiling: a tab left open must not poll forever.
     expect(mocks.refresh).toHaveBeenCalledTimes(20);
-    expect(host.textContent).toContain('Not confirmed yet');
+    expect(host.textContent).toContain('Payment not confirmed');
   });
 
   it('does not poll at all once the plan is active', async () => {

@@ -1,6 +1,6 @@
 import Image from 'next/image';
 import Link from 'next/link';
-import { PLANS, capabilitiesFor } from '@/lib/plans';
+import { BILLING, PLANS, capabilitiesFor } from '@/lib/plans';
 import { inr } from '@/lib/demo-data';
 import { SiteMotion } from '@/components/SiteMotion';
 import { AnswerTargetsSection, FaqSection } from '@/components/FaqSection';
@@ -888,6 +888,7 @@ function Pricing() {
             Start with what you <em className="font-normal italic text-brass">need.</em>
           </h2>
           <div data-rule className="rule-draw mx-auto mt-5 h-px w-16 sm:mt-6 lg:mx-0" aria-hidden="true" />
+          <p className="mt-4 max-w-[56ch] text-[13px] leading-relaxed text-[#D9CDBA]">{BILLING.note}</p>
         </div>
 
         <div className="mx-auto mt-10 grid max-w-[440px] gap-7 sm:mt-12 md:max-w-none md:grid-cols-2 md:gap-6 lg:grid-cols-3" data-pricing-grid>
@@ -901,11 +902,6 @@ function Pricing() {
                   : 'border-[#ECE2D4] shadow-[0_8px_24px_-14px_rgba(62,46,28,0.1)] hover:border-[#DFCFB9] hover:shadow-[0_20px_40px_-24px_rgba(62,46,28,0.18)]'
               } ${index === 2 ? 'md:col-span-2 md:mx-auto md:w-full md:max-w-[420px] lg:col-span-1 lg:max-w-none' : ''}`}
             >
-              {plan.recommended ? (
-                <span className="absolute -top-3 left-6 rounded-full bg-brass px-3.5 py-1 text-[9.5px] font-bold uppercase tracking-[0.14em] text-[#1F1712] shadow-[0_8px_18px_-10px_rgba(232,117,22,0.8)]">
-                  Most popular
-                </span>
-              ) : null}
               <div className="flex items-baseline justify-between gap-3">
                 <h3 className="display text-[23px] italic leading-none text-[#172B23]">{plan.name}</h3>
                 <span aria-hidden="true" className="text-[12.5px] font-semibold tabular-nums text-brass/70">0{index + 1}</span>
@@ -919,7 +915,7 @@ function Pricing() {
               <div className="mt-5 h-px bg-[#EFE6D8]" aria-hidden="true" />
 
               <ul className="mt-5 flex-1 space-y-2.5 text-[13px] text-mute">
-                {capabilitiesFor(plan.id).map((capability) => (
+                {capabilitiesFor(plan.id).filter((capability) => capability.state === 'live').map((capability) => (
                   <li key={capability.id} className="flex items-start gap-2.5">
                     <Tick />
                     {capability.label}

@@ -16,7 +16,7 @@
 
 import { getStaffContextDetailed } from './staff';
 import { PLAN_PRICES, planName } from '@/lib/billing/catalog';
-import { isBillingProviderConfigured } from '@/lib/billing/provider';
+import { getBillingProvider } from '@/lib/billing/provider';
 import type { OutletBar } from '@/lib/outlets';
 
 export type SubscriptionState = {
@@ -85,6 +85,7 @@ export type PaymentRow = {
   periodEnd: string | null;
   paidAt: string;
   provider: string | null;
+  providerReference: string | null;
   failureReason: string | null;
   receipt: string | null;
   receiptId: string | null;
@@ -113,8 +114,8 @@ export type SubscriptionScreenData = {
   payments: PaymentRow[];
   /** The catalog, so the screen never prints a price it made up. */
   catalog: typeof PLAN_PRICES;
-  /** False: no provider is approved, so nothing can be bought. Read-only UI. */
-  providerConfigured: boolean;
+  /** null when checkout is unavailable; sandbox never moves real money. */
+  providerMode: 'live' | 'sandbox' | null;
 };
 
 export type SubscriptionScreenResult =
@@ -246,6 +247,7 @@ export async function getSubscriptionScreenData(
         periodEnd: isoOrNull(row.periodEnd),
         paidAt: String(row.paidAt ?? ''),
         provider: typeof row.provider === 'string' ? row.provider : null,
+        providerReference: typeof row.providerReference === 'string' ? row.providerReference : null,
         failureReason: typeof row.failureReason === 'string' ? row.failureReason : null,
         receipt: typeof row.receipt === 'string' ? row.receipt : null,
         receiptId: typeof row.receiptId === 'string' ? row.receiptId : null,
@@ -253,6 +255,7 @@ export async function getSubscriptionScreenData(
     : [];
 
   const outlet = getOutletBar ? await getOutletBar() : null;
+  const billingProvider = getBillingProvider();
 
   return {
     ok: true,
@@ -263,7 +266,7 @@ export async function getSubscriptionScreenData(
       history,
       payments,
       catalog: PLAN_PRICES,
-      providerConfigured: isBillingProviderConfigured(),
+      providerMode: billingProvider?.mode ?? null,
     },
   };
 }

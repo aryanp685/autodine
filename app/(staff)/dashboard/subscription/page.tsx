@@ -16,8 +16,15 @@ export const metadata: Metadata = {
  */
 export const dynamic = 'force-dynamic';
 
-export default async function SubscriptionPage() {
-  const [result] = await Promise.all([getSubscriptionScreenData(getOutletBar)]);
+export default async function SubscriptionPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ plan?: string | string[] }>;
+}) {
+  const [result, params] = await Promise.all([
+    getSubscriptionScreenData(getOutletBar),
+    searchParams,
+  ]);
 
   if (!result.ok) {
     // Not configured, or no membership. Both are answered by signing in, never
@@ -25,5 +32,10 @@ export default async function SubscriptionPage() {
     redirect('/login');
   }
 
-  return <SubscriptionScreen data={result.data} outlet={result.outlet} />;
+  const requestedPlan = typeof params.plan === 'string'
+    && result.data.catalog.some((plan) => plan.id === params.plan)
+    ? params.plan
+    : null;
+
+  return <SubscriptionScreen data={result.data} outlet={result.outlet} requestedPlan={requestedPlan} />;
 }

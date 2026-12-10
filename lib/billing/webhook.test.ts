@@ -124,6 +124,8 @@ describe('parseBillingEvent', () => {
       type: 'payment.succeeded',
       data: {
         restaurant_name: 'synthetic-kitchen',
+        checkout_reference: 'ad_checkout_synthetic_1',
+        reference: 'payment_synthetic_1',
         plan: 'starter',
         months: 1,
         amount_paise: starter.paise,
@@ -141,6 +143,8 @@ describe('parseBillingEvent', () => {
       amountPaise: starter.paise,
       currency: 'INR',
       restaurantName: 'synthetic-kitchen',
+      checkoutReference: 'ad_checkout_synthetic_1',
+      reference: 'payment_synthetic_1',
     });
   });
 
@@ -176,7 +180,8 @@ describe('validateBillingEvent', () => {
     occurredAt: '2026-11-15T00:00:00.000Z',
     failureReason: null,
     status: 'succeeded',
-    reference: null,
+    checkoutReference: 'ad_checkout_v1',
+    reference: 'payment_v1',
     restaurantName: 'synthetic-kitchen',
   };
 
@@ -191,6 +196,7 @@ describe('validateBillingEvent', () => {
     expect(validateBillingEvent({ ...base, plan: 'platinum' })).toEqual({ ok: false, error: 'unknown-plan' });
     expect(validateBillingEvent({ ...base, amountPaise: null })).toEqual({ ok: false, error: 'missing-amount' });
     expect(validateBillingEvent({ ...base, restaurantName: null })).toEqual({ ok: false, error: 'missing-reference' });
+    expect(validateBillingEvent({ ...base, checkoutReference: null })).toEqual({ ok: false, error: 'missing-checkout-reference' });
     expect(validateBillingEvent({ ...base, status: 'unknown' })).toEqual({ ok: false, error: 'unknown-status' });
   });
 
