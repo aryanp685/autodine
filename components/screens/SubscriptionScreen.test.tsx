@@ -29,7 +29,7 @@ function data(overrides: Partial<SubscriptionScreenData> = {}): SubscriptionScre
       trial: { startedAt: '2026-11-01T00:00:00Z', endsAt: '2026-11-22T00:00:00Z', daysRemaining: 12, running: true },
       period: { startedAt: null, expiresAt: null, endsAt: null },
       cancellation: null,
-      outlets: { used: 1, limit: 5, unlimited: false, remaining: 4 },
+      outlets: { used: 1, limit: 4, unlimited: false, remaining: 3 },
       canWrite: true,
       readOnly: false,
       pastDue: false,
@@ -39,7 +39,7 @@ function data(overrides: Partial<SubscriptionScreenData> = {}): SubscriptionScre
     history: [],
     payments: [],
     catalog: PLAN_PRICES,
-    providerConfigured: false,
+    providerMode: null,
     ...overrides,
   };
 }
@@ -181,12 +181,12 @@ describe('when a payment has failed', () => {
           ...data().state!,
           status: 'past_due',
           plan: 'professional',
-          pricePaise: 269900,
+          pricePaise: 199900,
           pastDue: true,
           trial: { startedAt: null, endsAt: null, daysRemaining: 0, running: false },
           period: { startedAt: '2026-10-01T00:00:00Z', expiresAt: '2026-11-01T00:00:00Z', endsAt: '2026-11-01T00:00:00Z' },
           lastPayment: {
-            amountPaise: 269900,
+            amountPaise: 199900,
             status: 'failed',
             paidAt: '2026-10-01T00:00:00Z',
             receipt: null,
@@ -201,7 +201,9 @@ describe('when a payment has failed', () => {
   it('blames the payment, not the owner, and says the account still works', () => {
     expect(pastDue).toContain('Payment failed');
     expect(pastDue).toContain('The bank declined the charge.');
-    expect(pastDue).toMatch(/Everything keeps working until the end of the period/);
+    expect(pastDue).toMatch(/Everything keeps working until/);
+    expect(pastDue).toContain('new one-time checkout');
+    expect(pastDue).toContain('no automatic retry or charge');
   });
 });
 
@@ -280,11 +282,11 @@ describe('the plate and the plan cards', () => {
 
   it('lists what each plan switches on, from the approved entitlement map', () => {
     // Professional and Business import menus; Starter does not.
-    expect(ownerHtml).toContain('Menu editor and publishing');
-    expect(ownerHtml.match(/Menu import from a photo or paste/g)).toHaveLength(2);
+    expect(ownerHtml).toContain('Menus and dish editing');
+    expect(ownerHtml.match(/Menu import/g)).toHaveLength(2);
   });
 
-  it('marks the current plan and the recommended one, and still lets the owner compare', () => {
+  it('marks the current plan and recommendation while keeping checkout gated', () => {
     const paid = renderToStaticMarkup(
       <SubscriptionScreen
         data={data({
@@ -293,7 +295,7 @@ describe('the plate and the plan cards', () => {
             plan: 'starter',
             planLabel: 'Starter',
             status: 'active',
-            pricePaise: 100,
+            pricePaise: 99900,
             trial: { startedAt: null, endsAt: null, daysRemaining: 0, running: false },
             period: {
               startedAt: '2026-11-01T00:00:00Z',
@@ -309,8 +311,29 @@ describe('the plate and the plan cards', () => {
     expect(paid).toContain('Current');
     expect(paid).toContain('Recommended');
     expect(paid).toContain('On this plan');
-    expect(paid).toContain('Switch to Professional');
+    expect(paid).toContain('Checkout unavailable');
     expect(paid).not.toContain('role="progressbar"');
+  });
+});
+
+describe('selected plan handoff', () => {
+  it('highlights a valid plan query target in the subscription screen', () => {
+    const html = renderToStaticMarkup(
+      <SubscriptionScreen data={data()} outlet={null} requestedPlan="business" />,
+    );
+
+    expect(html).toContain('>Selected<');
+    expect(html).toContain('Business');
+    expect(html).toContain('Checkout unavailable');
+  });
+
+  it('ignores an unknown plan query target', () => {
+    const html = renderToStaticMarkup(
+      <SubscriptionScreen data={data()} outlet={null} requestedPlan="enterprise" />,
+    );
+
+    expect(html).not.toContain('data-selected-plan="true"');
+    expect(html).not.toContain('>Selected<');
   });
 });
 
@@ -354,6 +377,7 @@ describe('the account facts beside the plate', () => {
               plan: 'professional',
               currency: 'INR',
               provider: 'cashfree',
+              providerReference: 'ad_payment_1',
               paidAt: '2026-11-01T09:12:00Z',
               periodStart: '2026-11-01T00:00:00Z',
               periodEnd: '2026-12-01T00:00:00Z',
@@ -369,6 +393,7 @@ describe('the account facts beside the plate', () => {
               plan: 'professional',
               currency: 'INR',
               provider: 'cashfree',
+              providerReference: null,
               paidAt: '2026-10-01T09:12:00Z',
               periodStart: null,
               periodEnd: null,
@@ -390,8 +415,8 @@ describe('the account facts beside the plate', () => {
   it('gauges outlet usage against the plan limit, and links to where outlets are added', () => {
     expect(ownerHtml).toContain('role="meter"');
     expect(ownerHtml).toContain('aria-valuenow="1"');
-    expect(ownerHtml).toContain('aria-valuemax="5"');
-    expect(ownerHtml).toContain('4 more can be added on this plan');
+    expect(ownerHtml).toContain('aria-valuemax="4"');
+    expect(ownerHtml).toContain('3 more can be added on this plan');
     expect(ownerHtml).toContain('href="/dashboard/settings"');
   });
 

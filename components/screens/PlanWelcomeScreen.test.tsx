@@ -14,7 +14,7 @@ import type { SubscriptionScreenData } from '@/lib/db/subscription-screen';
 import { capabilitiesFor } from '@/lib/plans';
 
 /**
- * The screen a buyer lands on when Cashfree sends them back.
+ * The screen a buyer lands on when the checkout provider sends them back.
  *
  * The failure available here is congratulating someone who has not paid: the
  * webhook grants the plan, and the browser can arrive before it. So the
@@ -47,31 +47,53 @@ function data(overrides: Partial<SubscriptionScreenData['state']> = {}): Subscri
     history: [],
     payments: [],
     catalog: PLAN_PRICES,
-    providerConfigured: true,
+    providerMode: 'live',
   };
 }
 
 function activeStarter(): SubscriptionScreenData {
-  return data({
-    plan: 'starter',
-    planLabel: 'Starter',
-    status: 'active',
-    pricePaise: starter.paise,
-    trial: { startedAt: null, endsAt: null, daysRemaining: 0, running: false },
-    period: { startedAt: '2026-11-28T00:00:00Z', expiresAt: '2026-12-28T00:00:00Z', endsAt: '2026-12-28T00:00:00Z' },
-    lastPayment: {
+  return {
+    ...data({
+      plan: 'starter',
+      planLabel: 'Starter',
+      status: 'active',
+      pricePaise: starter.paise,
+      trial: { startedAt: null, endsAt: null, daysRemaining: 0, running: false },
+      period: { startedAt: '2026-11-28T00:00:00Z', expiresAt: '2026-12-28T00:00:00Z', endsAt: '2026-12-28T00:00:00Z' },
+      lastPayment: {
+        amountPaise: starter.paise,
+        status: 'succeeded',
+        receipt: 'AD-2026-0042',
+        paidAt: '2026-11-28T09:00:00Z',
+        failureReason: null,
+      },
+    }),
+    payments: [{
+      id: 'payment-1',
+      plan: 'starter',
+      planLabel: 'Starter',
       amountPaise: starter.paise,
+      currency: 'INR',
       status: 'succeeded',
-      receipt: 'AD-2026-0042',
+      periodStart: '2026-11-28T09:00:00Z',
+      periodEnd: '2026-12-28T09:00:00Z',
       paidAt: '2026-11-28T09:00:00Z',
+      provider: 'cashfree',
+      providerReference: 'ad_checkout_1',
       failureReason: null,
-    },
-  });
+      receipt: 'AD-2026-0042',
+      receiptId: 'receipt-1',
+    }],
+  };
 }
 
-function render(view: SubscriptionScreenData, plan = starter) {
+function render(
+  view: SubscriptionScreenData,
+  plan = starter,
+  checkoutReference: string | null = 'ad_checkout_1',
+) {
   return renderToStaticMarkup(
-    <PlanWelcomeScreen plan={plan} data={view} outlet={null} />
+    <PlanWelcomeScreen plan={plan} data={view} outlet={null} checkoutReference={checkoutReference} />
   );
 }
 
@@ -86,6 +108,37 @@ describe('the plan welcome screen', () => {
     expect(html).toContain('Paid until');
     expect(html).not.toContain('Almost there.');
     expect(html).not.toContain('Confirming payment');
+  });
+
+  it('does not treat a successful payment from another checkout as confirmation', () => {
+    const view = activeStarter();
+    const priorPayment = view.payments[0];
+    const html = render({
+      ...view,
+      payments: [{ ...priorPayment, providerReference: 'ad_a_different_checkout' }],
+    });
+
+    expect(html).toContain('Confirming payment');
+    expect(html).not.toContain('Payment confirmed');
+    expect(html).not.toContain('You&#x27;re on Starter.');
+  });
+
+  it('does not confirm from the current plan alone when no checkout reference is present', () => {
+    const html = render(activeStarter(), starter, null);
+
+    expect(html).toContain('Confirming payment');
+    expect(html).not.toContain('Payment confirmed');
+  });
+
+  it('requires the matching plan to be active, not merely present on the account', () => {
+    const view = activeStarter();
+    const html = render({
+      ...view,
+      state: { ...view.state!, status: 'past_due' },
+    });
+
+    expect(html).toContain('Confirming payment');
+    expect(html).not.toContain('Payment confirmed');
   });
 
   it('lists the features that are live for the plan, and only those', () => {
@@ -109,7 +162,8 @@ describe('the plan welcome screen', () => {
 
     expect(html).toContain('Confirming payment');
     expect(html).toContain('Almost there.');
-    expect(html).toContain('Payment made');
+    expect(html).toContain('Checkout returned');
+    expect(html).toContain('Payment recorded');
     expect(html).toContain('Plan active');
     expect(html).not.toContain('You&#x27;re on');
     expect(html).not.toContain('Payment confirmed');

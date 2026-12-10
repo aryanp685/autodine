@@ -21,10 +21,13 @@ import {
   withdrawCancellationAction,
 } from './actions';
 
-function signedIn(role: 'owner' | 'manager' | 'cashier' | 'kitchen') {
+function signedIn(
+  role: 'owner' | 'manager' | 'cashier' | 'kitchen',
+  access: { plan: string; status: string; canWrite: boolean } | null = null,
+) {
   const rpc = vi.fn().mockResolvedValue({ data: true, error: null });
   return {
-    value: { ok: true, context: { role, restaurantId: 'restaurant-1', supabase: { rpc } } },
+    value: { ok: true, context: { role, restaurantId: 'restaurant-1', slug: 'restaurant-one', access, supabase: { rpc } } },
     rpc,
   };
 }
@@ -67,22 +70,73 @@ describe('subscription Server Action authorization', () => {
     expect(staff.rpc).not.toHaveBeenCalled();
   });
 
-  it('returns the buyer to the welcome screen for the plan they bought', async () => {
+  it('fails closed if the tenant slug needed by webhook routing is missing', async () => {
+    const staff = signedIn('owner');
+    staff.value.context.slug = '';
+    mocks.staffResult = staff.value;
+
+    const result = await choosePlanAction('professional');
+
+    expect(result).toEqual({
+      ok: false,
+      providerUnavailable: true,
+      message: 'Checkout could not identify this account. Contact support before trying again.',
+    });
+    expect(mocks.getBillingProvider).not.toHaveBeenCalled();
+  });
+
+  it('returns the buyer with an exact checkout reference that matches the provider request', async () => {
     const staff = signedIn('owner');
     mocks.staffResult = staff.value;
     const createCheckoutSession = vi
       .fn()
       .mockResolvedValue({ url: 'https://payments.cashfree.com/order/#session_1', reference: 'ad_1' });
-    mocks.getBillingProvider.mockReturnValue({ name: 'cashfree', createCheckoutSession });
+    mocks.getBillingProvider.mockReturnValue({ name: 'cashfree', mode: 'live', createCheckoutSession });
 
     const result = await choosePlanAction('professional');
 
     expect(result).toMatchObject({ ok: true, checkoutUrl: 'https://payments.cashfree.com/order/#session_1' });
-    // Cashfree appends its own query params to return_url, so the plan travels
-    // in the path.
-    expect(createCheckoutSession.mock.calls[0][0].returnPath).toBe(
-      '/dashboard/subscription/welcome/professional'
-    );
+    const checkoutRequest = createCheckoutSession.mock.calls[0][0];
+    expect(checkoutRequest).toMatchObject({
+      accountId: 'restaurant-one',
+      plan: 'professional',
+      months: 1,
+      amountPaise: 199900,
+    });
+    expect(checkoutRequest.checkoutReference).toMatch(/^ad_[a-f0-9]{32}$/);
+    const returnedUrl = new URL(checkoutRequest.returnPath, 'https://autodine.test');
+    expect(returnedUrl.pathname).toBe('/dashboard/subscription/welcome/professional');
+    expect(returnedUrl.searchParams.get('checkout_reference')).toBe(checkoutRequest.checkoutReference);
+  });
+
+  it('opens a new one-time checkout for an owner whose paid plan is past due', async () => {
+    const staff = signedIn('owner', { plan: 'professional', status: 'past_due', canWrite: true });
+    mocks.staffResult = staff.value;
+    const createCheckoutSession = vi.fn().mockResolvedValue({
+      url: 'https://payments.cashfree.com/order/#retry_1',
+      reference: 'ad_retry_1',
+    });
+    mocks.getBillingProvider.mockReturnValue({ name: 'cashfree', mode: 'live', createCheckoutSession });
+
+    const result = await retryPaymentAction();
+
+    expect(result).toMatchObject({ ok: true, checkoutUrl: 'https://payments.cashfree.com/order/#retry_1' });
+    expect(createCheckoutSession).toHaveBeenCalledWith(expect.objectContaining({
+      plan: 'professional',
+      amountPaise: 199900,
+      months: 1,
+    }));
+    expect(result.message).toMatch(/one-time checkout/i);
+  });
+
+  it('does not start a retry checkout when the account is not past due', async () => {
+    const staff = signedIn('owner', { plan: 'professional', status: 'active', canWrite: true });
+    mocks.staffResult = staff.value;
+
+    const result = await retryPaymentAction();
+
+    expect(result).toEqual({ ok: false, message: 'There is no failed paid-period payment to try again.' });
+    expect(mocks.getBillingProvider).not.toHaveBeenCalled();
   });
 });
 

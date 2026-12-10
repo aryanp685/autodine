@@ -557,6 +557,7 @@ export type Database = {
           p_currency?: string;
           p_months?: number;
           p_occurred_at?: string;
+          p_provider_reference: string;
         };
         Returns: Record<string, unknown>;
       };

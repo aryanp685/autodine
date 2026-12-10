@@ -13,7 +13,7 @@ import type { OutletBar } from '@/lib/outlets';
 import { capabilitiesFor } from '@/lib/plans';
 
 /**
- * The screen a buyer sees when Cashfree sends them back.
+ * The screen a buyer sees after returning from a plan checkout.
  *
  * WHAT IT MUST NOT DO
  *
@@ -79,14 +79,29 @@ export function PlanWelcomeScreen({
   plan,
   data,
   outlet,
+  checkoutReference,
 }: {
   plan: PlanPrice;
   data: SubscriptionScreenData;
   outlet: OutletBar | null;
+  checkoutReference: string | null;
 }) {
   const router = useRouter();
   const state = data.state;
-  const activated = Boolean(state && !state.expired && state.plan === plan.id);
+  const confirmedPayment = checkoutReference
+    ? data.payments.find((payment) =>
+        payment.providerReference === checkoutReference
+        && payment.plan === plan.id
+        && payment.status === 'succeeded',
+      ) ?? null
+    : null;
+  const activated = Boolean(
+    state
+    && state.status === 'active'
+    && !state.expired
+    && state.plan === plan.id
+    && confirmedPayment,
+  );
   const [checks, setChecks] = useState(0);
   const waiting = !activated;
   const givenUp = waiting && checks >= CONFIRM_ATTEMPTS;
@@ -106,8 +121,8 @@ export function PlanWelcomeScreen({
   );
 
   const paidUntil = day(state?.period.endsAt ?? state?.period.expiresAt ?? null);
-  const receipt = state?.lastPayment?.receipt ?? null;
-  const paid = state?.lastPayment?.status === 'succeeded' ? state.lastPayment.amountPaise : plan.paise;
+  const receipt = confirmedPayment?.receipt ?? null;
+  const paid = confirmedPayment?.amountPaise ?? plan.paise;
   const outletsLine =
     plan.outlets === null ? 'Unlimited outlets' : `${plan.outlets} ${plan.outlets === 1 ? 'outlet' : 'outlets'}`;
 
@@ -121,7 +136,11 @@ export function PlanWelcomeScreen({
           >
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
               <Tag tone={activated ? 'live' : 'work'}>
-                {activated ? 'Payment confirmed' : 'Confirming payment'}
+                {activated
+                  ? data.providerMode === 'sandbox'
+                    ? 'Sandbox payment simulated'
+                    : 'Payment confirmed'
+                  : 'Confirming payment'}
               </Tag>
               <span className="text-[10.5px] font-semibold tracking-[0.18em] text-[var(--p-ink-46)] uppercase">
                 {plan.name} · {money(plan.paise)} a month
@@ -137,8 +156,10 @@ export function PlanWelcomeScreen({
               className="mt-3 max-w-[62ch] text-[13.5px] leading-relaxed text-[var(--p-ink-80)]"
             >
               {activated
-                ? `${money(paid)} went through${paidUntil ? ` and this account is paid up to ${paidUntil}` : ''}. Everything below is switched on from right now.`
-                : `Cashfree has brought you back here, and we are waiting for their payment confirmation. It usually takes a few seconds — this page checks on its own, nothing to press.`}
+                ? data.providerMode === 'sandbox'
+                  ? `The sandbox simulated a ${money(paid)} checkout. No real money moved. This test account is active${paidUntil ? ` through ${paidUntil}` : ''}.`
+                  : `A successful ${money(paid)} payment for this checkout is recorded${paidUntil ? `, and the account is paid through ${paidUntil}` : ''}. Everything below is switched on from right now.`
+                : `We are waiting for a successful payment record that matches this checkout. It can take a few seconds — this page checks again automatically.`}
             </p>
 
             {activated ? (
@@ -152,25 +173,25 @@ export function PlanWelcomeScreen({
               </div>
             ) : (
               <ol className="mt-6 grid gap-3 sm:grid-cols-3" aria-label="Payment progress">
-                <Step index="01" label="Payment made" detail="Cashfree took you through checkout." done />
+                <Step index="01" label="Checkout returned" detail="This browser came back from checkout." done />
                 <Step
                   index="02"
-                  label="Confirmation"
-                  detail={givenUp ? 'Not received yet.' : 'Cashfree is telling us now.'}
+                  label="Payment recorded"
+                  detail={givenUp ? 'No matching successful payment yet.' : 'Waiting for a matching payment record.'}
                   current={!givenUp}
                 />
-                <Step index="03" label="Plan active" detail="Switches on by itself." />
+                <Step index="03" label="Plan active" detail="Activates after payment is verified." />
               </ol>
             )}
           </section>
 
           {givenUp ? (
             <div className="mt-4">
-              <Notice tone="due" label="Not confirmed yet">
+              <Notice tone="due" label="Payment not confirmed">
                 <span className="block text-[13px] leading-relaxed">
-                  No confirmation has reached us for a {plan.name} purchase on this account. If
-                  the money left your account it is not lost — confirmation sometimes takes a
-                  minute. Check again below; nothing is ever charged twice.
+                  We could not find a successful payment record for this checkout. If your bank
+                  shows a debit, do not start another payment yet. Check the payment history or
+                  contact support so the transaction can be checked before you try again.
                 </span>
                 <span className="mt-3 flex flex-wrap gap-2.5">
                   <button type="button" className={btn('accent', 'sm')} onClick={() => setChecks(0)}>
@@ -191,7 +212,7 @@ export function PlanWelcomeScreen({
             >
               <div className="flex items-baseline justify-between gap-3">
                 <h2 className="text-[13px] font-semibold tracking-[0.01em] text-[var(--p-ink)]">
-                  What you just switched on
+                  {activated ? 'What this plan includes' : 'What this plan includes when active'}
                 </h2>
                 <span className="text-[10.5px] font-semibold tracking-[0.14em] text-[var(--p-ink-46)] uppercase">
                   {features.length} features
@@ -236,8 +257,8 @@ export function PlanWelcomeScreen({
                 {receipt ? <Row label="Receipt" value={receipt} /> : null}
               </dl>
               <p className="mt-4 border-t border-[var(--p-line-soft)] pt-3 text-[11.5px] leading-relaxed text-[var(--p-ink-46)]">
-                Monthly, through Cashfree. Cancel any time from the subscription screen — your
-                data stays.
+                Each monthly period is a separate one-time checkout; there is no automatic renewal.
+                Cancellation and access dates are managed from the subscription screen.
               </p>
             </section>
           </div>

@@ -194,10 +194,11 @@ async function dispatch(
   // account it is for, and a succeeded payment never without an amount.
   if (!event.restaurantName) return { ok: false, error: 'missing-reference' };
   if (event.status === 'succeeded' && event.amountPaise === null) return { ok: false, error: 'missing-amount' };
-
   const tenantHandle = event.restaurantName;
 
   if (event.status === 'succeeded') {
+    const checkoutReference = event.checkoutReference?.trim();
+    if (!checkoutReference) return { ok: false, error: 'missing-checkout-reference' };
     const { data, error } = await supabase.rpc('record_subscription_payment', {
       p_restaurant_name: tenantHandle,
       p_provider: providerName,
@@ -207,6 +208,7 @@ async function dispatch(
       p_currency: event.currency ?? 'INR',
       p_months: event.months,
       p_occurred_at: event.occurredAt ?? new Date().toISOString(),
+      p_provider_reference: checkoutReference,
     });
     if (error) return { ok: false, error: error.message };
     return { ok: true, result: data };

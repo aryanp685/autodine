@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 
 import { getStaffContextDetailed } from '@/lib/db/staff';
+import { getBillingProvider } from '@/lib/billing/provider';
 import { subscriptionStatusOf } from '@/lib/billing/status';
 import { ChoosePlanScreen } from '@/components/screens/ChoosePlanScreen';
 import { getOutletBar } from '@/lib/db/outlet-bar';
@@ -29,12 +30,15 @@ export default async function ChoosePlanPage() {
 
   const access = context.context.access;
   if (access && subscriptionStatusOf(access) === 'ok') redirect('/dashboard/subscription');
+  const billingProvider = getBillingProvider();
 
   return (
     <ChoosePlanScreen
       restaurantName={context.context.restaurantName}
       plan={access?.plan ?? 'professional'}
       daysRemaining={access?.daysRemaining ?? 0}
+      isOwner={context.context.role === 'owner'}
+      providerMode={billingProvider?.mode ?? null}
     />
   );
 }

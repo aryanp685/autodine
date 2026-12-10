@@ -81,9 +81,10 @@ export default function CookiesPage() {
 
       <LegalSection id="third-parties" number="04" title="Third parties">
         <p>
-          Google receives analytics events only after you accept. Supabase (authentication) and
-          Cashfree (payments, on the counter-billing flows) are processors listed with their
-          purposes in the Privacy Policy. We do not run advertising or data-broker scripts at all.
+          Google receives analytics events only after you accept. Supabase handles authentication,
+          as described in the Privacy Policy. Paid AutoDine subscription checkout is currently
+          unavailable, and this website does not load a payment provider for subscription purchases.
+          We do not run advertising or data-broker scripts at all.
         </p>
       </LegalSection>
 

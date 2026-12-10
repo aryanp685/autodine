@@ -6,10 +6,10 @@ import { inr } from '@/lib/demo-data';
 import { BILLING, CAPABILITIES, LIVE, PLANS, outletLimitLabel, planHasFeature } from '@/lib/plans';
 
 const FAQS = [
-  { q: 'Can I purchase a plan now?', a: 'Yes. Pick a plan after your trial and pay securely through Cashfree — UPI, cards and net banking are supported. Taxes are shown at checkout before you confirm.' },
-  { q: 'What happens after the trial?', a: `The trial lasts ${BILLING.trialDays} days and needs no card. When it ends, pick a plan and check out through Cashfree, or the restaurant becomes read-only until you do — nothing is deleted.` },
+  { q: 'Can I purchase a plan now?', a: 'No. Paid online checkout is not currently available. The monthly prices are published for reference only; no subscription payment is taken.' },
+  { q: 'What happens after the trial?', a: `The trial lasts ${BILLING.trialDays} days and needs no card. It does not turn into a paid plan or charge automatically. When it ends while paid checkout is unavailable, the workspace becomes read-only; existing data stays. Contact us if you need help.` },
   { q: 'What happens to my data if I don’t continue?', a: 'Nothing is deleted when the trial ends. The account becomes read-only, and the rows stay where they are. A restaurant can ask for its account to be closed; the privacy note explains what that means.' },
-  { q: 'Are these prices final, and are taxes included?', a: 'The monthly prices shown are what you pay; applicable taxes are calculated at Cashfree checkout before you confirm, and every payment gets a receipt.' },
+  { q: 'Are these prices final, and are taxes included?', a: 'Prices shown are reference prices, not a checkout offer. Since online payments are unavailable, no tax or final payable total is currently collected at checkout. Any applicable taxes and total will be disclosed before paid checkout is enabled.' },
   { q: 'Do I need special hardware?', a: 'Use a phone for guest ordering and a compatible browser on a laptop or tablet for staff. Table cards can be printed on ordinary paper. Receipt printing depends on your browser and printer setup.' },
   {
     q: 'Can one account run more than one outlet?',
@@ -30,22 +30,25 @@ const MATRIX_GROUPS = [
 const FEATURE_LABEL: Record<string, string> = Object.fromEntries(
   CAPABILITIES.map((capability) => [capability.id, capability.label]),
 );
+const PLANNED_FEATURES = new Set(
+  CAPABILITIES.filter((capability) => capability.state === 'planned').map((capability) => capability.id),
+);
 
 const TIMELINE = [
   {
     when: 'Day 0',
     title: 'The trial starts',
-    body: 'The account opens with every feature switched on — menu, QR cards, kitchen and counter.',
+    body: 'The account opens with the live features: menus, QR cards, ordering, kitchen workflow, counter tools and reports.',
   },
   {
     when: `Days 1–${BILLING.trialDays}`,
     title: 'Run the whole product',
-    body: 'Your content replaces the sample menu. No card is asked for and nothing is charged.',
+    body: 'Run the live features and add up to four outlets. No card is asked for and nothing is charged.',
   },
   {
     when: `Day ${BILLING.trialDays + 1}`,
-    title: 'Pick a plan, nothing deleted',
-    body: 'Signing in now asks which plan you want: Starter, Professional or Business. Your menu, tables and orders stay exactly as they are; checkout through Cashfree reopens everything in minutes.',
+    title: 'Read-only, nothing deleted',
+    body: 'When the trial ends without an active paid plan, the workspace becomes read-only. Paid checkout is not currently available; your menu, tables and orders remain saved. Contact us if you need help.',
   },
 ];
 
@@ -92,7 +95,7 @@ export function PricingScreen({
               </div>
               <div data-reveal className="rounded-[24px] border border-[#ECE2D4] bg-white p-6 shadow-[0_12px_28px_-16px_rgba(62,46,28,0.12)]">
                 <p className="flex items-center gap-2 text-[12px] font-semibold text-[#AC4B06]"><span aria-hidden="true" className="size-1.5 rounded-full bg-brass" />{BILLING.trialDays}-day free trial · no card needed</p>
-                <p className="mt-3 text-[14px] leading-relaxed text-mute">Create your account, run your service, and pick a plan when you are ready. Checkout is secure, through Cashfree.</p>
+                <p className="mt-3 text-[14px] leading-relaxed text-mute">Create your account and run your service during the trial. Paid checkout is not currently available, and no subscription payment is taken.</p>
                 <AuthHandoffLink href="/signup" className="mt-5 inline-flex min-h-11 items-center gap-3 rounded-full bg-brass px-5 text-[13px] font-semibold text-cream shadow-[0_10px_22px_-12px_rgba(232,117,22,0.7)] transition-colors hover:bg-brass-strong">Start your trial <span aria-hidden="true">↗</span></AuthHandoffLink>
               </div>
             </div>
@@ -103,7 +106,7 @@ export function PricingScreen({
           <div className="mx-auto max-w-[1116px]">
             <div className="mb-7 flex flex-wrap items-end justify-between gap-3">
               <h2 id="plans-heading" className="display text-[25px] font-semibold tracking-[-0.025em] text-[#172B23] sm:text-[31px]">One product. Room to grow.</h2>
-              <p className="text-[12px] text-mute">One subscription per account, not per outlet · billed through Cashfree</p>
+              <p className="text-[12px] text-mute">One account-level plan · prices for reference · checkout unavailable</p>
             </div>
             <div data-pricing-grid className="grid gap-5 md:grid-cols-3">
               {PLANS.map((plan, index) => (
@@ -132,11 +135,11 @@ export function PricingScreen({
                   <div data-draw aria-hidden="true" className="my-7 h-px origin-left bg-gradient-to-r from-[#E87516]/35 via-[#ECE2D4] to-transparent" />
                   <p className="text-[13px] font-semibold text-[#172B23]">{FOCUS[plan.id][0]}</p>
                   <p className="mt-2 min-h-12 text-[13px] leading-relaxed text-mute">{FOCUS[plan.id][1]}</p>
-                  <p className="mt-6 text-[10px] font-semibold tracking-[0.12em] text-mute-dim uppercase">Cancel anytime</p>
+                  <p className="mt-6 text-[10px] font-semibold tracking-[0.12em] text-mute-dim uppercase">Reference price · checkout unavailable</p>
                 </article>
               ))}
             </div>
-            <p className="mt-5 max-w-[70ch] text-[12px] leading-relaxed text-mute">One subscription covers your whole account. Plans are billed monthly through Cashfree and can be cancelled anytime — your data stays yours.</p>
+            <p className="mt-5 max-w-[70ch] text-[12px] leading-relaxed text-mute">One plan covers the whole account. These published prices are for reference only: paid checkout is not currently available and no online subscription payment is taken.</p>
           </div>
         </section>
 
@@ -192,6 +195,14 @@ export function PricingScreen({
                               </td>
                             );
                           }
+                          if (PLANNED_FEATURES.has(row)) {
+                            return (
+                              <td key={plan.id} className="px-3 py-3.5 text-center text-[11.5px] font-medium text-mute-dim">
+                                <span>Planned</span>
+                                <span className="sr-only"> — not currently available</span>
+                              </td>
+                            );
+                          }
                           const included = planHasFeature(plan.id, row);
                           return (
                             <td key={plan.id} className="px-3 py-3.5 text-center">
@@ -222,7 +233,9 @@ export function PricingScreen({
                 {(['outlets', 'roles', 'import', 'support'] as const).map((row) => {
                   const value = row === 'outlets'
                     ? PLANS.map((plan) => `${plan.name} ${plan.outlets === null ? 'unlimited' : plan.outlets}`).join(' · ')
-                    : PLANS.filter((plan) => planHasFeature(plan.id, row)).map((plan) => plan.name).join(' · ');
+                    : PLANNED_FEATURES.has(row)
+                      ? 'Planned · not currently available'
+                      : PLANS.filter((plan) => planHasFeature(plan.id, row)).map((plan) => plan.name).join(' · ');
                   return (
                     <li key={row} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-3.5">
                       <span className="text-[12.5px] font-medium text-[#172B23]">{row === 'outlets' ? 'Outlets on one account' : FEATURE_LABEL[row]}</span>
@@ -232,17 +245,17 @@ export function PricingScreen({
                 })}
               </ul>
               <p className="mt-3 text-[11.5px] leading-relaxed text-mute-dim">
-                All other features — {LIVE.map((capability) => capability.label.toLowerCase()).join(', ')} — are in every plan.
+                Live in every plan — {LIVE.map((capability) => capability.label.toLowerCase()).join(', ')}. Features marked planned are not currently available.
               </p>
             </div>
-            <p className="mt-5 max-w-[70ch] text-[12px] leading-relaxed text-mute">Features and outlet limits are read from the same catalog the product enforces — what you see on this page is what your plan includes.</p>
+            <p className="mt-5 max-w-[70ch] text-[12px] leading-relaxed text-mute">Live features and outlet limits are read from the same catalog the product enforces. Items marked planned are not currently available.</p>
 
             <section aria-labelledby="trial-heading" className="mt-10 rounded-[24px] border border-[#ECE2D4] bg-[linear-gradient(180deg,#FFFFFF_0%,#FAF3E8_100%)] p-6 shadow-[0_10px_28px_-18px_rgba(62,46,28,0.12)] sm:mt-12 sm:p-8">
               <div className="grid gap-7 lg:grid-cols-[0.75fr_1.25fr] lg:items-start lg:gap-14">
                 <div>
                   <p className="text-[11px] font-bold tracking-[0.16em] text-[#AC4B06] uppercase">After signup</p>
                   <h3 id="trial-heading" className="display mt-3 max-w-[17ch] text-[clamp(22px,2.6vw,30px)] leading-[1.12] font-semibold tracking-[-0.025em] text-[#172B23]">What the {BILLING.trialDays} days look like.</h3>
-                  <p className="mt-3 max-w-[34ch] text-[13.5px] leading-relaxed text-mute">The Professional plan is free for the whole trial. No card, no automatic subscription, nothing to cancel.</p>
+                  <p className="mt-3 max-w-[34ch] text-[13.5px] leading-relaxed text-mute">The trial includes the Professional feature set and up to four outlets. Paid Professional allows two. No card is needed, and the trial never auto-converts or charges.</p>
                   <AuthHandoffLink href="/signup" className="mt-5 inline-flex min-h-11 items-center gap-3 rounded-full bg-brass px-5 text-[13px] font-semibold text-cream shadow-[0_10px_22px_-12px_rgba(232,117,22,0.7)] transition-colors hover:bg-brass-strong focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brass">Start the trial <span aria-hidden="true">↗</span></AuthHandoffLink>
                 </div>
                 <ol className="grid gap-6 sm:grid-cols-3 sm:gap-4">
@@ -301,7 +314,7 @@ export function PricingScreen({
           </div>
         </section>
       </main>
-      <SiteFooter note="Table QR ordering and restaurant operations." scope="Simple monthly plans, billed securely through Cashfree." fineRight="Made for restaurant service" address={address} phone={phone} />
+      <SiteFooter note="Table QR ordering and restaurant operations." scope="Published monthly plan prices for reference; paid checkout is unavailable." fineRight="Made for restaurant service" address={address} phone={phone} />
       <SiteMotion />
     </div>
   );

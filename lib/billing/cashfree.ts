@@ -1,8 +1,9 @@
 /**
  * Cashfree SaaS Subscription Payment Adapter (Rail B only).
  *
- * Strictly for Restaurant -> AutoDine SaaS plan payments. Guest dining orders
- * are NEVER routed through this adapter (Rail A is pay-at-counter only).
+ * Strictly for one-time Restaurant -> AutoDine SaaS plan checkouts. Guest
+ * dining orders are NEVER routed through this adapter (Rail A is pay-at-counter
+ * only); no mandate or automatic recurring charge is created here.
  *
  * Fails closed: returns null unless BILLING_PROVIDER=cashfree AND valid
  * Cashfree credentials are present. Never invents defaults or bypasses
@@ -138,6 +139,18 @@ export function parseCashfreeWebhookPayload(payload: unknown, rawBody: string): 
     (typeof customer.customer_id === 'string' && customer.customer_id.trim()) ||
     null;
   const plan = typeof tags.plan === 'string' && tags.plan.trim() ? tags.plan.trim() : null;
+  const orderId = typeof order.order_id === 'string' ? order.order_id.trim() : '';
+  const taggedCheckoutReference = typeof tags.checkout_reference === 'string'
+    ? tags.checkout_reference.trim()
+    : '';
+  // We set both fields to the same app-generated value when creating the
+  // order. A signed event that disagrees is not a checkout we can safely map.
+  if (orderId && taggedCheckoutReference && orderId !== taggedCheckoutReference) return null;
+  const checkoutReference = orderId || taggedCheckoutReference || null;
+  const cashfreePaymentReference =
+    typeof payment.cf_payment_id === 'string' || typeof payment.cf_payment_id === 'number'
+      ? `cf_pay_${payment.cf_payment_id}`
+      : null;
   const monthsRaw = Number(tags.months ?? 1);
   const months = Number.isSafeInteger(monthsRaw) && monthsRaw >= 1 && monthsRaw <= 12 ? monthsRaw : 1;
 
@@ -185,10 +198,8 @@ export function parseCashfreeWebhookPayload(payload: unknown, rawBody: string): 
       (typeof payment.payment_time === 'string' && payment.payment_time) ||
       (typeof root.event_time === 'string' && root.event_time) ||
       null,
-    reference:
-      (typeof order.order_id === 'string' && order.order_id) ||
-      (typeof payment.cf_payment_id === 'string' && payment.cf_payment_id) ||
-      null,
+    checkoutReference,
+    reference: checkoutReference || cashfreePaymentReference,
     failureReason:
       typeof payment.payment_message === 'string' ? payment.payment_message : null,
   };
@@ -225,9 +236,13 @@ export function createCashfreeBillingProvider(
 
   return {
     name: CASHFREE_PROVIDER_ID,
+    mode: creds.env === 'production' ? 'live' : 'sandbox',
 
     async createCheckoutSession(request: CheckoutRequest): Promise<CheckoutSession> {
-      const orderId = `ad_${request.accountId.slice(0, 8)}_${Date.now()}`;
+      if (!/^[a-zA-Z0-9_-]{3,45}$/.test(request.checkoutReference)) {
+        throw new Error('Cashfree checkout reference is invalid.');
+      }
+      const orderId = request.checkoutReference;
       const orderAmountRupees = Number((request.amountPaise / 100).toFixed(2));
       const res = await fetch(`${creds.baseUrl}/orders`, {
         method: 'POST',
@@ -245,6 +260,7 @@ export function createCashfreeBillingProvider(
           },
           order_tags: {
             restaurant_name: request.accountId,
+            checkout_reference: request.checkoutReference,
             plan: request.plan,
             months: String(request.months),
           },
@@ -254,6 +270,10 @@ export function createCashfreeBillingProvider(
         throw new Error(`Cashfree order creation failed (HTTP ${res.status}).`);
       }
       const data = (await res.json()) as Record<string, unknown>;
+      const returnedOrderId = typeof data.order_id === 'string' ? data.order_id.trim() : '';
+      if (returnedOrderId && returnedOrderId !== orderId) {
+        throw new Error('Cashfree returned a different checkout reference.');
+      }
       const paymentSessionId = typeof data.payment_session_id === 'string' ? data.payment_session_id : '';
       // Cashfree's hosted checkout lives at /order/#<session>, not /forms/<id>:
       // /forms is the payment-links page and answers a session id with
@@ -268,7 +288,7 @@ export function createCashfreeBillingProvider(
       }
       return {
         url: checkoutUrl,
-        reference: typeof data.order_id === 'string' ? data.order_id : orderId,
+        reference: returnedOrderId || orderId,
         expiresAt: typeof data.order_expiry_time === 'string' ? data.order_expiry_time : null,
       };
     },
@@ -311,6 +331,8 @@ export function createCashfreeBillingProvider(
         id: event.id,
         type: event.type,
         accountId: event.restaurantName,
+        checkoutReference: event.checkoutReference,
+        reference: event.reference,
         plan: event.plan,
         amountPaise: event.amountPaise,
         currency: event.currency,
@@ -324,14 +346,6 @@ export function createCashfreeBillingProvider(
 
     async reconcile(): Promise<{ matched: number; missing: string[] }> {
       return { matched: 0, missing: [] };
-    },
-
-    async renew(): Promise<ProviderPayment | null> {
-      return null;
-    },
-
-    async cancel(): Promise<boolean> {
-      return true;
     },
 
     async refundStatus(reference: string): Promise<'refunded' | 'not-refunded' | 'unknown'> {

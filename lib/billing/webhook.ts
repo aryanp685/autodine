@@ -166,6 +166,8 @@ export type ParsedBillingEvent = {
   occurredAt: string | null;
   failureReason: string | null;
   status: 'succeeded' | 'failed' | 'refunded' | 'unknown';
+  /** Exact AutoDine checkout attempt echoed in the signed event. */
+  checkoutReference: string | null;
   /** The provider's reference for the ORIGINAL payment, on a refund. */
   reference: string | null;
   /** The restaurant name the customer is known to us by. */
@@ -225,6 +227,9 @@ export function parseBillingEvent(payload: unknown): ParsedBillingEvent | null {
       ? String(data.failure_reason ?? record.failure_reason).slice(0, 300)
       : null,
     status,
+    checkoutReference: typeof (data.checkout_reference ?? record.checkout_reference) === 'string'
+      ? String(data.checkout_reference ?? record.checkout_reference).trim().slice(0, 200) || null
+      : null,
     reference: typeof (data.reference ?? data.payment_reference ?? record.reference) === 'string'
       ? String(data.reference ?? data.payment_reference ?? record.reference).slice(0, 200)
       : null,
@@ -240,6 +245,7 @@ export type ValidationError =
   | 'currency-mismatch'
   | 'missing-amount'
   | 'missing-reference'
+  | 'missing-checkout-reference'
   | 'unknown-status';
 
 /**
@@ -256,6 +262,7 @@ export function validateBillingEvent(event: ParsedBillingEvent): { ok: true } | 
   if (event.status === 'unknown') return { ok: false, error: 'unknown-status' };
   if (event.status === 'succeeded') {
     if (event.amountPaise === null) return { ok: false, error: 'missing-amount' };
+    if (!event.checkoutReference?.trim()) return { ok: false, error: 'missing-checkout-reference' };
     if ((event.currency ?? BILLING_CURRENCY) !== BILLING_CURRENCY) return { ok: false, error: 'currency-mismatch' };
     if (planPriceForMonths(event.plan, event.months) === null) return { ok: false, error: 'unknown-plan' };
     if (!amountMatchesPlan(event.plan, event.amountPaise, event.months)) return { ok: false, error: 'amount-mismatch' };

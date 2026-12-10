@@ -15,7 +15,7 @@ import { TRIAL_DAYS } from './trial';
  * this catalog is presentation data, never authorization. It separates:
  *
  *   live      built and available to an account whose server-side access allows it
- *   planned   not currently available as a plan-specific paid entitlement
+ *   planned   not built or not yet available as a plan-specific entitlement
  *
  * Prices and plan details are approved, but they remain unavailable for
  * purchase until the provider boundary is explicitly configured and approved.
@@ -32,8 +32,9 @@ export type PlanId = 'starter' | 'professional' | 'business';
  * "menu import is on Professional" before it renders the control. The SERVER
  * still decides, because a hidden button is not a permission.
  *
- * `trial` carries the Professional set for TRIAL_DAYS: menu import, manager
- * roles and up to four outlets, but not the Business-only extras.
+ * `trial` carries the Professional feature set for TRIAL_DAYS, but not its
+ * outlet allowance: trial accounts may have four outlets; paid Professional
+ * accounts may have two. Business-only extras stay off the trial.
  */
 export type FeatureId =
   | 'menus'
@@ -62,11 +63,11 @@ export const ALL_FEATURES: FeatureId[] = [
 
 /** Deny by default: an unknown plan is not in this record at all. */
 export const ENTITLEMENTS: Record<PlanId | 'trial', FeatureId[]> = {
-  // The trial IS the Professional plan, free for TRIAL_DAYS: the same feature
-  // list, the same outlet allowance. When the trial ends, buying Starter must
-  // be a real step down and buying Business a real step up — a trial that
-  // carries Business would let an owner run the whole evaluation on features
-  // they are not buying.
+  // The trial has the Professional feature set for TRIAL_DAYS, but its
+  // account outlet limit is four rather than Professional's two. When the
+  // trial ends, buying Starter must be a real step down and buying Business a
+  // real step up — a trial that carries Business would let an owner run the
+  // whole evaluation on features they are not buying.
   trial: ['menus', 'qr', 'ordering', 'kitchen', 'cashier', 'reports', 'roles', 'import', 'outlets'],
   starter: ['menus', 'qr', 'ordering', 'kitchen', 'cashier', 'reports'],
   professional: ['menus', 'qr', 'ordering', 'kitchen', 'cashier', 'reports', 'roles', 'import', 'outlets'],
@@ -127,8 +128,8 @@ export const PLANS: Plan[] = [
  * Outlets per plan, keyed the way the database keys them.
  *
  * Every plan is bounded now: Business carries 4, not "unlimited". `trial`
- * matches Professional (the same feature set, the same allowance), so an
- * unrecognised plan falls back to the smallest number rather than a big one.
+ * carries the Professional feature set but has a separate four-outlet limit;
+ * an unrecognised plan falls back to the smallest number rather than a big one.
  */
 export const PLAN_OUTLET_LIMITS: Record<PlanId | 'trial', number | null> = {
   trial: 4,
@@ -222,19 +223,21 @@ export const LIVE: Capability[] = [
 ];
 
 /**
- * What the tiers will change, when billing opens.
+ * Tier-specific capabilities and their actual availability.
  *
- * Kept short on purpose: four real differences are more useful than a matrix
- * of twenty rows where half are the same tick in every column.
+ * Outlets, manager roles and menu import are implemented and gated by the
+ * account plan. Higher usage limits and guided onboarding remain planned.
+ * Kept short on purpose: real differences are more useful than a matrix of
+ * rows where half are the same tick in every column.
  */
 export const DIFFERENCES: Capability[] = [
   {
     id: 'outlets',
     label: 'Several outlets',
     detail:
-      'Business runs more than one room under one owner account — separate menus, separate tables, one report.',
-    tiers: ['business'],
-    state: 'planned',
+      'Professional and Business run more than one outlet under one owner account — separate menus, separate tables, one report.',
+    tiers: ['professional', 'business'],
+    state: 'live',
   },
   {
     id: 'roles',
@@ -242,7 +245,7 @@ export const DIFFERENCES: Capability[] = [
     detail:
       'Professional and Business add managers who can run the floor and edit settings without owning the account.',
     tiers: ['professional', 'business'],
-    state: 'planned',
+    state: 'live',
   },
   {
     id: 'import',
@@ -250,7 +253,7 @@ export const DIFFERENCES: Capability[] = [
     detail:
       'Photograph or paste an existing menu and it is drafted for review instead of typed in.',
     tiers: ['professional', 'business'],
-    state: 'planned',
+    state: 'live',
   },
   {
     id: 'limits',
@@ -298,9 +301,9 @@ export function capabilitiesFor(planId: PlanId): Capability[] {
   return CAPABILITIES.filter((c) => c.tiers === 'all' || c.tiers.includes(planId));
 }
 
-/** How many of the live capabilities a plan includes. Used as the card's count. */
+/** How many currently live capabilities a plan includes, including tier-specific features. */
 export function liveCountFor(planId: PlanId): number {
-  return LIVE.filter((c) => c.tiers === 'all' || c.tiers.includes(planId)).length;
+  return capabilitiesFor(planId).filter((capability) => capability.state === 'live').length;
 }
 
 /**
@@ -321,7 +324,7 @@ export const NOT_CONNECTED = [
     id: 'billing',
     label: 'Buying a plan',
     detail:
-      `A new account runs the Professional plan free for ${TRIAL_DAYS} days. After that, pick a plan at checkout — Starter ₹999, Professional ₹1,999 or Business ₹3,699 a month, billed through Cashfree.`,
+      `A new account gets the Professional feature set for ${TRIAL_DAYS} days, with up to four outlets. Paid plans and published prices are for reference only; online checkout is not available and no payment is taken.`,
   },
   {
     id: 'messages',
@@ -354,5 +357,5 @@ export const BILLING = {
    */
   trialDays: TRIAL_DAYS,
   /** Shown wherever a price appears. */
-  note: 'Planning figures. Plans are not on sale and nothing is charged.',
+  note: 'Published prices are for reference. Paid checkout is not available, and nothing is charged.',
 } as const;

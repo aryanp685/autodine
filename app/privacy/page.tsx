@@ -16,7 +16,7 @@ const TOC = [
   { id: 'guest-ordering', number: '02', title: 'Guest table ordering' },
   { id: 'restaurant-account', number: '03', title: 'Restaurant account data' },
   { id: 'consent', number: '04', title: 'Consent & withdrawal' },
-  { id: 'payments', number: '05', title: 'Payments & Cashfree' },
+  { id: 'payments', number: '05', title: 'Counter payments & subscriptions' },
   { id: 'processors', number: '06', title: 'Service providers & cookies' },
   { id: 'security', number: '07', title: 'Data security & safeguards' },
   { id: 'retention', number: '08', title: 'Retention, closure & backups' },
@@ -42,7 +42,7 @@ export default function PrivacyPage() {
       highlights={[
         { label: 'Operator', value: SITE_CONTACT.operator },
         { label: 'Guest access', value: 'Table session & link token' },
-        { label: 'Billing partner', value: 'Processed via Cashfree' },
+        { label: 'Subscription checkout', value: 'Not currently available' },
         { label: 'Privacy contact', value: SITE_CONTACT.email },
       ]}
       toc={TOC}
@@ -139,14 +139,15 @@ export default function PrivacyPage() {
           </li>
           <li>
             <strong className="font-semibold text-[#102E24]">Subscription records:</strong> selected
-            plan tier, trial dates, subscription status, billing references, and receipts.
+            plan tier, trial dates, and subscription status, plus payment references or receipts if a
+            payment event exists.
           </li>
         </ul>
         <p>
           We use this data solely to create and authenticate your workspace, operate QR ordering,
           kitchen and counter workflows, generate bills and operational reports, manage trial and
           subscription access, send essential transactional messages (such as email confirmations,
-          password resets, invitations, and billing receipts), troubleshoot issues, and comply with
+          password resets, invitations, and service-related notices), troubleshoot issues, and comply with
           applicable law. Account passwords are handled by our authentication provider (Supabase
           Auth) and are not displayed in plaintext inside AutoDine.
         </p>
@@ -195,7 +196,7 @@ export default function PrivacyPage() {
       <LegalSection
         id="payments"
         number="05"
-        title="Payments & Cashfree’s role"
+        title="Counter payments & subscription billing"
         icon={
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
             <rect x="2" y="5" width="20" height="14" rx="2.5" />
@@ -215,16 +216,13 @@ export default function PrivacyPage() {
         </p>
         <p>
           <strong className="font-semibold text-[#102E24]">
-            AutoDine subscription payments (Cashfree):
+            AutoDine subscription payments:
           </strong>{' '}
-          When a restaurant subscribes to a paid AutoDine plan, online checkout and payment
-          processing are handled by <strong className="font-semibold text-[#102E24]">Cashfree Payments</strong>,
-          an independent third-party payment gateway. Your payment instrument details (such as card,
-          UPI ID, or net-banking credentials) are collected and processed by Cashfree under its own
-          privacy policy and security standards. AutoDine receives transaction metadata from
-          Cashfree — such as order ID, payment status, plan tier, amount paid, timestamp, and
-          receipt reference — solely to activate your subscription, handle billing support, and
-          maintain tax and accounting records.
+          Paid online subscription checkout is not currently available, and no payment processor is
+          enabled to collect subscription payments through AutoDine. No card, UPI, or net-banking
+          details for an AutoDine subscription are sent to Cashfree or another payment provider by
+          this service. If an approved provider is enabled later, we will identify it and describe
+          the information it processes before checkout is offered.
         </p>
       </LegalSection>
 
@@ -251,8 +249,9 @@ export default function PrivacyPage() {
             hosting, user authentication, and file storage (for menus, logos, and dish photos).
           </li>
           <li>
-            <strong className="font-semibold text-[#102E24]">Cashfree Payments:</strong> processing
-            restaurant plan subscription transactions and sending webhook confirmations.
+            <strong className="font-semibold text-[#102E24]">Subscription payment processing:</strong>{' '}
+            no provider is currently enabled and paid online checkout is unavailable. If a provider
+            is approved later, its identity and processing role will be disclosed before checkout.
           </li>
           <li>
             <strong className="font-semibold text-[#102E24]">Cloud &amp; web hosting providers:</strong>{' '}
@@ -357,8 +356,8 @@ export default function PrivacyPage() {
           snapshots are isolated from active use and automatically overwritten in rolling backup
           cycles (typically within{' '}
           <strong className="font-semibold text-[#102E24]">30 to 90 days</strong>). Certain limited
-          records — such as subscription invoices, GST/tax documentation, Cashfree payment
-          references, dispute records, and security logs — may be retained longer where required by
+          records — such as subscription receipts, GST/tax documentation, payment-provider
+          references (if any), dispute records, and security logs — may be retained longer where required by
           applicable Indian tax, accounting, fraud-prevention, or legal obligations.
         </p>
       </LegalSection>

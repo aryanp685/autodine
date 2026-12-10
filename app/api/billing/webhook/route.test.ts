@@ -95,6 +95,8 @@ const succeededPayload = {
   type: 'payment.succeeded',
   data: {
     restaurant_name: 'synthetic-kitchen',
+    checkout_reference: 'ad_route_checkout_1',
+    reference: 'payment_route_1',
     plan: 'starter',
     months: 1,
     amount_paise: starter.paise,
@@ -161,7 +163,29 @@ describe('POST /api/billing/webhook', () => {
       p_amount_paise: starter.paise,
       p_currency: 'INR',
       p_months: 1,
+      p_provider_reference: 'ad_route_checkout_1',
     }));
+  });
+
+  it('refuses a succeeded payment without a checkout reference', async () => {
+    process.env.BILLING_PROVIDER = 'sandbox';
+    process.env.AUTODINE_BILLING_SANDBOX = '1';
+    process.env.BILLING_WEBHOOK_SECRET = SECRET;
+    const response = await POST(signedRequest({
+      event_id: 'evt_route_no_checkout_ref',
+      type: 'payment.succeeded',
+      data: {
+        restaurant_name: 'synthetic-kitchen',
+        reference: 'payment_without_checkout_ref',
+        plan: 'starter',
+        months: 1,
+        amount_paise: starter.paise,
+        currency: 'INR',
+      },
+    }));
+
+    expect(response.status).toBe(400);
+    expect(mocks.rpc).not.toHaveBeenCalled();
   });
 
   it('hands the checkout slug to the RPC unchanged, so a shared restaurant name cannot refuse it', async () => {
@@ -218,6 +242,59 @@ describe('POST /api/billing/webhook', () => {
     }));
     expect(response.status).toBe(400);
     expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
+  it('passes Cashfree’s tenant slug and exact order id through to payment recording', async () => {
+    process.env.BILLING_PROVIDER = 'cashfree';
+    process.env.CASHFREE_CLIENT_ID = 'cfapp123';
+    process.env.CASHFREE_CLIENT_SECRET = SECRET;
+    process.env.BILLING_WEBHOOK_SECRET = SECRET;
+    const occurredAt = new Date().toISOString();
+    const payload = {
+      type: 'PAYMENT_SUCCESS_WEBHOOK',
+      event_time: occurredAt,
+      data: {
+        order: {
+          order_id: 'ad_kings_checkout_2',
+          order_amount: starter.rupees,
+          order_currency: 'INR',
+          order_tags: {
+            restaurant_name: 'kings-of-909-2',
+            checkout_reference: 'ad_kings_checkout_2',
+            plan: 'starter',
+            months: '1',
+          },
+        },
+        payment: {
+          cf_payment_id: 987654322,
+          payment_amount: starter.rupees,
+          payment_currency: 'INR',
+          payment_time: occurredAt,
+        },
+      },
+    };
+    const rawBody = JSON.stringify(payload);
+    const { signature, timestamp } = signCashfreeWebhookPayload(rawBody, SECRET);
+    try {
+      const response = await POST(new Request('http://localhost/api/billing/webhook', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'x-webhook-signature': signature,
+          'x-webhook-timestamp': timestamp,
+        },
+        body: rawBody,
+      }));
+
+      expect(response.status).toBe(200);
+      expect(mocks.rpc).toHaveBeenCalledWith('record_subscription_payment', expect.objectContaining({
+        p_restaurant_name: 'kings-of-909-2',
+        p_provider_reference: 'ad_kings_checkout_2',
+      }));
+    } finally {
+      delete process.env.CASHFREE_CLIENT_ID;
+      delete process.env.CASHFREE_CLIENT_SECRET;
+    }
   });
 
   it('answers Cashfree’s dashboard test ping 200 and grants nothing', async () => {

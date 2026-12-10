@@ -6,7 +6,7 @@ import { TRIAL_DAYS } from '@/lib/trial';
 
 export const metadata: Metadata = {
   title: 'Terms of Service · AutoDine',
-  description: `AutoDine (autodine.in) Terms of Service: ${TRIAL_DAYS}-day trial, monthly plans (₹999, ₹1,999, ₹3,699), Cashfree billing, refunds, GST, owner responsibilities, and governing law.`,
+  description: `AutoDine (autodine.in) Terms of Service: ${TRIAL_DAYS}-day trial, reference plan prices, paid checkout availability, restaurant responsibilities, and governing law.`,
   alternates: { canonical: '/terms' },
   openGraph: { title: 'Terms of Service · AutoDine', url: '/terms' },
 };
@@ -16,8 +16,8 @@ const TOC = [
   { id: 'trial', number: '02', title: 'Free trial' },
   { id: 'plans-prices', number: '03', title: 'Plans & monthly prices' },
   { id: 'taxes-gst', number: '04', title: 'Taxes & applicable GST' },
-  { id: 'renewal-cancellation', number: '05', title: 'Billing, renewal & cancellation' },
-  { id: 'refunds-failed', number: '06', title: 'Refunds & failed payments' },
+  { id: 'renewal-cancellation', number: '05', title: 'Paid checkout, renewal & cancellation' },
+  { id: 'refunds-failed', number: '06', title: 'Refunds & payment issues' },
   { id: 'orders-payments', number: '07', title: 'Orders & dine-in payments' },
   { id: 'responsibilities', number: '08', title: 'Restaurant owner duties' },
   { id: 'privacy-security', number: '09', title: 'Privacy, security & requests' },
@@ -30,7 +30,7 @@ const TOC = [
 const PLAN_TABLE = [
   { name: 'Starter', price: '₹999 / month', outlets: '1 outlet', fit: 'Single dining room, menu & counter' },
   { name: 'Professional', price: '₹1,999 / month', outlets: 'Up to 2 outlets', fit: 'Full floor, kitchen display & team roles' },
-  { name: 'Business', price: '₹3,699 / month', outlets: 'Up to 4 outlets', fit: 'Multi-outlet operations & priority tools' },
+  { name: 'Business', price: '₹3,699 / month', outlets: 'Up to 4 outlets', fit: 'Multi-outlet operations & team roles' },
 ] as const;
 
 export default function TermsPage() {
@@ -40,11 +40,11 @@ export default function TermsPage() {
       kicker="Terms of Service"
       title="Clear terms for"
       titleAccent="running with AutoDine."
-      lede="These Terms of Service govern your access to and use of AutoDine (autodine.in), including the free trial, paid monthly subscriptions processed through Cashfree, restaurant responsibilities, and legal terms under Indian law."
+      lede="These Terms of Service govern your access to and use of AutoDine (autodine.in), including the free trial, reference plan prices, the current unavailability of paid online checkout, restaurant responsibilities, and legal terms under Indian law."
       highlights={[
         { label: 'Operator', value: SITE_CONTACT.operator },
         { label: 'Free trial', value: `${TRIAL_DAYS} days, no card required` },
-        { label: 'Monthly plans', value: '₹999 · ₹1,999 · ₹3,699' },
+        { label: 'Plan prices', value: 'Reference only · checkout unavailable' },
         { label: 'Governing law', value: 'Laws of India' },
       ]}
       toc={TOC}
@@ -95,11 +95,13 @@ export default function TermsPage() {
           trial by creating duplicate accounts.
         </p>
         <p>
-          When your trial ends without an active paid subscription, the workspace transitions to a
-          restricted read-only state: new orders and menu/record edits are paused while existing
-          records remain viewable so you can evaluate, export needed data, or choose a plan.
-          Inactive expired accounts are not guaranteed indefinite retention and may be archived or
-          removed after reasonable prior notice to your registered email address.
+          The trial does not convert to a paid plan and does not charge automatically. When your
+          trial ends without an active paid subscription, the workspace transitions to a restricted
+          read-only state: new orders and menu/record edits are paused while existing records remain
+          viewable. Paid online checkout is currently unavailable; contact us if you need help with
+          an expired workspace. Inactive expired accounts are not guaranteed indefinite retention
+          and may be archived or removed after reasonable prior notice to your registered email
+          address.
         </p>
       </LegalSection>
 
@@ -114,8 +116,11 @@ export default function TermsPage() {
         }
       >
         <p>
-          AutoDine offers three monthly subscription tiers in Indian Rupees (INR). One subscription
-          applies at the account level and covers outlets up to the selected plan&rsquo;s allowance:
+          AutoDine publishes the following monthly plan prices in Indian Rupees (INR) for reference.
+          Paid online subscription checkout is currently unavailable, no payment provider is enabled
+          for these purchases, and these figures are not a checkout offer. When paid checkout is
+          available, one subscription will apply at the account level and cover outlets up to the
+          selected plan&rsquo;s allowance:
         </p>
 
         <div className="my-2 overflow-hidden rounded-2xl border border-[#ECE2D4] bg-[#FAF7EF]/60">
@@ -160,15 +165,15 @@ export default function TermsPage() {
         }
       >
         <p>
-          Listed monthly subscription prices are stated in Indian Rupees (INR). Where Goods and
-          Services Tax (GST) or other statutory taxes apply under Indian law, the applicable tax
-          amount and final payable total are shown clearly prior to payment confirmation at
-          checkout, and reflected on your payment receipt or invoice.
+          The published prices are reference figures only. Because paid online subscription
+          checkout is unavailable, AutoDine is not currently calculating or collecting subscription
+          taxes at checkout, and no subscription payment receipt is issued for an online purchase.
+          If paid checkout is enabled in the future, any applicable taxes and the final payable total
+          will be disclosed before payment authorization.
         </p>
         <p>
-          If you require your business GSTIN to appear on eligible subscription billing records,
-          ensure your accurate GSTIN and billing details are updated in your workspace settings
-          before completing checkout.
+          Subscription billing details, including any process for supplying a business GSTIN, will
+          be described before paid checkout is enabled.
         </p>
         <p>
           Separately, restaurant owners are solely responsible for configuring, collecting,
@@ -180,7 +185,7 @@ export default function TermsPage() {
       <LegalSection
         id="renewal-cancellation"
         number="05"
-        title="Subscription billing, renewal & cancellation"
+        title="Paid checkout, renewal & cancellation"
         icon={
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
             <path d="M21 12a9 9 0 1 1-2.64-6.36" />
@@ -189,36 +194,33 @@ export default function TermsPage() {
         }
       >
         <p>
-          <strong className="font-semibold text-[#102E24]">Payment processor (Cashfree):</strong>{' '}
-          Paid AutoDine subscriptions are billed inside the application through{' '}
-          <strong className="font-semibold text-[#102E24]">Cashfree Payments</strong>. Public
-          marketing and pricing pages do not charge your account directly. By completing checkout,
-          you also agree to comply with Cashfree&rsquo;s applicable payment authorization and verification
-          rules.
+          <strong className="font-semibold text-[#102E24]">Paid checkout:</strong> No payment
+          provider is currently approved or configured for AutoDine subscription purchases. Paid
+          online checkout is unavailable and no subscription payment is taken. If a provider is
+          enabled later, its identity and applicable payment terms will be shown before you authorize
+          a payment.
         </p>
         <p>
           <strong className="font-semibold text-[#102E24]">Billing cycle &amp; renewal:</strong>{' '}
-          Subscriptions are billed in advance for each monthly period (or other period explicitly
-          selected at checkout). If your checkout uses an active recurring mandate/auto-renewal, it
-          continues each month unless cancelled before the renewal date. If your plan uses manual
-          renewal, you are responsible for renewing before the current expiry date inside your
-          dashboard to avoid read-only interruption.
+          AutoDine does not use a saved mandate or automatically renew a subscription. If paid
+          checkout becomes available, each paid period will require a separate customer-authorized
+          one-time checkout; no future period will be charged automatically.
         </p>
         <p>
-          <strong className="font-semibold text-[#102E24]">Cancellation:</strong> You may cancel
-          your subscription before the next billing cycle from your subscription settings (where
-          available) or by emailing{' '}
-          <a href={`mailto:${SITE_CONTACT.email}`}>{SITE_CONTACT.email}</a> from your registered
-          owner email with your restaurant name. Cancellation stops future billing; your workspace
-          retains paid access through the end of the current paid period, after which it enters a
-          read-only state.
+          <strong className="font-semibold text-[#102E24]">Cancellation:</strong> For an account
+          with an active paid period, the owner may request cancellation in subscription settings
+          (where available) or by emailing{' '}
+          <a href={`mailto:${SITE_CONTACT.email}`}>{SITE_CONTACT.email}</a> from the registered owner
+          email with the restaurant name. Cancellation records the end of that paid period; access
+          remains through its existing paid-through date. It does not initiate a refund, delete data,
+          or cancel an automatic renewal, because no automatic renewal is used.
         </p>
       </LegalSection>
 
       <LegalSection
         id="refunds-failed"
         number="06"
-        title="Refund policy & failed Cashfree payments"
+        title="Refunds & subscription payment issues"
         icon={
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
             <path d="M3 7v6h6" />
@@ -227,33 +229,20 @@ export default function TermsPage() {
         }
       >
         <p>
-          <strong className="font-semibold text-[#102E24]">Refunds:</strong> Because every new
-          account receives a {TRIAL_DAYS}-day free trial to evaluate AutoDine before paying,
-          completed subscription fees are generally{' '}
-          <strong className="font-semibold text-[#102E24]">non-refundable</strong> and non-prorated
-          for partial billing periods or unused days once activated. Exceptions apply where:
-        </p>
-        <ul>
-          <li>A verified duplicate payment was charged for the same billing period.</li>
-          <li>An erroneous charge occurred due to a confirmed billing defect on AutoDine.</li>
-          <li>A refund is expressly required under applicable Indian law.</li>
-        </ul>
-        <p>
-          Approved refunds are returned to the original payment method via Cashfree and are subject
-          to standard banking and payment-network settlement timelines (typically 5–10 business
-          days after approval).
+          Paid online subscription checkout is currently unavailable, and AutoDine does not initiate
+          subscription charges. No current subscription payment is processed through this service.
+          If you believe a subscription debit has been taken or a payment record is incorrect, write
+          to <a href={`mailto:${SITE_CONTACT.email}`}>{SITE_CONTACT.email}</a> with your registered
+          email, restaurant name, payment date, and any bank or provider reference. Do not repeat a
+          payment while the debit is being checked.
         </p>
         <p>
-          <strong className="font-semibold text-[#102E24]">
-            Failed, pending, or reversed Cashfree payments:
-          </strong>{' '}
-          A subscription is activated or renewed only after Cashfree confirms successful payment. If
-          a transaction fails, times out, is cancelled, or is later reversed/charged back, the plan
-          will not activate (or may be reverted/paused pending resolution). If funds are debited
-          from your UPI, card, or bank account for a failed transaction, they are usually reversed
-          automatically by your bank or Cashfree. If the debit is not resolved within 5–7 business
-          days, write to <a href={`mailto:${SITE_CONTACT.email}`}>{SITE_CONTACT.email}</a> with your
-          registered email, restaurant name, payment date, and Cashfree order or transaction ID.
+          If paid checkout is enabled in the future, the applicable refund and failed-payment terms
+          will be disclosed before a payment is authorized. A paid plan will only be activated after
+          a payment is verified; a failed, pending, reversed, or disputed payment will not be treated
+          as a successful payment. Any refund required by law or approved for a duplicate or
+          erroneous charge will be handled through the payment method and provider applicable to
+          that transaction.
         </p>
       </LegalSection>
 
@@ -341,7 +330,7 @@ export default function TermsPage() {
       >
         <p>
           How we collect, process, retain, and delete personal and workspace data — including the
-          roles of Supabase, Cashfree, and infrastructure providers — is governed by our{' '}
+          roles of Supabase and infrastructure providers — is governed by our{' '}
           <Link href="/privacy">Privacy Policy</Link>.
         </p>
         <p>
@@ -369,7 +358,8 @@ export default function TermsPage() {
           All rights, title, and interest in the AutoDine platform — including software code,
           interface design, workflows, branding, trademarks, logos, and documentation — belong to{' '}
           {SITE_CONTACT.operator} or its licensors. Subject to compliance with these Terms and
-          payment of applicable fees, AutoDine grants you a limited, non-exclusive,
+          the plan and access restrictions that apply to your account, AutoDine grants you a limited,
+          non-exclusive,
           non-transferable, revocable license to use the service internally to run your restaurant
           outlets.
         </p>
@@ -408,8 +398,8 @@ export default function TermsPage() {
       >
         <p>
           We strive to keep AutoDine dependable for day-to-day restaurant operations, but the
-          service relies on cloud infrastructure, third-party providers (such as Supabase and
-          Cashfree), mobile networks, and each venue&rsquo;s own internet connection and hardware.
+          service relies on cloud infrastructure and third-party providers such as Supabase, as
+          well as mobile networks and each venue&rsquo;s own internet connection and hardware.
           Temporary interruptions may occur for scheduled updates, emergency maintenance, security
           fixes, or upstream outages. Unless agreed separately in writing, AutoDine does not
           guarantee uninterrupted, error-free access or a specific uptime SLA.
@@ -447,10 +437,12 @@ export default function TermsPage() {
         <p>
           <strong className="font-semibold text-[#102E24]">Suspension or termination by AutoDine:</strong>{' '}
           We may restrict, suspend, or terminate access to an account if we reasonably determine
-          that: (a) subscription fees remain overdue or a payment is reversed/disputed without
-          resolution; (b) these Terms or permitted-use rules have been breached; (c) the account
-          poses a security, abuse, or fraud risk; or (d) suspension is required by law or payment
-          partner rules. Where practicable, we will give notice to the registered email address.
+          that: (a) a fee properly due under an applicable paid plan remains overdue, or a payment is
+          reversed/disputed without resolution; (b) these Terms or permitted-use rules have been
+          breached; (c) the account poses a security, abuse, or fraud risk; or (d) suspension is
+          required by law. Paid online checkout is currently unavailable, so no subscription fee is
+          currently due through AutoDine. Where practicable, we will give notice to the registered
+          email address.
         </p>
         <p>
           <strong className="font-semibold text-[#102E24]">Termination by you:</strong> You may stop
