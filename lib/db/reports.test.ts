@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ReportCsvContext } from './reports';
 import type { StaffContext } from './staff';
 
 /**
@@ -89,6 +90,73 @@ const NOON = (() => {
   const dayStart = startOfDayUtc(TZ, now);
   return new Date(dayStart.getTime() + 12 * 3_600_000 + 30 * 60_000);
 })();
+
+const CSV_GENERATED_AT = new Date('2026-11-07T05:06:07.000Z');
+
+function csvContext(
+  range: ReportCsvContext['range'] = resolveRange('today', TZ, NOON),
+  overrides: Partial<ReportCsvContext> = {},
+): ReportCsvContext {
+  return {
+    restaurantName: 'Maddi, "Central"',
+    range,
+    timeZone: TZ,
+    generatedAt: CSV_GENERATED_AT,
+    ...overrides,
+  };
+}
+
+/** Small RFC 4180 reader for asserting the exported table's shape and values. */
+function parseCsvRows(csv: string): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let cell = '';
+  let quoted = false;
+
+  for (let index = 0; index < csv.length; index += 1) {
+    const char = csv[index];
+    if (quoted) {
+      if (char === '"') {
+        if (csv[index + 1] === '"') {
+          cell += '"';
+          index += 1;
+        } else {
+          quoted = false;
+        }
+      } else {
+        cell += char;
+      }
+      continue;
+    }
+
+    if (char === '"' && cell.length === 0) {
+      quoted = true;
+    } else if (char === ',') {
+      row.push(cell);
+      cell = '';
+    } else if (char === '\r' && csv[index + 1] === '\n') {
+      row.push(cell);
+      rows.push(row);
+      row = [];
+      cell = '';
+      index += 1;
+    } else if (char === '\n') {
+      row.push(cell);
+      rows.push(row);
+      row = [];
+      cell = '';
+    } else {
+      cell += char;
+    }
+  }
+
+  if (quoted) throw new Error('CSV contains an unterminated quoted field.');
+  if (cell.length > 0 || row.length > 0) {
+    row.push(cell);
+    rows.push(row);
+  }
+  return rows;
+}
 
 beforeEach(() => {
   mocks.staff.result = null;
@@ -275,35 +343,33 @@ describe('zeroFillBuckets', () => {
 });
 
 describe('csv', () => {
-  it('quotes a comma and doubles an inner quote', () => {
+  it('quotes fields and neutralises spreadsheet formulas without changing numbers', () => {
     expect(csvCell('Butter Chicken, Full')).toBe('"Butter Chicken, Full"');
     expect(csvCell('the "special"')).toBe('"the ""special"""');
-  });
-
-  it('neutralises a spreadsheet formula', () => {
-    // Prefixed with an apostrophe, then quoted for its own inner quotes. Both
-    // are correct: the cell value is `'=HYPERLINK("http://x")`.
     expect(csvCell('=HYPERLINK("http://x")')).toBe('"\'=HYPERLINK(""http://x"")"');
+    expect(csvCell('\t=2+2')).toBe("\"'\t=2+2\"");
     expect(csvCell('-Dal')).toBe("'-Dal");
-  });
-
-  it('leaves ordinary text alone', () => {
     expect(csvCell('Paneer Tikka')).toBe('Paneer Tikka');
     expect(csvCell(42)).toBe('42');
+    expect(csvCell(-250)).toBe('-250');
   });
 
-  it('joins rows with CRLF and ends with a newline', () => {
+  it('joins records with CRLF and ends with a newline', () => {
     expect(toCsv([['a', 'b'], ['c', 'd']])).toBe('a,b\r\nc,d\r\n');
   });
 
-  it('writes money as rupees with two decimals', () => {
+  it('writes rupees as ungrouped decimal numbers with two places', () => {
     expect(rupees(50740)).toBe('507.40');
     expect(rupees(0)).toBe('0.00');
     expect(rupees(5)).toBe('0.05');
     expect(rupees(-250)).toBe('-2.50');
   });
 
-  it('exports the order ledger with an outstanding column', () => {
+  it('exports one consistent, contextualized order ledger with separate gross payments and refunds', () => {
+    const range = resolveRange('custom', TZ, NOON, {
+      from: '2026-10-21',
+      to: '2026-10-21',
+    });
     const report = asView({
       orders: [
         {
@@ -313,54 +379,165 @@ describe('csv', () => {
           prep_status: 'served',
           payment_status: 'paid',
           subtotal_paise: 43000,
+          discount_paise: 0,
           tax_paise: 7740,
           total_paise: 50740,
           paid_paise: 50000,
-          refunded_paise: 0,
+          refunded_paise: 2000,
           table_label: 'T1',
+        },
+        {
+          id: 'o2',
+          code: 'MA-2',
+          placed_at: '2026-10-21T11:00:00Z',
+          prep_status: 'cancelled',
+          payment_status: 'pending',
+          total_paise: 25000,
+          paid_paise: 0,
+          refunded_paise: 0,
         },
       ],
     });
 
-    const csv = ordersCsv(report, TZ);
-    const [head, row] = csv.split('\r\n');
-    expect(head).toContain('Date (restaurant local)');
-    expect(head).toContain('Time zone');
-    expect(row).toContain('2026-10-21,15:30,Asia/Kolkata');
-    expect(head).toContain('Recorded payments (gross)');
-    expect(head).toContain('Balance before refunds');
-    expect(row).toContain('MA-1');
-    expect(row).toContain('T1');
-    expect(row).toContain('7.40'); // 507.40 billed - 500.00 paid, in rupees
+    const rows = parseCsvRows(ordersCsv(report, csvContext(range)));
+    const [head, served, cancelled] = rows;
+    const value = (row: string[], column: string) => row[head.indexOf(column)];
+
+    expect(rows).toHaveLength(3);
+    expect(head[0]).toBe('Record type');
+    expect(served).toHaveLength(head.length);
+    expect(cancelled).toHaveLength(head.length);
+    expect(value(served, 'Record type')).toBe('order');
+    expect(value(served, 'Report')).toBe('AutoDine sales report');
+    expect(value(served, 'Restaurant')).toBe('Maddi, "Central"');
+    expect(value(served, 'Range start UTC')).toBe(range.fromIso);
+    expect(value(served, 'Range end UTC (exclusive)')).toBe(range.toIso);
+    expect(value(served, 'Time zone')).toBe(TZ);
+    expect(value(served, 'Generated at UTC')).toBe(CSV_GENERATED_AT.toISOString());
+    expect(value(served, 'Report currency')).toBe('INR');
+    expect(value(served, 'Order ID')).toBe('o1');
+    expect(value(served, 'Placed date (restaurant local)')).toBe('2026-10-21');
+    expect(value(served, 'Placed time (restaurant local)')).toBe('15:30');
+    expect(value(served, 'Order total (INR)')).toBe('507.40');
+    expect(value(served, 'Recorded payments gross (INR)')).toBe('500.00');
+    expect(value(served, 'Refunds gross (INR)')).toBe('20.00');
+    expect(value(served, 'Balance before refunds (INR)')).toBe('7.40');
+    expect(value(cancelled, 'Kitchen status')).toBe('cancelled');
+    expect(value(cancelled, 'Balance before refunds (INR)')).toBe('250.00');
+    expect(value(cancelled, 'Data basis')).toContain('this arithmetic balance is not an amount due');
+    expect(value(served, 'Data basis')).toContain('payment date may differ from the order date');
   });
 
-  it('exports one line per dish with a line total', () => {
+  it('exports one contextualized row per non-cancelled item line and keeps user text safe', () => {
+    const range = resolveRange('custom', TZ, NOON, {
+      from: '2026-10-21',
+      to: '2026-10-21',
+    });
     const report = asView({
       lines: [
-        { code: 'MA-1', placed_at: '2026-10-21T10:00:00Z', name: 'koko', variant: 'Half', qty: 2, unit_price_paise: 9000 },
+        {
+          code: 'MA-1',
+          placed_at: '2026-10-21T10:00:00Z',
+          name: '=SUM(1,1)',
+          variant: 'Half, share',
+          qty: 2,
+          unit_price_paise: 9000,
+        },
       ],
     });
-    const csv = itemsCsv(report, TZ);
-    expect(csv.split('\r\n')[0]).toContain('Time zone');
-    expect(csv).toContain('2026-10-21,15:30,Asia/Kolkata,MA-1');
-    expect(csv).toContain('koko');
-    expect(csv).toContain('Half');
-    expect(csv).toContain('180.00');
+
+    const rows = parseCsvRows(itemsCsv(report, csvContext(range, { restaurantName: 'Outlet, North' })));
+    const [head, row] = rows;
+    const value = (column: string) => row[head.indexOf(column)];
+
+    expect(rows).toHaveLength(2);
+    expect(row).toHaveLength(head.length);
+    expect(head[0]).toBe('Record type');
+    expect(value('Record type')).toBe('order_item_line');
+    expect(value('Restaurant')).toBe('Outlet, North');
+    expect(value('Time zone')).toBe(TZ);
+    expect(value('Placed date (restaurant local)')).toBe('2026-10-21');
+    expect(value('Placed time (restaurant local)')).toBe('15:30');
+    expect(value('Order reference')).toBe('MA-1');
+    expect(value('Item')).toBe("'=SUM(1,1)");
+    expect(value('Portion')).toBe('Half, share');
+    expect(value('Quantity')).toBe('2');
+    expect(value('Unit price (INR)')).toBe('90.00');
+    expect(value('Line sales (INR)')).toBe('180.00');
+    expect(value('Data basis')).toContain('excludes order-level discounts, tax');
   });
 
-  it('states the billed/collected split in the summary header, not just the totals', () => {
+  it('exports a single normalized summary table with explicit units and calculation bases', () => {
     const range = resolveRange('today', TZ, NOON);
-    const csv = summaryCsv(asView(null), range, TZ);
-    expect(csv).toContain('Sales (billed)');
-    expect(csv).toContain('Collected');
-    expect(csv).toContain('Outstanding');
-    expect(csv).toContain('Restaurant-local window; orders are selected by placement time');
-    expect(csv).toContain('gross of refunds, which are shown separately');
-    expect(csv).toContain('Payment method basis');
-    expect(csv).toContain('Payment/refund entries');
-    expect(csv).toContain('Non-cancelled quantity × saved order-item unit price');
-    expect(csv).toContain('Order tax');
-    expect(csv).toContain('not invoice-snapshot GST or a filing-ready return');
+    const firstBucket = zeroFillBuckets(range, [], TZ, NOON)[0];
+    const report = asView({
+      totals: {
+        bills: 2,
+        cancelled: 1,
+        billed_paise: 50740,
+        tax_paise: 7740,
+        discount_paise: 2000,
+        collected_paise: 50000,
+        refunded_paise: 2000,
+        unpaid_paise: 740,
+        average_bill_paise: 25370,
+      },
+      buckets: [{ key: firstBucket.key, bills: 2, revenue_paise: 50740 }],
+      top_items: [{ name: 'Paneer Tikka', qty: 2, revenue_paise: 18000 }],
+      categories: [{ name: 'Mains', qty: 2, revenue_paise: 18000 }],
+      methods: [{ method: 'cash', count: 2, recorded_paise: 50000, refunded_paise: 2000 }],
+    });
+
+    const rows = parseCsvRows(summaryCsv(report, csvContext(range)));
+    const [head, ...dataRows] = rows;
+    const column = (name: string) => head.indexOf(name);
+    const get = (metricKey: string, label = '') =>
+      dataRows.find((row) => row[column('Metric key')] === metricKey && row[column('Label')] === label);
+
+    expect(head).toEqual([
+      'Record type',
+      'Report',
+      'Restaurant',
+      'Range',
+      'Range start UTC',
+      'Range end UTC (exclusive)',
+      'Time zone',
+      'Generated at UTC',
+      'Report currency',
+      'Section',
+      'Metric key',
+      'Metric',
+      'Label',
+      'Value',
+      'Unit',
+      'Basis',
+    ]);
+    expect(dataRows.length).toBeGreaterThan(0);
+    expect(dataRows.every((row) => row.length === head.length)).toBe(true);
+    expect(dataRows.every((row) => row[column('Generated at UTC')] === CSV_GENERATED_AT.toISOString())).toBe(true);
+
+    const billed = get('sales_billed');
+    const collected = get('recorded_payments_gross');
+    const refunded = get('refunds_gross');
+    const outstanding = get('outstanding_before_refunds');
+    const cancelled = get('cancelled_order_count');
+    const itemSales = get('line_sales', 'Paneer Tikka');
+    const categorySales = get('line_sales', 'Mains');
+    const methodCount = get('payment_refund_entry_count', 'cash');
+
+    expect(billed?.[column('Value')]).toBe('507.40');
+    expect(billed?.[column('Unit')]).toBe('INR');
+    expect(collected?.[column('Value')]).toBe('500.00');
+    expect(collected?.[column('Basis')]).toContain('refunds are separate and not netted here');
+    expect(refunded?.[column('Value')]).toBe('20.00');
+    expect(outstanding?.[column('Value')]).toBe('7.40');
+    expect(outstanding?.[column('Basis')]).toContain('Refunds do not reduce this balance');
+    expect(cancelled?.[column('Basis')]).toContain('excluded from billed sales');
+    expect(itemSales?.[column('Value')]).toBe('180.00');
+    expect(categorySales?.[column('Value')]).toBe('180.00');
+    expect(methodCount?.[column('Value')]).toBe('2');
+    expect(methodCount?.[column('Unit')]).toBe('entries');
+    expect(dataRows.some((row) => row[column('Record type')] === 'period')).toBe(true);
   });
 });
 
