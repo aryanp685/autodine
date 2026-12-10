@@ -4,11 +4,11 @@ import { SITE_CONTACT } from '@/lib/site-contact';
 import { TRIAL_DAYS } from '@/lib/trial';
 
 export const metadata: Metadata = {
-  title: 'Privacy Policy · AutoDine',
+  title: 'Privacy Policy — What Autodine Collects and Why · AutoDine',
   description:
     'How AutoDine (autodine.in) collects, uses, shares, safeguards, and retains restaurant and table-ordering data, plus how to exercise privacy rights.',
   alternates: { canonical: '/privacy' },
-  openGraph: { title: 'Privacy Policy · AutoDine', url: '/privacy' },
+  openGraph: { title: 'Privacy Policy — What Autodine Collects and Why · AutoDine', url: '/privacy' },
 };
 
 const TOC = [
