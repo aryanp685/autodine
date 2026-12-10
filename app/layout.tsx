@@ -101,12 +101,31 @@ export const metadata: Metadata = {
    * of the page. `appleWebApp` is what makes the launched app open without
    * Safari's chrome once it IS installed.
    */
+  /**
+   * Icons.
+   *
+   * `/favicon.ico` first, and it is the one that was missing. Google shows a
+   * result's favicon at 16px in the SERP, and its guidance is to put the file
+   * at the site root: a site with no root favicon gets a generic globe, which
+   * is what every autodine.in result looked like. Without this file the browser
+   * also has to guess, and the guess is usually a broken-image placeholder.
+   *
+   * The .ico carries 16/32/48/64/128/256 so the tab, the bookmark bar, the
+   * taskbar pin and a desktop shortcut each get a size that was drawn for it
+   * rather than a downscale of one image.
+   */
   icons: {
     icon: [
+      // Vector first: browsers that understand it render the exact mark at any
+      // size. The .ico stays for everything older, including Google's crawler.
+      { url: '/icon.svg', type: 'image/svg+xml' },
+      { url: '/favicon.ico', sizes: 'any' },
       { url: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
       { url: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' },
     ],
+    // iOS never reads the manifest, and ignores an SVG. 180px is what it wants.
     apple: [{ url: '/icons/apple-touch-icon.png', sizes: '180x180', type: 'image/png' }],
+    shortcut: ['/favicon.ico'],
   },
   appleWebApp: {
     capable: true,
