@@ -51,7 +51,7 @@ Vercel → project **`new`** → Settings → Environment Variables, **Preview**
 | `AUTODINE_EMAIL_PROVIDER` | `brevo` | plain |
 | `BREVO_API_KEY` | the §1 API key for this environment | **Sensitive** |
 | `AUTODINE_EMAIL_FROM` | `AutoDine <verified sender>` (later: `AutoDine <invites@your-domain>`) | plain |
-| `AUTODINE_EMAIL_REPLY_TO` | `AutoDine <contact@autodine.in>` — where staff-invitation replies land. Set it: the sender is `invites@autodine.in`, an address that exists only as a From identity, so an unset reply-to sends a reply to a mailbox nobody reads (or to no mailbox at all). `contact@autodine.in` is the address the site already publishes, and Zoho receives it. A malformed value disables the provider (fails closed), so typo carefully | plain |
+| `AUTODINE_EMAIL_REPLY_TO` | `AutoDine <contact@autodine.in>` — where staff-invitation replies land. Set it: the sender is `invites@autodine.in`, an address that exists only as a From identity, so an unset reply-to sends a reply to a mailbox nobody reads (or to no mailbox at all). `contact@autodine.in` is the address the site already publishes, and Spaceship Email Forwarding receives it. A malformed value disables the provider (fails closed), so typo carefully | plain |
 | `BREVO_WEBHOOK_SECRET` | `openssl rand -hex 32` output — invent it here, reuse in Brevo below | **Sensitive** |
 
 Redeploy Preview (env applies to new deployments), then:
@@ -82,7 +82,7 @@ The domain is bought: `autodine.in` (owner, 2026-12-05), and production serves f
    - No separate SPF record is added on Brevo's shared sending setup unless Brevo's screen shows one (e.g. dedicated IP); add exactly what Brevo displays — nothing more, nothing guessed.
 3. Back in Brevo click **Authenticate this email domain**; wait for propagation (minutes to 48h) until DKIM + DMARC show green for the domain.
 4. Create senders on the domain (`invites@…`, `accounts@…`), then update: `AUTODINE_EMAIL_FROM` (Vercel, per target), `AUTODINE_EMAIL_REPLY_TO` (§3 — `contact@autodine.in`), the Supabase SMTP sender (per project), and repeat §2 + §4 tests. Only now is delivery "branded": From addresses on your domain, DKIM/DMARC aligned.
-5. **Who receives the replies.** Sending is Brevo's job; receiving is not. `contact@autodine.in` is served by Zoho Mail (see `ZOHO_MAIL_RUNBOOK.md`), and every outbound identity above — `invites@`, `accounts@` — is a From-only identity with no inbox behind it. That is exactly why `AUTODINE_EMAIL_REPLY_TO` is set rather than left empty.
+5. **Who receives the replies.** Sending is Brevo's job; receiving is not. `contact@autodine.in` is a Spaceship Email Forwarding rule into the owner Gmail (see `DOMAIN_MAIL_RUNBOOK.md`), and every outbound identity above — `invites@`, `accounts@` — is a From-only identity with no inbox behind it. That is exactly why `AUTODINE_EMAIL_REPLY_TO` is set rather than left empty.
 
 ## 6. Limits, monitoring, troubleshooting
 
