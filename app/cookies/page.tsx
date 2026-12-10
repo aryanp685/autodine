@@ -5,11 +5,11 @@ import { SITE_CONTACT } from '@/lib/site-contact';
 import { CONSENT_MAX_AGE_SECONDS, CONSENT_POLICY_VERSION } from '@/lib/consent-constants';
 
 export const metadata: Metadata = {
-  title: 'Cookie Policy · AutoDine',
+  title: 'Cookie Policy — Cookies and Choices at Autodine · AutoDine',
   description:
     'The cookies and local storage AutoDine uses, what the analytics consent choice covers, and how to change or withdraw it.',
   alternates: { canonical: '/cookies' },
-  openGraph: { title: 'Cookie Policy · AutoDine', url: '/cookies' },
+  openGraph: { title: 'Cookie Policy — Cookies and Choices at Autodine · AutoDine', url: '/cookies' },
 };
 
 const TOC = [

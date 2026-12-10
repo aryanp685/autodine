@@ -5,10 +5,10 @@ import { SITE_CONTACT } from '@/lib/site-contact';
 import { TRIAL_DAYS } from '@/lib/trial';
 
 export const metadata: Metadata = {
-  title: 'Terms of Service · AutoDine',
-  description: `AutoDine (autodine.in) Terms of Service: ${TRIAL_DAYS}-day trial, monthly plans (₹999, ₹1,999, ₹3,699), Cashfree billing, refunds, GST, owner responsibilities, and governing law.`,
+  title: 'Terms of Service — Autodine Plans, Billing and Trial · AutoDine',
+  description: `Autodine (autodine.in) Terms of Service: the ${TRIAL_DAYS}-day trial, monthly plans, Cashfree billing, refunds, GST and the restaurant owner's responsibilities.`,
   alternates: { canonical: '/terms' },
-  openGraph: { title: 'Terms of Service · AutoDine', url: '/terms' },
+  openGraph: { title: 'Terms of Service — Autodine Plans, Billing and Trial · AutoDine', url: '/terms' },
 };
 
 const TOC = [
