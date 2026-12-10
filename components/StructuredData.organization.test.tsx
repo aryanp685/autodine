@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { organizationJsonLd } from './StructuredData';
-import { BRAND_SAME_AS, SITE_DESCRIPTION } from '@/lib/site-contact';
+import { BRAND_SAME_AS, SITE_CONTACT, SITE_DESCRIPTION } from '@/lib/site-contact';
 
 describe('Organization JSON-LD', () => {
   const organization = organizationJsonLd('https://autodine.example');
@@ -30,9 +30,18 @@ describe('Organization JSON-LD', () => {
     // A relative `url` is invalid schema and worse than none.
     expect(anonymous).not.toHaveProperty('url');
     expect(anonymous).not.toHaveProperty('logo');
+    expect(anonymous).not.toHaveProperty('email');
     // SameAs and the descriptive fields do not depend on the request.
     expect(anonymous.sameAs).toEqual([...BRAND_SAME_AS]);
     expect(anonymous.description).toBe(SITE_DESCRIPTION);
+  });
+
+  it('publishes the contact mailbox on the site domain, never a free-mail one', () => {
+    expect(organization.email).toBe('contact@autodine.in');
+    // A gmail/yahoo address in public schema says "hobby project" to both a
+    // buyer and a crawler, and it can never be DKIM-aligned with the domain.
+    expect(organization.email).not.toMatch(/@(gmail|yahoo|outlook|hotmail)\./);
+    expect(SITE_CONTACT.email).toBe(organization.email);
   });
 
   it('lists only official profiles, each an absolute https URL', () => {
