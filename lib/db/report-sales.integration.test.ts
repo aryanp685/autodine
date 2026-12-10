@@ -500,7 +500,9 @@ describe.skipIf(!URL_VALUE)('report_sales role and export-limit boundary (dispos
       expect(response.status).toBe(200);
       expect(response.headers.get('cache-control')).toBe('no-store, max-age=0');
       expect(body.subarray(0, 3).toString('hex')).toBe('efbbbf');
-      expect(body.subarray(3).toString()).toContain('Date,Time,Reference,Table,Kitchen,Payment');
+      expect(body.subarray(3).toString()).toContain(
+        'Date (restaurant local),Time (restaurant local),Time zone,Reference,Table,Kitchen,Payment',
+      );
       expect(exportTestRuntime.rpcCalls.filter((name) => name === 'report_sales')).toEqual(['report_sales']);
     });
 

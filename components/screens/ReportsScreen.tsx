@@ -1371,14 +1371,15 @@ export function ReportsScreen({
               {dayClosing ? (
                 <p className="mb-2 text-[11.5px] leading-[1.5] text-gink-46">
                   The close is for {dayClosing.businessDate} in restaurant-local time: orders use
-                  placement time, payments/refunds use record time, and invoice counts use issue time.
+                  placement time; recorded payments use recorded time (legacy rows fall back to creation
+                  time); refund rows use creation time; and invoice counts use issue time.
                 </p>
               ) : null}
               {live && billingSummary ? (
                 <p className="mb-3 text-[11.5px] leading-[1.5] text-gink-46">
                   In the selected range, channel and sales adjustments use order placement; GST,
-                  register and void counts use invoice issue; refunds use payment-record time; duplicate
-                  reprints use reprint time.
+                  register and void counts use invoice issue; refunds use payment-row creation time
+                  (`created_at`); duplicate reprints use reprint time.
                 </p>
               ) : null}
               {!live && range.days > 1 ? (
@@ -1668,7 +1669,7 @@ export function ReportsScreen({
                     </TableWrap>
                     </div>
                   </Card>
-                  <p className="mt-2 text-[11px] leading-[1.5] text-gink-46">
+                  <p className="mt-2 text-[11.5px] leading-[1.5] text-gink-46">
                     Per-invoice copy counts are lifetime audit records, not confirmation that paper
                     printed. Duplicate reprints above are filtered by reprint time in this range.
                   </p>

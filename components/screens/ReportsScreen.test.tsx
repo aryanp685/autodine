@@ -545,7 +545,9 @@ describe('Reports, the sample window in the past', () => {
     expect(html).toContain('Delivery charge');
     expect(html).toContain('Voided invoices');
     expect(html).toContain('orders use placement time');
-    expect(html).toContain('payments/refunds use record time');
+    expect(html).toContain('recorded payments use recorded time');
+    expect(html).toContain('refund rows use creation time');
+    expect(html).toContain('refunds use payment-row creation time');
     expect(html).toContain('duplicate reprints use reprint time');
     expect(html).toContain('Duplicate reprints');
     expect(html).toContain('Bill register');

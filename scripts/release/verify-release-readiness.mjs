@@ -62,13 +62,13 @@ const read = (p) => {
 // waiter-call re-ring / stale auto-close reliability (20261204020000), the
 // counter-date index (20261204030000), the notification outbox (20261204040000),
 // the order replay flag (20261204050000), invoice-share/IRP eligibility and
-// signed-QR binding (20261204060000, 20261204070000), the day-end recorded-payment
-// time basis (20261204080000), the sitting bill
+// signed-QR binding (20261204060000, 20261204070000), the sitting bill
 // (20261205000100), announcement claims that survive acceptance (20261205000200),
 // the kitchen sold-out switch (20261207000100), KOT slip timezone guard
 // (20261208000200), staff counter KOT copies (20261208000100), latest subscription
 // tenant resolution (20261208000400), the approved price/outlet-allowance restore
-// (20261209000000), and optional UPI references (20261209000100).
+// (20261209000000), optional UPI references (20261209000100), and the day-end
+// recorded-payment time basis (20261209000200).
 const migDir = join(root, 'supabase/migrations');
 const migFiles = readdirSync(migDir).filter((f) => f.endsWith('.sql')).sort();
 const versions = migFiles.map((f) => f.slice(0, 14));
