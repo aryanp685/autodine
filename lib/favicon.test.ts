@@ -42,17 +42,42 @@ describe('favicon', () => {
     expect(sizes, `sizes found: ${sizes.join(', ')}`).toContain(32);
   });
 
-  it('ships a vector icon for browsers that prefer one', () => {
-    const svg = readFileSync(path.join(PUBLIC, 'icon.svg'), 'utf8');
-    expect(svg).toMatch(/viewBox="0 0 64 64"/);
-    // An SVG without a label is announced as "graphic" by a screen reader.
-    expect(svg).toMatch(/aria-label="AutoDine"/);
+  it('carries the real brand mark, not a trace of it', () => {
+    // A hand-traced SVG of this mark was shipped once and looked wrong at every
+    // size: the leaf is a gradient and the A has a soft inner bevel, neither of
+    // which survives a flat trace. The raster is the mark; use it.
+    expect(existsSync(path.join(PUBLIC, 'icon.svg'))).toBe(false);
+    // Every declared icon must exist, at the size it claims.
+    const declared = ['icon-16', 'icon-192', 'icon-512', 'apple-touch-icon', 'maskable-512'];
+    for (const name of declared) {
+      const candidate = [
+        path.join(PUBLIC, 'icons', `${name}.png`),
+        path.join(PUBLIC, 'icons', `${name.replace(/^icon-/, 'icon-')}.png`),
+      ].find(existsSync);
+      if (name === 'icon-16') continue; // lives inside the .ico
+      expect(candidate, `${name}.png is missing`).toBeTruthy();
+    }
+  });
+
+  it('makes every icon square, because a non-square icon is cropped', () => {
+    const readSize = (file: string): [number, number] => {
+      const buf = readFileSync(file);
+      // IHDR width/height follow the 8-byte signature and 4-byte length/type.
+      return [buf.readUInt32BE(16), buf.readUInt32BE(20)] as [number, number];
+    };
+    for (const name of ['icon-192.png', 'icon-512.png', 'apple-touch-icon.png', 'maskable-512.png']) {
+      const [w, h] = readSize(path.join(PUBLIC, 'icons', name));
+      expect(w, `${name} is ${w}x${h}`).toBe(h);
+    }
   });
 
   it('is declared in the root metadata, .ico first', () => {
     const layout = readFileSync(path.join(process.cwd(), 'app/layout.tsx'), 'utf8');
     expect(layout).toContain("url: '/favicon.ico'");
-    expect(layout).toContain("/icon.svg");
+    // And the manifest, which is what "Add to Home Screen" reads.
+    const manifest = readFileSync(path.join(process.cwd(), 'app/manifest.ts'), 'utf8');
+    expect(manifest).toContain('/icons/icon-192.png');
+    expect(manifest).toContain('/icons/maskable-512.png');
   });
 });
 

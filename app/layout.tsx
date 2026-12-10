@@ -116,9 +116,8 @@ export const metadata: Metadata = {
    */
   icons: {
     icon: [
-      // Vector first: browsers that understand it render the exact mark at any
-      // size. The .ico stays for everything older, including Google's crawler.
-      { url: '/icon.svg', type: 'image/svg+xml' },
+      // The .ico first: Google reads the site root, and this file carries a
+      // size for every context a browser paints.
       { url: '/favicon.ico', sizes: 'any' },
       { url: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
       { url: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' },
