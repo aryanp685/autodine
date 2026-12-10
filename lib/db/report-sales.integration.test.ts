@@ -500,8 +500,9 @@ describe.skipIf(!URL_VALUE)('report_sales role and export-limit boundary (dispos
       expect(response.status).toBe(200);
       expect(response.headers.get('cache-control')).toBe('no-store, max-age=0');
       expect(body.subarray(0, 3).toString('hex')).toBe('efbbbf');
-      expect(body.subarray(3).toString()).toContain(
-        'Date (restaurant local),Time (restaurant local),Time zone,Reference,Table,Kitchen,Payment',
+      const csvHeader = body.subarray(3).toString().split('\r\n')[0];
+      expect(csvHeader).toContain(
+        'Record type,Report,Restaurant,Range,Range start UTC,Range end UTC (exclusive),Time zone,Generated at UTC,Report currency,Order ID,Placed date (restaurant local),Placed time (restaurant local),Order reference,Table,Kitchen status,Payment status,Subtotal (INR),Discount (INR),Order tax (INR),Order total (INR),Recorded payments gross (INR),Refunds gross (INR),Balance before refunds (INR),Data basis',
       );
       expect(exportTestRuntime.rpcCalls.filter((name) => name === 'report_sales')).toEqual(['report_sales']);
     });

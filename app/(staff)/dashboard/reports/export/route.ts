@@ -109,12 +109,19 @@ export async function GET(request: Request) {
     );
   }
 
+  const csvContext = {
+    restaurantName: data.restaurantName,
+    range: data.range,
+    timeZone: data.timezone,
+    // Share one creation time across every row in the download.
+    generatedAt: new Date(),
+  };
   const body =
     type === 'orders'
-      ? ordersCsv(data.report, data.timezone)
+      ? ordersCsv(data.report, csvContext)
       : type === 'items'
-        ? itemsCsv(data.report, data.timezone)
-        : summaryCsv(data.report, data.range, data.timezone);
+        ? itemsCsv(data.report, csvContext)
+        : summaryCsv(data.report, csvContext);
 
   return new NextResponse(`\uFEFF${body}`, {
     headers: {

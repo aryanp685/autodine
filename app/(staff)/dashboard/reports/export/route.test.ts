@@ -151,6 +151,15 @@ describe('GET /dashboard/reports/export authorization', () => {
       },
     );
     expect(mocks.ordersCsv).toHaveBeenCalledOnce();
+    expect(mocks.ordersCsv).toHaveBeenCalledWith(
+      reportData().report,
+      expect.objectContaining({
+        restaurantName: 'Synthetic report outlet',
+        range: reportData().range,
+        timeZone: 'UTC',
+        generatedAt: expect.any(Date),
+      }),
+    );
   });
 
   it('exports item lines for a Manager', async () => {
@@ -174,6 +183,15 @@ describe('GET /dashboard/reports/export authorization', () => {
       },
     );
     expect(mocks.itemsCsv).toHaveBeenCalledOnce();
+    expect(mocks.itemsCsv).toHaveBeenCalledWith(
+      reportData().report,
+      expect.objectContaining({
+        restaurantName: 'Synthetic report outlet',
+        range: reportData().range,
+        timeZone: 'UTC',
+        generatedAt: expect.any(Date),
+      }),
+    );
   });
 
   it('builds a summary CSV from aggregates without loading order rows or item lines', async () => {
@@ -194,6 +212,15 @@ describe('GET /dashboard/reports/export authorization', () => {
       },
     );
     expect(mocks.summaryCsv).toHaveBeenCalledOnce();
+    expect(mocks.summaryCsv).toHaveBeenCalledWith(
+      reportData().report,
+      expect.objectContaining({
+        restaurantName: 'Synthetic report outlet',
+        range: reportData().range,
+        timeZone: 'UTC',
+        generatedAt: expect.any(Date),
+      }),
+    );
   });
 
   it('refuses a partial order CSV when the sales RPC capped the ledger', async () => {
