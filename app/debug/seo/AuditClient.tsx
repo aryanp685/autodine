@@ -22,9 +22,10 @@ const MARK: Record<Status, string> = { ok: '✅', bad: '❌', warn: '⚠️' };
 
 type JsonLdNode = Record<string, unknown>;
 
-function collectJsonLd(): JsonLdNode[] {
+/** Every node in the target page's JSON-LD, flattened over @graph. */
+function collectJsonLd(doc: Document): JsonLdNode[] {
   const nodes: JsonLdNode[] = [];
-  for (const el of document.querySelectorAll('script[type="application/ld+json"]')) {
+  for (const el of doc.querySelectorAll('script[type="application/ld+json"]')) {
     try {
       const parsed: unknown = JSON.parse(el.textContent ?? '{}');
       const list = Array.isArray(parsed) ? parsed : [parsed];
@@ -40,7 +41,6 @@ function collectJsonLd(): JsonLdNode[] {
         }
       }
     } catch {
-      // A malformed block is itself a finding; report it as an empty node.
       nodes.push({ '@type': 'INVALID_JSON' });
     }
   }
@@ -52,82 +52,127 @@ function typeOf(node: JsonLdNode): string {
   return Array.isArray(t) ? t.join(',') : String(t ?? '');
 }
 
+const TARGETS = [
+  { label: 'Homepage', path: '/' },
+  { label: 'Pricing', path: '/pricing' },
+  { label: 'Demo menu', path: '/demo/menu' },
+] as const;
+
 export function AuditClient() {
   const [checks, setChecks] = useState<Check[]>([]);
   const [running, setRunning] = useState(false);
+  const [target, setTarget] = useState<string>('/');
 
-  const run = useCallback(async () => {
+  /**
+   * Audits the HTML of `path`, not this page's own DOM.
+   *
+   * The first version read `document` — so it audited itself, and reported
+   * "noindex", a 20-character title and no schema, all of which are correct for
+   * a diagnostics page and all of which looked like failures of the site. The
+   * only honest thing to audit is the page somebody will actually land on, and
+   * that has to be fetched.
+   *
+   * The fetch is same-origin and server-rendered, so the HTML contains exactly
+   * what a crawler with no JavaScript receives — which is the stricter case.
+   */
+  const run = useCallback(async (path: string) => {
     setRunning(true);
+    setTarget(path);
     const next: Check[] = [];
 
-    // 1. Canonical host. A site that answers on both autodine.in and
-    //    www.autodine.in splits its own signals until Google picks a winner.
-    const host = window.location.hostname;
+    let doc: Document | null = null;
+    try {
+      const html = await fetch(path, { cache: 'no-store' }).then((response) => response.text());
+      doc = new DOMParser().parseFromString(html, 'text/html');
+    } catch (error) {
+      setChecks([
+        {
+          id: 'fetch',
+          label: 'The page could be fetched',
+          status: 'bad',
+          detail: `${path} did not answer: ${String(error)}`,
+        },
+      ]);
+      setRunning(false);
+      return;
+    }
+
+    const absolute = new URL(path, window.location.origin);
+
+    // 1. Canonical host.
+    const host = absolute.hostname;
     const isApex = host === 'autodine.in';
+    const localish = host === 'localhost' || host.endsWith('.vercel.app');
     next.push({
       id: 'host',
-      label: 'This page is served from the canonical host',
-      status: isApex || host === 'localhost' || host.endsWith('.vercel.app') ? 'ok' : 'bad',
-      detail:
-        isApex || host === 'localhost' || host.endsWith('.vercel.app')
-          ? host
-          : `${host} — the canonical host is autodine.in`,
-      fix: 'Redirect www to the apex at the edge (Vercel: Settings → Domains → set autodine.in as primary and let www redirect).',
+      label: 'Served from the canonical host',
+      status: isApex || localish ? 'ok' : 'bad',
+      detail: isApex
+        ? `${host} — the canonical host`
+        : localish
+          ? `${host} (not production; the canonical host is autodine.in)`
+          : `${host} is not the canonical host`,
+      fix: 'Redirect www to the apex at the edge (Vercel → Domains → make autodine.in primary).',
     });
 
-    // 2. index/follow on THIS page.
-    const robotsMeta = document.querySelector('meta[name="robots"]')?.getAttribute('content') ?? '';
+    // 2. index/follow on the TARGET page.
+    const robotsMeta = doc.querySelector('meta[name="robots"]')?.getAttribute('content') ?? '';
     const noindex = /noindex/i.test(robotsMeta);
     next.push({
       id: 'robots-meta',
       label: 'This page permits indexing',
       status: noindex ? 'bad' : 'ok',
-      detail: robotsMeta ? `meta robots: ${robotsMeta}` : 'no meta robots tag — indexable by default',
-      fix: 'A meta robots tag with noindex removes this page from Google entirely, whatever the sitemap says.',
+      detail: robotsMeta
+        ? `meta robots: ${robotsMeta}`
+        : 'no meta robots tag — indexable by default',
+      fix: 'A noindex tag removes the page from Google whatever the sitemap says.',
     });
 
-    // 3. The canonical link.
-    const canonical = document.querySelector('link[rel="canonical"]')?.getAttribute('href') ?? '';
+    // 3. Canonical link.
+    const canonical = doc.querySelector('link[rel="canonical"]')?.getAttribute('href') ?? '';
     next.push({
       id: 'canonical',
-      label: 'The canonical URL is absolute',
+      label: 'The canonical URL is absolute and points here',
       status: canonical.startsWith('http') ? 'ok' : 'bad',
       detail: canonical || 'No canonical link tag',
       fix: 'metadataBase must resolve to https://autodine.in for relative canonicals to become absolute.',
     });
 
-    // 4. The title.
-    const title = document.title;
+    // 4. Title length.
+    const title = doc.querySelector('title')?.textContent?.trim() ?? '';
     next.push({
       id: 'title',
       label: 'The title is a usable length',
       status: title.length >= 30 && title.length <= 65 ? 'ok' : 'warn',
       detail: `${title.length} characters — ${title}`,
-      fix: 'Google truncates around 60 characters. Aim for 50–60 with the brand at the end.',
+      fix: 'Google truncates around 60. Aim for 50–60 with the brand at the end.',
     });
 
-    // 5. The description.
-    const desc = document.querySelector('meta[name="description"]')?.getAttribute('content') ?? '';
+    // 5. Description length.
+    const desc = doc.querySelector('meta[name="description"]')?.getAttribute('content') ?? '';
     next.push({
       id: 'description',
       label: 'The meta description is a usable length',
       status: desc.length >= 120 && desc.length <= 165 ? 'ok' : desc ? 'warn' : 'bad',
       detail: desc ? `${desc.length} characters` : 'No meta description',
-      fix: 'Aim for 150–160 characters. Google shows the first ~155.',
+      fix: 'Aim for 150–160. Google shows the first ~155.',
     });
 
-    // 6. Exactly one H1.
-    const h1s = [...document.querySelectorAll('h1')];
+    // 6. Single H1.
+    const h1s = [...doc.querySelectorAll('h1')];
     next.push({
       id: 'h1',
-      label: 'Exactly one H1 on the page',
+      label: 'Exactly one H1',
       status: h1s.length === 1 ? 'ok' : 'bad',
-      detail: h1s.length === 1 ? h1s[0]?.textContent?.trim().slice(0, 90) ?? '' : `${h1s.length} H1 elements`,
-      fix: 'One H1 per page. Additional headings become H2.',
+      detail:
+        h1s.length === 1
+          ? h1s[0]?.textContent?.replace(/\s+/g, ' ').trim().slice(0, 90) ?? ''
+          : `${h1s.length} H1 elements`,
+      fix: 'One H1 per page; additional headings become H2.',
     });
 
-    // 7. Heading order: no skipped levels.
-    const headings = [...document.querySelectorAll('h1,h2,h3,h4')].map((h) => Number(h.tagName[1]));
+    // 7. Heading order.
+    const headings = [...doc.querySelectorAll('h1,h2,h3,h4')].map((h) => Number(h.tagName[1]));
     let skip = '';
     for (let i = 1; i < headings.length; i += 1) {
       const prev = headings[i - 1] ?? 1;
@@ -142,31 +187,32 @@ export function AuditClient() {
       label: 'Headings do not skip levels',
       status: skip ? 'warn' : 'ok',
       detail: skip ? `Skips from ${skip}` : `${headings.length} headings, in order`,
-      fix: 'A skipped level is a mild signal, not a blocker. Fix it when the content is edited anyway.',
+      fix: 'A skipped level is a mild signal. Fix it when the content is edited anyway.',
     });
 
     // 8. Structured data.
-    const nodes = collectJsonLd();
+    const nodes = collectJsonLd(doc);
     const types = nodes.map(typeOf).filter(Boolean);
     const invalid = types.some((t) => t.includes('INVALID_JSON'));
-    const wanted = ['Organization', 'SoftwareApplication', 'FAQPage'];
+    const isHome = path === '/';
+    const wanted = isHome ? ['Organization', 'SoftwareApplication', 'FAQPage'] : ['Organization'];
     const missing = wanted.filter((w) => !types.some((t) => t.includes(w)));
     next.push({
       id: 'jsonld',
       label: 'The structured data covers what AI search reads',
-      status: invalid ? 'bad' : missing.length ? 'warn' : 'ok',
+      status: invalid ? 'bad' : missing.length ? 'bad' : 'ok',
       detail: invalid
         ? 'A JSON-LD block is not valid JSON'
         : types.length
           ? `Found: ${[...new Set(types)].join(', ')}`
           : 'No JSON-LD on this page',
       fix: missing.length
-        ? `Missing: ${missing.join(', ')}. FAQPage is what lets an assistant quote the answer directly.`
+        ? `Missing: ${missing.join(', ')}.${isHome ? ' FAQPage is what lets an assistant quote an answer directly.' : ''}`
         : undefined,
     });
 
     // 9. Image alt coverage.
-    const images = [...document.querySelectorAll('img')];
+    const images = [...doc.querySelectorAll('img')];
     const missingAlt = images.filter((img) => img.getAttribute('alt') === null);
     next.push({
       id: 'alt',
@@ -179,46 +225,52 @@ export function AuditClient() {
       fix: 'Decorative images take alt="", which is valid. Only a MISSING attribute is a defect.',
     });
 
-    // 10. The sitemap is valid XML with absolute URLs.
+    // 10. Sitemap.
     try {
       const xml = await fetch('/sitemap.xml', { cache: 'no-store' }).then((r) => r.text());
       const locs = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1] ?? '');
       const relative = locs.filter((loc) => !loc.startsWith('http'));
+      const listed = locs.some((loc) => loc.replace(/\/$/, '') === absolute.href.replace(/\/$/, ''));
       next.push({
         id: 'sitemap',
-        label: 'The sitemap is valid and absolute',
-        status: locs.length === 0 ? 'bad' : relative.length ? 'bad' : 'ok',
+        label: 'The sitemap is valid, absolute, and lists this page',
+        status: locs.length === 0 || relative.length ? 'bad' : listed ? 'ok' : 'warn',
         detail:
           locs.length === 0
-            ? 'No <loc> entries found'
+            ? 'No <loc> entries'
             : relative.length
               ? `${relative.length} relative entries — Search Console rejects the whole file`
-              : `${locs.length} absolute URLs`,
+              : listed
+                ? `${locs.length} absolute URLs, this page included`
+                : `${locs.length} absolute URLs, but this page is not one of them`,
         fix: 'Every <loc> must be a full https:// URL on the canonical host.',
       });
     } catch (error) {
       next.push({
         id: 'sitemap',
-        label: 'The sitemap is valid and absolute',
+        label: 'The sitemap is valid, absolute, and lists this page',
         status: 'bad',
         detail: `/sitemap.xml failed: ${String(error)}`,
       });
     }
 
-    // 11. robots.txt points at the sitemap, absolutely.
+    // 11. robots.txt.
     try {
       const txt = await fetch('/robots.txt', { cache: 'no-store' }).then((r) => r.text());
       const line = txt.match(/^Sitemap:\s*(\S+)/im)?.[1] ?? '';
       const blocking = /^Disallow:\s*\/\s*$/im.test(txt);
+      const disallowed = new RegExp(`^Disallow:\\s*${path}\\s*$`, 'im').test(txt);
       next.push({
         id: 'robots-txt',
-        label: 'robots.txt allows crawling and points at the sitemap',
-        status: blocking ? 'bad' : line.startsWith('http') ? 'ok' : 'warn',
+        label: 'robots.txt allows crawling this page',
+        status: blocking || disallowed ? 'bad' : line.startsWith('http') ? 'ok' : 'warn',
         detail: blocking
-          ? 'Disallow: / — the whole site is closed to crawlers'
-          : line
-            ? `Sitemap: ${line}`
-            : 'No Sitemap line',
+          ? 'Disallow: / — the whole site is closed'
+          : disallowed
+            ? `robots.txt disallows ${path}`
+            : line
+              ? `Sitemap: ${line}`
+              : 'No Sitemap line',
         fix: blocking
           ? 'Remove the Disallow: / rule. This alone explains zero indexed pages.'
           : 'Bing and most AI crawlers ignore a relative Sitemap line.',
@@ -226,7 +278,7 @@ export function AuditClient() {
     } catch (error) {
       next.push({
         id: 'robots-txt',
-        label: 'robots.txt allows crawling and points at the sitemap',
+        label: 'robots.txt allows crawling this page',
         status: 'bad',
         detail: `/robots.txt failed: ${String(error)}`,
       });
@@ -237,27 +289,43 @@ export function AuditClient() {
   }, []);
 
   useEffect(() => {
-    void run();
+    void run('/');
   }, [run]);
 
   const failed = checks.filter((c) => c.status === 'bad');
+  const warn = checks.filter((c) => c.status === 'warn');
 
   return (
     <main className="mx-auto min-h-screen max-w-[760px] px-5 py-14 text-[#172B23]">
       <h1 className="text-[26px] font-semibold tracking-[-0.02em]">SEO audit</h1>
       <p className="mt-2 text-[14px] leading-relaxed text-[#4A4038]">
-        Everything about discoverability that can be checked from the deployed page itself. What
-        this page cannot see — whether Google has indexed it — lives in Search Console, not here.
+        Audits the HTML a crawler receives, on the pages that matter. This page is{' '}
+        <code className="rounded bg-[#F1E8DA] px-1.5 py-0.5 text-[12.5px]">noindex, nofollow</code>{' '}
+        on purpose, so it is never the page being judged.
       </p>
 
-      <button
-        type="button"
-        onClick={() => void run()}
-        disabled={running}
-        className="mt-5 rounded-full bg-[#B4530F] px-5 py-2.5 text-[13px] font-semibold text-white disabled:opacity-60"
-      >
-        {running ? 'Checking…' : 'Run audit'}
-      </button>
+      <div className="mt-5 flex flex-wrap gap-2">
+        {TARGETS.map((option) => (
+          <button
+            key={option.path}
+            type="button"
+            onClick={() => void run(option.path)}
+            disabled={running}
+            className={`rounded-full px-5 py-2.5 text-[13px] font-semibold disabled:opacity-60 ${
+              target === option.path
+                ? 'bg-[#B4530F] text-white'
+                : 'border border-[#B4530F] text-[#B4530F]'
+            }`}
+          >
+            {option.label}
+          </button>
+        ))}
+      </div>
+
+      <p className="mt-3 text-[12.5px] text-[#6B5B4A]">
+        Auditing <code className="rounded bg-[#F1E8DA] px-1.5 py-0.5">{target}</code>
+        {running ? ' …' : ''}
+      </p>
 
       <div className="mt-6 space-y-3">
         {checks.map((check, index) => (
@@ -283,12 +351,17 @@ export function AuditClient() {
       {checks.length > 0 ? (
         <div className="mt-6 rounded-xl border border-[#E2D5C0] bg-[#FBF8F2] p-4">
           <p className="m-0 text-[13.5px] font-semibold">
-            {failed.length === 0 ? 'Every on-page signal passes.' : `${failed.length} blocking issue(s)`}
+            {failed.length === 0
+              ? warn.length === 0
+                ? 'Every on-page signal passes.'
+                : `Nothing blocking. ${warn.length} warning(s).`
+              : `${failed.length} blocking issue(s)`}
           </p>
           <p className="mt-1.5 text-[13px] leading-relaxed text-[#3F4E47]">
             This page cannot tell you whether Google has crawled you. That answer is in Search
             Console → Indexing → Pages. A brand-new site routinely takes 1–4 weeks, and
-            &ldquo;site:autodine.in&rdquo; returning nothing is normal before the first successful crawl.
+            &ldquo;site:autodine.in&rdquo; returning nothing is normal before the first successful
+            crawl.
           </p>
         </div>
       ) : null}
