@@ -1,4 +1,4 @@
-# Production migration manifest — 2026-11-14 (all 146 files accounted for; updated 2026-12-10)
+# Production migration manifest — 2026-11-14 (all 147 files accounted for; updated 2026-12-10)
 
 **Generated from `supabase/migrations/` on branch `arena/9b120325-autodine`;
 extended 2026-11-16 on `arena/2670dd12-autodine`; extended 2026-11-19 on
@@ -13,7 +13,8 @@ remediation migrations added 2026-11-19 (`20261119000100`–`20261119000300`),
 plus one announcement claim-recovery (`20261119000400`), plus two QR
 migrations (`20261118002200` staff boundary F-01/F-02/F-03 + `20261118002300`
 owner management), three of the six branch set now on hosted (announcement
-recovery + QR pair, see rows). Zero duplicate versions (checked 2026-11-14;
+recovery + QR pair, see rows), plus the closed-storefront existing-order
+settlement migration (`20261211000100`). Zero duplicate versions (checked 2026-11-14;
 rechecked 2026-11-16 at 93/93 and 2026-11-19 at 104/104, rechecked 2026-11-20
 post-B1 at 104/104). The release-prep document
 (`docs/production-release-prep-2026-11-14.md`) binds this manifest into the
@@ -175,6 +176,7 @@ without separate written authorization each.
 | `20261209000100` | `optional_upi_reference` | Makes UPI transaction references optional for counter and table-session settlement; blank references are stored as NULL while method, amount, idempotency, tenant and audit protections remain. No existing payment rows are changed. | Added in the current branch; no hosted application requested or performed. |
 | `20261209000200` | `report_day_end_recorded_payment_time` | Groups recorded payments in `report_day_end_closing` by `recorded_at` (falling back to `created_at` for legacy rows); refund rows remain grouped by their creation time. This aligns daily collections with settlement time rather than asynchronous payment-attempt creation. | Versioned after the observed hosted production history and the repository's existing migrations; no hosted application requested or performed. |
 | `20261210000000` | `exact_checkout_reference` | Requires successful subscription payment records to include the exact provider checkout reference, persists it in payment history, serializes reuse, and prevents one successful checkout from granting multiple paid periods. | Added in the current branch; no hosted application requested or performed. |
+| `20261211000100` | `closed_storefront_existing_orders` | Separates storefront closure from the account write entitlement so staff can settle and progress already accepted orders while guest scan and new-order entry remain closed. | Added in the current branch; no hosted application requested or performed. |
 
 ## Owner-operation (never applied automatically — separate on purpose)
 

@@ -85,11 +85,12 @@ try {
   // Keep this exact count synchronized with the migration chain: a lower
   // bound would allow one or more missing files to be hidden by the current
   // count, and an added migration must deliberately update this assertion.
-  // 146 migrations are expected, including the invoice share/IRP guard and
+  // 147 migrations are expected, including the invoice share/IRP guard and
   // signed-QR binding, the day-end recorded-payment time basis, the price/outlet
-  // restore, optional UPI references, and exact checkout-reference persistence.
-  // Keep this in sync with the release verifier and migration manifest.
-  const expectedRepositoryMigrations = 146;
+  // restore, optional UPI references, exact checkout-reference persistence,
+  // and closed-storefront settlement for already accepted orders. Keep this in
+  // sync with the release verifier and migration manifest.
+  const expectedRepositoryMigrations = 147;
   const requiredBoundaryMigrations = [
     '20261112000500_role_scoped_order_reads.sql',
     '20261112000600_cap_subscription_history_ceiling.sql',
