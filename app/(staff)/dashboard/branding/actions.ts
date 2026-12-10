@@ -56,6 +56,25 @@ function fail(message: string): never {
   redirect(`${PATH}?error=${encodeURIComponent(message)}`);
 }
 
+/**
+ * `promo_banners` is edited as a read/replace list. Use the row's exact
+ * updated_at value as a compare-and-swap token so a second tab cannot silently
+ * overwrite a newer upload, removal, or reorder. The next value is strictly
+ * later than the old one, even if two actions start in the same millisecond.
+ */
+function promoWriteVersion(row: unknown): string | null {
+  if (!row || typeof row !== 'object') return null;
+  const value = (row as { updated_at?: unknown }).updated_at;
+  return typeof value === 'string' && Number.isFinite(Date.parse(value)) ? value : null;
+}
+
+function nextUpdatedAt(previous: string): string {
+  const previousMs = Date.parse(previous);
+  return new Date(Math.max(Date.now(), Number.isFinite(previousMs) ? previousMs + 1 : 0)).toISOString();
+}
+
+const PROMO_EDIT_CONFLICT = 'The sliding banners changed in another tab. Reload the page and try again.';
+
 async function context() {
   const staff = await getStaffContextDetailed();
   if (!staff.ok) return null;
@@ -247,7 +266,7 @@ export async function uploadPromoBannerAction(formData: FormData): Promise<void>
 
   const { data: currentRow, error: readError } = await ctx.supabase
     .from('restaurants')
-    .select('promo_banners')
+    .select('promo_banners, updated_at')
     .eq('id', ctx.restaurantId)
     .maybeSingle();
 
@@ -258,6 +277,8 @@ export async function uploadPromoBannerAction(formData: FormData): Promise<void>
     fail('Could not read current sliding banners. Please try again.');
   }
 
+  const version = promoWriteVersion(currentRow);
+  if (!version) fail('Could not verify the current sliding banners. Please reload and try again.');
   const existing = parseStoredPromoBanners(
     (currentRow as { promo_banners?: unknown } | null)?.promo_banners,
     ctx.restaurantId,
@@ -312,13 +333,14 @@ export async function uploadPromoBannerAction(formData: FormData): Promise<void>
 
   const { data: saved, error: saveError } = await ctx.supabase
     .from('restaurants')
-    .update({ promo_banners: next, updated_at: new Date().toISOString() })
+    .update({ promo_banners: next, updated_at: nextUpdatedAt(version) })
     .eq('id', ctx.restaurantId)
+    .eq('updated_at', version)
     .select('id');
 
   if (saveError || !saved || saved.length === 0) {
     await ctx.supabase.storage.from(ASSET_BUCKET).remove([path]);
-    fail('Could not save that sliding banner. Nothing was changed.');
+    fail(saveError ? 'Could not save that sliding banner. Nothing was changed.' : PROMO_EDIT_CONFLICT);
   }
 
   done(`Sliding banner added (${next.length} of ${MAX_PROMO_BANNERS}).`);
@@ -333,7 +355,7 @@ export async function removePromoBannerAction(formData: FormData): Promise<void>
 
   const { data: currentRow, error: readError } = await ctx.supabase
     .from('restaurants')
-    .select('promo_banners')
+    .select('promo_banners, updated_at')
     .eq('id', ctx.restaurantId)
     .maybeSingle();
 
@@ -345,6 +367,8 @@ export async function removePromoBannerAction(formData: FormData): Promise<void>
     );
   }
 
+  const version = promoWriteVersion(currentRow);
+  if (!version) fail('Could not verify the current sliding banners. Please reload and try again.');
   const existing = parseStoredPromoBanners(
     (currentRow as { promo_banners?: unknown } | null)?.promo_banners,
     ctx.restaurantId,
@@ -356,12 +380,13 @@ export async function removePromoBannerAction(formData: FormData): Promise<void>
 
   const { data: saved, error: saveError } = await ctx.supabase
     .from('restaurants')
-    .update({ promo_banners: next, updated_at: new Date().toISOString() })
+    .update({ promo_banners: next, updated_at: nextUpdatedAt(version) })
     .eq('id', ctx.restaurantId)
+    .eq('updated_at', version)
     .select('id');
 
   if (saveError || !saved || saved.length === 0) {
-    fail('Could not remove that sliding banner. Nothing was changed.');
+    fail(saveError ? 'Could not remove that sliding banner. Nothing was changed.' : PROMO_EDIT_CONFLICT);
   }
 
   if (isBucketPath(removed.path)) {
@@ -384,12 +409,14 @@ export async function movePromoBannerAction(formData: FormData): Promise<void> {
 
   const { data: currentRow, error: readError } = await ctx.supabase
     .from('restaurants')
-    .select('promo_banners')
+    .select('promo_banners, updated_at')
     .eq('id', ctx.restaurantId)
     .maybeSingle();
 
   if (readError) fail('Could not read sliding banners.');
 
+  const version = promoWriteVersion(currentRow);
+  if (!version) fail('Could not verify the current sliding banners. Please reload and try again.');
   const existing = parseStoredPromoBanners(
     (currentRow as { promo_banners?: unknown } | null)?.promo_banners,
     ctx.restaurantId,
@@ -398,12 +425,13 @@ export async function movePromoBannerAction(formData: FormData): Promise<void> {
 
   const { data: saved, error: saveError } = await ctx.supabase
     .from('restaurants')
-    .update({ promo_banners: next, updated_at: new Date().toISOString() })
+    .update({ promo_banners: next, updated_at: nextUpdatedAt(version) })
     .eq('id', ctx.restaurantId)
+    .eq('updated_at', version)
     .select('id');
 
   if (saveError || !saved || saved.length === 0) {
-    fail('Could not reorder sliding banners.');
+    fail(saveError ? 'Could not reorder sliding banners.' : PROMO_EDIT_CONFLICT);
   }
 
   done('Banner order updated.');

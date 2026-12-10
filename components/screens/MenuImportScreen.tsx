@@ -28,9 +28,10 @@ import { KpiIcon, KpiWave } from '@/components/owner/KpiGlyph';
  * used to share a single slot, so clearing the textarea silently threw away a
  * photo that had already been read while its upload stayed attached.
  *
- * Nothing on this screen writes until the one Save, and Save writes a DRAFT:
- * the live menu is untouched and publishing happens in the editor, which is
- * why the last step stays dashed here.
+ * No menu or live-brand state is written until the one Save. Picking a photo
+ * may persist it as a private Brand Studio source for later review; the Save
+ * itself writes a DRAFT, leaving the live menu untouched until publish in the
+ * editor, which is why the last step stays dashed here.
  */
 const STEPS = [
   { label: 'Add Menu', sub: 'Upload or import' },
@@ -103,6 +104,8 @@ export function MenuImportScreen({
   outlet,
   role,
   blocked,
+  canSaveDraft: canSaveDraftAllowed,
+  writeBlockedByPlan = false,
   planLocked = false,
   visionEnabled = false,
 }: {
@@ -110,6 +113,10 @@ export function MenuImportScreen({
   /** owner/manager can write; anyone else can read this screen and not save. */
   role?: string;
   blocked?: 'signed-out' | 'no-membership';
+  /** True only when this account's entitlement and role both permit writes. */
+  canSaveDraft?: boolean;
+  /** This owner/manager's account is read-only because the trial/paid period ended. */
+  writeBlockedByPlan?: boolean;
   /**
    * The account's plan does not carry `import` (Starter). The form is not
    * shown at all: a screen that invites work the server will refuse is the
@@ -123,7 +130,8 @@ export function MenuImportScreen({
   const [error, setError] = useState<string | null>(null);
   const [writing, startWriting] = useTransition();
 
-  const canWrite = !blocked && (role === 'owner' || role === 'manager');
+  const canUseImport = !blocked && (role === 'owner' || role === 'manager');
+  const canSaveDraft = canSaveDraftAllowed ?? canUseImport;
 
   /* The stable import identifier: the menu draft and the brand draft share
      it, and a repeated Create finds the same pair instead of doubling it. */
@@ -352,7 +360,7 @@ export function MenuImportScreen({
                   </svg>
                   Back to the menu board
                 </Link>
-                {photoDraft && canWrite ? (
+                {photoDraft && canSaveDraft ? (
                   <a href="#import-save" className={btn('solid', 'sm')}>
                     Review and save {saveCount} dish{saveCount === 1 ? '' : 'es'}
                   </a>
@@ -526,13 +534,13 @@ export function MenuImportScreen({
           <div className="import-sources" data-active-source={activeSource ?? 'none'}>
             {visionEnabled && (
               <PhotoImportPanel
-                canWrite={canWrite}
+                canWrite={canUseImport}
                 onFileChange={setMenuFile}
                 onDraftChange={receivePhotoDraft}
               />
             )}
             <TextImportPanel
-              canWrite={canWrite}
+              canWrite={canSaveDraft}
               active={activeSource === 'text'}
               onDraftChange={receiveTextDraft}
             />
@@ -579,7 +587,7 @@ export function MenuImportScreen({
           review — one Create writes both drafts. */}
       <BrandReview
         enabled={visionEnabled}
-        canWrite={canWrite}
+        canWrite={canUseImport}
         existingName={outlet?.outlets.find((o) => o.id === outlet.activeId)?.name ?? ''}
         file={menuFile}
         onStateChange={(state) => setBrandState((current) => (current === state ? current : state))}
@@ -594,7 +602,7 @@ export function MenuImportScreen({
           designs={designs}
           selectedId={designPick}
           onSelect={setDesignPick}
-          disabled={!canWrite}
+          disabled={!canSaveDraft}
           name={
             brandState?.name ??
             outlet?.outlets.find((o) => o.id === outlet.activeId)?.name ??
@@ -609,7 +617,7 @@ export function MenuImportScreen({
       {/* The one save. Below the brand review on purpose: dishes and brand
           style go in together. Its own failure shows here, next to the button
           that failed, not a screen above it. */}
-      {!blocked && canWrite && photoDraft && (
+      {!blocked && canSaveDraft && photoDraft && (
         <Card className="mt-4" >
           <div className="import-save" id="import-save">
             <div className="import-save-copy">
@@ -639,10 +647,19 @@ export function MenuImportScreen({
         </Card>
       )}
 
-      {!blocked && !canWrite && (
+      {!blocked && !canSaveDraft && (
         <Notice tone="plain" label="Read-only account">
-          You can read a menu and preview the designs here. Saving a draft needs an owner or
-          manager sign-in.
+          {writeBlockedByPlan ? (
+            <>
+              Your trial or paid period has ended, so this account is read-only. You can still read a
+              menu and preview the designs; renew or choose a plan under Subscription to save a draft.
+            </>
+          ) : (
+            <>
+              You can read a menu and preview the designs here. Saving a draft needs an owner or
+              manager sign-in.
+            </>
+          )}
         </Notice>
       )}
 
