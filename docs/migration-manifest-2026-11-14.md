@@ -1,4 +1,4 @@
-# Production migration manifest — 2026-11-14 (all 145 files accounted for; updated 2026-12-09)
+# Production migration manifest — 2026-11-14 (all 146 files accounted for; updated 2026-12-10)
 
 **Generated from `supabase/migrations/` on branch `arena/9b120325-autodine`;
 extended 2026-11-16 on `arena/2670dd12-autodine`; extended 2026-11-19 on
@@ -174,6 +174,7 @@ without separate written authorization each.
 | `20261209000000` | `restore_prices_and_resize_outlets` | Retires the temporary 1-rupee Starter test price: `plan_price_paise()` returns 999 / 1999 / 3699 again. Re-declares `account_outlet_limit()` with Starter 1, Professional 2, Business 4 and trial 4, replacing the former 5 / unlimited allowances. `plan_features()` is unchanged. Owner-directed 2026-12-09; mirrors `lib/plans.ts`, which `lib/plans.test.ts` pins against this file. | Added on main; no hosted application requested or performed. |
 | `20261209000100` | `optional_upi_reference` | Makes UPI transaction references optional for counter and table-session settlement; blank references are stored as NULL while method, amount, idempotency, tenant and audit protections remain. No existing payment rows are changed. | Added in the current branch; no hosted application requested or performed. |
 | `20261209000200` | `report_day_end_recorded_payment_time` | Groups recorded payments in `report_day_end_closing` by `recorded_at` (falling back to `created_at` for legacy rows); refund rows remain grouped by their creation time. This aligns daily collections with settlement time rather than asynchronous payment-attempt creation. | Versioned after the observed hosted production history and the repository's existing migrations; no hosted application requested or performed. |
+| `20261210000000` | `exact_checkout_reference` | Requires successful subscription payment records to include the exact provider checkout reference, persists it in payment history, serializes reuse, and prevents one successful checkout from granting multiple paid periods. | Added in the current branch; no hosted application requested or performed. |
 
 ## Owner-operation (never applied automatically — separate on purpose)
 
