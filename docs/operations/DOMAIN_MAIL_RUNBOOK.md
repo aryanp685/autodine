@@ -145,9 +145,17 @@ Gmail.
   ownership depends on it.
 - Do not add Zoho, Spacemail or any other provider's MX records now. One set of
   MX records per domain; extra ones fight over delivery.
-- Do not add an SPF record for a receiving setup. SPF authorizes *senders*; the
-  forwarder does not send as your domain. Brevo's §5 adds the SPF record when
-  the domain is authenticated for sending.
-- Do not publish a second `_dmarc` record. Brevo's §5 owns that record.
+- Do not assume forwarding leaves SPF alone. **Spaceship writes one for you:**
+
+  ```
+  v=spf1 include:spf.efwd.spaceship.net ~all
+  ```
+
+  It authorises Spaceship to send bounces and forwards *from* your domain —
+  and it is why forwarding must stay switched on for the domain's mail to
+  work end to end. Brevo's records are added to **this same record**, never as
+  a second one (§3 of `BREVO_EMAIL_RUNBOOK.md`).
+- Do not publish a second `_dmarc` record. There is exactly one, and Brevo's
+  §3 owns its final value.
 - Do not put the forwarder's rules, Gmail credentials, or Brevo keys in chat,
   git, or `.env.example`.
