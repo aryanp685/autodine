@@ -120,12 +120,19 @@ Gmail.
 
 | Option | Cost | What the recipient sees | Verdict |
 |---|---|---|---|
-| **A. Get a mailbox** (Spacemail Pro ~₹1,600/yr, or Zoho Mail Lite ₹700/yr, or Google Workspace) | paid | `contact@autodine.in`, SPF/DKIM/DMARC aligned | The real fix. One subscriber pays for it. |
-| **B. Brevo as a sending relay** (SMTP relay from Gmail, or `AUTODINE_EMAIL_REPLY_TO`) | ₹0 | `contact@autodine.in` if Gmail's SMTP is configured with Brevo's relay | Free and works, but it is a mail-relay configuration, not a mailbox: no inbox, no folders, and it breaks if Gmail changes SMTP access. Validate before relying on it. |
+| **A. Get a mailbox** (Zoho Mail Lite ₹700/yr, Spacemail Pro ~₹840/yr, or Google Workspace) | paid | `contact@autodine.in`, SPF/DKIM/DMARC aligned | The real fix. One subscriber pays for it. |
+| **B. Gmail "Send mail as" + Brevo SMTP relay** | ₹0 | `contact@autodine.in` | **Dead end — do not build on it.** Google ends "Send as" for third-party (non-Google-hosted) addresses in **January 2027**, and already restricts new configurations. It would work for a few weeks and then stop. |
 | **C. Reply from Gmail, sign it** | ₹0 | `autodine.in@gmail.com`, body signed "AutoDine — contact@autodine.in" | Honest and zero-risk. For a pre-launch product this is acceptable; it is not what a paying customer should get. |
-| **D. Gmail "Send mail as" with a verification code** | ₹0 | `contact@autodine.in` **until Google re-checks**, which it does | **Do not use.** The confirmation code arrives through the forwarder, so it can be completed — and then the identity is unverifiable by Google, fails DMARC for your own domain, and is indistinguishable from spoofing. It is a way to get this domain's mail filtered. |
+| **D. Gmail "Send mail as" with a verification code but no real sending auth** | ₹0 | `contact@autodine.in` until Google re-checks | **Do not use.** The code arrives through the forwarder, so it can be completed, and the identity then sends unaligned mail that fails this domain's own DMARC — indistinguishable from spoofing. |
 
-**Recommended:** C until the first paying restaurant, then A. Do not do D.
+**Recommended:** C until the first paying restaurant, then A. B is a trap because
+of a deadline, not because of cost: Google's removal is announced for January
+2027 and new configurations are already being restricted, so any setup built on
+it has weeks, not years, of life.
+
+**App mail needs none of this.** Brevo (API) and the Supabase SMTP relay are
+*sending* paths — they need DKIM/DMARC, not a mailbox. A mailbox exists for one
+job only: a human replying by hand.
 
 ## 6. Verify before claiming it works
 
