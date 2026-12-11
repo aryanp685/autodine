@@ -24,7 +24,29 @@ import {
  *    explicitly typed address.
  */
 
+/**
+ * Deliberately NOT ADMIN_SECRET. Vercel cannot show a sensitive variable back
+ * to you, so a debug token that lives only in an unreadable variable is one
+ * nobody can paste into a URL -- which is what happened the first time this
+ * page shipped.
+ */
+export const AUTODINE_DEBUG_TOKEN_ENV = 'AUTODINE_DEBUG_TOKEN';
+
 type Check = { label: string; value: string; status: 'ok' | 'warn' | 'fail' };
+
+/**
+ * Constant-time comparison, so the response time does not reveal how many
+ * leading characters of the token were right. Cheap to do, and the endpoint is
+ * reachable from the internet.
+ */
+function timingSafeEqual(supplied: string, expected: string): boolean {
+  if (!expected || supplied.length !== expected.length) return false;
+  let mismatch = 0;
+  for (let index = 0; index < expected.length; index += 1) {
+    mismatch |= supplied.charCodeAt(index) ^ expected.charCodeAt(index);
+  }
+  return mismatch === 0;
+}
 
 const NO_STORE = { 'cache-control': 'no-store' } as const;
 
@@ -91,15 +113,15 @@ function buildChecks(): { checks: Check[]; providerConnected: boolean } {
 }
 
 export async function GET(request: Request) {
-  const adminSecret = (process.env.ADMIN_SECRET ?? '').trim();
+  const expected = (process.env[AUTODINE_DEBUG_TOKEN_ENV] ?? '').trim();
   /**
-   * Fail closed when ADMIN_SECRET is absent. A diagnostic that reports
+   * Fail closed when the token is absent. A diagnostic that reports
    * deployment internals to anonymous callers is a reconnaissance endpoint,
    * however benign the fields look.
    */
-  if (!adminSecret) {
+  if (!expected) {
     return NextResponse.json(
-      { error: 'ADMIN_SECRET is not set on this deployment, so this endpoint stays closed.' },
+      { error: `${AUTODINE_DEBUG_TOKEN_ENV} is not set on this deployment, so this endpoint stays closed.` },
       { status: 503, headers: NO_STORE },
     );
   }
@@ -111,7 +133,7 @@ export async function GET(request: Request) {
    */
   const token = new URL(request.url).searchParams.get('token') ?? '';
   const supplied = request.headers.get('x-admin-secret') ?? token;
-  if (supplied !== adminSecret) {
+  if (!timingSafeEqual(supplied, expected)) {
     return NextResponse.json({ error: 'Not authorised.' }, { status: 401, headers: NO_STORE });
   }
 
@@ -119,12 +141,15 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const adminSecret = (process.env.ADMIN_SECRET ?? '').trim();
-  if (!adminSecret) {
-    return NextResponse.json({ error: 'ADMIN_SECRET is not set on this deployment.' }, { status: 503 });
+  const expected = (process.env[AUTODINE_DEBUG_TOKEN_ENV] ?? '').trim();
+  if (!expected) {
+    return NextResponse.json(
+      { error: `${AUTODINE_DEBUG_TOKEN_ENV} is not set on this deployment.` },
+      { status: 503 },
+    );
   }
   const token = new URL(request.url).searchParams.get('token') ?? '';
-  if ((request.headers.get('x-admin-secret') ?? token) !== adminSecret) {
+  if (!timingSafeEqual(request.headers.get('x-admin-secret') ?? token, expected)) {
     return NextResponse.json({ error: 'Not authorised.' }, { status: 401 });
   }
 
