@@ -149,8 +149,40 @@ describe('Settings → People', () => {
     expect(html).toContain('value="i-1"');
   });
 
+  it('counts only unexpired links as open while retaining expired rows for context', () => {
+    const html = render(
+      team({
+        invites: [
+          { id: 'i-expired', role: 'cashier', createdAt: '2026-10-01T09:00:00.000Z', expiresAt: '2026-10-02T09:00:00.000Z', expired: true },
+          { id: 'i-open', role: 'kitchen', createdAt: '2026-10-20T09:00:00.000Z', expiresAt: '2026-10-27T09:00:00.000Z', expired: false },
+        ],
+      }),
+    );
+    expect(html).toContain('1 open');
+    expect(html).toContain('expired');
+    expect(html).toContain('No longer works');
+  });
+
+  it('does not report zero invitations when the invitation query failed', () => {
+    const html = render(
+      team({
+        invites: [],
+        invitesUnavailable: true,
+        unavailable: 'The invitation list could not be read.',
+      }),
+    );
+    expect(html).toContain('invitation list could not be read.');
+    expect(html).toContain('open count is unknown');
+    expect(html).not.toContain('No invitation links are waiting to be used.');
+    expect(html.match(/<select[^>]*name="role"[^>]*>/)?.[0]).toMatch(/\sdisabled(?:\s|=|\/?>)/);
+    expect(html.match(/<select[^>]*name="days"[^>]*>/)?.[0]).toMatch(/\sdisabled(?:\s|=|\/?>)/);
+    expect(html.match(/<button[^>]*>Create invitation link<\/button>/)?.[0]).toMatch(/\sdisabled(?:\s|=|\/?>)/);
+  });
+
   it('says a read failed instead of implying the team is empty', () => {
-    const html = render(team({ members: [], invites: [], unavailable: 'The team list could not be read.' }));
+    const html = render(
+      team({ members: [], invites: [], invitesUnavailable: true, unavailable: 'The team list could not be read.' }),
+    );
     expect(html).toContain('The team list could not be read.');
   });
 });

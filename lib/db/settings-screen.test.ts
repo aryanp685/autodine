@@ -16,7 +16,7 @@ const mocks = vi.hoisted(() => ({
   origin: { value: 'https://new-alpha-five-43.vercel.app' },
   svg: { value: '<svg/>' as string | null },
   gst: { value: null as unknown },
-  printers: { value: [] as unknown[] },
+  printers: { value: [] as unknown[], unavailable: '' },
 }));
 
 vi.mock('./staff', () => ({
@@ -29,7 +29,10 @@ vi.mock('./gst-settings', () => ({
 }));
 
 vi.mock('./printers', () => ({
-  loadRestaurantPrinters: () => Promise.resolve(mocks.printers.value),
+  loadRestaurantPrinterState: () => Promise.resolve({
+    printers: mocks.printers.value,
+    ...(mocks.printers.unavailable ? { unavailable: mocks.printers.unavailable } : {}),
+  }),
 }));
 
 vi.mock('../qr', () => ({
@@ -40,7 +43,10 @@ vi.mock('../qr', () => ({
 import { getSettingsScreenData } from './settings-screen';
 
 /** Chainable builder good enough for the reads in the loader. */
-function fakeSupabase(tables: Record<string, () => { data: unknown; error: unknown }>) {
+function fakeSupabase(
+  tables: Record<string, () => { data: unknown; error: unknown }>,
+  rejectedTables: string[] = [],
+) {
   return {
     from: (table: string) => {
       const make = tables[table] ?? (() => ({ data: [], error: null }));
@@ -53,8 +59,16 @@ function fakeSupabase(tables: Record<string, () => { data: unknown; error: unkno
       for (const key of ['maybeSingle', 'then']) void key;
       // Terminal methods read the table's factory each time, so a test can
       // return different results on a retry.
-      proxy.maybeSingle = () => Promise.resolve(make());
-      proxy.then = (resolve: (v: unknown) => void) => resolve(make());
+      proxy.maybeSingle = () =>
+        rejectedTables.includes(table)
+          ? Promise.reject(new Error(`read rejected for ${table}`))
+          : Promise.resolve(make());
+      proxy.then = (resolve: (v: unknown) => unknown, reject: (error: unknown) => unknown) => {
+        const result = rejectedTables.includes(table)
+          ? Promise.reject(new Error(`read rejected for ${table}`))
+          : Promise.resolve(make());
+        return result.then(resolve, reject);
+      };
       void chain;
       return proxy;
     },
@@ -103,9 +117,13 @@ beforeEach(() => {
   mocks.svg.value = '<svg/>';
   mocks.gst.value = gstReady;
   mocks.printers.value = [];
+  mocks.printers.unavailable = '';
 });
 
-function happySupabase(overrides: Partial<Record<string, () => { data: unknown; error: unknown }>> = {}) {
+function happySupabase(
+  overrides: Partial<Record<string, () => { data: unknown; error: unknown }>> = {},
+  rejectedTables: string[] = [],
+) {
   return fakeSupabase({
     restaurants: () => ({ data: restaurantRow, error: null }),
     menus: () => ({
@@ -119,7 +137,7 @@ function happySupabase(overrides: Partial<Record<string, () => { data: unknown; 
     restaurant_coupons: () => ({ data: [], error: null }),
     restaurant_pos_integrations: () => ({ data: null, error: null }),
     ...overrides,
-  });
+  }, rejectedTables);
 }
 
 describe('getSettingsScreenData', () => {
@@ -227,6 +245,60 @@ describe('getSettingsScreenData', () => {
     await expect(getSettingsScreenData()).rejects.toThrow('Could not load menus: menu read refused');
   });
 
+  it('does not turn a coupon read failure into an empty promo-code list', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const supabase = happySupabase({
+      restaurant_coupons: () => ({ data: null, error: { code: '08006', message: 'connection reset' } }),
+    });
+    mocks.staff.value = staffOk(supabase);
+
+    const data = await getSettingsScreenData();
+
+    expect(data?.coupons).toEqual([]);
+    expect(data?.couponsUnavailable).toMatch(/could not be loaded/i);
+    log.mockRestore();
+  });
+
+  it('marks printer data unavailable instead of presenting a failed read as an empty list', async () => {
+    mocks.printers.unavailable = 'Saved printers could not be loaded.';
+    mocks.staff.value = staffOk(happySupabase());
+
+    const data = await getSettingsScreenData();
+
+    expect(data?.printers).toEqual([]);
+    expect(data?.printersUnavailable).toBe('Saved printers could not be loaded.');
+  });
+
+  it('blocks POS handoff edits when its saved URL and secret could not be read', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const supabase = happySupabase({
+      restaurant_pos_integrations: () => ({
+        data: null,
+        error: { code: '08006', message: 'connection reset' },
+      }),
+    });
+    mocks.staff.value = staffOk(supabase);
+
+    const data = await getSettingsScreenData();
+
+    expect(data?.posIntegrationUnavailable).toMatch(/could not be loaded/i);
+    log.mockRestore();
+  });
+
+  it('surfaces coupon and POS read rejections without rendering their empty defaults', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    mocks.staff.value = staffOk(
+      happySupabase({}, ['restaurant_coupons', 'restaurant_pos_integrations']),
+    );
+
+    const data = await getSettingsScreenData();
+
+    expect(data?.coupons).toEqual([]);
+    expect(data?.couponsUnavailable).toMatch(/could not be loaded/i);
+    expect(data?.posIntegrationUnavailable).toMatch(/could not be loaded/i);
+    log.mockRestore();
+  });
+
   it('maps coupons and passes printers through', async () => {
     const supabase = fakeSupabase({
       restaurants: () => ({ data: restaurantRow, error: null }),
@@ -236,12 +308,13 @@ describe('getSettingsScreenData', () => {
           {
             id: 'c-1', code: 'WELCOME10', description: 'First visit', discount_type: 'percent',
             discount_value: 10, min_order_paise: 50000, max_discount_paise: 10000,
-            max_uses: 100, uses_count: 7, valid_until: '2026-12-31', is_active: true,
+            max_uses: 100, uses_count: 7, valid_from: '2026-12-01T00:00:00.000Z',
+            valid_until: '2026-12-31', is_active: true,
           },
           {
             id: 'c-2', code: 'FLAT50', description: '', discount_type: 'flat',
             discount_value: 5000, min_order_paise: 0, max_discount_paise: null,
-            max_uses: null, uses_count: null, valid_until: null, is_active: null,
+            max_uses: null, uses_count: null, valid_from: null, valid_until: null, is_active: null,
           },
         ],
         error: null,
@@ -257,7 +330,7 @@ describe('getSettingsScreenData', () => {
     expect(first).toEqual({
       id: 'c-1', code: 'WELCOME10', description: 'First visit', discountType: 'percent',
       discountValue: 10, minOrderPaise: 50000, maxDiscountPaise: 10000, maxUses: 100,
-      usesCount: 7, validUntil: '2026-12-31', isActive: true,
+      usesCount: 7, validFrom: '2026-12-01T00:00:00.000Z', validUntil: '2026-12-31', isActive: true,
     });
     expect(second).toMatchObject({ discountType: 'flat', maxDiscountPaise: null, maxUses: null, usesCount: 0, isActive: false });
   });

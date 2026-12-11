@@ -45,8 +45,8 @@ export function GstSettingsPanel({
 
       {!gst.ready ? (
         <Notice tone="due" label="Not available yet." className="mt-3 mb-0">
-          The GST settings table does not exist in this deployment&apos;s database yet. Apply
-          migration 20261113000100 (it is forward-only) and reload this screen. Nothing was changed.
+          The GST settings table or required columns are not available in this deployment&apos;s database yet.
+          Apply migration 20261113000100 (it is forward-only) and reload this screen. Nothing was changed.
         </Notice>
       ) : null}
 

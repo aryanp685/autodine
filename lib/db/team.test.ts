@@ -30,12 +30,16 @@ function fakeSupabase({
   invites = [] as Row[],
   membersError = null as { message: string } | null,
   invitesError = null as { message: string } | null,
+  membersReject = false,
+  invitesReject = false,
   onRpc,
 }: {
   members?: Row[];
   invites?: Row[];
   membersError?: { message: string } | null;
   invitesError?: { message: string } | null;
+  membersReject?: boolean;
+  invitesReject?: boolean;
   onRpc?: () => void;
 }) {
   const from = () => {
@@ -46,16 +50,17 @@ function fakeSupabase({
       order: () => chain,
       limit: () => chain,
       then: (onFulfilled?: unknown, onRejected?: unknown) =>
-        Promise.resolve({ data: invites, error: invitesError }).then(
-          onFulfilled as () => unknown,
-          onRejected as () => unknown,
-        ),
+        (invitesReject
+          ? Promise.reject(new Error('connection reset'))
+          : Promise.resolve({ data: invites, error: invitesError })
+        ).then(onFulfilled as () => unknown, onRejected as () => unknown),
     };
     return chain;
   };
 
   const rpc = () => {
     onRpc?.();
+    if (membersReject) return Promise.reject(new Error('connection reset'));
     return Promise.resolve({ data: membersError ? null : members, error: membersError });
   };
 
@@ -180,7 +185,29 @@ describe('team data', () => {
 
     expect(data?.members).toHaveLength(1);
     expect(data?.invites).toEqual([]);
+    expect(data?.invitesUnavailable).toBe(true);
     expect(data?.unavailable).toMatch(/invitations could not be read/i);
+  });
+
+  it('keeps Settings available when an invitation read rejects instead of returning an error result', async () => {
+    mocks.staff.result = signedIn(fakeSupabase({ invitesReject: true }));
+
+    const data = await getTeamScreenData();
+
+    expect(data?.members).toEqual([]);
+    expect(data?.invites).toEqual([]);
+    expect(data?.invitesUnavailable).toBe(true);
+    expect(data?.unavailable).toMatch(/invitations could not be read/i);
+  });
+
+  it('returns an unavailable state when the staff-list read rejects', async () => {
+    mocks.staff.result = signedIn(fakeSupabase({ membersReject: true }));
+
+    const data = await getTeamScreenData();
+
+    expect(data?.members).toEqual([]);
+    expect(data?.invitesUnavailable).toBe(true);
+    expect(data?.unavailable).toMatch(/team list could not be read/i);
   });
 });
 

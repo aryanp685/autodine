@@ -143,6 +143,21 @@ export function startOfLocalDayUtc(
   return new Date(instant);
 }
 
+/**
+ * The last representable millisecond of a local calendar date in a zone.
+ *
+ * Compute the following day's local start rather than adding 24 hours: a
+ * daylight-saving transition can make a restaurant day 23 or 25 hours long.
+ */
+export function endOfLocalDayUtc(
+  timeZone: string,
+  date: { year: number; month: number; day: number },
+): Date {
+  return new Date(
+    startOfLocalDayUtc(timeZone, { ...date, day: date.day + 1 }).getTime() - 1,
+  );
+}
+
 /** The UTC instant at which the current day began, in the given zone. */
 export function startOfDayUtc(timeZone: string, at: Date): Date {
   return startOfLocalDayUtc(timeZone, localDateParts(timeZone, at));
@@ -222,6 +237,21 @@ export function calendarLabelInZone(
     weekday: 'short',
     day: 'numeric',
     month: 'short',
+  });
+}
+
+/** A local calendar date with its year, for expiry dates and other deadlines. */
+export function dateLabelInZone(
+  timeZone: string | null | undefined,
+  at: string | Date,
+): string {
+  const date = at instanceof Date ? at : new Date(at);
+  if (Number.isNaN(date.getTime())) return '—';
+  return date.toLocaleDateString('en-GB', {
+    timeZone: normalizeTimeZone(timeZone),
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
   });
 }
 

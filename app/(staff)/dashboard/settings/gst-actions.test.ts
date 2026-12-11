@@ -55,6 +55,13 @@ function supabaseStub() {
   };
 }
 
+function signedIn(role = 'owner') {
+  mocks.staff.result = {
+    ok: true,
+    context: { role, restaurantId: 'restaurant-1', supabase: supabaseStub() },
+  };
+}
+
 function form(fields: Record<string, string>) {
   const data = new FormData();
   for (const [key, value] of Object.entries(fields)) data.set(key, value);
@@ -77,10 +84,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.state.upserts.length = 0;
   mocks.state.counts = {};
-  mocks.staff.result = {
-    ok: true,
-    context: { role: 'owner', restaurantId: 'restaurant-1', supabase: supabaseStub() },
-  };
+  signedIn();
 });
 
 describe('normal billing', () => {
@@ -104,6 +108,28 @@ describe('normal billing', () => {
       expect.objectContaining({ mode: 'off', off_declared: true }),
     ]);
     expect(decodeURIComponent(String(mocks.redirect.mock.calls.at(-1)?.[0]))).toContain('GST is off');
+  });
+});
+
+describe('GST configuration roles', () => {
+  it('allows a manager to save, matching the owner/manager database policy', async () => {
+    signedIn('manager');
+
+    await expect(saveGstAction(form({ mode: 'off', offDeclared: 'on' }))).rejects.toThrow('redirect:');
+
+    expect(mocks.state.upserts).toEqual([
+      expect.objectContaining({ restaurant_id: 'restaurant-1', mode: 'off', off_declared: true }),
+    ]);
+    expect(decodeURIComponent(String(mocks.redirect.mock.calls.at(-1)?.[0]))).toContain('GST is off');
+  });
+
+  it('refuses a cashier before writing the GST configuration', async () => {
+    signedIn('cashier');
+
+    await expect(saveGstAction(form({ mode: 'off', offDeclared: 'on' }))).rejects.toThrow('redirect:');
+
+    refusedWith('Only the owner or a manager');
+    expect(mocks.state.upserts).toHaveLength(0);
   });
 });
 
