@@ -211,9 +211,17 @@ export async function upsertBrandDraft(input: {
       .update(payload)
       .eq('id', existing.id)
       .eq('restaurant_id', ctx.restaurantId)
+      .eq('status', 'draft')
       .select('*')
       .maybeSingle();
-    if (error || !data) return { ok: false, error: describe(error, 'update the brand draft') };
+    if (error || !data) {
+      return {
+        ok: false,
+        error: error
+          ? describe(error, 'update the brand draft')
+          : 'That brand draft is no longer editable. Refresh the page before trying again.',
+      };
+    }
     return { ok: true, value: toProfile(data as Record<string, unknown>) };
   }
 
@@ -222,6 +230,20 @@ export async function upsertBrandDraft(input: {
     .insert(payload)
     .select('*')
     .maybeSingle();
+  if (error?.code === '23505') {
+    // A concurrent retry can win the partial unique index between the read
+    // above and this insert. Return that row instead of turning idempotency
+    // into a user-visible failure.
+    const { data: raced, error: racedError } = await ctx.supabase
+      .from('restaurant_brand_profiles')
+      .select('*')
+      .eq('restaurant_id', ctx.restaurantId)
+      .eq('import_id', draft.importId)
+      .eq('status', 'draft')
+      .maybeSingle();
+    if (racedError) return { ok: false, error: describe(racedError, 'read the brand draft') };
+    if (raced) return { ok: true, value: toProfile(raced as Record<string, unknown>) };
+  }
   if (error || !data) return { ok: false, error: describe(error, 'create the brand draft') };
   return { ok: true, value: toProfile(data as Record<string, unknown>) };
 }

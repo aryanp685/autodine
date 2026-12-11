@@ -42,6 +42,23 @@ describe('BrandReview', () => {
     expect(html).toContain('Read style from the menu photo');
   });
 
+  it('disables paid brand extraction when plan access is unknown', () => {
+    const file = new File(['x'], 'menu.jpg', { type: 'image/jpeg' });
+    const html = renderToStaticMarkup(
+      <BrandReview
+        enabled
+        canWrite
+        canRead={false}
+        readOnlyMessage="We could not confirm this account’s plan access. Refresh the page before reading a photo."
+        existingName="A"
+        file={file}
+        onStateChange={noop}
+      />,
+    );
+    expect(html).toContain('disabled=""');
+    expect(html).toContain('could not confirm this account’s plan access');
+  });
+
   it('refuses to run without write access', () => {
     const html = renderToStaticMarkup(
       <BrandReview enabled={false} canWrite={false} existingName="A" file={null} onStateChange={noop} />,

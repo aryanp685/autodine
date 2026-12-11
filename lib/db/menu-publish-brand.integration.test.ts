@@ -63,6 +63,31 @@ async function rollbackAs(user: string, restaurantId: string) {
   }
 }
 
+/** Run two authenticated RPC calls at once; each call commits as soon as it returns. */
+async function concurrentlyAs<T>(user: string, call: (client: Client, index: number) => Promise<T>): Promise<T[]> {
+  const clients = [new Client({ connectionString: URL_VALUE }), new Client({ connectionString: URL_VALUE })];
+  await Promise.all(clients.map((client) => client.connect()));
+  try {
+    await Promise.all(clients.map(async (client) => {
+      await client.query('begin');
+      await client.query("select set_config('request.jwt.claim.sub',$1,true)", [user]);
+      await client.query('set local role authenticated');
+    }));
+    return await Promise.all(clients.map(async (client, index) => {
+      try {
+        const result = await call(client, index);
+        await client.query('commit');
+        return result;
+      } catch (error) {
+        await client.query('rollback');
+        throw error;
+      }
+    }));
+  } finally {
+    await Promise.all(clients.map((client) => client.end()));
+  }
+}
+
 /** A draft menu with one category + one dish, as the import action writes it. */
 async function draftMenu(label: string): Promise<string> {
   const menu = (await db.query(
@@ -80,11 +105,33 @@ async function draftMenu(label: string): Promise<string> {
   return menu;
 }
 
-async function brandDraft(menu: string, overrides: { name?: string | null; logo?: string | null; theme?: unknown } = {}) {
+async function brandDraft(
+  menu: string,
+  overrides: {
+    name?: string | null;
+    logo?: string | null;
+    theme?: unknown;
+    nameConfirmed?: boolean;
+    conflicts?: unknown;
+  } = {},
+) {
+  const source = {
+    nameConfirmed: overrides.nameConfirmed ?? true,
+    conflicts: overrides.conflicts ?? [],
+  };
   return (await db.query(
-    `insert into public.restaurant_brand_profiles(restaurant_id, import_id, name, logo_asset_id, theme, status)
-     values($1,$2,$3,$4,$5::jsonb,'draft') returning id`,
-    [f.restaurant, randomUUID(), overrides.name ?? null, overrides.logo ?? null, JSON.stringify(overrides.theme ?? {})],
+    `insert into public.restaurant_brand_profiles
+       (restaurant_id, import_id, name, logo_asset_id, theme, source, menu_id, status)
+     values($1,$2,$3,$4,$5::jsonb,$6::jsonb,$7,'draft') returning id`,
+    [
+      f.restaurant,
+      randomUUID(),
+      overrides.name ?? null,
+      overrides.logo ?? null,
+      JSON.stringify(overrides.theme ?? {}),
+      JSON.stringify(source),
+      menu,
+    ],
   )).rows[0].id as string;
 }
 
@@ -154,6 +201,43 @@ describe.skipIf(!URL_VALUE)('publishing an imported menu keeps unanswered brand 
     expect(published.is_published).toBe(true);
   });
 
+  it('rejects an unconfirmed null name at the SECURITY DEFINER RPC boundary', async () => {
+    const menu = await draftMenu('Unconfirmed');
+    const profile = await brandDraft(menu, { name: null, nameConfirmed: false });
+
+    const result = await publishAs(f.owner, menu, profile);
+    expect(result).toMatchObject({ ok: false });
+    expect(result.reason).toContain('Confirm the restaurant name');
+    expect((await db.query('select is_published from public.menus where id=$1', [menu])).rows[0].is_published)
+      .toBe(false);
+  });
+
+  it('rejects unresolved conflicts saved in the brand source JSON', async () => {
+    const menu = await draftMenu('Conflict');
+    const profile = await brandDraft(menu, {
+      name: 'Conflict Restaurant',
+      conflicts: [{ field: 'logo', message: 'Choose a logo' }],
+    });
+
+    const result = await publishAs(f.owner, menu, profile);
+    expect(result).toMatchObject({ ok: false });
+    expect(result.reason).toContain('brand questions are still open');
+    expect((await db.query('select is_published from public.menus where id=$1', [menu])).rows[0].is_published)
+      .toBe(false);
+  });
+
+  it('rejects pairing a draft with a different menu in the same restaurant', async () => {
+    const linkedMenu = await draftMenu('Linked');
+    const otherMenu = await draftMenu('Other');
+    const profile = await brandDraft(linkedMenu, { name: 'Linked Restaurant' });
+
+    const result = await publishAs(f.owner, otherMenu, profile);
+    expect(result).toMatchObject({ ok: false });
+    expect(result.reason).toContain('not linked to this menu');
+    expect((await db.query('select is_published from public.menus where id=$1', [otherMenu])).rows[0].is_published)
+      .toBe(false);
+  });
+
   it('replaces the logo when the draft names an asset the restaurant owns', async () => {
     const menu = await draftMenu('Second');
     const asset = await logoAsset(`${f.restaurant}/logo/uploaded.png`);
@@ -201,6 +285,92 @@ describe.skipIf(!URL_VALUE)('publishing an imported menu keeps unanswered brand 
 
     // A second click is an idempotent acknowledgement, not another rollback.
     expect(await rollbackAs(f.owner, f.restaurant)).toEqual({ ok: true, already: true });
+  });
+
+  it('serializes concurrent publish and rollback requests for the same pair', async () => {
+    const menu = await draftMenu('Concurrent publish');
+    const profile = await brandDraft(menu, { name: 'Concurrent publish brand' });
+
+    const publishes = await concurrentlyAs(f.owner, async (client) => {
+      const result = await client.query(
+        'select public.publish_menu_brand_pair($1,$2) as result', [menu, profile],
+      );
+      return result.rows[0].result as { ok: boolean; already?: boolean };
+    });
+    expect(publishes.filter((result) => result.ok && !result.already)).toHaveLength(1);
+    expect(publishes.filter((result) => result.ok && result.already)).toHaveLength(1);
+    expect((await db.query(
+      "select count(*)::int as count from public.restaurant_publish_history where brand_profile_id=$1 and action='publish'",
+      [profile],
+    )).rows[0].count).toBe(1);
+
+    const rollbacks = await concurrentlyAs(f.owner, async (client) => {
+      const result = await client.query(
+        'select public.rollback_last_publish($1) as result', [f.restaurant],
+      );
+      return result.rows[0].result as { ok: boolean; already?: boolean };
+    });
+    expect(rollbacks.filter((result) => result.ok && !result.already)).toHaveLength(1);
+    expect(rollbacks.filter((result) => result.ok && result.already)).toHaveLength(1);
+    expect((await db.query(
+      "select count(*)::int as count from public.restaurant_publish_history where brand_profile_id=$1 and action='rollback'",
+      [profile],
+    )).rows[0].count).toBe(1);
+
+    // A publish racing a rollback is one serial history: if rollback took the
+    // lock first it is an idempotent acknowledgement and publish wins; if
+    // publish took it first, rollback must snapshot and undo that publish.
+    const crossed = await concurrentlyAs(f.owner, async (client, index) => {
+      const result = index === 0
+        ? await client.query('select public.publish_menu_brand_pair($1,$2) as result', [menu, profile])
+        : await client.query('select public.rollback_last_publish($1) as result', [f.restaurant]);
+      return result.rows[0].result as { ok: boolean; already?: boolean };
+    });
+    const crossPublish = crossed[0];
+    const crossRollback = crossed[1];
+    expect(crossPublish?.ok).toBe(true);
+    expect(crossRollback?.ok).toBe(true);
+    const finalMenu = await db.query('select is_published from public.menus where id=$1', [menu]);
+    expect(finalMenu.rows[0].is_published).toBe(crossRollback?.already === true);
+    expect((await db.query(
+      "select count(*)::int as count from public.restaurant_publish_history where brand_profile_id=$1 and action='publish'",
+      [profile],
+    )).rows[0].count).toBe(2);
+    expect((await db.query(
+      "select count(*)::int as count from public.restaurant_publish_history where brand_profile_id=$1 and action='rollback'",
+      [profile],
+    )).rows[0].count).toBe(crossRollback?.already ? 1 : 2);
+  });
+
+  it('allows only one concurrent menu row to claim an import id', async () => {
+    const importId = randomUUID();
+    const first = new Client({ connectionString: URL_VALUE });
+    const second = new Client({ connectionString: URL_VALUE });
+    await Promise.all([first.connect(), second.connect()]);
+    try {
+      const attempts = await Promise.allSettled([
+        first.query(
+          'insert into public.menus(restaurant_id, name, is_published, import_id) values($1,$2,false,$3) returning id',
+          [f.restaurant, `Concurrent ${importId} A`, importId],
+        ),
+        second.query(
+          'insert into public.menus(restaurant_id, name, is_published, import_id) values($1,$2,false,$3) returning id',
+          [f.restaurant, `Concurrent ${importId} B`, importId],
+        ),
+      ]);
+      expect(attempts.filter((attempt) => attempt.status === 'fulfilled')).toHaveLength(1);
+      const rejected = attempts.find((attempt) => attempt.status === 'rejected');
+      expect(rejected?.status).toBe('rejected');
+      if (rejected?.status === 'rejected') expect((rejected.reason as { code?: string }).code).toBe('23505');
+
+      const count = await db.query(
+        'select count(*)::integer as count from public.menus where restaurant_id=$1 and import_id=$2',
+        [f.restaurant, importId],
+      );
+      expect(count.rows[0].count).toBe(1);
+    } finally {
+      await Promise.all([first.end(), second.end()]);
+    }
   });
 
   it('rejects a stale promo-banner replacement instead of losing a concurrent update', async () => {

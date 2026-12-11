@@ -713,13 +713,15 @@ export async function publishMenuAction(formData: FormData): Promise<void> {
      * publishes through the plain flag update below, unchanged.
      */
     const draftResult = await getDraftForMenu(menuId);
-    const linked = draftResult.ok ? draftResult.value : null;
+    if (!draftResult.ok) fail(draftResult.error);
+    const linked = draftResult.value;
     if (linked) {
       const draft = linked.draft;
-      if (draft && draft.name !== null && !draft.nameConfirmed) {
+      if (!draft) fail('The linked brand draft is not valid. Review it again before publishing.');
+      if (!draft.nameConfirmed) {
         fail('Confirm the restaurant name in the brand review before publishing.');
       }
-      if (draft && draft.conflicts.length > 0) {
+      if (draft.conflicts.length > 0) {
         fail('Some brand questions are still open. Answer them in the brand review, then publish.');
       }
       const result = await publishPair(menuId, linked.id);

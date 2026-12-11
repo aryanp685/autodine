@@ -24,7 +24,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { cookies } from 'next/headers';
-import { getStaffContextDetailed } from '@/lib/db/staff';
+import { getStaffContextDetailed, type StaffContext } from '@/lib/db/staff';
 import { EDITOR_MENU_COOKIE } from '@/lib/db/menu-editor';
 import {
   extractMenuFromImage,
@@ -32,7 +32,10 @@ import {
   visionConfigured,
   type VisionDraft,
 } from '@/lib/ai/menu-vision';
+import { validatePdfPageCount } from '@/lib/ai/pdf-pages';
 import { ASSET_BUCKET, dishAssetPath, publicAssetUrl } from '@/lib/storage/assets';
+import { sniffImageMime } from '@/lib/branding/image-meta';
+import { MAX_PHOTO_CROPS_PER_ACTION, MAX_PHOTO_CROP_BYTES } from '@/lib/import/photo-upload-limits';
 import { sanitiseDraft, type MenuImportDraft } from '@/lib/menu-import';
 import { MAX_IMPORT_TEXT, parseMenuText } from '@/lib/menus/bulk-parse';
 
@@ -40,14 +43,71 @@ const MENUS_PATH = '/dashboard/menus';
 
 const IMPORT_NOT_IN_PLAN =
   'Menu import is part of the Professional and Business plans. Upgrade under Subscription, or add dishes by hand.';
+const IMPORT_ACCESS_UNKNOWN =
+  'We could not confirm this account’s plan access. Refresh the page before saving a menu import.';
+const IMPORT_READ_ONLY =
+  'This account is read-only, so a menu import cannot be saved. Renew or choose a plan under Subscription, or add dishes by hand when writing is available.';
 
-function importAllowed(entitlement: { features: string[] } | null | undefined): boolean {
+type ImportEntitlement = { features: string[]; canWrite?: boolean } | null | undefined;
+
+function importAllowed(entitlement: ImportEntitlement): boolean {
   return Boolean(entitlement?.features.includes('import'));
+}
+
+function importFeatureError(entitlement: ImportEntitlement): string | null {
+  if (!entitlement) return IMPORT_ACCESS_UNKNOWN;
+  return importAllowed(entitlement) ? null : IMPORT_NOT_IN_PLAN;
+}
+
+/** Import writes need both the plan feature and the account write entitlement. */
+function importWriteError(entitlement: ImportEntitlement): string | null {
+  const featureError = importFeatureError(entitlement);
+  if (featureError) return featureError;
+  if (entitlement?.canWrite === true) return null;
+  return entitlement?.canWrite === false ? IMPORT_READ_ONLY : IMPORT_ACCESS_UNKNOWN;
 }
 
 export type ImportResult =
   | { ok: true; menuId: string; items: number; existing?: boolean }
   | { ok: false; error: string };
+
+/** Read the row that won an idempotency race, including its current dish count. */
+async function existingImportedMenu(
+  supabase: StaffContext['supabase'],
+  restaurantId: string,
+  importId: string,
+): Promise<ImportResult | null> {
+  const { data: menu, error: menuError } = await supabase
+    .from('menus')
+    .select('id')
+    .eq('restaurant_id', restaurantId)
+    .eq('import_id', importId)
+    .maybeSingle();
+  if (menuError) return { ok: false, error: `Could not read your menus: ${menuError.message}` };
+  if (!menu) return null;
+
+  const menuId = String(menu.id);
+  const { data: categories, error: categoryError } = await supabase
+    .from('categories')
+    .select('id')
+    .eq('restaurant_id', restaurantId)
+    .eq('menu_id', menuId);
+  if (categoryError) return { ok: false, error: `Could not read the imported sections: ${categoryError.message}` };
+
+  const categoryIds = (categories ?? []).map((category) => String(category.id));
+  if (categoryIds.length === 0) return { ok: true, menuId, items: 0, existing: true };
+
+  const { count, error: itemsError } = await supabase
+    .from('items')
+    .select('id', { count: 'exact', head: true })
+    .in('category_id', categoryIds);
+  if (itemsError) return { ok: false, error: `Could not read the imported dishes: ${itemsError.message}` };
+  return { ok: true, menuId, items: count ?? 0, existing: true };
+}
+
+function isUniqueViolation(error: { code?: string; message?: string } | null | undefined): boolean {
+  return error?.code === '23505' || /duplicate key|unique constraint/i.test(error?.message ?? '');
+}
 
 const IMPORT_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -61,9 +121,10 @@ const IMPORT_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
  * When the payload carries a valid `importId` (the Brand Studio's stable
  * import identifier), the write is IDEMPOTENT: a menu already created for
  * that import is returned as-is (`existing: true`) instead of a second draft
- * appearing. Without an importId the behaviour is exactly as before — a new
- * menu every time. The id is stored on menus.import_id (migration
- * 20261103000100) and never influences anything else.
+ * appearing. The id is claimed only after every menu row is written, so a
+ * concurrent retry cannot mistake an in-progress menu for a complete winner.
+ * Without an importId the behaviour is exactly as before — a new menu each
+ * time. A partial unique index (migration 20261204080000) arbitrates races.
  */
 export async function createImportedMenuAction(payload: unknown): Promise<ImportResult> {
   const draft = sanitiseDraft(payload);
@@ -85,32 +146,17 @@ export async function createImportedMenuAction(payload: unknown): Promise<Import
     if (staff.reason === 'unconfigured') return { ok: false, error: 'The database is not connected.' };
     return { ok: false, error: 'You need to be signed in to import a menu.' };
   }
-  if (!importAllowed(staff.context.entitlement)) {
-    return { ok: false, error: IMPORT_NOT_IN_PLAN };
+  if (staff.context.role !== 'owner' && staff.context.role !== 'manager') {
+    return { ok: false, error: 'Only an owner or manager can import a menu.' };
   }
+  const accessError = importWriteError(staff.context.entitlement);
+  if (accessError) return { ok: false, error: accessError };
 
   const { supabase, restaurantId } = staff.context;
 
   if (importId) {
-    const { data: already, error: alreadyError } = await supabase
-      .from('menus')
-      .select('id')
-      .eq('restaurant_id', restaurantId)
-      .eq('import_id', importId)
-      .maybeSingle();
-    if (alreadyError) return { ok: false, error: `Could not read your menus: ${alreadyError.message}` };
-    if (already) {
-      const { count } = await supabase
-        .from('items')
-        .select('id', { count: 'exact', head: true })
-        .in(
-          'category_id',
-          (
-            await supabase.from('categories').select('id').eq('menu_id', String(already.id))
-          ).data?.map((c) => String(c.id)) ?? [],
-        );
-      return { ok: true, menuId: String(already.id), items: count ?? 0, existing: true };
-    }
+    const already = await existingImportedMenu(supabase, restaurantId, importId);
+    if (already) return already;
   }
 
   const { data: existing, error: listError } = await supabase
@@ -130,18 +176,64 @@ export async function createImportedMenuAction(payload: unknown): Promise<Import
 
   const { data: menu, error: menuError } = await supabase
     .from('menus')
-    .insert({ restaurant_id: restaurantId, name, is_published: false, sort_order: nextOrder, import_id: importId })
+    .insert({ restaurant_id: restaurantId, name, is_published: false, sort_order: nextOrder, import_id: null })
     .select('id')
     .maybeSingle();
 
   if (menuError || !menu) {
+    // The import id is not claimed until the full draft is written. Preserve a
+    // defensive reread for any unexpected unique violation at this insert.
+    if (importId && isUniqueViolation(menuError)) {
+      const raced = await existingImportedMenu(supabase, restaurantId, importId);
+      if (raced) return raced;
+    }
     return { ok: false, error: describeWriteError(menuError?.message, 'create the menu') };
   }
 
   const menuId = String(menu.id);
 
-  const createdCategoryIds: string[] = [];
   let itemCount = 0;
+
+  async function discardCreatedMenu(): Promise<boolean> {
+    try {
+      // Query by the fresh menu id so cleanup still finds rows if an insert
+      // committed but its response was lost before the action received ids.
+      const { data: categories, error: categoryReadError } = await supabase
+        .from('categories')
+        .select('id')
+        .eq('restaurant_id', restaurantId)
+        .eq('menu_id', menuId);
+      if (categoryReadError || !categories) return false;
+
+      const categoryIds = categories.map((category) => String(category.id));
+      if (categoryIds.length > 0) {
+        const { error: itemsDeleteError } = await supabase
+          .from('items')
+          .delete()
+          .in('category_id', categoryIds)
+          .eq('restaurant_id', restaurantId);
+        if (itemsDeleteError) return false;
+
+        const { error: categoriesDeleteError } = await supabase
+          .from('categories')
+          .delete()
+          .in('id', categoryIds)
+          .eq('restaurant_id', restaurantId)
+          .eq('menu_id', menuId);
+        if (categoriesDeleteError) return false;
+      }
+
+      const { error: menuDeleteError } = await supabase
+        .from('menus')
+        .delete()
+        .eq('id', menuId)
+        .eq('restaurant_id', restaurantId);
+      return !menuDeleteError;
+    } catch (error) {
+      console.error('[autodine] menu import cleanup failed:', error);
+      return false;
+    }
+  }
 
   try {
     for (let index = 0; index < draft.categories.length; index += 1) {
@@ -158,7 +250,6 @@ export async function createImportedMenuAction(payload: unknown): Promise<Import
       }
 
       const categoryId = String(createdCategory.id);
-      createdCategoryIds.push(categoryId);
 
       const { data: createdItems, error: itemsError } = await supabase
         .from('items')
@@ -201,18 +292,47 @@ export async function createImportedMenuAction(payload: unknown): Promise<Import
       }
     }
   } catch (error) {
-    // Undo what this import created. Deleted in dependency order: dishes need
-    // their category, categories need their menu.
     const message = error instanceof Error ? error.message : 'The import failed.';
+    const cleaned = await discardCreatedMenu();
 
-    if (createdCategoryIds.length > 0) {
-      await supabase.from('items').delete().in('category_id', createdCategoryIds);
-      await supabase.from('categories').delete().in('id', createdCategoryIds);
+    console.error('[autodine] menu import rolled back:', message, cleaned ? '' : '(cleanup incomplete)');
+    return {
+      ok: false,
+      error: cleaned
+        ? `${message} Nothing was imported.`
+        : `${message} Cleanup could not be confirmed. Refresh the menu board before retrying.`,
+    };
+  }
+
+  // Claim the id only when all content is committed. If two requests started
+  // together, the unique index chooses a fully built winner; a losing request
+  // can then safely delete its own complete copy and read that winner back.
+  if (importId) {
+    const { data: claimed, error: claimError } = await supabase
+      .from('menus')
+      .update({ import_id: importId })
+      .eq('id', menuId)
+      .eq('restaurant_id', restaurantId)
+      .select('id')
+      .maybeSingle();
+
+    if (claimError || !claimed) {
+      const cleaned = await discardCreatedMenu();
+      if (!cleaned) {
+        return {
+          ok: false,
+          error: 'The import could not finish, and its incomplete copy could not be removed. Refresh the menu board before retrying.',
+        };
+      }
+      if (isUniqueViolation(claimError)) {
+        const raced = await existingImportedMenu(supabase, restaurantId, importId);
+        if (raced) return raced;
+      }
+      return {
+        ok: false,
+        error: describeWriteError(claimError?.message, 'finish the menu import'),
+      };
     }
-    await supabase.from('menus').delete().eq('id', menuId);
-
-    console.error('[autodine] menu import rolled back:', message);
-    return { ok: false, error: `${message} Nothing was imported.` };
   }
 
   // Open the new menu in the editor, exactly as creating one by hand does.
@@ -280,8 +400,13 @@ export async function extractMenuFromPhotoAction(formData: FormData): Promise<Ph
   if (staff.context.role !== 'owner' && staff.context.role !== 'manager') {
     return { ok: false, code: 'not-allowed', error: 'Only an owner or manager can import a menu.' };
   }
-  if (!importAllowed(staff.context.entitlement)) {
-    return { ok: false, code: 'not-in-plan', error: IMPORT_NOT_IN_PLAN };
+  const featureError = importFeatureError(staff.context.entitlement);
+  if (featureError) {
+    return {
+      ok: false,
+      code: staff.context.entitlement ? 'not-in-plan' : 'plan-unknown',
+      error: featureError,
+    };
   }
 
   const file = formData.get('photo');
@@ -292,7 +417,19 @@ export async function extractMenuFromPhotoAction(formData: FormData): Promise<Ph
   const checked = validateMenuCapture(file);
   if (!checked.ok) return { ok: false, code: checked.code, error: checked.reason };
 
-  const result = await extractMenuFromImage(await file.arrayBuffer(), checked.mimeType);
+  const bytes = await file.arrayBuffer();
+  if (checked.mimeType === 'application/pdf') {
+    const pages = await validatePdfPageCount(bytes);
+    if (!pages.ok) return { ok: false, code: pages.code, error: pages.reason };
+  } else if (sniffImageMime(new Uint8Array(bytes)) !== checked.mimeType) {
+    return {
+      ok: false,
+      code: 'bad-file',
+      error: 'That file’s contents do not match its image type. Choose the real image file.',
+    };
+  }
+
+  const result = await extractMenuFromImage(bytes, checked.mimeType);
   if (!result.ok) return { ok: false, code: result.code, error: result.reason };
 
   return { ok: true, draft: result.draft };
@@ -331,6 +468,10 @@ export async function attachImportPhotosAction(
   if (staff.context.role !== 'owner' && staff.context.role !== 'manager') {
     return { ok: false, error: 'Only an owner or manager can change the menu.' };
   }
+  const accessError = importWriteError(staff.context.entitlement);
+  if (accessError) return { ok: false, error: accessError };
+
+  if (!Array.isArray(crops)) return { ok: false, error: 'That photo batch could not be read.' };
 
   const { supabase, restaurantId } = staff.context;
 
@@ -347,7 +488,8 @@ export async function attachImportPhotosAction(
   const { data: items } = await supabase
     .from('items')
     .select('id, category_id, name, sort_order')
-    .eq('restaurant_id', restaurantId);
+    .eq('restaurant_id', restaurantId)
+    .order('sort_order', { ascending: true });
 
   if (!items) return { ok: false, error: 'Could not read the imported dishes.' };
 
@@ -372,7 +514,7 @@ export async function attachImportPhotosAction(
   if (!categories) return { ok: false, error: 'Could not read the imported sections.' };
 
   let attached = 0;
-  let skipped = 0;
+  let skipped = Math.max(0, crops.length - MAX_PHOTO_CROPS_PER_ACTION);
   // Dish names that lost their photo, capped: enough to act on, short enough
   // for one notice line. An unnameable failure (a lost index) counts but
   // cannot be named.
@@ -381,15 +523,48 @@ export async function attachImportPhotosAction(
     skipped += 1;
     if (name && skippedNames.length < 3) skippedNames.push(name);
   };
+  const removeUploadedCrop = async (path: string) => {
+    try {
+      const { error } = await supabase.storage.from(ASSET_BUCKET).remove([path]);
+      if (error) console.error('[autodine] unattached crop cleanup failed', error);
+    } catch (error) {
+      console.error('[autodine] unattached crop cleanup threw', error);
+    }
+  };
+  const cropIsAttached = async (itemId: string, url: string): Promise<boolean | null> => {
+    try {
+      const { data, error } = await supabase
+        .from('items')
+        .select('image_url')
+        .eq('id', itemId)
+        .eq('restaurant_id', restaurantId)
+        .maybeSingle();
+      if (error) return null;
+      return Boolean(data && data.image_url === url);
+    } catch (error) {
+      console.error('[autodine] could not confirm crop attachment', error);
+      return null;
+    }
+  };
 
-  for (const crop of crops.slice(0, 60)) {
+  for (const crop of crops.slice(0, MAX_PHOTO_CROPS_PER_ACTION)) {
+    if (!crop || typeof crop !== 'object') {
+      noteSkipped();
+      continue;
+    }
+    if (!Number.isInteger(crop.categoryIndex) || crop.categoryIndex < 0 || !Number.isInteger(crop.itemIndex) || crop.itemIndex < 0) {
+      noteSkipped();
+      continue;
+    }
     const category = categories[crop.categoryIndex];
     if (!category) {
       noteSkipped();
       continue;
     }
 
-    const bucketItems = (byCategory.get(String(category.id)) ?? []).slice().sort((a, b) => a.sortOrder - b.sortOrder);
+    const bucketItems = (byCategory.get(String(category.id)) ?? [])
+      .slice()
+      .sort((a, b) => a.sortOrder - b.sortOrder || a.id.localeCompare(b.id));
     const item = bucketItems[crop.itemIndex];
     if (!item) {
       noteSkipped();
@@ -397,49 +572,77 @@ export async function attachImportPhotosAction(
     }
 
     const decoded = decodeDataUrl(crop.dataUrl);
-    // 600 KB per crop, 2 MB is impossible after client-side scaling, and this
-    // is the guard for a hand-crafted request.
-    if (!decoded || decoded.bytes.byteLength === 0 || decoded.bytes.byteLength > 600_000) {
+    // The byte ceiling is also checked client-side before a batch is sent; this
+    // server guard remains the authority for a hand-crafted request.
+    if (!decoded || decoded.bytes.byteLength === 0 || decoded.bytes.byteLength > MAX_PHOTO_CROP_BYTES) {
       noteSkipped(item.name);
       continue;
     }
 
     const path = dishAssetPath(restaurantId, item.id, 'jpg');
-    const { error: uploadError } = await supabase.storage
-      .from(ASSET_BUCKET)
-      .upload(path, decoded.bytes, { contentType: 'image/jpeg', upsert: false, cacheControl: '31536000' });
-
-    if (uploadError) {
-      console.error('[autodine] crop upload failed', uploadError);
+    const imageUrl = publicAssetUrl(path);
+    if (!imageUrl) {
       noteSkipped(item.name);
       continue;
     }
 
-    const { error: updateError } = await supabase
-      .from('items')
-      .update({ image_url: publicAssetUrl(path) })
-      .eq('id', item.id)
-      .eq('restaurant_id', restaurantId);
+    try {
+      const { error: uploadError } = await supabase.storage
+        .from(ASSET_BUCKET)
+        .upload(path, decoded.bytes, { contentType: 'image/jpeg', upsert: false, cacheControl: '31536000' });
 
-    if (updateError) {
-      console.error('[autodine] crop not saved to item', updateError);
-      noteSkipped(item.name);
-      continue;
+      if (uploadError) {
+        console.error('[autodine] crop upload failed', uploadError);
+        noteSkipped(item.name);
+        continue;
+      }
+
+      const { data: updated, error: updateError } = await supabase
+        .from('items')
+        .update({ image_url: imageUrl })
+        .eq('id', item.id)
+        .eq('restaurant_id', restaurantId)
+        .select('id')
+        .maybeSingle();
+
+      if (updateError || !updated) {
+        console.error('[autodine] crop not saved to item', updateError ?? 'no item row matched');
+        const confirmed = await cropIsAttached(item.id, imageUrl);
+        if (confirmed === true) attached += 1;
+        else {
+          if (confirmed === false) await removeUploadedCrop(path);
+          noteSkipped(item.name);
+        }
+        continue;
+      }
+
+      attached += 1;
+    } catch (error) {
+      console.error('[autodine] crop attach failed', error);
+      // The request may have committed before its response was lost. Re-read
+      // the item before deleting the random per-request object, or a successful
+      // update could be left pointing at a removed photo.
+      const confirmed = await cropIsAttached(item.id, imageUrl);
+      if (confirmed === true) attached += 1;
+      else {
+        if (confirmed === false) await removeUploadedCrop(path);
+        noteSkipped(item.name);
+      }
     }
-
-    attached += 1;
   }
 
+  if (attached > 0) revalidatePath(MENUS_PATH);
   return { ok: true, attached, skipped, skippedNames };
 }
 
 /** `data:image/jpeg;base64,...` -> bytes. Returns null for anything else. */
-function decodeDataUrl(dataUrl: string): { bytes: Buffer } | null {
-  const match = /^data:image\/(jpeg|jpg|png|webp);base64,([A-Za-z0-9+/=]+)$/i.exec(dataUrl);
+function decodeDataUrl(dataUrl: unknown): { bytes: Buffer } | null {
+  if (typeof dataUrl !== 'string') return null;
+  const match = /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/i.exec(dataUrl);
   if (!match) return null;
   try {
-    const bytes = Buffer.from(match[2], 'base64');
-    return bytes.byteLength > 0 ? { bytes } : null;
+    const bytes = Buffer.from(match[1], 'base64');
+    return bytes.byteLength > 0 && sniffImageMime(bytes) === 'image/jpeg' ? { bytes } : null;
   } catch {
     return null;
   }

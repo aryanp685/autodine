@@ -14,9 +14,9 @@
  *   - The name goes live only after the owner CONFIRMS it. The checkbox is
  *     the spec's "owner confirmation required", and publish refuses without
  *     it.
- *   - A decorative mark is never "the logo": an extracted logo box is a
- *     candidate the owner must accept (by cropping from the photo, which is
- *     the printed mark itself) or replace with an upload.
+ *   - A decorative mark is never "the logo": a high-confidence printed
+ *     mark can be cropped from the source image, or replaced with an official
+ *     upload. A crop is only attached after the owner chooses it.
  *   - Failure is a sentence plus a retry, and it never touches the menu
  *     review above it: two extractions, two reviews, one Create.
  */
@@ -39,6 +39,8 @@ import {
 import { parseHex, parseTheme, type BrandTheme } from '@/lib/branding/theme';
 import type { BrandConflict, BrandDraft, FieldSource } from '@/lib/branding/draft';
 import type { BrandExtraction } from '@/lib/ai/brand-vision';
+import { cropFromImage } from '@/lib/import/crop';
+import { canCropPrintedLogo } from '@/lib/branding/logo-crop';
 import { Card, Tag, btn, inputClass } from '@/components/owner/chrome';
 
 export type BrandReviewState = {
@@ -71,6 +73,8 @@ function sourceTag(source: FieldSource | undefined) {
 export function BrandReview({
   enabled,
   canWrite,
+  canRead = canWrite,
+  readOnlyMessage,
   existingName,
   file,
   onStateChange,
@@ -78,6 +82,9 @@ export function BrandReview({
   /** A vision key exists: brand extraction is possible at all. */
   enabled: boolean;
   canWrite: boolean;
+  /** Photo extraction is an entitled import operation; uploads remain separate. */
+  canRead?: boolean;
+  readOnlyMessage?: string;
   existingName: string;
   /** The menu photo already chosen in the import flow, when there is one. */
   file: File | null;
@@ -87,6 +94,11 @@ export function BrandReview({
   const logoInputRef = useRef<HTMLInputElement>(null);
   const bannerInputRef = useRef<HTMLInputElement>(null);
   const extraPhotoRef = useRef<HTMLInputElement>(null);
+  const currentFileRef = useRef(file);
+  currentFileRef.current = file;
+  const extractionSourceRef = useRef<File | null>(null);
+  const extractionFromMenuRef = useRef(false);
+  const readSequenceRef = useRef(0);
 
   const [extraction, setExtraction] = useState<BrandExtraction | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -102,6 +114,25 @@ export function BrandReview({
   const [bannerAssetId, setBannerAssetId] = useState<string | null>(null);
   const [bannerUrl, setBannerUrl] = useState<string | null>(null);
   const [resolvedKeys, setResolvedKeys] = useState<Set<string>>(new Set());
+
+  useEffect(() => {
+    const priorSource = extractionSourceRef.current;
+    if (!extractionFromMenuRef.current || priorSource === file) return;
+
+    // Do not carry an extraction from one menu onto another (or keep a logo
+    // crop source after the menu is cleared). A read still in flight is also
+    // invalidated; it must not restore the old colours or name later.
+    readSequenceRef.current += 1;
+    extractionSourceRef.current = null;
+    extractionFromMenuRef.current = false;
+    setExtraction(null);
+    setName(existingName);
+    setNameConfirmed(false);
+    setOwnerPrimary(null);
+    setResolvedKeys(new Set());
+    setError(null);
+    setNotice(file ? 'The menu photo changed. Read its style again before using it.' : null);
+  }, [file, existingName]);
 
   /* ------------------------------------------------ the resolved answers */
 
@@ -126,6 +157,12 @@ export function BrandReview({
   ];
   const conflictKey = (c: BrandConflict) => `${c.field}:${c.message}`;
   const openConflicts = conflicts.filter((c) => !resolvedKeys.has(conflictKey(c)));
+  const printedLogoSource = extractionSourceRef.current;
+  const printedLogoCanCrop = canCropPrintedLogo(
+    printedLogoSource,
+    extraction?.logoBox,
+    extraction?.logoConfidence,
+  );
 
   /* Push the state up whenever anything changes. The parent derives the
      Create payload from this; nothing here writes. */
@@ -169,23 +206,36 @@ export function BrandReview({
   /* ---------------------------------------------------------- extraction */
 
   function readBrand(picked: File | null) {
+    if (!canRead) {
+      setError(readOnlyMessage ?? 'Photo reading is unavailable for this account.');
+      return;
+    }
     setError(null);
     setNotice(null);
+    const fromMenuPhoto = picked === null;
     const chosen = picked ?? file;
     if (!chosen) {
       setError('Choose a menu photo first — or add one below to read its style.');
       return;
     }
+    const sequence = ++readSequenceRef.current;
     startReading(async () => {
       try {
         const data = new FormData();
         data.set('photo', chosen);
         const result: BrandPreview = await extractBrandFromPhotoAction(data);
+        const stillCurrent =
+          sequence === readSequenceRef.current &&
+          (!fromMenuPhoto || currentFileRef.current === chosen);
+        if (!stillCurrent) return;
         if (!result.ok) {
           setError(result.error);
           return;
         }
+        extractionSourceRef.current = chosen;
+        extractionFromMenuRef.current = fromMenuPhoto;
         setExtraction(result.extraction);
+        setResolvedKeys(new Set());
         setNameConfirmed(false);
         setNotice(
           result.extraction.name
@@ -195,6 +245,7 @@ export function BrandReview({
       } catch {
         // A rejected server action must never leave the read buttons stuck
         // behind a reading state — the owner has to be able to try again.
+        if (sequence !== readSequenceRef.current) return;
         setError('Something went wrong reading that image. Try again.');
       }
     });
@@ -229,9 +280,62 @@ export function BrandReview({
     });
   }
 
+  function acceptPrintedLogo(conflict?: BrandConflict) {
+    const source = extractionSourceRef.current;
+    const box = extraction?.logoBox;
+    if (!source || !box) {
+      setError('The original image is no longer available. Read it again or upload the official logo.');
+      return;
+    }
+    if (source.type === 'application/pdf' || /\.pdf$/i.test(source.name)) {
+      setError('A printed mark cannot be cropped from a PDF here. Upload the official logo image instead.');
+      return;
+    }
+    if (box.page !== 0) {
+      setError('The reader placed this mark on another page. Upload the official logo image instead.');
+      return;
+    }
+
+    setError(null);
+    startUpload(async () => {
+      try {
+        const cropped = await cropFromImage(source, box);
+        if (!cropped) {
+          setError('The printed mark could not be cropped from this image. Upload the official logo instead.');
+          return;
+        }
+        const response = await fetch(cropped.dataUrl);
+        const blob = await response.blob();
+        const logoFile = new File([blob], 'printed-mark.jpg', { type: 'image/jpeg' });
+        const data = new FormData();
+        data.set('kind', 'logo');
+        data.set('file', logoFile);
+        const result: UploadResult = await uploadBrandAssetAction(data);
+        if (!result.ok) {
+          setError(result.error);
+          return;
+        }
+        setLogoAssetId(result.asset.id);
+        setLogoUrl(result.asset.url);
+        if (conflict) {
+          const key = conflictKey(conflict);
+          setResolvedKeys((current) => new Set(current).add(key));
+        }
+        setNotice('Printed mark cropped. Check the logo preview before saving the draft.');
+      } catch {
+        setError('That printed mark could not be saved. Upload the official logo or try another image.');
+      }
+    });
+  }
+
   /* ------------------------------------------------------- conflict picks */
 
   function resolveConflict(conflict: BrandConflict, value: string) {
+    if (conflict.field === 'logo' && value === 'printed') {
+      acceptPrintedLogo(conflict);
+      return;
+    }
+
     const key = conflictKey(conflict);
     setResolvedKeys((current) => {
       const next = new Set(current);
@@ -249,9 +353,6 @@ export function BrandReview({
     if (conflict.field === 'logo' && value === 'upload') {
       // Keep the upload; the printed candidate stays a note.
       setNotice('Using your uploaded logo.');
-    }
-    if (conflict.field === 'logo' && value === 'printed') {
-      setNotice('The printed mark is the candidate — accept its crop in the review, or upload the official file.');
     }
   }
 
@@ -282,7 +383,7 @@ export function BrandReview({
           <button
             type="button"
             className={btn('solid', 'sm')}
-            disabled={reading || !canWrite}
+            disabled={reading || !canRead}
             onClick={() => readBrand(null)}
           >
             {reading ? 'Reading style…' : file ? 'Read style from the menu photo' : 'Choose a photo to read'}
@@ -291,7 +392,7 @@ export function BrandReview({
             <button
               type="button"
               className={btn('quiet', 'sm')}
-              disabled={reading || !canWrite}
+              disabled={reading || !canRead}
               onClick={() => extraPhotoRef.current?.click()}
             >
               Pick a reference image
@@ -305,7 +406,7 @@ export function BrandReview({
             onChange={(e) => readBrand(e.target.files?.[0] ?? null)}
           />
           {extraction && (
-            <button type="button" className={btn('ghost', 'sm')} disabled={reading} onClick={() => readBrand(null)}>
+            <button type="button" className={btn('ghost', 'sm')} disabled={reading || !canRead} onClick={() => readBrand(null)}>
               Read again
             </button>
           )}
@@ -318,6 +419,9 @@ export function BrandReview({
             >
               Preview the guest menu
             </a>
+          )}
+          {!canRead && readOnlyMessage && (
+            <p className="m-0 w-full text-[11.5px] leading-[1.5] text-gink-46">{readOnlyMessage}</p>
           )}
         </div>
       )}
@@ -413,11 +517,32 @@ export function BrandReview({
               onChange={(e) => upload('logo', e.target.files?.[0] ?? null)}
             />
           </div>
-          {extraction?.logoBox && !logoUrl && (
-            <p className="mt-2 text-[11.5px] leading-[1.5] text-gink-46">
-              The printed menu carries a mark. It is only a candidate — upload the official logo, or accept
-              the printed mark’s crop before publishing.
-            </p>
+          {extraction?.logoBox && (
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <p className="m-0 text-[11.5px] leading-[1.5] text-gink-46">
+                The reader found a possible printed mark. Check the crop; it is not used unless you choose it.
+              </p>
+              {!logoUrl && printedLogoCanCrop && (
+                <button
+                  type="button"
+                  className={btn('quiet', 'sm')}
+                  disabled={!canWrite || uploading || reading}
+                  onClick={() => acceptPrintedLogo()}
+                >
+                  Use printed mark
+                </button>
+              )}
+              {!logoUrl && extraction.logoConfidence === 'high' && !printedLogoCanCrop && (
+                <p className="m-0 text-[11.5px] leading-[1.5] text-gink-46">
+                  This source is a PDF or is no longer available; upload the official logo image instead.
+                </p>
+              )}
+              {!logoUrl && extraction.logoConfidence !== 'high' && (
+                <p className="m-0 text-[11.5px] leading-[1.5] text-gink-46">
+                  The reader is not sure this is the logo. Upload the official logo if you want one on the guest menu.
+                </p>
+              )}
+            </div>
           )}
         </div>
 

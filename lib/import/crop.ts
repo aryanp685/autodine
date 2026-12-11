@@ -28,6 +28,9 @@ export type CropResult = { dataUrl: string; bytes: number };
  * would be empty -- a bad box must produce no photo, never a broken one.
  */
 export async function cropFromImage(file: File, box: PhotoBox): Promise<CropResult | null> {
+  // This helper has exactly one source image. A box for a later PDF page must
+  // never be applied to page zero and saved as a plausible-looking wrong crop.
+  if (box.page !== 0) return null;
   const bitmap = await loadBitmap(file);
   if (!bitmap) return null;
 

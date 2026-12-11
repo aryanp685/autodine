@@ -54,12 +54,13 @@ const nextConfig = {
    *
    * Next's default cap is 1 MB, which is smaller than a phone photo, so every
    * dish-photo upload from a camera would fail with an opaque "Body exceeded"
-   * error before the action ran. 6 MB covers the largest asset this app takes
-   * (a 4 MB dish photo, plus multipart overhead) with room to spare.
+   * error before the action ran. Upload validators cap files at 4 MB, leaving
+   * room for multipart framing under the platform's 4.5 MB function request
+   * ceiling. The 6 MB Next limit is a backstop for development and other hosts.
    *
-   * This is NOT the size rule: lib/storage/assets.ts enforces the per-kind
-   * limit and the bucket enforces 4 MB again. This number only decides when
-   * the request is rejected at the door.
+   * This is NOT the size rule: the import and brand upload validators enforce
+   * per-kind limits, and Storage enforces its bucket ceiling. This number only
+   * decides when the request is rejected at the door.
    */
   experimental: {
     serverActions: { bodySizeLimit: '6mb' },

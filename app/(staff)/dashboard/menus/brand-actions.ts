@@ -35,7 +35,10 @@ import {
   validateBrandCapture,
   type BrandExtraction,
 } from '@/lib/ai/brand-vision';
+import { validatePdfPageCount } from '@/lib/ai/pdf-pages';
+import { sniffImageMime } from '@/lib/branding/image-meta';
 import {
+  getDraftForMenu,
   publishPair,
   recordBrandAsset,
   rollbackLastPublish,
@@ -84,7 +87,7 @@ export type BrandPreview =
 
 /**
  * Read the visual identity from one photo/PDF. Writes nothing.
- * Same file rules as the menu reader (8 MB, JPG/PNG/WebP/PDF).
+ * Same file rules as the menu reader (4 MB, JPG/PNG/WebP/PDF).
  */
 export async function extractBrandFromPhotoAction(formData: FormData): Promise<BrandPreview> {
   const ctx = await manageContext();
@@ -93,6 +96,15 @@ export async function extractBrandFromPhotoAction(formData: FormData): Promise<B
       ok: false,
       code: 'not-allowed',
       error: 'You need to be an owner or manager to read brand style.',
+    };
+  }
+  if (!ctx.entitlement?.features.includes('import')) {
+    return {
+      ok: false,
+      code: ctx.entitlement === null ? 'plan-unknown' : 'not-in-plan',
+      error: ctx.entitlement === null
+        ? 'We could not confirm this account’s plan access. Refresh the page before reading a brand photo.'
+        : 'Menu import is part of the Professional and Business plans. Upgrade under Subscription, or set the brand by hand.',
     };
   }
   if (!extractionAllowed(ctx.restaurantId)) {
@@ -111,7 +123,19 @@ export async function extractBrandFromPhotoAction(formData: FormData): Promise<B
   const checked = validateBrandCapture(file);
   if (!checked.ok) return { ok: false, code: checked.code, error: checked.reason };
 
-  const result = await extractBrandFromImage(await file.arrayBuffer(), checked.mimeType);
+  const bytes = await file.arrayBuffer();
+  if (checked.mimeType === 'application/pdf') {
+    const pages = await validatePdfPageCount(bytes);
+    if (!pages.ok) return { ok: false, code: pages.code, error: pages.reason };
+  } else if (sniffImageMime(new Uint8Array(bytes)) !== checked.mimeType) {
+    return {
+      ok: false,
+      code: 'bad-file',
+      error: 'That file’s contents do not match its image type. Choose the real image file.',
+    };
+  }
+
+  const result = await extractBrandFromImage(bytes, checked.mimeType);
   if (!result.ok) return { ok: false, code: result.code, error: result.reason };
   return { ok: true, extraction: result.extraction };
 }
@@ -225,15 +249,28 @@ export async function createImportPairAction(payload: {
   if (!draft) {
     return { ok: false, error: 'That brand draft is not valid. Read the brand again before creating.' };
   }
+  const menuImportId =
+    payload.menu && typeof payload.menu === 'object' &&
+    typeof (payload.menu as { importId?: unknown }).importId === 'string'
+      ? (payload.menu as { importId: string }).importId.trim().toLowerCase()
+      : null;
+  if (!menuImportId || menuImportId !== draft.importId) {
+    return { ok: false, error: 'The menu and brand draft do not share an import id. Start the import again.' };
+  }
 
   const menuResult = await createImportedMenuAction(payload.menu);
   if (!menuResult.ok) return menuResult;
 
   const brandResult = await upsertBrandDraft({ draft, menuId: menuResult.menuId });
   if (!brandResult.ok) {
-    // Full rollback of THIS call's menu creation. A menu that already
-    // existed (idempotent hit) is not ours to delete.
-    if (!menuResult.existing) await discardMenuDraft(menuResult.menuId);
+    // Roll back only THIS call's menu creation. A pre-existing idempotent hit
+    // belongs to an earlier request and must never be removed by this retry.
+    if (!menuResult.existing && !(await discardMenuDraft(menuResult.menuId))) {
+      return {
+        ok: false,
+        error: `${brandResult.error} The menu draft could not be removed; refresh the menu board before retrying.`,
+      };
+    }
     return { ok: false, error: brandResult.error };
   }
 
@@ -247,21 +284,63 @@ export async function createImportPairAction(payload: {
 }
 
 /** Delete a freshly created import draft in dependency order. */
-async function discardMenuDraft(menuId: string): Promise<void> {
+async function discardMenuDraft(menuId: string): Promise<boolean> {
   const ctx = await manageContext();
-  if (!ctx) return;
-  const { data: categories } = await ctx.supabase
-    .from('categories')
-    .select('id')
-    .eq('menu_id', menuId)
-    .eq('restaurant_id', ctx.restaurantId);
-  const categoryIds = (categories ?? []).map((c) => String(c.id));
-  if (categoryIds.length > 0) {
-    await ctx.supabase.from('items').delete().in('category_id', categoryIds);
-    await ctx.supabase.from('categories').delete().in('id', categoryIds);
+  if (!ctx) return false;
+
+  try {
+    const { data: categories, error: categoryReadError } = await ctx.supabase
+      .from('categories')
+      .select('id')
+      .eq('menu_id', menuId)
+      .eq('restaurant_id', ctx.restaurantId);
+    if (categoryReadError || !categories) {
+      console.error('[autodine] brand pair could not read menu sections for rollback', categoryReadError);
+      return false;
+    }
+
+    const categoryIds = categories.map((category) => String(category.id));
+    if (categoryIds.length > 0) {
+      const { error: itemsDeleteError } = await ctx.supabase
+        .from('items')
+        .delete()
+        .in('category_id', categoryIds)
+        .eq('restaurant_id', ctx.restaurantId);
+      if (itemsDeleteError) {
+        console.error('[autodine] brand pair could not remove menu items', itemsDeleteError);
+        return false;
+      }
+
+      const { error: categoriesDeleteError } = await ctx.supabase
+        .from('categories')
+        .delete()
+        .in('id', categoryIds)
+        .eq('restaurant_id', ctx.restaurantId)
+        .eq('menu_id', menuId);
+      if (categoriesDeleteError) {
+        console.error('[autodine] brand pair could not remove menu sections', categoriesDeleteError);
+        return false;
+      }
+    }
+
+    const { data: deleted, error: menuDeleteError } = await ctx.supabase
+      .from('menus')
+      .delete()
+      .eq('id', menuId)
+      .eq('restaurant_id', ctx.restaurantId)
+      .select('id')
+      .maybeSingle();
+    if (menuDeleteError || !deleted) {
+      console.error('[autodine] brand pair could not remove menu draft', menuDeleteError ?? 'no menu row matched');
+      return false;
+    }
+
+    console.error('[autodine] brand pair rolled back its menu draft:', menuId);
+    return true;
+  } catch (error) {
+    console.error('[autodine] brand pair rollback failed:', error);
+    return false;
   }
-  await ctx.supabase.from('menus').delete().eq('id', menuId).eq('restaurant_id', ctx.restaurantId);
-  console.error('[autodine] brand pair rolled back its menu draft:', menuId);
 }
 
 /* --------------------------------------------------- publish and rollback */
@@ -281,20 +360,44 @@ export async function publishImportAction(
   const ctx = await manageContext();
   if (!ctx) return { ok: false, error: 'You need to be an owner or manager to publish.' };
 
-  if (checks.unresolvedConflicts > 0) {
-    return {
-      ok: false,
-      error: 'Some brand questions are still open. Answer them in the brand review, then publish.',
-    };
+  // Keep the old client argument for compatibility, but never trust review
+  // flags sent by the browser. The persisted linked draft is authoritative.
+  void checks;
+  const linkedResult = await getDraftForMenu(menuId);
+  if (!linkedResult.ok) return { ok: false, error: linkedResult.error };
+  const linked = linkedResult.value;
+  if (!linked) {
+    // A prior request may have committed the publish and changed the profile
+    // status before this retry read it. Let the transaction return its
+    // idempotent `already` result; it still validates the exact menu/profile
+    // link and persisted review state for any profile that is not already live.
+    const result = await publishPair(menuId, brandProfileId);
+    if (!result.ok) return result;
+    revalidatePath('/menu');
+    revalidatePath('/dashboard/menus');
+    revalidatePath('/dashboard/branding');
+    return { ok: true, already: result.value.already };
   }
-  if (!checks.nameConfirmed) {
+  if (linked.id !== brandProfileId) {
+    return { ok: false, error: 'That brand draft is not linked to this menu.' };
+  }
+  if (!linked.draft) {
+    return { ok: false, error: 'The linked brand draft is not valid. Review it again before publishing.' };
+  }
+  if (!linked.draft.nameConfirmed) {
     return {
       ok: false,
       error: 'Confirm the restaurant name in the brand review before publishing.',
     };
   }
+  if (linked.draft.conflicts.length > 0) {
+    return {
+      ok: false,
+      error: 'Some brand questions are still open. Answer them in the brand review, then publish.',
+    };
+  }
 
-  const result = await publishPair(menuId, brandProfileId);
+  const result = await publishPair(menuId, linked.id);
   if (!result.ok) return result;
 
   revalidatePath('/menu');
@@ -404,14 +507,21 @@ export async function applyDesignAction(formData: FormData): Promise<void> {
     }
 
     if (draft) {
-      const { error: updateError } = await ctx.supabase
+      const { data: updatedDraft, error: updateError } = await ctx.supabase
         .from('restaurant_brand_profiles')
         .update({ theme: chosen })
         .eq('id', draft.id as string)
-        .eq('restaurant_id', ctx.restaurantId);
-      if (updateError) {
+        .eq('restaurant_id', ctx.restaurantId)
+        .eq('status', 'draft')
+        .select('id')
+        .maybeSingle();
+      if (updateError || !updatedDraft) {
         redirect(
-          `/dashboard/branding?error=${encodeURIComponent(`Could not save the design: ${updateError.message}`)}`,
+          `/dashboard/branding?error=${encodeURIComponent(
+            updateError
+              ? `Could not save the design: ${updateError.message}`
+              : 'That brand draft is no longer editable. Refresh the page before trying again.',
+          )}`,
         );
       }
     } else {
@@ -432,6 +542,9 @@ export async function applyDesignAction(formData: FormData): Promise<void> {
         logo_asset_id: previous?.logo_asset_id ?? null,
         banner_asset_id: previous?.banner_asset_id ?? null,
         theme: chosen,
+        // This design-only draft has no menu link and no newly confirmed
+        // identity. Keep it explicitly non-publishable until a real review.
+        source: { nameConfirmed: false, conflicts: [] },
       });
       if (insertError) {
         redirect(
@@ -475,6 +588,10 @@ export async function applyDesignAction(formData: FormData): Promise<void> {
       logo_asset_id: previous?.logo_asset_id ?? null,
       banner_asset_id: previous?.banner_asset_id ?? null,
       theme: chosen,
+      menu_id: liveMenu.id,
+      // This profile only changes the theme of a currently published brand;
+      // the restaurant name and artwork come from already-approved settings.
+      source: { nameConfirmed: true, conflicts: [] },
     })
     .select('id')
     .single();

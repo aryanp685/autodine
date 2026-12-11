@@ -59,6 +59,27 @@ export const MAX_IMPORT_ITEMS = 400;
 export const MAX_IMPORT_CATEGORIES = 60;
 
 /**
+ * Parse the rupee amount an owner typed into the photo review.
+ *
+ * The UI already shows the rupee symbol beside the field, but accepting a
+ * leading ₹/Rs. is helpful when an owner pastes a value. Grouping commas are
+ * accepted only when they form a plausible Indian or international group;
+ * arbitrary text is never stripped into a different, plausible amount (for
+ * example, "-50" must not silently become ₹50).
+ */
+export function parseRupeePriceInput(value: unknown): number | null {
+  if (typeof value !== 'string') return null;
+
+  const text = value.trim().replace(/^(?:₹|rs\.?)\s*/i, '');
+  const validAmount = /^(?:\d+|\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})+,\d{3})(?:\.\d{1,2})?$/;
+  if (!validAmount.test(text)) return null;
+
+  const [whole, fraction = ''] = text.replace(/,/g, '').split('.');
+  const paise = Number(whole) * 100 + Number(fraction.padEnd(2, '0'));
+  return Number.isSafeInteger(paise) && paise > 0 ? paise : null;
+}
+
+/**
  * Validate a draft that arrived from the browser.
  *
  * The review screen posts the draft back, and a draft is user input like any

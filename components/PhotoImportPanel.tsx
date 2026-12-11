@@ -7,7 +7,9 @@ import {
   type PhotoPreview,
 } from '@/app/(staff)/dashboard/menus/import-actions';
 import { uploadBrandAssetAction } from '@/app/(staff)/dashboard/menus/brand-actions';
-import { MAX_MENU_PHOTO_BYTES, type VisionCategory } from '@/lib/ai/menu-vision';
+import type { VisionCategory } from '@/lib/ai/menu-vision';
+import { MAX_SERVER_ACTION_UPLOAD_BYTES as MAX_MENU_PHOTO_BYTES } from '@/lib/server-action-upload-limits';
+import { parseRupeePriceInput } from '@/lib/menu-import';
 import { Card, btn, inputClass } from '@/components/owner/chrome';
 
 /**
@@ -58,8 +60,6 @@ export type MenuDraftPayload = {
  */
 export type PhotoDraft = {
   payload: MenuDraftPayload;
-  /** A dish still has no price — the save must refuse and say so. */
-  missingPrice: boolean;
   /** Printed dish photos, positioned in the draft's own category/item grid. */
   crops: { categoryIndex: number; itemIndex: number; box: { page: number; x: number; y: number; w: number; h: number } }[];
   file: File | null;
@@ -69,15 +69,25 @@ const FLAG_TEXT: Record<string, string> = {
   'price-unclear': 'Price unclear — check the photo',
   'no-price-printed': 'No price in the photo',
   'name-unclear': 'Name unclear',
-  'veg-unclear': 'No veg mark',
+  'veg-unclear': 'Check the veg mark',
 };
+
+function rupeesText(pricePaise: number | null): string {
+  if (pricePaise === null) return '';
+  const rupees = pricePaise / 100;
+  return Number.isInteger(rupees)
+    ? String(rupees)
+    : rupees.toFixed(2).replace(/0+$/, '').replace(/\.$/, '');
+}
 
 export function PhotoImportPanel({
   canWrite,
+  readOnlyMessage = 'Only an owner or manager can read a photo menu.',
   onFileChange,
   onDraftChange,
 }: {
   canWrite: boolean;
+  readOnlyMessage?: string;
   /**
    * The chosen file, lifted to the parent so the Brand Review can read the
    * same menu photo for its own extraction ("the same menu image may be used
@@ -104,63 +114,86 @@ export function PhotoImportPanel({
 
   const [file, setFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
-  const [status, setStatus] = useState<'idle' | 'reading' | 'review' | 'saving'>('idle');
+  const [status, setStatus] = useState<'idle' | 'reading' | 'review'>('idle');
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [sourceUploadError, setSourceUploadError] = useState<string | null>(null);
   const [notes, setNotes] = useState<string[]>([]);
   const [model, setModel] = useState<string>('');
   const [categories, setCategories] = useState<EditableCategory[]>([]);
   const [dropped, setDropped] = useState<Set<string>>(new Set());
+  /** Invalidates an extraction as soon as its source file is replaced or cleared. */
+  const readSequenceRef = useRef(0);
+  /** Keeps a late private-source backup response from describing a newer file. */
+  const sourceUploadSequenceRef = useRef(0);
   /** The drop zone says "let go here" while a file is dragged over it. */
   const [dragOver, setDragOver] = useState(false);
 
   const [working, startWork] = useTransition();
 
+  useEffect(() => {
+    if (!previewUrl) return;
+    return () => URL.revokeObjectURL(previewUrl);
+  }, [previewUrl]);
+
   function reset() {
+    readSequenceRef.current += 1;
+    sourceUploadSequenceRef.current += 1;
+    emitRef.current?.(null);
     setFile(null);
     onFileChange?.(null);
-    if (previewUrl) URL.revokeObjectURL(previewUrl);
     setPreviewUrl(null);
     setStatus('idle');
     setCategories([]);
     setNotes([]);
     setError(null);
-    setNotice(null);
+    setSourceUploadError(null);
     setDropped(new Set());
     if (inputRef.current) inputRef.current.value = '';
   }
 
   function pick(picked: File | null) {
     setError(null);
-    setNotice(null);
+    setSourceUploadError(null);
     if (!picked) return;
 
     if (picked.size > MAX_MENU_PHOTO_BYTES) {
-      setError(`That file is ${(picked.size / (1024 * 1024)).toFixed(1)} MB. The limit is 8 MB.`);
+      setError(`That file is ${(picked.size / (1024 * 1024)).toFixed(1)} MB. The limit is ${MAX_MENU_PHOTO_BYTES / (1024 * 1024)} MB.`);
       return;
     }
 
+    // Invalidate any in-flight read before swapping the file. A late response
+    // from the old file must never become the draft (or crop from this file).
+    readSequenceRef.current += 1;
+    const sourceUploadSequence = ++sourceUploadSequenceRef.current;
+    emitRef.current?.(null);
     setFile(picked);
     onFileChange?.(picked);
-    if (previewUrl) URL.revokeObjectURL(previewUrl);
     // A PDF has no thumbnail; the <img> would show a broken icon, so only an
     // image gets a preview.
     setPreviewUrl(picked.type === 'application/pdf' ? null : URL.createObjectURL(picked));
     setStatus('idle');
     setCategories([]);
+    setNotes([]);
+    // Drop keys are positional, so a replacement file starts with no rows
+    // removed. Otherwise an old `0:0` could hide the first dish in the new read.
+    setDropped(new Set());
 
-    // Keep the original from the moment it is chosen: later corrections read
-    // from this file, and a read that fails must not lose the owner's only
-    // copy. The backup never blocks the import -- it is stored in the private
-    // source bucket, and a failure is announced rather than silent.
+    // Preserve the private original for later owner review. This is best
+    // effort: the menu read still works if storage is unavailable, and a
+    // rejected Server Action must be surfaced rather than becoming an
+    // unhandled promise rejection.
     const source = new FormData();
     source.set('kind', 'menu-photo');
     source.set('file', picked);
-    void uploadBrandAssetAction(source).then((result) => {
-      if (!result.ok) {
-        setNotice('The original photo could not be saved for later review. The import still works.');
-      }
-    });
+    void uploadBrandAssetAction(source)
+      .then((result) => {
+        if (sourceUploadSequence !== sourceUploadSequenceRef.current || result.ok) return;
+        setSourceUploadError('The original photo could not be saved for later review. The import still works.');
+      })
+      .catch(() => {
+        if (sourceUploadSequence !== sourceUploadSequenceRef.current) return;
+        setSourceUploadError('The original photo could not be saved for later review. The import still works.');
+      });
   }
 
   function read() {
@@ -168,16 +201,18 @@ export function PhotoImportPanel({
       setError('Choose a photo of your menu first.');
       return;
     }
+    const chosenFile = file;
+    const sequence = ++readSequenceRef.current;
     setError(null);
-    setNotice(null);
     setStatus('reading');
 
     startWork(async () => {
       try {
         const data = new FormData();
-        data.set('photo', file);
+        data.set('photo', chosenFile);
         const result: PhotoPreview = await extractMenuFromPhotoAction(data);
 
+        if (sequence !== readSequenceRef.current) return;
         if (!result.ok) {
           setError(result.error);
           setStatus('idle');
@@ -191,23 +226,38 @@ export function PhotoImportPanel({
             name: category.name,
             items: category.items.map((item) => ({
               name: item.name,
-              // Empty, not zero: a zero would be saved as ₹0 and the dish would
-              // appear free on the menu.
-              price: item.pricePaise === null ? '' : String(Math.round(item.pricePaise / 100)),
+              // Keep the reader's exact paise value. Rounding here changed a
+              // printed ₹120.50 into ₹121 before the owner could check it.
+              price: rupeesText(item.pricePaise),
               isVeg: item.isVeg,
               flags: item.flags,
               photo: item.photo,
             })),
           }))
         );
+        setDropped(new Set());
         setStatus('review');
       } catch {
         // A rejected server action must not leave the panel stuck in
         // 'reading' — the Read button has to come back so the owner can retry.
+        if (sequence !== readSequenceRef.current) return;
         setError('Something went wrong reading that photo. Try again.');
         setStatus('idle');
       }
     });
+  }
+
+  function editName(ci: number, ii: number, value: string) {
+    setCategories((current) =>
+      current.map((category, c) =>
+        c !== ci
+          ? category
+          : {
+              ...category,
+              items: category.items.map((item, i) => (i !== ii ? item : { ...item, name: value })),
+            }
+      )
+    );
   }
 
   function editPrice(ci: number, ii: number, value: string) {
@@ -293,10 +343,10 @@ export function PhotoImportPanel({
         name: category.name,
         items: category.items.map((item) => ({
           name: item.name,
-          // Rupees -> paise at the boundary, rounded the same way the rest
-          // of the product does it.
-          pricePaise: Math.round(Number(item.price.replace(/[^\d.]/g, '')) * 100),
-          description: null as string | null,
+          // Strictly parse rupees at the boundary. Unreadable input becomes 0
+          // in the preview payload and is blocked by the parent before saving.
+          pricePaise: parseRupeePriceInput(item.price) ?? 0,
+          description: null,
           isVeg: item.isVeg,
         })),
       })),
@@ -309,21 +359,13 @@ export function PhotoImportPanel({
       });
     });
 
-    emit({
-      payload,
-      missingPrice: keptNonEmpty.some((category) =>
-        category.items.some((item) => item.price.trim() === ''),
-      ),
-      crops,
-      file,
-    });
+    emit({ payload, crops, file });
   }, [status, categories, dropped, file]);
 
   if (!canWrite) {
     return (
       <div className="rounded-[12px] border border-hair bg-paper-deep px-4 py-3 text-[11.5px] leading-[1.55] text-gink-64">
-        <strong className="font-semibold text-gink">Read-only for your role.</strong> An owner or
-        manager can import a menu.
+        <strong className="font-semibold text-gink">Photo reading unavailable.</strong> {readOnlyMessage}
       </div>
     );
   }
@@ -453,7 +495,7 @@ export function PhotoImportPanel({
           )}
 
           <p className="mt-3 mb-0 text-center text-[10.5px] text-gink-46">
-            JPG, PNG, WebP or PDF · Up to 8 MB · PDF max 3 pages
+            JPG, PNG, WebP or PDF · Up to 4 MB · PDF max 3 pages
           </p>
         </div>
       </Card>
@@ -465,7 +507,7 @@ export function PhotoImportPanel({
             <h2 className="text-[13px] font-semibold text-gink">Read it</h2>
             <p className="mt-1.5 text-[12.5px] leading-[1.5] text-gink-46">
               We read the dishes, prices and photos, and mark anything we are not sure about. Nothing
-              is saved until you check it.
+              is added to your menu until you save a draft.
             </p>
           </div>
           <div className="px-4 py-4 sm:px-5">
@@ -497,15 +539,10 @@ export function PhotoImportPanel({
           <p className="mt-1 text-[12.5px] leading-[1.5] text-gink-64">{error}</p>
         </div>
       )}
-
-      {notice && (
-        <div
-          role="status"
-          className="rounded-[12px] border border-[var(--p-accent)]/25 bg-accent-soft px-4 py-2.5"
-        >
-          <strong className="text-[12.5px] text-gink">Saved.</strong>{' '}
-          <span className="text-[12.5px] text-gink-64">{notice}</span>
-        </div>
+      {sourceUploadError && (
+        <p role="status" className="m-0 text-[11.5px] leading-[1.5] text-gink-46">
+          {sourceUploadError}
+        </p>
       )}
 
       {/* ------------------------------------------------------------- review */}
@@ -551,12 +588,18 @@ export function PhotoImportPanel({
                 <ul className="m-0 flex list-none flex-col p-0">
                   {category.items.map((item, ii) => {
                     const isDropped = dropped.has(`${ci}:${ii}`);
-                    const needsPrice = item.price.trim() === '';
-                    const flagged = needsPrice || item.flags.length > 0;
+                    const needsPrice = parseRupeePriceInput(item.price) === null;
+                    const needsName = item.name.trim() === '';
+                    const hasPriceFlag = item.flags.some(
+                      (flag) => flag === 'price-unclear' || flag === 'no-price-printed',
+                    );
+                    const showPriceWarning =
+                      needsPrice && (item.price.trim() !== '' || !hasPriceFlag);
+                    const flagged = needsPrice || needsName || item.flags.length > 0;
 
                     return (
                       <li
-                        key={`${item.name}-${ii}`}
+                        key={`${ci}:${ii}`}
                         data-dropped={isDropped ? 'true' : undefined}
                         data-flagged={flagged && !isDropped ? 'true' : undefined}
                         className={[
@@ -565,7 +608,7 @@ export function PhotoImportPanel({
                         ].join(' ')}
                       >
                         <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-1.5 text-[12.5px] font-medium text-gink">
+                          <div className="flex min-w-0 items-center gap-1.5 text-[12.5px] font-medium text-gink">
                             <span
                               data-veg={
                                 item.isVeg === false ? 'non' : item.isVeg === true ? 'veg' : 'unknown'
@@ -574,10 +617,21 @@ export function PhotoImportPanel({
                             >
                               <VegMark veg={item.isVeg} />
                             </span>
-                            <span className="truncate">{item.name}</span>
+                            <label className="min-w-0 flex-1">
+                              <span className="sr-only">{`Dish name for ${item.name || `item ${ii + 1}`}`}</span>
+                              <input
+                                className="w-full min-w-0 border-0 bg-transparent p-0 text-[12.5px] font-medium text-gink outline-none focus-visible:rounded-sm focus-visible:ring-2 focus-visible:ring-accent"
+                                value={item.name}
+                                maxLength={120}
+                                onChange={(event) => editName(ci, ii, event.target.value)}
+                                disabled={isDropped || working}
+                                aria-label={`Dish name for ${item.name || `item ${ii + 1}`}`}
+                                aria-invalid={needsName || undefined}
+                              />
+                            </label>
                           </div>
 
-                          {(item.flags.length > 0 || item.photo) && (
+                          {(item.flags.length > 0 || needsPrice || needsName || item.photo) && (
                             <div className="mt-1 flex flex-wrap items-center gap-1.5">
                               {item.flags.map((flag) => (
                                 <span
@@ -587,6 +641,16 @@ export function PhotoImportPanel({
                                   {FLAG_TEXT[flag] ?? flag}
                                 </span>
                               ))}
+                              {needsName && (
+                                <span className="inline-flex items-center rounded-full bg-[var(--p-due)]/8 px-2 py-0.5 text-[10.5px] font-medium text-[var(--p-due)]">
+                                  Add a dish name
+                                </span>
+                              )}
+                              {showPriceWarning && (
+                                <span className="inline-flex items-center rounded-full bg-[var(--p-due)]/8 px-2 py-0.5 text-[10.5px] font-medium text-[var(--p-due)]">
+                                  {item.price.trim() === '' ? 'Enter a price' : 'Enter a valid price'}
+                                </span>
+                              )}
                               {item.photo && (
                                 <span className="inline-flex items-center rounded-full bg-accent-soft px-2 py-0.5 text-[10.5px] font-medium text-[var(--p-accent)]">
                                   Photo found
@@ -600,7 +664,7 @@ export function PhotoImportPanel({
                           {/* An empty price is a question, not a zero: it stays
                               empty and blocks the save until it is answered. */}
                           <label className="relative">
-                            <span className="sr-only">{`Price for ${item.name}`}</span>
+                            <span className="sr-only">{`Price for ${item.name || `item ${ii + 1}`}`}</span>
                             <span
                               aria-hidden="true"
                               className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-[12.5px] text-gink-46"
@@ -614,7 +678,8 @@ export function PhotoImportPanel({
                               placeholder="—"
                               onChange={(event) => editPrice(ci, ii, event.target.value)}
                               disabled={isDropped || working}
-                              aria-label={`Price for ${item.name}`}
+                              aria-label={`Price for ${item.name || `item ${ii + 1}`}`}
+                              aria-invalid={needsPrice || undefined}
                             />
                           </label>
 

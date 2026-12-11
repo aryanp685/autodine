@@ -25,6 +25,7 @@
  */
 
 import { MAX_IMPORT_CATEGORIES, MAX_IMPORT_ITEMS } from '../menu-import';
+import { MAX_SERVER_ACTION_UPLOAD_BYTES } from '../server-action-upload-limits';
 import { callVisionJson, geminiConfigured } from './gemini';
 import { groqConfigured } from './groq';
 
@@ -74,14 +75,14 @@ export type VisionErrorCode =
   | 'not-configured'
   | 'bad-file'
   | 'too-large'
+  | 'too-many-pages'
   | 'timeout'
   | 'rate-limited'
   | 'upstream'
   | 'unreadable';
 
 /** Max bytes accepted from the browser, before we even look at the type. */
-export const MAX_MENU_PHOTO_BYTES = 8 * 1024 * 1024;
-export const MAX_MENU_PAGES = 3;
+export const MAX_MENU_PHOTO_BYTES = MAX_SERVER_ACTION_UPLOAD_BYTES;
 
 const ACCEPTED: Record<string, string> = {
   'image/jpeg': 'image/jpeg',
@@ -123,7 +124,7 @@ export function validateMenuCapture(file: { size: number; type: string; name?: s
   if (file.size > MAX_MENU_PHOTO_BYTES) {
     return {
       ok: false,
-      reason: `That file is ${(file.size / (1024 * 1024)).toFixed(1)} MB. The limit is 8 MB.`,
+      reason: `That file is ${(file.size / (1024 * 1024)).toFixed(1)} MB. The limit is ${MAX_MENU_PHOTO_BYTES / (1024 * 1024)} MB.`,
       code: 'too-large',
     };
   }
@@ -271,9 +272,9 @@ export function buildVisionDraft(answer: unknown, modelName: string): VisionDraf
 /**
  * Read a photo or a PDF.
  *
- * Sends the bytes as inline data (base64). Files are capped at 8 MB by
- * validateMenuCapture and 3 pages by the prompt; PDFs beyond that are the
- * caller's job to refuse before this is reached.
+ * Sends the bytes as inline data (base64). Files are capped at 4 MB by
+ * validateMenuCapture. The server counts and caps PDF pages before calling
+ * this function; the prompt reinforces the same three-page product limit.
  */
 export async function extractMenuFromImage(
   bytes: ArrayBuffer,
