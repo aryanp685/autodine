@@ -3,18 +3,21 @@
  *
  * Intentionally carries ZERO price, tax, or payment columns.
  * Excludes the `kitchen` role so `/kitchen` stays strictly screen-first.
- * Gracefully degrades to empty results if migration 20261208000100 has not yet
- * been applied against an older database.
+ * A live database missing the KOT migration is reported as unavailable; it is
+ * never represented as a healthy empty queue or printable ticket.
  */
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database, MemberRole } from '@/lib/db/database';
 import type { KitchenTicketItemRow, KitchenTicketRow } from '@/lib/db/types';
+import { readAllRows, readRowsForIds } from '@/lib/db/paged-read';
 import { getStaffContextDetailed } from '@/lib/db/staff';
-import { loadRestaurantPrinters, type PrinterSummary } from '@/lib/db/printers';
+import { loadRestaurantPrinterState, type PrinterSummary } from '@/lib/db/printers';
 import { clockTimeInZone, localDateKey, RESTAURANT_TIME_ZONE } from '@/lib/db/time';
 import {
   demoKotTickets,
+  KOT_PENDING_AUTO_PRINT_BATCH_LIMIT,
+  KOT_RECENT_TICKET_LIMIT,
   normalizeKotStation,
   type KotCompactRef,
   type KotItemLine,
@@ -82,22 +85,30 @@ async function hydrateTicketItems(
   if (rows.length === 0) return [];
   const ids = rows.map((r) => r.id);
   const byTicket = new Map<string, KitchenTicketItemRow[]>();
-
-  for (let offset = 0; offset < ids.length; offset += 100) {
-    const chunk = ids.slice(offset, offset + 100);
-    const { data, error } = await supabase
+  const itemsResult = await readRowsForIds(ids, (ticketIds, from, to) =>
+    supabase
       .from('kitchen_ticket_items')
       .select(ITEM_COLUMNS)
       .eq('restaurant_id', restaurantId)
-      .in('ticket_id', chunk)
+      .in('ticket_id', ticketIds)
       .order('sort_order', { ascending: true })
-      .order('created_at', { ascending: true });
-    if (error || !data) continue;
-    for (const item of data as KitchenTicketItemRow[]) {
-      const list = byTicket.get(item.ticket_id) ?? [];
-      list.push(item);
-      byTicket.set(item.ticket_id, list);
-    }
+      .order('created_at', { ascending: true })
+      .order('id', { ascending: true })
+      .range(from, to),
+  );
+  if (itemsResult.error || !itemsResult.data) {
+    throw new Error(`Could not load KOT items: ${itemsResult.error?.message ?? 'no row set returned'}`);
+  }
+
+  for (const item of itemsResult.data as KitchenTicketItemRow[]) {
+    const list = byTicket.get(item.ticket_id) ?? [];
+    list.push(item);
+    byTicket.set(item.ticket_id, list);
+  }
+
+  const ticketWithoutItems = rows.find((row) => !byTicket.has(row.id));
+  if (ticketWithoutItems) {
+    throw new Error(`KOT ${ticketWithoutItems.kot_code} has no item lines.`);
   }
 
   return rows.map((row) =>
@@ -114,35 +125,37 @@ export async function loadKotRefsForOrders(
   const out = new Map<string, KotCompactRef[]>();
   if (orderIds.length === 0) return out;
   try {
-    for (let offset = 0; offset < orderIds.length; offset += 100) {
-      const chunk = orderIds.slice(offset, offset + 100);
-      const { data, error } = await supabase
+    const { data, error } = await readRowsForIds([...orderIds], (ids, from, to) =>
+      supabase
         .from('kitchen_tickets')
         .select('id, order_id, kot_code, station_key, ticket_type, print_count, auto_print_status, created_at')
         .eq('restaurant_id', restaurantId)
-        .in('order_id', chunk)
-        .order('created_at', { ascending: true });
-      if (error || !data) return out;
-      for (const row of data as Array<
-        Pick<
-          KitchenTicketRow,
-          'id' | 'order_id' | 'kot_code' | 'station_key' | 'ticket_type' | 'print_count' | 'auto_print_status'
-        >
-      >) {
-        const list = out.get(row.order_id) ?? [];
-        list.push({
-          id: row.id,
-          kotCode: row.kot_code,
-          stationKey: normalizeKotStation(row.station_key),
-          ticketType: row.ticket_type,
-          printCount: row.print_count ?? 0,
-          autoPrintStatus: row.auto_print_status ?? 'pending',
-        });
-        out.set(row.order_id, list);
-      }
+        .in('order_id', ids)
+        .order('created_at', { ascending: true })
+        .order('id', { ascending: true })
+        .range(from, to),
+    );
+    if (error || !data) return out;
+
+    for (const row of data as Array<
+      Pick<
+        KitchenTicketRow,
+        'id' | 'order_id' | 'kot_code' | 'station_key' | 'ticket_type' | 'print_count' | 'auto_print_status'
+      >
+    >) {
+      const list = out.get(row.order_id) ?? [];
+      list.push({
+        id: row.id,
+        kotCode: row.kot_code,
+        stationKey: normalizeKotStation(row.station_key),
+        ticketType: row.ticket_type,
+        printCount: row.print_count ?? 0,
+        autoPrintStatus: row.auto_print_status ?? 'pending',
+      });
+      out.set(row.order_id, list);
     }
   } catch {
-    return out;
+    return new Map();
   }
   return out;
 }
@@ -156,28 +169,32 @@ export async function loadOrderKots(
   restaurantName: string,
   opts?: { ensure?: boolean },
 ): Promise<KotTicketSummary[]> {
-  try {
-    if (opts?.ensure) {
-      await supabase.rpc('ensure_order_kots', { p_order_id: orderId });
-    }
-    const { data, error } = await supabase
+  if (opts?.ensure) {
+    const { error } = await supabase.rpc('ensure_order_kots', { p_order_id: orderId });
+    if (error) throw new Error(`Could not prepare KOT tickets: ${error.message}`);
+  }
+  const result = await readAllRows((from, to) =>
+    supabase
       .from('kitchen_tickets')
       .select(TICKET_COLUMNS)
       .eq('restaurant_id', restaurantId)
       .eq('order_id', orderId)
       .order('created_at', { ascending: true })
-      .order('split_suffix', { ascending: true });
-    if (error || !data) return [];
-    return hydrateTicketItems(
-      supabase,
-      restaurantId,
-      data as KitchenTicketRow[],
-      timezone,
-      restaurantName,
-    );
-  } catch {
-    return [];
+      .order('kot_number', { ascending: true })
+      .order('split_suffix', { ascending: true })
+      .order('id', { ascending: true })
+      .range(from, to),
+  );
+  if (result.error || !result.data) {
+    throw new Error(`Could not load KOT tickets: ${result.error?.message ?? 'no row set returned'}`);
   }
+  return hydrateTicketItems(
+    supabase,
+    restaurantId,
+    result.data as KitchenTicketRow[],
+    timezone,
+    restaurantName,
+  );
 }
 
 /** Load recent pending auto-print KOTs (created in the last 15 minutes). */
@@ -187,29 +204,26 @@ export async function loadPendingAutoPrintKots(
   timezone: string,
   restaurantName: string,
 ): Promise<KotTicketSummary[]> {
-  try {
-    const cutoffIso = new Date(Date.now() - 15 * 60 * 1000).toISOString();
-    const staleClaimIso = new Date(Date.now() - 2 * 60 * 1000).toISOString();
-    const { data, error } = await supabase
-      .from('kitchen_tickets')
-      .select(TICKET_COLUMNS)
-      .eq('restaurant_id', restaurantId)
-      .eq('print_count', 0)
-      .in('auto_print_status', ['pending', 'claimed'])
-      .gte('created_at', cutoffIso)
-      .order('created_at', { ascending: true })
-      .limit(25);
-    if (error || !data) return [];
-    const eligible = (data as KitchenTicketRow[]).filter(
-      (row) =>
-        row.auto_print_status === 'pending' ||
-        !row.auto_print_claimed_at ||
-        row.auto_print_claimed_at < staleClaimIso,
-    );
-    return hydrateTicketItems(supabase, restaurantId, eligible, timezone, restaurantName);
-  } catch {
-    return [];
+  const cutoffIso = new Date(Date.now() - 15 * 60 * 1000).toISOString();
+  const staleClaimIso = new Date(Date.now() - 2 * 60 * 1000).toISOString();
+  const { data, error } = await supabase
+    .from('kitchen_tickets')
+    .select(TICKET_COLUMNS)
+    .eq('restaurant_id', restaurantId)
+    .eq('print_count', 0)
+    .gte('created_at', cutoffIso)
+    .or(
+      `auto_print_status.eq.pending,and(auto_print_status.eq.claimed,auto_print_claimed_at.is.null),and(auto_print_status.eq.claimed,auto_print_claimed_at.lt.${staleClaimIso})`,
+    )
+    .order('created_at', { ascending: true })
+    .order('id', { ascending: true })
+    // This is a per-poll batch limit, not a queue cap. Filter live claims before
+    // limiting so later polls can drain the rest without live jobs starving them.
+    .limit(KOT_PENDING_AUTO_PRINT_BATCH_LIMIT);
+  if (error || !data) {
+    throw new Error(`Could not load pending KOTs: ${error?.message ?? 'no row set returned'}`);
   }
+  return hydrateTicketItems(supabase, restaurantId, data as KitchenTicketRow[], timezone, restaurantName);
 }
 
 export type KotScreenData = {
@@ -219,7 +233,9 @@ export type KotScreenData = {
   serviceDate: string;
   tickets: KotTicketSummary[];
   printers: PrinterSummary[];
-  /** The ticket query failed: the board is incomplete, not empty. */
+  /** Printer rows could not be read, so an empty list is not evidence of no setup. */
+  printerUnavailable?: boolean;
+  /** A ticket or item query failed: the board is unavailable, not empty. */
   failed?: boolean;
   blocked?: 'signed-out' | 'no-membership' | 'forbidden';
 };
@@ -265,23 +281,52 @@ export async function getKotScreenData(
   }
 
   const today = localDateKey(context.timezone, new Date());
-  const printers = await loadRestaurantPrinters(context.supabase, context.restaurantId);
+  const printerState = await loadRestaurantPrinterState(context.supabase, context.restaurantId);
+  const printers = printerState.printers;
+  const printerUnavailable = Boolean(printerState.unavailable);
 
   try {
-    let query = context.supabase
-      .from('kitchen_tickets')
-      .select(TICKET_COLUMNS)
-      .eq('restaurant_id', context.restaurantId)
-      .order('created_at', { ascending: false })
-      .order('split_suffix', { ascending: true })
-      .limit(120);
-
-    if (params?.day !== 'all') {
-      query = query.eq('service_date', today);
+    let rows: KitchenTicketRow[];
+    if (params?.day === 'all') {
+      const { data, error } = await context.supabase
+        .from('kitchen_tickets')
+        .select(TICKET_COLUMNS)
+        .eq('restaurant_id', context.restaurantId)
+        .order('created_at', { ascending: false })
+        .order('kot_number', { ascending: false })
+        .order('split_suffix', { ascending: true })
+        .order('id', { ascending: true })
+        // "Recent" is intentionally the latest bounded window; Today below is complete.
+        .limit(KOT_RECENT_TICKET_LIMIT);
+      if (error || !data) {
+        throw new Error(`Could not load recent KOTs: ${error?.message ?? 'no row set returned'}`);
+      }
+      rows = data as KitchenTicketRow[];
+    } else {
+      // Today must include every ticket, not silently stop at 120. Daily KOT
+      // numbers are immutable and monotonically assigned, so paging oldest-first
+      // is stable while new tickets append; sort the complete result for display.
+      const result = await readAllRows((from, to) =>
+        context.supabase
+          .from('kitchen_tickets')
+          .select(TICKET_COLUMNS)
+          .eq('restaurant_id', context.restaurantId)
+          .eq('service_date', today)
+          .order('kot_number', { ascending: true })
+          .order('split_suffix', { ascending: true })
+          .order('id', { ascending: true })
+          .range(from, to),
+      );
+      if (result.error || !result.data) {
+        throw new Error(`Could not load today's KOTs: ${result.error?.message ?? 'no row set returned'}`);
+      }
+      rows = [...result.data].sort((a, b) => {
+        const byNumber = b.kot_number - a.kot_number;
+        if (byNumber !== 0) return byNumber;
+        return (a.split_suffix ?? '').localeCompare(b.split_suffix ?? '');
+      }) as KitchenTicketRow[];
     }
 
-    const { data, error } = await query;
-    const rows = error || !data ? [] : (data as KitchenTicketRow[]);
     const tickets = await hydrateTicketItems(
       context.supabase,
       context.restaurantId,
@@ -297,7 +342,7 @@ export async function getKotScreenData(
       serviceDate: today,
       tickets,
       printers,
-      ...(error || !data ? { failed: true } : {}),
+      ...(printerUnavailable ? { printerUnavailable: true } : {}),
     };
   } catch {
     return {
@@ -307,6 +352,7 @@ export async function getKotScreenData(
       serviceDate: today,
       tickets: [],
       printers,
+      ...(printerUnavailable ? { printerUnavailable: true } : {}),
       failed: true,
     };
   }
@@ -316,13 +362,20 @@ export type KotPrintPageData = {
   live: boolean;
   tickets: KotTicketSummary[];
   printers: PrinterSummary[];
+  /** Saved printer settings could not be read; do not infer an empty setup. */
+  printerUnavailable?: string;
+  /** A database or hydration read failed; do not present it as a missing ticket. */
+  failed?: boolean;
   blocked?: 'signed-out' | 'no-membership' | 'forbidden';
 };
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Data loader for `/kot/[id]` (either a single ticket UUID or `?scope=order` for an order UUID). */
 export async function getKotPrintPageData(
   id: string,
   scope: 'ticket' | 'order',
+  opts?: { ticketIds?: readonly string[] },
 ): Promise<KotPrintPageData> {
   const staff = await getStaffContextDetailed();
   if (!staff.ok) {
@@ -346,18 +399,38 @@ export async function getKotPrintPageData(
     return { live: true, tickets: [], printers: [], blocked: 'forbidden' };
   }
 
-  const printers = await loadRestaurantPrinters(context.supabase, context.restaurantId);
+  const printerState = await loadRestaurantPrinterState(context.supabase, context.restaurantId);
+  const printers = printerState.printers;
+  const printerUnavailable = printerState.unavailable;
+  const printerStateProps = printerUnavailable ? { printerUnavailable } : {};
 
   if (scope === 'order') {
-    const tickets = await loadOrderKots(
-      context.supabase,
-      context.restaurantId,
-      id,
-      context.timezone,
-      context.restaurantName,
-      { ensure: true },
-    );
-    return { live: true, tickets, printers };
+    if (
+      opts?.ticketIds &&
+      (opts.ticketIds.length === 0 || opts.ticketIds.some((ticketId) => !UUID_RE.test(ticketId)))
+    ) {
+      return { live: true, tickets: [], printers, ...printerStateProps, failed: true };
+    }
+    try {
+      const tickets = await loadOrderKots(
+        context.supabase,
+        context.restaurantId,
+        id,
+        context.timezone,
+        context.restaurantName,
+        { ensure: true },
+      );
+      if (!opts?.ticketIds) return { live: true, tickets, printers, ...printerStateProps };
+
+      const requestedIds = new Set(opts.ticketIds);
+      const selected = tickets.filter((ticket) => requestedIds.has(ticket.id));
+      if (selected.length !== requestedIds.size) {
+        return { live: true, tickets: [], printers, ...printerStateProps, failed: true };
+      }
+      return { live: true, tickets: selected, printers, ...printerStateProps };
+    } catch {
+      return { live: true, tickets: [], printers, ...printerStateProps, failed: true };
+    }
   }
 
   try {
@@ -367,9 +440,9 @@ export async function getKotPrintPageData(
       .eq('restaurant_id', context.restaurantId)
       .eq('id', id)
       .maybeSingle();
-    if (error || !data) {
-      return { live: true, tickets: [], printers };
-    }
+    if (error) return { live: true, tickets: [], printers, ...printerStateProps, failed: true };
+    if (!data) return { live: true, tickets: [], printers, ...printerStateProps };
+
     const tickets = await hydrateTicketItems(
       context.supabase,
       context.restaurantId,
@@ -377,8 +450,8 @@ export async function getKotPrintPageData(
       context.timezone,
       context.restaurantName,
     );
-    return { live: true, tickets, printers };
+    return { live: true, tickets, printers, ...printerStateProps };
   } catch {
-    return { live: true, tickets: [], printers };
+    return { live: true, tickets: [], printers, ...printerStateProps, failed: true };
   }
 }

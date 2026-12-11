@@ -106,8 +106,8 @@ export type PrintBridgeStatusResult =
   | { ok: false; error: string };
 
 export type PrintBridgeResult =
-  | { ok: true; message: string; jobId?: string }
-  | { ok: false; error: string };
+  | { ok: true; message: string; jobId?: string; state?: 'completed' | 'queued' }
+  | { ok: false; error: string; state?: 'failed' | 'unconfirmed' };
 
 export type PrintBridgeCallOptions = {
   endpoint?: string | null;
@@ -612,18 +612,40 @@ export async function sendKotToLocalPrintBridge(
       signal: controller.signal,
     });
     if (res.status === 401) {
-      return { ok: false, error: 'Bridge pairing token rejected (401).' };
+      return { ok: false, state: 'failed', error: 'Bridge pairing token rejected (401).' };
     }
     if (res.status === 403) {
-      return { ok: false, error: 'Bridge origin rejected (403).' };
+      return { ok: false, state: 'failed', error: 'Bridge origin rejected (403).' };
     }
     if (!res.ok) {
       const body = (await res.json().catch(() => ({}))) as { error?: string };
-      return { ok: false, error: body.error || `Print bridge HTTP ${res.status}.` };
+      return { ok: false, state: 'failed', error: body.error || `Print bridge HTTP ${res.status}.` };
     }
 
-    const body = (await res.json().catch(() => ({}))) as { jobId?: string };
-    if (res.status === 202 && body.jobId) {
+    const body = (await res.json().catch(() => ({}))) as {
+      ok?: boolean;
+      jobId?: string;
+      status?: string;
+      error?: string;
+    };
+    if (body.ok === false || body.status === 'failed') {
+      return {
+        ok: false,
+        state: 'failed',
+        error: body.error || `Print Bridge reported a failed job for ${job.kotCode}.`,
+      };
+    }
+    const isQueued =
+      res.status === 202 ||
+      ['queued', 'pending', 'processing', 'running'].includes(body.status ?? '');
+    if (isQueued && !body.jobId) {
+      return {
+        ok: true,
+        state: 'queued',
+        message: `Print Bridge accepted ${job.kotCode}, but returned no job ID to verify completion.`,
+      };
+    }
+    if (isQueued && body.jobId) {
       const deadline = Date.now() + pollTimeoutMs;
       while (Date.now() < deadline) {
         await new Promise((resolve) => setTimeout(resolve, 400));
@@ -637,21 +659,26 @@ export async function sendKotToLocalPrintBridge(
           error?: string | null;
         };
         if (jobState.status === 'completed') {
-          return { ok: true, jobId: body.jobId, message: `Printed ${job.kotCode}` };
+          return { ok: true, state: 'completed', jobId: body.jobId, message: `Printed ${job.kotCode}` };
         }
         if (jobState.status === 'failed') {
-          return { ok: false, error: jobState.error || `Printer failed for ${job.kotCode}.` };
+          return { ok: false, state: 'failed', error: jobState.error || `Printer failed for ${job.kotCode}.` };
         }
       }
-      return { ok: true, jobId: body.jobId, message: `Queued ${job.kotCode}` };
+      return {
+        ok: true,
+        state: 'queued',
+        jobId: body.jobId,
+        message: `Queued ${job.kotCode}; printer completion has not been confirmed.`,
+      };
     }
 
-    return { ok: true, jobId: body.jobId, message: `Sent ${job.kotCode}` };
+    return { ok: true, state: 'completed', jobId: body.jobId, message: `Printed ${job.kotCode}` };
   } catch (err) {
     if (err instanceof Error && err.name === 'AbortError') {
-      return { ok: false, error: 'Print Bridge timed out.' };
+      return { ok: false, state: 'unconfirmed', error: 'Print Bridge timed out before confirming completion.' };
     }
-    return { ok: false, error: 'Print Bridge unreachable.' };
+    return { ok: false, state: 'unconfirmed', error: 'Print Bridge could not be reached to confirm completion.' };
   } finally {
     clearTimeout(timer);
   }

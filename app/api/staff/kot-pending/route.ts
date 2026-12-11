@@ -12,7 +12,7 @@
 import { NextResponse } from 'next/server';
 import { getStaffContextDetailed } from '@/lib/db/staff';
 import { canUseKot, loadPendingAutoPrintKots } from '@/lib/db/kot';
-import { loadRestaurantPrinters } from '@/lib/db/printers';
+import { loadRestaurantPrinterState } from '@/lib/db/printers';
 
 export const dynamic = 'force-dynamic';
 
@@ -30,8 +30,14 @@ export async function GET() {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
   }
 
-  const printers = await loadRestaurantPrinters(context.supabase, context.restaurantId);
-  const autoPrinters = printers.filter(
+  const printerState = await loadRestaurantPrinterState(context.supabase, context.restaurantId);
+  if (printerState.unavailable) {
+    return NextResponse.json(
+      { error: 'Saved printer settings could not be read. KOT auto-print is paused; use the board to print manually.' },
+      { status: 503, headers: { 'Cache-Control': 'no-store' } },
+    );
+  }
+  const autoPrinters = printerState.printers.filter(
     (p) => p.printerType === 'thermal' && p.autoPrintKot && p.connectionType !== 'browser_os',
   );
   if (autoPrinters.length === 0) {
@@ -41,12 +47,20 @@ export async function GET() {
     );
   }
 
-  const tickets = await loadPendingAutoPrintKots(
-    context.supabase,
-    context.restaurantId,
-    context.timezone,
-    context.restaurantName,
-  );
+  let tickets: Awaited<ReturnType<typeof loadPendingAutoPrintKots>>;
+  try {
+    tickets = await loadPendingAutoPrintKots(
+      context.supabase,
+      context.restaurantId,
+      context.timezone,
+      context.restaurantName,
+    );
+  } catch {
+    return NextResponse.json(
+      { error: 'Pending KOTs could not be read. Auto-print is paused; use the board to print manually.' },
+      { status: 503, headers: { 'Cache-Control': 'no-store' } },
+    );
+  }
 
   return NextResponse.json(
     { hasAutoPrinters: true, tickets, printers: autoPrinters },

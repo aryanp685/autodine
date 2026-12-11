@@ -5728,6 +5728,8 @@ a.ledger-stat:focus-visible { outline: 2px solid var(--overview-color-38); outli
   /* A4 with a real margin. Without @page the browser adds its own header and
      footer — the URL and the date — across the top of the first card. */
   @page { size: A4; margin: 12mm; }
+  @page kot-slip { size: auto; margin: 0; }
+  [data-kot-slip] { page: kot-slip; }
   .print-sheet { background: var(--p-surface); }
   .print-page-head {
     border-bottom-width: 1px;

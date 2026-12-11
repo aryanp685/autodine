@@ -6,6 +6,7 @@ import type { OutletBar } from '@/lib/outlets';
 import type { KotScreenData } from '@/lib/db/kot';
 import {
   KOT_STATIONS,
+  KOT_RECENT_TICKET_LIMIT,
   formatKotItemQty,
   kotChannelLabel,
   kotStationLabel,
@@ -116,8 +117,9 @@ export function KotScreen({
   }
 
   const ticketCount = data.tickets.length;
-  const printerLine =
-    data.printers.length === 0
+  const printerLine = data.printerUnavailable
+    ? 'printer settings could not be read; use browser print until they are available'
+    : data.printers.length === 0
       ? 'no printer paired, so a slip opens the browser print sheet'
       : `${data.printers.length} printer${data.printers.length === 1 ? '' : 's'} paired`;
 
@@ -131,10 +133,14 @@ export function KotScreen({
         title="Kitchen tickets"
         meta={
           ticketCount === 0
-            ? `No tickets ${day === 'today' ? 'on today’s pass' : 'in the last 120 tickets'} · ${printerLine}.`
-            : `${ticketCount} ticket${ticketCount === 1 ? '' : 's'} · ${
-                dayUnprinted === 0 ? 'all printed' : `${dayUnprinted} unprinted`
-              } · ${printerLine}.`
+            ? `No tickets ${day === 'today' ? 'on today’s pass' : `in the last ${KOT_RECENT_TICKET_LIMIT}`} · ${printerLine}.`
+            : day === 'all' && ticketCount === KOT_RECENT_TICKET_LIMIT
+              ? `Showing the latest ${KOT_RECENT_TICKET_LIMIT} tickets · ${
+                  dayUnprinted === 0 ? 'all printed' : `${dayUnprinted} unprinted`
+                } · ${printerLine}. Older tickets stay with their order in Orders.`
+              : `${ticketCount} ticket${ticketCount === 1 ? '' : 's'} · ${
+                  dayUnprinted === 0 ? 'all printed' : `${dayUnprinted} unprinted`
+                } · ${printerLine}.`
         }
         actions={
           <div className="flex flex-wrap items-center gap-1.5">
@@ -262,7 +268,7 @@ export function KotScreen({
                 </>
               ) : (
                 <>
-                  No kitchen tickets in the last 120. Older ones stay with their order in Orders.
+                  No kitchen tickets in the last {KOT_RECENT_TICKET_LIMIT}. Older ones stay with their order in Orders.
                 </>
               )
             ) : (
@@ -423,6 +429,7 @@ export function KotScreen({
                       ticket={{ ...ticket, printCount: printed }}
                       printers={data.printers}
                       live={data.live}
+                      printerUnavailable={data.printerUnavailable}
                       onPrinted={(id, next) =>
                         setPrintCounts((prev) => ({ ...prev, [id]: next }))
                       }

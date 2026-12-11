@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import { btn } from '@/components/owner/chrome';
 import type { PrinterSummary } from '@/lib/db/printers';
 import { pickKotPrinter, type KotTicketSummary } from '@/lib/kot';
@@ -18,6 +19,7 @@ type FailedJob = {
   ticket: KotTicketSummary;
   printer: PrinterSummary;
   error: string;
+  status: 'failed' | 'pending';
 };
 
 const POLL_INTERVAL_MS = 10_000;
@@ -30,6 +32,7 @@ const POLL_INTERVAL_MS = 10_000;
  */
 export function KotAutoPrintWatcher({ enabled = true }: { enabled?: boolean }) {
   const [failed, setFailed] = useState<FailedJob[]>([]);
+  const [pollWarning, setPollWarning] = useState<string | null>(null);
   const runningRef = useRef(false);
   const attemptedRef = useRef<Set<string>>(new Set());
 
@@ -53,19 +56,61 @@ export function KotAutoPrintWatcher({ enabled = true }: { enabled?: boolean }) {
     });
 
     const res = await sendKotToLocalPrintBridge(job, bridgeUrl);
-    await recordKotPrintAction({
-      ticketId: ticket.id,
-      channel: 'bridge_auto',
-      ok: res.ok,
-      printerId: printer.id,
-      printerName: printer.name,
-      error: res.ok ? null : res.error,
-    });
-
-    if (!res.ok) {
+    if (!res.ok && res.state === 'unconfirmed') {
+      const error = `${res.error} The KOT remains claimed, not printed; check the bridge before retrying.`;
       setFailed((prev) => {
         const rest = prev.filter((f) => f.ticket.id !== ticket.id);
-        return [...rest.slice(-4), { ticket, printer, error: res.error }];
+        return [...rest.slice(-4), { ticket, printer, error, status: 'pending' }];
+      });
+      return false;
+    }
+
+    if (!res.ok) {
+      try {
+        await recordKotPrintAction({
+          ticketId: ticket.id,
+          channel: 'bridge_auto',
+          ok: false,
+          printerId: printer.id,
+          printerName: printer.name,
+          error: res.error,
+        });
+      } catch {
+        // Keep the local warning visible even if the audit RPC is unavailable.
+      }
+      setFailed((prev) => {
+        const rest = prev.filter((f) => f.ticket.id !== ticket.id);
+        return [...rest.slice(-4), { ticket, printer, error: res.error, status: 'failed' }];
+      });
+      return false;
+    }
+
+    if (res.state === 'queued') {
+      const error = 'The bridge accepted this KOT but has not confirmed printing yet. Check the printer before retrying.';
+      setFailed((prev) => {
+        const rest = prev.filter((f) => f.ticket.id !== ticket.id);
+        return [...rest.slice(-4), { ticket, printer, error, status: 'pending' }];
+      });
+      return false;
+    }
+
+    let recordResult: Awaited<ReturnType<typeof recordKotPrintAction>>;
+    try {
+      recordResult = await recordKotPrintAction({
+        ticketId: ticket.id,
+        channel: 'bridge_auto',
+        ok: true,
+        printerId: printer.id,
+        printerName: printer.name,
+      });
+    } catch {
+      recordResult = { ok: false, error: 'The print record could not be saved.' };
+    }
+    if (!recordResult.ok) {
+      const error = 'The bridge reported a completed KOT, but the print record could not be confirmed. Check the board before retrying.';
+      setFailed((prev) => {
+        const rest = prev.filter((f) => f.ticket.id !== ticket.id);
+        return [...rest.slice(-4), { ticket, printer, error, status: 'pending' }];
       });
       return false;
     }
@@ -90,13 +135,29 @@ export function KotAutoPrintWatcher({ enabled = true }: { enabled?: boolean }) {
           method: 'GET',
           cache: 'no-store',
         });
-        if (!res.ok) return;
         const body = (await res.json().catch(() => null)) as {
+          error?: string;
           hasAutoPrinters?: boolean;
           tickets?: KotTicketSummary[];
           printers?: PrinterSummary[];
         } | null;
-        if (!body?.hasAutoPrinters || !Array.isArray(body.tickets) || !Array.isArray(body.printers)) {
+        if (!res.ok) {
+          const detail = typeof body?.error === 'string' ? body.error : `Request failed (${res.status}).`;
+          setPollWarning(
+            detail.toLowerCase().includes('auto-print')
+              ? detail
+              : `Auto-print could not check pending KOTs: ${detail}`,
+          );
+          return;
+        }
+        setPollWarning(null);
+        if (!body) {
+          setPollWarning('Auto-print received an invalid pending-KOT response. Check the KOT board.');
+          return;
+        }
+        if (!body.hasAutoPrinters) return;
+        if (!Array.isArray(body.tickets) || !Array.isArray(body.printers)) {
+          setPollWarning('Auto-print received an incomplete pending-KOT response. Check the KOT board.');
           return;
         }
 
@@ -109,12 +170,17 @@ export function KotAutoPrintWatcher({ enabled = true }: { enabled?: boolean }) {
 
           attemptedRef.current.add(ticket.id);
           const claim = await claimKotAutoPrintAction(ticket.id);
-          if (!claim.ok || !claim.claimed) continue;
+          if (!claim.ok) {
+            attemptedRef.current.delete(ticket.id);
+            setPollWarning('A pending KOT could not be claimed for auto-print. It will be retried; check the KOT board.');
+            continue;
+          }
+          if (!claim.claimed) continue;
 
           await dispatchOne(ticket, printer, claim.copyNumber ?? 1);
         }
       } catch {
-        // Silent retry on next tick.
+        setPollWarning('Auto-print could not check or dispatch a pending KOT. It will retry; check the KOT board before printing again.');
       } finally {
         runningRef.current = false;
       }
@@ -128,40 +194,57 @@ export function KotAutoPrintWatcher({ enabled = true }: { enabled?: boolean }) {
     };
   }, [enabled]);
 
-  if (failed.length === 0) return null;
+  if (failed.length === 0 && !pollWarning) return null;
 
   const latest = failed[failed.length - 1];
   return (
-      <div
-        role="status"
-        className="fixed right-4 bottom-4 z-50 flex flex-wrap items-center gap-2 rounded-[var(--p-r-card)] border border-[var(--p-alert)]/40 bg-paper px-3.5 py-2.5 text-[12.5px] text-gink shadow-[var(--p-shadow-2)] print:hidden"
-      >
-      <span className="font-medium">
-        {latest.ticket.kotCode} failed ({latest.printer.name})
-      </span>
-      <button
-        type="button"
-        className={btn('primary', 'sm')}
-        onClick={() => void dispatchOne(latest.ticket, latest.printer, latest.ticket.printCount + 1)}
-      >
-        Retry
-      </button>
-      <a
-        href={`/kot/${encodeURIComponent(latest.ticket.id)}?auto=1`}
-        target="_blank"
-        rel="noopener noreferrer"
-        className={btn('ghost', 'sm')}
-      >
-        Browser print
-      </a>
-      <button
-        type="button"
-        aria-label="Dismiss"
-        className={btn('quiet', 'sm')}
-        onClick={() => setFailed((prev) => prev.filter((f) => f.ticket.id !== latest.ticket.id))}
-      >
-        ×
-      </button>
+    <div className="fixed right-4 bottom-4 z-50 flex max-w-[calc(100vw-2rem)] flex-col items-start gap-2 print:hidden">
+      {pollWarning ? (
+        <div
+          role="status"
+          className="flex flex-wrap items-center gap-2 rounded-[var(--p-r-card)] border border-[var(--p-alert)]/40 bg-paper px-3.5 py-2.5 text-[12.5px] text-gink shadow-[var(--p-shadow-2)]"
+        >
+          <span className="font-medium">Auto-print paused</span>
+          <span className="max-w-[320px] text-[11px] leading-[1.35]">{pollWarning}</span>
+          <Link href="/dashboard/kot" className={btn('quiet', 'sm')}>
+            Open KOT board
+          </Link>
+        </div>
+      ) : null}
+      {latest ? (
+        <div
+          role="status"
+          className="flex flex-wrap items-center gap-2 rounded-[var(--p-r-card)] border border-[var(--p-alert)]/40 bg-paper px-3.5 py-2.5 text-[12.5px] text-gink shadow-[var(--p-shadow-2)]"
+        >
+          <span className="font-medium">
+            {latest.status === 'pending' ? 'Print not confirmed' : 'Print failed'} · {latest.ticket.kotCode} ({latest.printer.name})
+          </span>
+          <span className="max-w-[280px] text-[11px] leading-[1.35]">{latest.error}</span>
+          <button
+            type="button"
+            className={btn('primary', 'sm')}
+            onClick={() => void dispatchOne(latest.ticket, latest.printer, latest.ticket.printCount + 1)}
+          >
+            Retry
+          </button>
+          <a
+            href={`/kot/${encodeURIComponent(latest.ticket.id)}?auto=1`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={btn('ghost', 'sm')}
+          >
+            Browser print
+          </a>
+          <button
+            type="button"
+            aria-label="Dismiss"
+            className={btn('quiet', 'sm')}
+            onClick={() => setFailed((prev) => prev.filter((f) => f.ticket.id !== latest.ticket.id))}
+          >
+            ×
+          </button>
+        </div>
+      ) : null}
     </div>
   );
 }

@@ -45,10 +45,53 @@ describe('KotSlipPrintView', () => {
     );
 
     expect(html).toContain('w-[58mm]');
+    expect(html).toContain('print:w-[58mm]');
+    expect(html).not.toContain('print:w-full');
     expect(html).toContain('MODIFIED KOT');
     expect(html).toContain('+2x');
     expect(html).toContain('-1x');
     expect(html).toContain('(REMOVE)');
     expect(html).not.toContain('REPRINT');
+  });
+
+  it('uses each paired printer width when a browser batch contains mixed stations', () => {
+    const [first, second] = demoKotTickets();
+    const html = renderToStaticMarkup(
+      <KotSlipPrintView
+        tickets={[first, second]}
+        ticketWidths={{ [first.id]: 58, [second.id]: 80 }}
+        usePrinterWidths
+        live={false}
+      />,
+    );
+
+    expect(html).toContain('Printer sizes');
+    expect(html).toContain('w-[58mm]');
+    expect(html).toContain('w-[80mm]');
+  });
+
+  it('does not infer paper width from an unavailable printer configuration', () => {
+    const html = renderToStaticMarkup(
+      <KotSlipPrintView
+        tickets={[demoKotTickets()[0]]}
+        printerSettingsUnavailable
+        live
+      />,
+    );
+
+    expect(html).toContain('Saved printer settings could not be read');
+    expect(html).toContain('Select 58 mm or 80 mm before printing');
+    expect(html).toContain('automatic printing is paused');
+  });
+
+  it('does not present a failed database read as a missing KOT or allow printing', () => {
+    const html = renderToStaticMarkup(
+      <KotSlipPrintView tickets={[]} failed live />,
+    );
+
+    expect(html).toContain('Could not load this KOT');
+    expect(html).toContain('Ticket lines could not be verified, so no slip was printed');
+    expect(html).toContain('Try again');
+    expect(html).not.toContain('KOT not found');
   });
 });

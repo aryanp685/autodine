@@ -3,13 +3,18 @@
 import { revalidatePath } from 'next/cache';
 import { getStaffContextDetailed } from '@/lib/db/staff';
 import { canUseKot, loadOrderKots } from '@/lib/db/kot';
-import { loadRestaurantPrinters, type PrinterSummary } from '@/lib/db/printers';
+import { loadRestaurantPrinterState, type PrinterSummary } from '@/lib/db/printers';
 import type { KotPrintChannel, KotTicketSummary } from '@/lib/kot';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export type OrderKotsResult =
-  | { ok: true; tickets: KotTicketSummary[]; printers: PrinterSummary[] }
+  | {
+      ok: true;
+      tickets: KotTicketSummary[];
+      printers: PrinterSummary[];
+      printerUnavailable?: string;
+    }
   | { ok: false; error: string };
 
 export async function getOrderKotsForPrintAction(orderId: string): Promise<OrderKotsResult> {
@@ -22,22 +27,31 @@ export async function getOrderKotsForPrintAction(orderId: string): Promise<Order
     return { ok: false, error: 'Not allowed.' };
   }
 
-  const [tickets, printers] = await Promise.all([
-    loadOrderKots(
-      staff.context.supabase,
-      staff.context.restaurantId,
-      orderId,
-      staff.context.timezone,
-      staff.context.restaurantName,
-      { ensure: true },
-    ),
-    loadRestaurantPrinters(staff.context.supabase, staff.context.restaurantId),
-  ]);
+  try {
+    const [tickets, printerState] = await Promise.all([
+      loadOrderKots(
+        staff.context.supabase,
+        staff.context.restaurantId,
+        orderId,
+        staff.context.timezone,
+        staff.context.restaurantName,
+        { ensure: true },
+      ),
+      loadRestaurantPrinterState(staff.context.supabase, staff.context.restaurantId),
+    ]);
 
-  if (tickets.length === 0) {
-    return { ok: false, error: 'No KOT ready for this order.' };
+    if (tickets.length === 0) {
+      return { ok: false, error: 'No KOT ready for this order.' };
+    }
+    return {
+      ok: true,
+      tickets,
+      printers: printerState.printers,
+      ...(printerState.unavailable ? { printerUnavailable: printerState.unavailable } : {}),
+    };
+  } catch {
+    return { ok: false, error: 'KOT tickets could not be prepared. Refresh and try again.' };
   }
-  return { ok: true, tickets, printers };
 }
 
 export type ClaimKotResult =

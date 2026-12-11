@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { DASHBOARD_LINKS } from '@/components/shell-links';
+import { DASHBOARD_LINKS, linksForRole } from '@/components/shell-links';
 
 /**
  * The staff shell is not a layout, so nothing in the framework guarantees it.
@@ -42,6 +42,23 @@ describe('the staff shell', () => {
       expect(entry, `no audit entry for "${link.key}"`).toBeTruthy();
       expect(existsSync(`${entry.dir}/page.tsx`), `${link.href} has no page`).toBe(true);
     }
+  });
+
+  it('lets waiters through the shared dashboard gate only for floor routes', () => {
+    const waiterPaths = linksForRole('waiter').map((link) => link.href);
+    expect(waiterPaths).toContain('/dashboard/orders');
+    expect(waiterPaths).toContain('/dashboard/kot');
+    expect(waiterPaths).not.toContain('/dashboard');
+    expect(waiterPaths).not.toContain('/dashboard/invoices');
+
+    const dashboardLayout = readFileSync('app/(staff)/dashboard/layout.tsx', 'utf8');
+    expect(dashboardLayout).toContain("allow={['owner', 'manager', 'cashier', 'waiter'] as const}");
+    const overview = readFileSync('app/(staff)/dashboard/page.tsx', 'utf8');
+    expect(overview).toContain("staff.context.role !== 'owner' && staff.context.role !== 'manager'");
+    expect(overview).toContain('redirect(homeForRole(staff.context.role))');
+
+    const invoicesLayout = readFileSync('app/(staff)/dashboard/invoices/layout.tsx', 'utf8');
+    expect(invoicesLayout).toContain("allow={['owner', 'manager', 'cashier'] as const}");
   });
 
   it('keeps the rail highlighted while every staff route loads', () => {
