@@ -259,8 +259,10 @@ describe.skipIf(!URL_VALUE)('Phase 6D restaurant account-link guard', () => {
       [a.target.restaurant],
     )).rows[0].id as string;
     const profile = (await db.query(`
-      insert into public.restaurant_brand_profiles(restaurant_id,import_id,status,name,theme,menu_id)
-      values($1,$2,'draft','Synthetic published brand','{"accent":"forest"}'::jsonb,$3)
+      insert into public.restaurant_brand_profiles
+        (restaurant_id,import_id,status,name,theme,source,menu_id)
+      values($1,$2,'draft','Synthetic published brand','{"accent":"forest"}'::jsonb,
+             '{"nameConfirmed":true,"conflicts":[]}'::jsonb,$3)
       returning id
     `, [a.target.restaurant, randomUUID(), menu])).rows[0].id as string;
 

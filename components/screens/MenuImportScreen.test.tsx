@@ -25,7 +25,11 @@ vi.mock('@/components/screens/BrandReview', () => ({
 }));
 
 vi.mock('@/components/PhotoImportPanel', () => ({
-  PhotoImportPanel: () => <div data-photo-panel>photo reader</div>,
+  PhotoImportPanel: ({ canWrite, readOnlyMessage }: { canWrite: boolean; readOnlyMessage?: string }) => (
+    <div data-photo-panel data-can-write={String(canWrite)}>
+      {canWrite ? 'photo reader' : `Photo reading unavailable. ${readOnlyMessage ?? ''}`}
+    </div>
+  ),
 }));
 
 /**
@@ -97,7 +101,25 @@ describe('reading a text menu without write permission', () => {
     const example = html.lastIndexOf('<button', html.indexOf('Paste an example'));
     expect(html.slice(example, example + 400)).not.toContain('disabled');
 
-    expect(html).toContain('you can preview an import');
+    expect(html).toContain('Only an owner or manager can save a menu draft.');
+  });
+});
+
+describe('an unavailable entitlement read', () => {
+  it('does not mistake an unknown plan for Starter or offer an unsafe photo request', () => {
+    const html = renderToStaticMarkup(
+      <MenuImportScreen
+        role="owner"
+        canSaveDraft={false}
+        planAccessUnknown
+        visionEnabled
+      />,
+    );
+
+    expect(html).not.toContain('not on the Starter plan');
+    expect(html).toContain('could not confirm this account’s plan access');
+    expect(html).toContain('Paste a menu');
+    expect(html).toContain('Photo reading unavailable.');
   });
 });
 

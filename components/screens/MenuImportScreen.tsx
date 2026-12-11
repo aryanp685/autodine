@@ -13,6 +13,11 @@ import { ImportShowcase } from '@/components/screens/ImportShowcase';
 import { PhotoImportPanel, type PhotoDraft } from '@/components/PhotoImportPanel';
 import { TextImportPanel } from '@/components/TextImportPanel';
 import { cropFromImage } from '@/lib/import/crop';
+import {
+  MAX_PHOTO_CROP_BYTES,
+  MAX_PHOTO_CROPS_PER_ACTION,
+  MAX_PHOTO_CROPS_PER_IMPORT,
+} from '@/lib/import/photo-upload-limits';
 import { generateAttemptUuid } from '@/lib/order-recovery';
 import type { OutletBar } from '@/lib/outlets';
 import { Card, Notice, OwnerPage, btn } from '@/components/owner/chrome';
@@ -20,8 +25,8 @@ import { OpsSurface } from '@/components/owner/OpsSurface';
 import { KpiIcon, KpiWave } from '@/components/owner/KpiGlyph';
 
 /**
- * The menu import journey, in four words the owner can follow: add the menu,
- * check it, choose a design, publish.
+ * The menu import journey: add a menu, check it, optionally choose a design,
+ * then publish the saved draft from the menu editor.
  *
  * Two readers feed one draft slot each — a photo read and a text read — and
  * the screen keeps them apart until one is explicitly the active source. They
@@ -35,9 +40,9 @@ import { KpiIcon, KpiWave } from '@/components/owner/KpiGlyph';
  */
 const STEPS = [
   { label: 'Add Menu', sub: 'Upload or import' },
-  { label: 'Review', sub: 'Check items & brand' },
-  { label: 'Choose Design', sub: 'Pick your style' },
-  { label: 'Publish', sub: 'Go live in minutes' },
+  { label: 'Review', sub: 'Check dishes & brand' },
+  { label: 'Choose Design', sub: 'Optional style' },
+  { label: 'Publish later', sub: 'From the menu editor' },
 ];
 
 /** Which reader produced the draft the screen is showing. */
@@ -84,8 +89,8 @@ const BENEFITS = [
     ),
   },
   {
-    title: 'Publish in Minutes',
-    sub: 'Go live with your brand',
+    title: 'Publish when ready',
+    sub: 'Review the draft in your menu editor',
     icon: (
       <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" className="size-4">
         <path
@@ -106,6 +111,7 @@ export function MenuImportScreen({
   blocked,
   canSaveDraft: canSaveDraftAllowed,
   writeBlockedByPlan = false,
+  planAccessUnknown = false,
   planLocked = false,
   visionEnabled = false,
 }: {
@@ -117,6 +123,8 @@ export function MenuImportScreen({
   canSaveDraft?: boolean;
   /** This owner/manager's account is read-only because the trial/paid period ended. */
   writeBlockedByPlan?: boolean;
+  /** The entitlement read failed, so plan access could not be confirmed safely. */
+  planAccessUnknown?: boolean;
   /**
    * The account's plan does not carry `import` (Starter). The form is not
    * shown at all: a screen that invites work the server will refuse is the
@@ -132,6 +140,17 @@ export function MenuImportScreen({
 
   const canUseImport = !blocked && (role === 'owner' || role === 'manager');
   const canSaveDraft = canSaveDraftAllowed ?? canUseImport;
+  const readOnlyMessage = planAccessUnknown
+    ? 'We could not confirm this account’s plan access. Refresh this page before trying to save.'
+    : writeBlockedByPlan
+      ? 'This plan is read-only. You can preview the import, but renew the plan before saving a draft.'
+      : 'Only an owner or manager can save a menu draft.';
+  const photoReadOnlyMessage =
+    role !== 'owner' && role !== 'manager'
+      ? 'Only an owner or manager can read a photo menu.'
+      : planAccessUnknown
+        ? 'We could not confirm this account’s plan access. Refresh the page before reading a photo.'
+        : 'Photo reading is not available for this account.';
 
   /* The stable import identifier: the menu draft and the brand draft share
      it, and a repeated Create finds the same pair instead of doubling it. */
@@ -214,6 +233,7 @@ export function MenuImportScreen({
   const saveCount = previewDishes.length;
   const categoryCount = photoDraft?.payload.categories.length ?? 0;
   const unpricedCount = previewDishes.filter((dish) => !(dish.pricePaise > 0)).length;
+  const unnamedCount = previewDishes.filter((dish) => dish.name.trim() === '').length;
   const readCategories = photoDraft
     ? photoDraft.payload.categories.map((category) => ({
         name: category.name,
@@ -230,9 +250,19 @@ export function MenuImportScreen({
   function saveImport() {
     setError(null);
     if (!photoDraft) return;
+    if (saveCount === 0) {
+      setError('Keep at least one dish in the draft before saving.');
+      return;
+    }
+    if (unnamedCount > 0) {
+      setError(
+        `${unnamedCount} dish${unnamedCount === 1 ? ' needs' : 'es need'} a name. Type one in the draft, or remove the dish before saving.`,
+      );
+      return;
+    }
     if (unpricedCount > 0) {
       setError(
-        `${unpricedCount} dish${unpricedCount === 1 ? ' has' : 'es have'} no price. Type one in the draft, or remove the dish before saving.`,
+        `${unpricedCount} dish${unpricedCount === 1 ? ' has' : 'es have'} no valid price. Type one in the draft, or remove the dish before saving.`,
       );
       return;
     }
@@ -256,41 +286,64 @@ export function MenuImportScreen({
         }
 
         let photoNote = '';
-        const crops = photoDraft.crops;
-        if (crops.length > 0 && photoDraft.file) {
+        const allCrops = photoDraft.crops;
+        if (allCrops.length > 0 && photoDraft.file) {
           if (photoDraft.file.type === 'application/pdf') {
             // Honest limit, said out loud: a PDF is read for dishes and
             // prices, but dish photos are cropped from images only.
             photoNote = ' Dish photos were not copied from the PDF — add them by hand in the editor.';
           } else {
+            // Keep optional crop work bounded and each Server Action request
+            // comfortably below hosted request-body limits.
+            const crops = allCrops.slice(0, MAX_PHOTO_CROPS_PER_IMPORT);
+            const notAttempted = Math.max(0, allCrops.length - crops.length);
             const ready: CropUpload[] = [];
             for (const crop of crops) {
-              const cut = await cropFromImage(photoDraft.file, crop.box);
-              if (cut) {
-                ready.push({
-                  categoryIndex: crop.categoryIndex,
-                  itemIndex: crop.itemIndex,
-                  dataUrl: cut.dataUrl,
-                });
+              try {
+                const cut = await cropFromImage(photoDraft.file, crop.box);
+                if (cut && cut.bytes <= MAX_PHOTO_CROP_BYTES) {
+                  ready.push({
+                    categoryIndex: crop.categoryIndex,
+                    itemIndex: crop.itemIndex,
+                    dataUrl: cut.dataUrl,
+                  });
+                }
+              } catch {
+                // A bad image decoder must not turn a completed menu save into
+                // a false "nothing was changed" error.
               }
             }
-            const failed = crops.length - ready.length;
-            if (ready.length > 0) {
-              const attached = await attachImportPhotosAction(result.menuId, ready);
-              if (!attached.ok) {
-                // The menu saved but the photos did not: say so here, or the
-                // owner finds empty photo slots later and cannot tell why.
-                photoNote = ` ${ready.length} dish photo${ready.length === 1 ? '' : 's'} could not be copied (${
-                  'error' in attached ? attached.error : 'the upload failed'
-                }) — add them by hand in the editor.`;
-              } else if (attached.skipped > 0) {
-                const names =
-                  attached.skippedNames.length > 0 ? ` (${attached.skippedNames.join(', ')})` : '';
-                photoNote = ` ${attached.skipped} photo${attached.skipped === 1 ? '' : 's'} could not be copied${names} — add them by hand in the editor.`;
+
+            let serverSkipped = 0;
+            const skippedNames: string[] = [];
+            let attachError: string | null = null;
+            for (let offset = 0; offset < ready.length; offset += MAX_PHOTO_CROPS_PER_ACTION) {
+              const batch = ready.slice(offset, offset + MAX_PHOTO_CROPS_PER_ACTION);
+              try {
+                const attached = await attachImportPhotosAction(result.menuId, batch);
+                if (!attached.ok) {
+                  attachError = attached.error;
+                  break;
+                }
+                serverSkipped += attached.skipped;
+                for (const name of attached.skippedNames) {
+                  if (skippedNames.length < 3) skippedNames.push(name);
+                }
+              } catch {
+                // The menu and brand drafts already exist. A rejected photo
+                // action is an optional-asset failure, not a failed save.
+                attachError = 'The photo upload did not finish';
+                break;
               }
             }
-            if (failed > 0 && photoNote === '') {
-              photoNote = ` ${failed} photo${failed === 1 ? '' : 's'} could not be copied — add them by hand in the editor.`;
+
+            const cropSkipped = crops.length - ready.length + notAttempted;
+            const skipped = cropSkipped + serverSkipped;
+            if (attachError) {
+              photoNote = ` Some dish photos may not have copied (${attachError}) — check the draft and add any missing photos in the editor.`;
+            } else if (skipped > 0) {
+              const names = skippedNames.length > 0 ? ` (${skippedNames.join(', ')})` : '';
+              photoNote = ` ${skipped} dish photo${skipped === 1 ? '' : 's'} could not be copied${names} — add them by hand in the editor.`;
             }
           }
         }
@@ -304,7 +357,7 @@ export function MenuImportScreen({
         // A thrown server action must not leave the Save button stuck —
         // blocked buttons with a draft that never arrived is the bug class
         // this catch prevents.
-        setError('Something went wrong saving the menu. Try again — nothing was changed.');
+        setError('We could not confirm whether the menu and brand draft were saved. Check the menu board before retrying.');
       }
     });
   }
@@ -534,7 +587,8 @@ export function MenuImportScreen({
           <div className="import-sources" data-active-source={activeSource ?? 'none'}>
             {visionEnabled && (
               <PhotoImportPanel
-                canWrite={canUseImport}
+                canWrite={canUseImport && !planAccessUnknown}
+                readOnlyMessage={photoReadOnlyMessage}
                 onFileChange={setMenuFile}
                 onDraftChange={receivePhotoDraft}
               />
@@ -542,6 +596,7 @@ export function MenuImportScreen({
             <TextImportPanel
               canWrite={canSaveDraft}
               active={activeSource === 'text'}
+              readOnlyMessage={readOnlyMessage}
               onDraftChange={receiveTextDraft}
             />
           </div>
@@ -563,8 +618,14 @@ export function MenuImportScreen({
                 categor{categoryCount === 1 ? 'y' : 'ies'}
               </h2>
             </div>
-            <span className={unpricedCount > 0 ? 'import-draft-flag is-due' : 'import-draft-flag'}>
-              {unpricedCount > 0 ? `${unpricedCount} need a price` : 'Ready to save'}
+            <span className={unpricedCount > 0 || unnamedCount > 0 || saveCount === 0 ? 'import-draft-flag is-due' : 'import-draft-flag'}>
+              {unnamedCount > 0
+                ? `${unnamedCount} need a name`
+                : unpricedCount > 0
+                  ? `${unpricedCount} need a price`
+                  : saveCount === 0
+                    ? 'Keep a dish to save'
+                    : 'Ready to save'}
             </span>
           </div>
           <ul className="import-draft-cats">
@@ -588,6 +649,8 @@ export function MenuImportScreen({
       <BrandReview
         enabled={visionEnabled}
         canWrite={canUseImport}
+        canRead={canUseImport && !planAccessUnknown}
+        readOnlyMessage={photoReadOnlyMessage}
         existingName={outlet?.outlets.find((o) => o.id === outlet.activeId)?.name ?? ''}
         file={menuFile}
         onStateChange={(state) => setBrandState((current) => (current === state ? current : state))}
@@ -633,7 +696,7 @@ export function MenuImportScreen({
                 type="button"
                 className={btn('solid')}
                 onClick={saveImport}
-                disabled={writing || unpricedCount > 0}
+                disabled={writing || saveCount === 0 || unpricedCount > 0 || unnamedCount > 0}
               >
                 {writing ? 'Saving…' : `Save ${saveCount} dish${saveCount === 1 ? '' : 'es'} as a draft`}
               </button>
@@ -648,8 +711,10 @@ export function MenuImportScreen({
       )}
 
       {!blocked && !canSaveDraft && (
-        <Notice tone="plain" label="Read-only account">
-          {writeBlockedByPlan ? (
+        <Notice tone="plain" label={planAccessUnknown ? 'Plan access unavailable' : 'Read-only account'}>
+          {planAccessUnknown ? (
+            <>We could not confirm this account’s plan access. Refresh the page; no plan was inferred, and saving stays disabled until access can be checked.</>
+          ) : writeBlockedByPlan ? (
             <>
               Your trial or paid period has ended, so this account is read-only. You can still read a
               menu and preview the designs; renew or choose a plan under Subscription to save a draft.

@@ -231,6 +231,21 @@ describe('callVisionJson (Gemini first, Groq fallback)', () => {
     expect(fetchMock).toHaveBeenCalledTimes(4);
   });
 
+  it('does not send a PDF to Groq, whose vision endpoint only accepts images', async () => {
+    stubKey();
+    vi.stubEnv('GROQ_API_KEY', 'gsk-test');
+    const fetchMock = stubRoutedFetch(
+      async () => new Response('busy', { status: 503 }),
+      async () => groqOk('must not receive a PDF'),
+    );
+
+    const result = await callVisionJson(args({ mimeType: 'application/pdf' }));
+
+    expect(result).toEqual({ ok: false, code: 'rate-limited', reason: 'busy-sentence' });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(fetchMock.mock.calls.every(([url]) => String(url).includes('generativelanguage.googleapis.com'))).toBe(true);
+  });
+
   it('serves from Groq alone when there is no Gemini key at all', async () => {
     vi.stubEnv('GEMINI_API_KEY', '');
     vi.stubEnv('MENU_VISION_API_KEY', '');

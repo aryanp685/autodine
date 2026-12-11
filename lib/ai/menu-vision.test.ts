@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildVisionDraft, validateMenuCapture } from './menu-vision';
+import { buildVisionDraft, MAX_MENU_PHOTO_BYTES, validateMenuCapture } from './menu-vision';
 
 /**
  * These tests exist because the danger in this feature is not a crash -- it is
@@ -134,6 +134,18 @@ describe('validateMenuCapture', () => {
     });
   });
 
+  it('aligns the accepted size with the Server Action request ceiling', () => {
+    expect(MAX_MENU_PHOTO_BYTES).toBe(4 * 1024 * 1024);
+    expect(validateMenuCapture({ size: MAX_MENU_PHOTO_BYTES, type: 'image/jpeg' })).toEqual({
+      ok: true,
+      mimeType: 'image/jpeg',
+    });
+    expect(validateMenuCapture({ size: MAX_MENU_PHOTO_BYTES + 1, type: 'image/jpeg' })).toMatchObject({
+      ok: false,
+      code: 'too-large',
+    });
+  });
+
   it('refuses an unsupported type and an oversized file with distinct messages', () => {
     const svg = validateMenuCapture({ size: 100, type: 'image/svg+xml' });
     expect(svg.ok).toBe(false);
@@ -142,5 +154,6 @@ describe('validateMenuCapture', () => {
     const big = validateMenuCapture({ size: 9 * 1024 * 1024, type: 'image/jpeg' });
     expect(big.ok).toBe(false);
     expect(big.ok === false && big.code).toBe('too-large');
+    expect(big.ok === false && big.reason).toContain('4 MB');
   });
 });

@@ -7,7 +7,12 @@ import type { PhotoDraft } from '@/components/PhotoImportPanel';
 
 const state = vi.hoisted(() => ({
   pairOk: false,
+  pairThrows: false,
   attachFails: false,
+  attachThrows: false,
+  attachCalls: 0,
+  cropCount: 1,
+  invalidDraft: 'none' as 'none' | 'name' | 'price',
   pushed: [] as string[],
 }));
 
@@ -20,10 +25,13 @@ vi.mock('next/navigation', () => ({
 }));
 
 vi.mock('@/app/(staff)/dashboard/menus/import-actions', () => ({
-  attachImportPhotosAction: async () =>
-    state.attachFails
+  attachImportPhotosAction: async (_menuId: string, crops: unknown[]) => {
+    state.attachCalls += 1;
+    if (state.attachThrows) throw new Error('server action request rejected');
+    return state.attachFails
       ? { ok: false as const, error: 'The photo upload failed.' }
-      : { ok: true as const, attached: 1, skipped: 0, skippedNames: [] },
+      : { ok: true as const, attached: crops.length, skipped: 0, skippedNames: [] };
+  },
   previewTextMenuImportAction: async (value: string) => ({
     ok: true as const,
     draft: {
@@ -40,15 +48,26 @@ vi.mock('@/app/(staff)/dashboard/menus/import-actions', () => ({
 }));
 
 vi.mock('@/app/(staff)/dashboard/menus/brand-actions', () => ({
-  createImportPairAction: async () =>
-    state.pairOk ? { ok: true as const, menuId: 'm-imported', items: 2 } : { ok: false as const, error: 'nope' },
+  createImportPairAction: async () => {
+    if (state.pairThrows) throw new Error('server action request rejected');
+    return state.pairOk
+      ? { ok: true as const, menuId: 'm-imported', items: 2 }
+      : { ok: false as const, error: 'nope' };
+  },
   extractBrandFromPhotoAction: async () => ({ ok: false }),
   uploadBrandAssetAction: async () => ({ ok: false }),
 }));
 
 vi.mock('@/components/screens/BrandReview', () => ({
-  BrandReview: ({ canWrite }: { canWrite: boolean }) => (
-    <div data-brand-review data-can-write={String(canWrite)}>brand review</div>
+  BrandReview: ({ canWrite, canRead, readOnlyMessage }: { canWrite: boolean; canRead: boolean; readOnlyMessage: string }) => (
+    <div
+      data-brand-review
+      data-can-write={String(canWrite)}
+      data-can-read={String(canRead)}
+      data-read-only-message={readOnlyMessage}
+    >
+      brand review
+    </div>
   ),
   brandStateToDraft: () => null,
 }));
@@ -60,25 +79,33 @@ vi.mock('@/components/screens/DesignChooser', () => ({
 }));
 
 vi.mock('@/lib/import/crop', () => ({
-  cropFromImage: async () => ({ dataUrl: 'data:image/jpeg;base64,AAAA' }),
+  cropFromImage: async () => ({ dataUrl: 'data:image/jpeg;base64,/9j/AA==', bytes: 3 }),
 }));
 
-const photoDraft: PhotoDraft = {
-  payload: {
-    categories: [
-      {
-        name: 'Starters',
-        items: [
-          { name: 'Paneer Tikka', pricePaise: 32000, description: '', isVeg: true },
-          { name: 'Chicken Tikka', pricePaise: 38000, description: '', isVeg: false },
-        ],
-      },
-    ],
-  },
-  missingPrice: false,
-  crops: [{ categoryIndex: 0, itemIndex: 0, box: { page: 1, x: 0, y: 0, w: 10, h: 10 } }],
-  file: new File(['x'], 'menu.jpg', { type: 'image/jpeg' }),
-};
+function makePhotoDraft(cropCount = 1): PhotoDraft {
+  const count = Math.max(2, cropCount);
+  return {
+    payload: {
+      categories: [
+        {
+          name: 'Starters',
+          items: Array.from({ length: count }, (_, index) => ({
+            name: index === 0 ? 'Paneer Tikka' : `Dish ${index + 1}`,
+            pricePaise: 32000 + index * 100,
+            description: '',
+            isVeg: true,
+          })),
+        },
+      ],
+    },
+    crops: Array.from({ length: cropCount }, (_, index) => ({
+      categoryIndex: 0,
+      itemIndex: index,
+      box: { page: 0, x: 0, y: 0, w: 0.2, h: 0.2 },
+    })),
+    file: new File(['x'], 'menu.jpg', { type: 'image/jpeg' }),
+  };
+}
 
 vi.mock('@/components/PhotoImportPanel', () => ({
   PhotoImportPanel: ({
@@ -89,7 +116,32 @@ vi.mock('@/components/PhotoImportPanel', () => ({
     onDraftChange: (draft: PhotoDraft | null) => void;
   }) => (
     <div data-photo-panel data-can-write={String(canWrite)}>
-      <button type="button" data-testid="photo-read" onClick={() => onDraftChange(photoDraft)}>
+      <button
+        type="button"
+        data-testid="photo-read"
+        onClick={() => {
+          const baseDraft = makePhotoDraft(state.cropCount);
+          const firstCategory = baseDraft.payload.categories[0];
+          const items = firstCategory?.items ?? [];
+          const adjusted =
+            state.invalidDraft === 'name'
+              ? { ...items[0], name: '' }
+              : state.invalidDraft === 'price'
+                ? { ...items[0], pricePaise: 0 }
+                : null;
+          const draft = adjusted && firstCategory
+            ? {
+                ...baseDraft,
+                payload: {
+                  categories: [
+                    { ...firstCategory, items: [adjusted, ...items.slice(1)] },
+                  ],
+                },
+              }
+            : baseDraft;
+          onDraftChange(draft);
+        }}
+      >
         read photo
       </button>
     </div>
@@ -102,7 +154,12 @@ let host: HTMLDivElement;
 beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   state.pairOk = false;
+  state.pairThrows = false;
   state.attachFails = false;
+  state.attachThrows = false;
+  state.attachCalls = 0;
+  state.cropCount = 1;
+  state.invalidDraft = 'none';
   state.pushed = [];
   host = document.createElement('div');
   document.body.append(host);
@@ -200,12 +257,30 @@ describe('saving a draft', () => {
     expect(host.textContent).toContain('designs');
     expect(host.querySelector('[data-photo-panel]')?.getAttribute('data-can-write')).toBe('true');
     expect(host.querySelector('[data-brand-review]')?.getAttribute('data-can-write')).toBe('true');
+    expect(host.querySelector('[data-brand-review]')?.getAttribute('data-can-read')).toBe('true');
     expect(host.querySelector('[data-design-chooser]')?.getAttribute('data-disabled')).toBe('true');
     expect(host.textContent).toContain('Your trial or paid period has ended');
     expect(Array.from(host.querySelectorAll('button')).some((button) =>
       button.textContent?.includes('as a draft'),
     )).toBe(false);
     expect(state.pushed).toEqual([]);
+  });
+
+  it('fails closed for photo reading when plan access is unknown', async () => {
+    await act(async () => root.render(
+      <MenuImportScreen
+        visionEnabled
+        role="owner"
+        canSaveDraft={false}
+        planAccessUnknown
+      />,
+    ));
+
+    expect(host.querySelector('[data-photo-panel]')?.getAttribute('data-can-write')).toBe('false');
+    expect(host.querySelector('[data-brand-review]')?.getAttribute('data-can-read')).toBe('false');
+    expect(host.querySelector('[data-brand-review]')?.getAttribute('data-read-only-message'))
+      .toContain('could not confirm this account’s plan access');
+    expect(host.textContent).toContain('Plan access unavailable');
   });
 
   it('blocks a draft whose dishes have no usable price and says how many', async () => {
@@ -224,6 +299,21 @@ describe('saving a draft', () => {
     expect(save).toBeDefined();
     expect(save?.disabled).toBe(true);
     expect(host.textContent).toContain('1 need a price');
+  });
+
+  it.each([
+    ['empty dish name', 'name', '1 need a name'],
+    ['invalid paise price', 'price', '1 need a price'],
+  ] as const)('blocks a draft with an %s', async (_label, invalidDraft, notice) => {
+    state.invalidDraft = invalidDraft;
+    await act(async () => root.render(<MenuImportScreen visionEnabled role="owner" />));
+    await click(host.querySelector('[data-testid="photo-read"]'));
+
+    const save = Array.from(host.querySelectorAll('button')).find((button) =>
+      button.textContent?.includes('as a draft'),
+    ) as HTMLButtonElement | undefined;
+    expect(save?.disabled).toBe(true);
+    expect(host.textContent).toContain(notice);
   });
 
   it('keeps the save reachable for a fully priced draft', async () => {
@@ -258,7 +348,59 @@ describe('saving a draft', () => {
     await act(async () => {});
 
     const handoff = state.pushed.at(-1) ?? '';
-    expect(decodeURIComponent(handoff)).toContain('could not be copied');
+    expect(decodeURIComponent(handoff)).toContain('may not have copied');
     expect(handoff).toContain('menu=m-imported');
+    expect(state.attachCalls).toBe(1);
+  });
+
+  it('does not claim nothing changed when the save Server Action rejects', async () => {
+    state.pairThrows = true;
+    await act(async () => root.render(<MenuImportScreen visionEnabled role="owner" />));
+    await click(host.querySelector('[data-testid="photo-read"]'));
+
+    const save = Array.from(host.querySelectorAll('button')).find((button) =>
+      button.textContent?.includes('as a draft'),
+    );
+    await click(save ?? null);
+    await act(async () => {});
+
+    expect(host.textContent).toContain('could not confirm whether the menu and brand draft were saved');
+    expect(host.textContent).toContain('Check the menu board before retrying');
+    expect(host.textContent).not.toContain('nothing was changed');
+    expect(state.pushed).toEqual([]);
+  });
+
+  it('continues to the saved draft when a photo Server Action rejects', async () => {
+    state.pairOk = true;
+    state.attachThrows = true;
+    await act(async () => root.render(<MenuImportScreen visionEnabled role="owner" />));
+    await click(host.querySelector('[data-testid="photo-read"]'));
+
+    const save = Array.from(host.querySelectorAll('button')).find((button) =>
+      button.textContent?.includes('as a draft'),
+    );
+    await click(save ?? null);
+    await act(async () => {});
+
+    const handoff = state.pushed.at(-1) ?? '';
+    expect(decodeURIComponent(handoff)).toContain('may not have copied');
+    expect(handoff).toContain('menu=m-imported');
+    expect(decodeURIComponent(handoff)).not.toContain('nothing was changed');
+  });
+
+  it('uploads many dish photos in bounded Server Action batches', async () => {
+    state.pairOk = true;
+    state.cropCount = 9;
+    await act(async () => root.render(<MenuImportScreen visionEnabled role="owner" />));
+    await click(host.querySelector('[data-testid="photo-read"]'));
+
+    const save = Array.from(host.querySelectorAll('button')).find((button) =>
+      button.textContent?.includes('as a draft'),
+    );
+    await click(save ?? null);
+    await act(async () => {});
+
+    expect(state.attachCalls).toBe(3);
+    expect(state.pushed.at(-1)).toContain('menu=m-imported');
   });
 });

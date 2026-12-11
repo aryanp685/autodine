@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { assetObjectPath, prepareAsset, ASSET_BUCKET_FOR } from './uploads';
+import { MAX_SERVER_ACTION_UPLOAD_BYTES } from '@/lib/server-action-upload-limits';
 
 function pngBytes(): Buffer {
   const bytes = Buffer.alloc(24);
@@ -47,11 +48,24 @@ describe('prepareAsset', () => {
     if (!logo.ok) expect(logo.error).toContain('PDF');
   });
 
-  it('enforces per-kind size ceilings and rejects empty files', () => {
-    const big = Buffer.concat([pngBytes(), Buffer.alloc(3 * 1024 * 1024)]);
-    const result = prepareAsset({ size: big.length, type: 'image/png', name: 'big.png' }, big, 'logo');
-    expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.error).toContain('limit');
+  it('enforces per-kind ceilings below the Server Action request limit', () => {
+    const tooLargeLogo = Buffer.concat([pngBytes(), Buffer.alloc(3 * 1024 * 1024)]);
+    const logo = prepareAsset(
+      { size: tooLargeLogo.length, type: 'image/png', name: 'big.png' },
+      tooLargeLogo,
+      'logo',
+    );
+    expect(logo.ok).toBe(false);
+    if (!logo.ok) expect(logo.error).toContain('limit');
+
+    const source = prepareAsset(
+      { size: MAX_SERVER_ACTION_UPLOAD_BYTES + 1, type: 'image/png', name: 'source.png' },
+      pngBytes(),
+      'menu-photo',
+    );
+    expect(source.ok).toBe(false);
+    if (!source.ok) expect(source.error).toContain('4 MB');
+
     expect(prepareAsset({ size: 0, type: 'image/png', name: '' }, Buffer.alloc(0), 'logo').ok).toBe(false);
   });
 

@@ -13,11 +13,14 @@ const MAX_TEXT_CHARS = 20_000;
 export function TextImportPanel({
   canWrite,
   active = false,
+  readOnlyMessage = 'Saving this draft is unavailable for the current role or plan.',
   onDraftChange,
 }: {
   canWrite: boolean;
   /** Is this read the one the screen is currently holding as its draft? */
   active?: boolean;
+  /** Why saving is unavailable, expressed for this account rather than a generic role claim. */
+  readOnlyMessage?: string;
   onDraftChange: (draft: PhotoDraft | null) => void;
 }) {
   const [text, setText] = useState('');
@@ -60,9 +63,6 @@ export function TextImportPanel({
               })),
             })),
           },
-          missingPrice: draft.categories.some((category) =>
-            category.items.some((item) => !(item.pricePaise > 0)),
-          ),
           crops: [],
           file: null,
         });
@@ -118,6 +118,9 @@ export function TextImportPanel({
             maxLength={MAX_TEXT_CHARS}
             value={text}
             onChange={(event) => {
+              // A pending read belongs to the old text. Invalidate it now,
+              // not after the debounce, so it cannot restore a stale draft.
+              readSeq.current += 1;
               setText(event.target.value);
               setParsed(null);
               onDraftChange(null);
@@ -140,6 +143,7 @@ export function TextImportPanel({
             className={btn('quiet', 'sm')}
             disabled={reading}
             onClick={() => {
+              readSeq.current += 1;
               setText(EXAMPLE);
               setParsed(null);
               setError('');
@@ -184,10 +188,7 @@ export function TextImportPanel({
         ) : null}
 
         {!canWrite && (
-          <p className="m-0 text-[12px] leading-[1.5] text-gink-46">
-            Reading only on this account — you can preview an import, but saving it needs an owner
-            or manager sign-in.
-          </p>
+          <p className="m-0 text-[12px] leading-[1.5] text-gink-46">{readOnlyMessage}</p>
         )}
       </div>
     </Card>

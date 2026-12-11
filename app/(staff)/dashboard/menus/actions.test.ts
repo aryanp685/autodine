@@ -4,6 +4,8 @@ const mocks = vi.hoisted(() => ({
   staffResult: null as unknown,
   generateDescriptions: vi.fn(),
   translateBatch: vi.fn(),
+  getDraftForMenu: vi.fn(),
+  publishPair: vi.fn(),
 }));
 
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
@@ -15,8 +17,12 @@ vi.mock('next/navigation', () => ({ redirect: vi.fn((path: string) => { throw ne
 vi.mock('@/lib/db/staff', () => ({ getStaffContextDetailed: () => Promise.resolve(mocks.staffResult) }));
 vi.mock('@/lib/ai/describe', () => ({ generateDescriptions: mocks.generateDescriptions }));
 vi.mock('@/lib/ai/translate', () => ({ translateBatch: mocks.translateBatch }));
+vi.mock('@/lib/branding/brand-data', () => ({
+  getDraftForMenu: mocks.getDraftForMenu,
+  publishPair: mocks.publishPair,
+}));
 
-import { generateDescriptionsAction, generateTranslationsAction } from './actions';
+import { generateDescriptionsAction, generateTranslationsAction, publishMenuAction } from './actions';
 
 function queryResult(rows: Record<string, unknown>[]) {
   const builder = {
@@ -51,6 +57,8 @@ beforeEach(() => {
   mocks.staffResult = null;
   mocks.generateDescriptions.mockReset().mockResolvedValue([{ id: 'dish-1', ok: true, description: 'A test description.' }]);
   mocks.translateBatch.mockReset().mockResolvedValue([{ id: 'dish-1', ok: true, name: 'पनीर टिक्का', description: 'चारकोल्ड पनीर' }]);
+  mocks.getDraftForMenu.mockReset();
+  mocks.publishPair.mockReset().mockResolvedValue({ ok: true, value: { already: false } });
 });
 
 describe('menu AI Server Action authorization', () => {
@@ -226,5 +234,50 @@ describe('menu editor writes stay inside what the screen asked for', () => {
     const redirect = await landingPath(() => saveItemAction(payload));
     expect(redirect.startsWith('redirect:/dashboard/menus?')).toBe(true);
     expect(redirect).not.toContain('evil.example');
+  });
+
+  it.each([
+    ['an unconfirmed null name', { name: null, nameConfirmed: false, conflicts: [] }],
+    ['an open conflict', { name: 'Old Name', nameConfirmed: true, conflicts: [{ field: 'logo' }] }],
+  ])('blocks pair publish with %s', async (_label, draft) => {
+    const w = writer();
+    mocks.staffResult = w.staff;
+    mocks.getDraftForMenu.mockResolvedValue({
+      ok: true,
+      value: { id: 'brand-profile-1', draft },
+    });
+    const form = new FormData();
+    form.set('menuId', 'menu-1');
+
+    await expect(publishMenuAction(form)).rejects.toThrow(/^redirect:\/dashboard\/menus\?error=/);
+    expect(mocks.publishPair).not.toHaveBeenCalled();
+    expect(w.writes).toHaveLength(0);
+  });
+
+  it('fails closed if the linked brand draft cannot be read', async () => {
+    const w = writer();
+    mocks.staffResult = w.staff;
+    mocks.getDraftForMenu.mockResolvedValue({ ok: false, error: 'draft lookup failed' });
+    const form = new FormData();
+    form.set('menuId', 'menu-1');
+
+    await expect(publishMenuAction(form)).rejects.toThrow(/draft%20lookup%20failed/);
+    expect(mocks.publishPair).not.toHaveBeenCalled();
+    expect(w.writes).toHaveLength(0);
+  });
+
+  it('publishes a linked pair only after stored review state passes', async () => {
+    const w = writer();
+    mocks.staffResult = w.staff;
+    mocks.getDraftForMenu.mockResolvedValue({
+      ok: true,
+      value: { id: 'brand-profile-1', draft: { name: null, nameConfirmed: true, conflicts: [] } },
+    });
+    const form = new FormData();
+    form.set('menuId', 'menu-1');
+
+    await expect(publishMenuAction(form)).rejects.toThrow(/^redirect:\/dashboard\/menus\?notice=/);
+    expect(mocks.publishPair).toHaveBeenCalledWith('menu-1', 'brand-profile-1');
+    expect(w.writes).toHaveLength(0);
   });
 });

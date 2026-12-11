@@ -14,6 +14,7 @@
  */
 
 import { createHash, randomUUID } from 'node:crypto';
+import { MAX_SERVER_ACTION_UPLOAD_BYTES } from '@/lib/server-action-upload-limits';
 import { imageDimensions, sniffImageMime } from './image-meta';
 import type { BrandAssetKind } from './brand-data';
 
@@ -26,13 +27,13 @@ export const ASSET_BUCKET_FOR: Record<BrandAssetKind, 'restaurant-assets' | 'res
   'menu-photo': 'restaurant-brand-source',
 };
 
-/** The bucket ceiling is 8 MB for source files, 4 MB for guest assets. */
+/** Every file passes through a Server Action; source and guest limits agree. */
 const MAX_BYTES: Record<BrandAssetKind, number> = {
   logo: 2 * 1024 * 1024,
-  banner: 4 * 1024 * 1024,
-  crop: 4 * 1024 * 1024,
-  reference: 8 * 1024 * 1024,
-  'menu-photo': 8 * 1024 * 1024,
+  banner: MAX_SERVER_ACTION_UPLOAD_BYTES,
+  crop: MAX_SERVER_ACTION_UPLOAD_BYTES,
+  reference: MAX_SERVER_ACTION_UPLOAD_BYTES,
+  'menu-photo': MAX_SERVER_ACTION_UPLOAD_BYTES,
 };
 
 export type PreparedAsset = {

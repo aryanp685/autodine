@@ -229,7 +229,9 @@ export async function callVisionJson(
   if (gemini.ok) return gemini;
 
   const remaining = deadline - Date.now();
-  if (remaining < 5_000 || !groqConfigured()) return gemini;
+  // Groq's OpenAI-compatible vision endpoint accepts images, not inline PDFs.
+  // A PDF cannot benefit from this fallback, so keep Gemini's honest failure.
+  if (remaining < 5_000 || !groqConfigured() || args.mimeType === 'application/pdf') return gemini;
 
   return callGroqJson({ ...args, timeoutMs: remaining });
 }

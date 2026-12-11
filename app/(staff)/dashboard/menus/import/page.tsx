@@ -29,10 +29,14 @@ export default async function MenuImportPage() {
   // 'unconfigured' is demo mode: the text can still be pasted and read, but
   // there is no restaurant to write into, so the save button refuses.
   const blocked = !staff.ok && staff.reason !== 'unconfigured' ? staff.reason : undefined;
-  // Starter does not carry `import`. The server action refuses the write from
-  // the same feature list, so this only decides what is worth showing: a form
-  // that can never save is a dead end with a Save button on it.
-  const planLocked = staff.ok && !staff.context.entitlement?.features.includes('import');
+  // Starter does not carry `import`. A failed entitlement read is not proof
+  // of Starter: fail closed on saving, but do not mislabel the account or
+  // hide the preview behind the wrong plan notice.
+  const planAccessUnknown = staff.ok && staff.context.entitlement === null;
+  const planLocked =
+    staff.ok &&
+    staff.context.entitlement !== null &&
+    !staff.context.entitlement.features.includes('import');
   // A paid plan can retain the `import` feature after expiry, while the write
   // gate is already closed. Match both database requirements: owner/manager
   // role and a writable account. Keep previewing, but do not offer a Save the
@@ -50,6 +54,7 @@ export default async function MenuImportPage() {
       blocked={blocked}
       canSaveDraft={canSaveDraft}
       writeBlockedByPlan={writeBlockedByPlan}
+      planAccessUnknown={planAccessUnknown}
       planLocked={planLocked}
       // An environment fact, so it is read here rather than in the screen: the
       // photo path is only offered when a model can actually read the photo.

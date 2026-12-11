@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_IMPORT_CATEGORIES, sanitiseDraft } from './menu-import';
+import { MAX_IMPORT_CATEGORIES, parseRupeePriceInput, sanitiseDraft } from './menu-import';
 
 /**
  * The sanitiser is the gate every draft passes through before anything is
@@ -7,6 +7,22 @@ import { MAX_IMPORT_CATEGORIES, sanitiseDraft } from './menu-import';
  * nameless, nothing invented — and the three-state veg mark survives the
  * browser round trip uncoerced.
  */
+
+describe('parseRupeePriceInput', () => {
+  it('keeps whole and fractional rupees exact', () => {
+    expect(parseRupeePriceInput('320')).toBe(32000);
+    expect(parseRupeePriceInput('120.5')).toBe(12050);
+    expect(parseRupeePriceInput('₹1,20,000.25')).toBe(12000025);
+    expect(parseRupeePriceInput('Rs. 1,200')).toBe(120000);
+  });
+
+  it('refuses malformed, negative, zero and unsafe values instead of stripping them', () => {
+    for (const value of ['-50', 'abc', '1..2', '1,2', '1,234,56', '12,345,67', '1e3', '0', '0.00', '1.234', '9'.repeat(20)]) {
+      expect(parseRupeePriceInput(value), value).toBeNull();
+    }
+    expect(parseRupeePriceInput(null)).toBeNull();
+  });
+});
 
 describe('sanitiseDraft', () => {
   const valid = {
