@@ -84,6 +84,11 @@ function TwoStepButton({
   disabled?: boolean;
 }) {
   const [armed, setArmed] = useState(false);
+
+  useEffect(() => {
+    if (disabled) setArmed(false);
+  }, [disabled]);
+
   if (!armed) {
     return (
       <button
@@ -101,7 +106,9 @@ function TwoStepButton({
       <span role="status" className="text-[11.5px] font-medium text-gink">Confirm?</span>
       <button
         type="button"
+        disabled={disabled}
         onClick={() => {
+          if (disabled) return;
           setArmed(false);
           onConfirm();
         }}
@@ -111,8 +118,9 @@ function TwoStepButton({
       </button>
       <button
         type="button"
+        disabled={disabled}
         onClick={() => setArmed(false)}
-        className="inline-flex h-9 items-center rounded-[var(--p-r-control)] border border-hair px-3 text-[12.5px] font-medium text-gink-64"
+        className="inline-flex h-9 items-center rounded-[var(--p-r-control)] border border-hair px-3 text-[12.5px] font-medium text-gink-64 disabled:opacity-50"
       >
         No
       </button>

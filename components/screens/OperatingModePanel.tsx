@@ -1,4 +1,4 @@
-import { Panel, Field, Tag, inputClass } from '@/components/owner/chrome';
+import { Panel, Field, Notice, Tag, inputClass } from '@/components/owner/chrome';
 import { SubmitButton } from '@/components/owner/SubmitButton';
 import { saveOperatingModeAction } from '@/app/(staff)/dashboard/settings/actions';
 import {
@@ -14,6 +14,7 @@ export function OperatingModePanel({
   posWebhookSecretConfigured,
   canEdit,
   live,
+  configurationUnavailable,
 }: {
   operatingMode: OperatingMode;
   posIntegrationName: string;
@@ -21,8 +22,9 @@ export function OperatingModePanel({
   posWebhookSecretConfigured: boolean;
   canEdit: boolean;
   live: boolean;
+  configurationUnavailable?: string;
 }) {
-  const disabled = !live || !canEdit;
+  const disabled = !live || !canEdit || Boolean(configurationUnavailable);
 
   return (
     <Panel
@@ -34,6 +36,11 @@ export function OperatingModePanel({
       }
       bodyClassName="px-5 py-5"
     >
+      {configurationUnavailable ? (
+        <Notice tone="due" label="POS handoff settings could not be read.">
+          {configurationUnavailable} The form is disabled so a save cannot erase a webhook URL or signing secret.
+        </Notice>
+      ) : null}
       <form action={saveOperatingModeAction} className="flex flex-col gap-5">
         <div className="grid gap-3 sm:grid-cols-2">
           {(['mode_a', 'mode_b'] as const).map((mode) => {

@@ -85,9 +85,15 @@ export async function loadGstSettings(
     .maybeSingle();
 
   if (error) {
-    // 42P01 = undefined_table, 42703 = undefined_column: the migration is not
-    // applied to this database yet. Anything else is a real failure.
-    if (error.code === '42P01' || error.code === '42703' || /restaurant_gst_config/.test(error.message)) {
+    // PostgreSQL's 42P01/42703 and PostgREST's PGRST204/PGRST205 are missing-
+    // table/column signals. A permission or connection error is not a migration
+    // state and must not be presented as if the table were absent.
+    if (
+      error.code === '42P01' ||
+      error.code === '42703' ||
+      error.code === 'PGRST204' ||
+      error.code === 'PGRST205'
+    ) {
       return NOT_READY;
     }
     throw new Error(`Could not load the GST configuration: ${error.message}`);

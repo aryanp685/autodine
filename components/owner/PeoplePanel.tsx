@@ -122,6 +122,8 @@ export function PeoplePanel({
     (option) =>
       (option.role !== 'manager' || data.isOwner) && (option.role !== 'manager' || data.canAddManagers),
   );
+  const openInviteCount = data.invites.filter((invite) => !invite.expired).length;
+  const inviteDisabled = disabled || Boolean(data.invitesUnavailable);
 
   return (
     <div className="flex flex-col gap-4">
@@ -259,7 +261,7 @@ export function PeoplePanel({
         <form action={createInviteAction} className="flex flex-col gap-3.5">
           <label className="flex flex-col gap-1.5">
             <span className="text-[12.5px] font-medium text-gink">Which role?</span>
-            <select name="role" className={selectClass} defaultValue="cashier" disabled={disabled}>
+            <select name="role" className={selectClass} defaultValue="cashier" disabled={inviteDisabled}>
               {rolesForCaller.map((option) => (
                 <option key={option.role} value={option.role}>
                   {option.label} — {option.blurb}
@@ -278,13 +280,13 @@ export function PeoplePanel({
               autoComplete="off"
               placeholder="cook@example.com"
               className={inputClass}
-              disabled={disabled}
+              disabled={inviteDisabled}
             />
           </label>
 
           <label className="flex flex-col gap-1.5">
             <span className="text-[12.5px] font-medium text-gink">How long should the link work?</span>
-            <select name="days" className={selectClass} defaultValue="7" disabled={disabled}>
+            <select name="days" className={selectClass} defaultValue="7" disabled={inviteDisabled}>
               <option value="1">1 day</option>
               <option value="7">7 days</option>
               <option value="30">30 days</option>
@@ -292,7 +294,7 @@ export function PeoplePanel({
           </label>
 
           <div className="flex flex-wrap items-center gap-3">
-            <SubmitButton pendingLabel="Creating…">Create invitation link</SubmitButton>
+            <SubmitButton pendingLabel="Creating…" disabled={inviteDisabled}>Create invitation link</SubmitButton>
             <span className="text-[11.5px] text-gink-46">
               You can share the link yourself, or email it to them if email is connected on this
               deployment.
@@ -314,14 +316,19 @@ export function PeoplePanel({
 
       {/* ------------------------------------------------------ waiting links */}
       <Panel
-        title="Waiting to be used"
-        meta={`${data.invites.length} open`}
+        title="Invitation links"
+        meta={data.invitesUnavailable ? 'Unavailable' : `${openInviteCount} open`}
         bodyClassName="px-5 py-4"
       >
-        {data.invites.length === 0 ? (
+        {data.invitesUnavailable ? (
           <p className="text-[13px] leading-[1.55] text-gink-64">
-            No open invitations. A link you create above appears here until somebody uses it or it
-            expires.
+            The invitation list could not be read, so its open count is unknown. See the notice above
+            and refresh before changing invitations.
+          </p>
+        ) : data.invites.length === 0 ? (
+          <p className="text-[13px] leading-[1.55] text-gink-64">
+            No invitation links are waiting to be used. New links appear here until they are used,
+            revoked or expire.
           </p>
         ) : (
           <div className="flex flex-col">

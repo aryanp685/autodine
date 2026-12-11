@@ -69,6 +69,8 @@ export type TeamScreenData = {
   isOwner: boolean;
   members: TeamMember[];
   invites: PendingInvite[];
+  /** True when the invitation query failed, so zero rows are not shown as zero open links. */
+  invitesUnavailable?: boolean;
   /**
    * Set when the team tables could not be read at all. The screen shows this
    * sentence and no list, rather than an empty list that would be a lie.
@@ -142,17 +144,23 @@ export async function getTeamScreenData(): Promise<TeamScreenData | null> {
     return { role, canManage: false, canAddManagers: false, isOwner: false, members: [], invites: [] };
   }
 
-  const [membersResult, invitesResult] = await Promise.all([
-    supabase.rpc('list_staff_members', { p_restaurant_id: restaurantId }),
-    supabase
-      .from('restaurant_invites')
-      .select('id, role, created_at, expires_at')
-      .eq('restaurant_id', restaurantId)
-      .is('redeemed_at', null)
-      .is('revoked_at', null)
-      .order('created_at', { ascending: false })
-      .limit(20),
-  ]);
+  const membersQuery = Promise.resolve()
+    .then(() => supabase.rpc('list_staff_members', { p_restaurant_id: restaurantId }))
+    .catch(() => ({ data: null, error: { message: 'Unexpected member-list read failure' } }));
+  const invitesQuery = Promise.resolve()
+    .then(() =>
+      supabase
+        .from('restaurant_invites')
+        .select('id, role, created_at, expires_at')
+        .eq('restaurant_id', restaurantId)
+        .is('redeemed_at', null)
+        .is('revoked_at', null)
+        .order('created_at', { ascending: false })
+        .limit(20),
+    )
+    .catch(() => ({ data: null, error: { message: 'Unexpected invitation-list read failure' } }));
+
+  const [membersResult, invitesResult] = await Promise.all([membersQuery, invitesQuery]);
 
   if (membersResult.error) {
     return {
@@ -162,6 +170,7 @@ export async function getTeamScreenData(): Promise<TeamScreenData | null> {
       isOwner: role === 'owner',
       members: [],
       invites: [],
+      invitesUnavailable: true,
       unavailable:
         'The team list could not be read. If this deployment has just been updated, the team migration may not be applied yet.',
     };
@@ -200,6 +209,7 @@ export async function getTeamScreenData(): Promise<TeamScreenData | null> {
     invites,
     ...(invitesResult.error
       ? {
+          invitesUnavailable: true,
           unavailable:
             'The team is listed below, but the pending invitations could not be read for this deployment.',
         }

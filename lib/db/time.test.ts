@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   clockTimeInZone,
+  dateLabelInZone,
   dateTimeInZone,
+  endOfLocalDayUtc,
   hourLabel,
   hourRangeLabel,
   normalizeTimeZone,
@@ -58,6 +60,36 @@ describe('clockTimeInZone', () => {
 
   it('shows an em dash rather than NaN for an unparseable timestamp', () => {
     expect(clockTimeInZone(RESTAURANT_TIME_ZONE, 'not-a-date')).toBe('—');
+  });
+});
+
+describe('endOfLocalDayUtc', () => {
+  it('uses the configured restaurant zone rather than a fixed India offset', () => {
+    expect(endOfLocalDayUtc('Asia/Kolkata', { year: 2026, month: 12, day: 31 }).toISOString()).toBe(
+      '2026-12-31T18:29:59.999Z',
+    );
+    expect(endOfLocalDayUtc('Asia/Dubai', { year: 2026, month: 12, day: 31 }).toISOString()).toBe(
+      '2026-12-31T19:59:59.999Z',
+    );
+  });
+
+  it('ends on the correct local day across both daylight-saving transitions', () => {
+    expect(endOfLocalDayUtc('America/New_York', { year: 2026, month: 3, day: 8 }).toISOString()).toBe(
+      '2026-03-09T03:59:59.999Z',
+    );
+    expect(endOfLocalDayUtc('America/New_York', { year: 2026, month: 11, day: 1 }).toISOString()).toBe(
+      '2026-11-02T04:59:59.999Z',
+    );
+  });
+});
+
+describe('dateLabelInZone', () => {
+  it('shows the restaurant-local date including the year', () => {
+    expect(dateLabelInZone('America/New_York', '2027-01-01T04:59:59.999Z')).toBe('31 Dec 2026');
+  });
+
+  it('shows an em dash rather than an invalid date', () => {
+    expect(dateLabelInZone(RESTAURANT_TIME_ZONE, 'not-a-date')).toBe('—');
   });
 });
 

@@ -20,7 +20,7 @@ import type { OutletOption } from '../outlets';
 import type { OutletEntitlement } from '../access';
 import { getStaffContextDetailed } from './staff';
 import { loadGstSettings, NOT_READY, type GstSettingsData } from './gst-settings';
-import { loadRestaurantPrinters, type PrinterSummary } from './printers';
+import { loadRestaurantPrinterState, type PrinterSummary } from './printers';
 import { canEditSettings, publicMenuPath } from '../settings-input';
 import { qrSvg, siteOrigin } from '../qr';
 import { normalizeOperatingMode, type OperatingMode } from '../operating-mode';
@@ -54,6 +54,7 @@ export type RestaurantCouponSummary = {
   maxDiscountPaise: number | null;
   maxUses: number | null;
   usesCount: number;
+  validFrom: string | null;
   validUntil: string | null;
   isActive: boolean;
 };
@@ -66,6 +67,9 @@ export type SettingsScreenData = {
   taxRateBps: number;
   billingDefaults?: BillingDefaultsSettings;
   coupons?: RestaurantCouponSummary[];
+  /** Present when the coupon query failed; an unread list is never treated as empty. */
+  couponsUnavailable?: string;
+
   /**
    * Migration 20261028000900. How a guest proves they are at a table.
    *
@@ -99,11 +103,15 @@ export type SettingsScreenData = {
   /** GST configuration, or ready:false when the GST migration is not applied. */
   gst: GstSettingsData;
   printers?: PrinterSummary[];
+  /** Present when the printer query failed; adding is disabled until the list can be read. */
+  printersUnavailable?: string;
   /** Compatible operating path: Mode A (alongside POS) or Mode B (primary OS). */
   operatingMode?: OperatingMode;
   posIntegrationName?: string;
   posWebhookUrl?: string;
   posWebhookSecretConfigured?: boolean;
+  /** Prevents saving blank values over a saved handoff when its read failed. */
+  posIntegrationUnavailable?: string;
   blocked?: 'signed-out' | 'no-membership';
 };
 
@@ -183,26 +191,46 @@ export async function getSettingsScreenData(): Promise<SettingsScreenData | null
           .maybeSingle()
       : secondRestaurantResult;
 
-  const [menusResult, gst, couponsResult, printers, posIntegrationResult] = await Promise.all([
-    supabase.from('menus').select('id, is_published').eq('restaurant_id', restaurantId),
-    loadGstSettings(supabase, restaurantId),
-    Promise.resolve(
+  const couponsQuery = Promise.resolve()
+    .then(() =>
       supabase
         .from('restaurant_coupons')
-        .select('id, code, description, discount_type, discount_value, min_order_paise, max_discount_paise, max_uses, uses_count, valid_until, is_active')
+        .select('id, code, description, discount_type, discount_value, min_order_paise, max_discount_paise, max_uses, uses_count, valid_from, valid_until, is_active')
         .eq('restaurant_id', restaurantId)
         .order('created_at', { ascending: false }),
-    ).catch(() => ({ data: [], error: null })),
-    loadRestaurantPrinters(supabase, restaurantId),
-    canEditSettings(role)
-      ? Promise.resolve(
+    )
+    .catch((error: unknown) => ({
+      data: null,
+      error: {
+        code: null,
+        message: error instanceof Error ? error.message : 'Unexpected coupon query failure',
+      },
+    }));
+
+  const posIntegrationQuery = canEditSettings(role)
+    ? Promise.resolve()
+        .then(() =>
           supabase
             .from('restaurant_pos_integrations')
             .select('webhook_url, webhook_secret')
             .eq('restaurant_id', restaurantId)
             .maybeSingle(),
-        ).catch(() => ({ data: null, error: null }))
-      : Promise.resolve({ data: null, error: null }),
+        )
+        .catch((error: unknown) => ({
+          data: null,
+          error: {
+            code: null,
+            message: error instanceof Error ? error.message : 'Unexpected POS settings query failure',
+          },
+        }))
+    : Promise.resolve({ data: null, error: null });
+
+  const [menusResult, gst, couponsResult, printerState, posIntegrationResult] = await Promise.all([
+    supabase.from('menus').select('id, is_published').eq('restaurant_id', restaurantId),
+    loadGstSettings(supabase, restaurantId),
+    couponsQuery,
+    loadRestaurantPrinterState(supabase, restaurantId),
+    posIntegrationQuery,
   ]);
 
   if (restaurantResult.error) {
@@ -211,6 +239,22 @@ export async function getSettingsScreenData(): Promise<SettingsScreenData | null
   if (menusResult.error) {
     throw new Error(`Could not load menus: ${menusResult.error.message}`);
   }
+
+  const couponReadError = couponsResult.error as { code?: string | null; message?: string } | null;
+  const couponsUnavailable = couponReadError
+    ? couponReadError.code === '42P01' || couponReadError.code === '42703' || couponReadError.code === 'PGRST205'
+      ? 'Promo codes need a database update that has not been applied here yet. No promo codes are shown.'
+      : 'The promo code list could not be loaded. Refresh Settings before adding or changing a code.'
+    : undefined;
+  if (couponReadError) console.error('[settings] promo code read failed', couponReadError.code ?? 'unknown');
+
+  const posReadError = posIntegrationResult.error as { code?: string | null; message?: string } | null;
+  const posIntegrationUnavailable = posReadError
+    ? posReadError.code === '42P01' || posReadError.code === '42703' || posReadError.code === 'PGRST205'
+      ? 'POS handoff settings need a database update that has not been applied. Nothing can be saved until this section can be read.'
+      : 'POS handoff settings could not be loaded. Refresh Settings before changing this section.'
+    : undefined;
+  if (posReadError) console.error('[settings] POS handoff settings read failed', posReadError.code ?? 'unknown');
 
   const row = restaurantResult.data;
   if (!row) {
@@ -241,6 +285,37 @@ export async function getSettingsScreenData(): Promise<SettingsScreenData | null
   const publicMenuSvg = slug ? await qrSvg(publicMenuUrl) : null;
 
   const menus = menusResult.data ?? [];
+  type CouponRow = {
+    id: string;
+    code: string;
+    description: string;
+    discount_type: 'percent' | 'flat';
+    discount_value: number;
+    min_order_paise: number;
+    max_discount_paise: number | null;
+    max_uses: number | null;
+    uses_count: number;
+    valid_from: string | null;
+    valid_until: string | null;
+    is_active: boolean;
+  };
+  const couponRows = couponsUnavailable
+    ? []
+    : ((couponsResult as { data?: CouponRow[] | null }).data ?? []);
+  const coupons: RestaurantCouponSummary[] = couponRows.map((c) => ({
+    id: c.id,
+    code: c.code,
+    description: c.description,
+    discountType: c.discount_type,
+    discountValue: Number(c.discount_value ?? 0),
+    minOrderPaise: Number(c.min_order_paise ?? 0),
+    maxDiscountPaise: c.max_discount_paise == null ? null : Number(c.max_discount_paise),
+    maxUses: c.max_uses == null ? null : Number(c.max_uses),
+    usesCount: Number(c.uses_count ?? 0),
+    validFrom: c.valid_from ?? null,
+    validUntil: c.valid_until ?? null,
+    isActive: c.is_active === true,
+  }));
 
   return {
     role,
@@ -262,31 +337,9 @@ export async function getSettingsScreenData(): Promise<SettingsScreenData | null
       deliveryChargePaise: Number((row as { default_delivery_charge_paise?: number | null }).default_delivery_charge_paise ?? 0),
       roundOffEnabled: (row as { round_off_enabled?: boolean | null }).round_off_enabled === true,
     },
-    coupons: ((couponsResult as { data?: Array<{
-      id: string;
-      code: string;
-      description: string;
-      discount_type: 'percent' | 'flat';
-      discount_value: number;
-      min_order_paise: number;
-      max_discount_paise: number | null;
-      max_uses: number | null;
-      uses_count: number;
-      valid_until: string | null;
-      is_active: boolean;
-    }> | null }).data ?? []).map((c) => ({
-      id: c.id,
-      code: c.code,
-      description: c.description,
-      discountType: c.discount_type,
-      discountValue: Number(c.discount_value ?? 0),
-      minOrderPaise: Number(c.min_order_paise ?? 0),
-      maxDiscountPaise: c.max_discount_paise == null ? null : Number(c.max_discount_paise),
-      maxUses: c.max_uses == null ? null : Number(c.max_uses),
-      usesCount: Number(c.uses_count ?? 0),
-      validUntil: c.valid_until ?? null,
-      isActive: c.is_active === true,
-    })),
+    coupons,
+    ...(couponsUnavailable ? { couponsUnavailable } : {}),
+
     // A database with no rate at all is read as 0, not as the sample 5% in
     // lib/pricing.ts. The sample is a layout number; charging it would be
     // inventing a tax nobody set.
@@ -305,7 +358,8 @@ export async function getSettingsScreenData(): Promise<SettingsScreenData | null
     outlets,
     activeOutletId: restaurantId,
     gst,
-    printers,
+    printers: printerState.printers,
+    ...(printerState.unavailable ? { printersUnavailable: printerState.unavailable } : {}),
     operatingMode: normalizeOperatingMode(
       (row as { operating_mode?: string | null }).operating_mode ?? staff.context.operatingMode,
     ),
@@ -321,6 +375,7 @@ export async function getSettingsScreenData(): Promise<SettingsScreenData | null
       (posIntegrationResult as { data?: { webhook_secret?: string | null } | null })?.data
         ?.webhook_secret,
     ),
+    ...(posIntegrationUnavailable ? { posIntegrationUnavailable } : {}),
     // The plan lives on the account, so this is the account's allowance and
     // the account's outlet count -- not this outlet's.
     outletEntitlement: staff.context.entitlement?.outlets ?? null,

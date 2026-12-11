@@ -12,6 +12,7 @@ import {
 } from '@/lib/print-bridge';
 import type { PrinterSummary } from '@/lib/db/printers';
 import { KOT_STATIONS, kotStationLabel } from '@/lib/kot';
+import { dateTimeInZone } from '@/lib/db/time';
 import {
   deletePrinterAction,
   reportPrinterStatusAction,
@@ -24,6 +25,8 @@ type Props = {
   canEdit: boolean;
   live: boolean;
   restaurantName: string;
+  timeZone?: string;
+  unavailable?: string;
 };
 
 const ROLE_LABEL: Record<PrinterSummary['role'], string> = {
@@ -40,7 +43,7 @@ const CONN_LABEL: Record<PrinterSummary['connectionType'], string> = {
   browser_os: 'Browser / OS Print',
 };
 
-export function PrintingDevicesPanel({ printers, canEdit, live, restaurantName }: Props) {
+export function PrintingDevicesPanel({ printers, canEdit, live, restaurantName, timeZone = 'Asia/Kolkata', unavailable }: Props) {
   const [bridgeUrl, setBridgeUrl] = useState(DEFAULT_BRIDGE_URL);
   const [pairingToken, setPairingToken] = useState('');
   const [terminalPrinter, setTerminalPrinter] = useState('');
@@ -153,7 +156,9 @@ export function PrintingDevicesPanel({ printers, canEdit, live, restaurantName }
     );
   }
 
-  const disabled = !live || !canEdit;
+  const disabled = !live || !canEdit || Boolean(unavailable);
+  const autoPrintOnClosePrinters = printers.filter((printer) => printer.autoPrintOnClose);
+  const selectedAutoPrintPrinter = autoPrintOnClosePrinters[0] ?? null;
 
   return (
     <div className="flex flex-col gap-4">
@@ -260,10 +265,33 @@ export function PrintingDevicesPanel({ printers, canEdit, live, restaurantName }
 
       <Panel
         title="Outlet printers"
-        meta={`${printers.length} configured`}
+        meta={unavailable ? 'Unavailable' : `${printers.length} configured`}
         bodyClassName="px-5 py-5"
       >
-        {printers.length > 0 ? (
+        {unavailable ? (
+          <Notice tone="due" label="Saved printer settings could not be read.">
+            {unavailable} Adding or changing printers is disabled until the list can be checked.
+          </Notice>
+        ) : null}
+        {!unavailable && selectedAutoPrintPrinter ? (
+          <Notice
+            tone={autoPrintOnClosePrinters.length > 1 ? 'due' : 'plain'}
+            label={autoPrintOnClosePrinters.length > 1 ? 'Several printers are marked for invoice-on-close.' : 'Invoice-on-close target.'}
+          >
+            {autoPrintOnClosePrinters.length > 1
+              ? `${selectedAutoPrintPrinter.name} is the only target used; the saved list puts default printers first, then older printers. Turn the flag off on the other devices. `
+              : `${selectedAutoPrintPrinter.name} is the configured target. `}
+            {selectedAutoPrintPrinter.connectionType === 'browser_os'
+              ? 'Closing a session opens its invoice for manual browser/OS printing. '
+              : 'The bridge or LAN printer is attempted even when its last reported status is Offline or Untested. '}
+            {autoPrintOnClosePrinters.some((printer) => printer.connectionType === 'browser_os') &&
+            selectedAutoPrintPrinter.connectionType !== 'browser_os'
+              ? 'If Browser/OS is selected instead, the invoice opens for manual printing rather than starting a print job. '
+              : null}
+            Device status is last reported and may be stale.
+          </Notice>
+        ) : null}
+        {!unavailable && printers.length > 0 ? (
           <ul className="m-0 mb-5 flex list-none flex-col divide-y divide-hair p-0">
             {printers.map((printer) => (
               <li key={printer.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
@@ -276,12 +304,23 @@ export function PrintingDevicesPanel({ printers, canEdit, live, restaurantName }
                     {printer.isDefault ? <Tag tone="live">Default</Tag> : null}
                     {printer.stationKey ? <Tag tone="neutral">{kotStationLabel(printer.stationKey)}</Tag> : null}
                     {printer.autoPrintKot ? <Tag tone="live">Auto KOT</Tag> : null}
-                    {printer.autoPrintOnClose ? <Tag tone="neutral">Auto-print on close</Tag> : null}
+                    {printer.autoPrintOnClose ? (
+                      <Tag tone="neutral">
+                        {printer.id !== selectedAutoPrintPrinter?.id
+                          ? 'Extra auto-print flag (ignored)'
+                          : printer.connectionType === 'browser_os'
+                            ? 'Open invoice on close'
+                            : 'Auto-print on close'}
+                      </Tag>
+                    ) : null}
                   </div>
                   <p className="mt-0.5 mb-0 text-[11.5px] text-gink-46">
                     {ROLE_LABEL[printer.role]} · {printer.paperWidth.toUpperCase()} · {CONN_LABEL[printer.connectionType]}
                     {printer.bridgePrinterName ? ` · Windows: ${printer.bridgePrinterName}` : ''}
                     {printer.networkHost ? ` · ${printer.networkHost}:${printer.networkPort ?? 9100}` : ''}
+                    {printer.lastSeenAt
+                      ? ` · Last checked ${dateTimeInZone(timeZone, printer.lastSeenAt)}`
+                      : ' · Not checked yet'}
                   </p>
                   {printer.lastError ? (
                     <p className="mt-0.5 mb-0 text-[11.5px] text-[var(--p-alert)]">
@@ -311,12 +350,18 @@ export function PrintingDevicesPanel({ printers, canEdit, live, restaurantName }
               </li>
             ))}
           </ul>
-        ) : (
+        ) : unavailable ? null : (
           <p className="mt-0 mb-4 text-[12.5px] text-gink-46">
             No logical printers saved yet. Add your counter thermal printer or office A4 printer below —
             Browser Print / Save PDF remains available even with none saved.
           </p>
         )}
+        {!unavailable && printers.length > 0 ? (
+          <p className="-mt-3 mb-4 text-[11.5px] leading-[1.5] text-gink-46">
+            Connection status is the last device report and may be stale. Use Test print to refresh it;
+            Offline or Untested does not deactivate a saved printer.
+          </p>
+        ) : null}
 
         <form action={savePrinterAction} className="flex flex-col gap-4 border-t border-hair pt-4">
           <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
@@ -461,18 +506,32 @@ export function PrintingDevicesPanel({ printers, canEdit, live, restaurantName }
               Set as default printer
             </label>
             <label className="inline-flex items-center gap-2">
-              <input type="checkbox" name="autoPrintOnClose" defaultChecked disabled={disabled} />
-              Auto-print bill when session closes
+              <input
+                type="checkbox"
+                name="autoPrintOnClose"
+                disabled={disabled || connectionType === 'browser_os'}
+              />
+              {connectionType === 'browser_os'
+                ? 'Browser/OS printers open the invoice for manual printing'
+                : 'Auto-print invoice when session closes (choose one printer)'}
             </label>
             <label className="inline-flex items-center gap-2">
-              <input type="checkbox" name="autoPrintKot" disabled={disabled || printerType !== 'thermal'} />
+              <input
+                type="checkbox"
+                name="autoPrintKot"
+                disabled={disabled || printerType !== 'thermal' || connectionType === 'browser_os'}
+              />
               Auto-print new KOT
             </label>
           </div>
 
           <div className="flex items-center justify-between gap-4 border-t border-hair pt-4">
             <span className="text-[11.5px] text-gink-46">
-              {canEdit ? 'Saved printers appear immediately on Cashier & Invoices.' : 'Owner or manager role required.'}
+              {unavailable
+                ? 'Refresh Settings before adding or changing an outlet printer.'
+                : canEdit
+                  ? 'Saved printers appear immediately on Cashier & Invoices.'
+                  : 'Owner or manager role required.'}
             </span>
             <button type="submit" className={btn('primary')} disabled={disabled}>
               Save printer

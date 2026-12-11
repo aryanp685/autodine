@@ -32,6 +32,8 @@ import {
 import { GstSettingsPanel } from '@/components/screens/GstSettingsPanel';
 import { inr } from '@/lib/demo-data';
 import { paiseToRupees } from '@/lib/money';
+import { formatBillMoney } from '@/lib/bill';
+import { dateLabelInZone, normalizeTimeZone } from '@/lib/db/time';
 import {
   OwnerPage,
   PageHead,
@@ -112,7 +114,7 @@ import {
 const SECTIONS = [
   { id: 'settings-details', label: 'Restaurant details' },
   { id: 'settings-money', label: 'Tax and money' },
-  { id: 'settings-outlets', label: 'Outlets' },
+  { id: 'settings-outlets', label: 'Outlets & account' },
   { id: 'settings-people', label: 'People' },
   { id: 'settings-coupons', label: 'Promo codes' },
   { id: 'settings-printers', label: 'Printing & devices' },
@@ -120,6 +122,32 @@ const SECTIONS = [
   { id: 'settings-operations', label: 'Operations' },
   { id: 'settings-qr', label: 'Menu QR' },
 ] as const;
+
+type CouponSummary = NonNullable<SettingsScreenData['coupons']>[number];
+
+function couponDisplayState(coupon: CouponSummary, now: number) {
+  const startsAt = coupon.validFrom ? Date.parse(coupon.validFrom) : Number.NaN;
+  const expiresAt = coupon.validUntil ? Date.parse(coupon.validUntil) : Number.NaN;
+  const scheduled = Number.isFinite(startsAt) && now < startsAt;
+  const expired = Number.isFinite(expiresAt) && now > expiresAt;
+  const usageLimitReached = coupon.maxUses !== null && coupon.usesCount >= coupon.maxUses;
+  const blockedReason = scheduled ? 'Scheduled' : expired ? 'Expired' : usageLimitReached ? 'Usage limit reached' : null;
+  const label = !coupon.isActive ? 'Paused' : blockedReason ?? 'Enabled';
+  const reactivationRequirements = [
+    ...(expired ? ['a future expiry date'] : []),
+    ...(usageLimitReached ? ['a higher usage limit'] : []),
+  ];
+  const reactivationHint =
+    !coupon.isActive && reactivationRequirements.length > 0
+      ? `Re-enter this code and its discount details above with ${reactivationRequirements.join(' and ')} to reactivate.`
+      : null;
+  return {
+    label,
+    blockedReason,
+    reactivationHint,
+    tone: label === 'Enabled' ? 'live' : label === 'Paused' ? 'neutral' : label === 'Scheduled' ? 'work' : 'due',
+  } as const;
+}
 
 /**
  * One numbered section of the page.
@@ -263,7 +291,7 @@ function SettingsBrief({
   const total = data.totalMenus;
   const gstOn = data.gst.ready && data.gst.mode !== 'off';
   const printers = data.printers?.length ?? 0;
-  const pendingInvites = team?.invites.length ?? 0;
+  const pendingInvites = team?.invites.filter((invite) => !invite.expired).length ?? 0;
 
   return (
     <div className="ledger-stats mb-5">
@@ -293,7 +321,14 @@ function SettingsBrief({
         waveTone="green"
         waveVariant="c"
         waveId="set-wave-print"
-        value={printers > 0 ? `${printers} paired` : 'Browser'}
+        value={
+          data.printersUnavailable
+            ? 'Unavailable'
+            : printers > 0
+              ? `${printers} configured`
+              : 'Browser print'
+        }
+        note={data.printersUnavailable ? 'Saved printer list could not be read' : undefined}
       />
       <BriefCell
         label="Team"
@@ -304,9 +339,11 @@ function SettingsBrief({
         waveId="set-wave-team"
         value={team ? `${team.members.length} people` : '—'}
         note={
-          team && pendingInvites > 0
-            ? `${pendingInvites} pending`
-            : undefined
+          team?.invitesUnavailable
+            ? 'Invitation list unavailable'
+            : team && pendingInvites > 0
+              ? `${pendingInvites} open`
+              : undefined
         }
       />
     </div>
@@ -366,9 +403,16 @@ export function SettingsScreen({
     slug: '',
   };
   const taxBps = data?.taxRateBps ?? 0;
+  const restaurantTimeZone = normalizeTimeZone(data?.timezone);
   const example = taxExamplePaise(taxBps);
   const disabled = !live || !canEdit;
   const noPublishedMenu = live && (data?.publishedMenus ?? 0) === 0;
+  const coupons = data?.coupons ?? [];
+  const couponNow = Date.now();
+  const couponStates = new Map(coupons.map((coupon) => [coupon.id, couponDisplayState(coupon, couponNow)]));
+  const enabledCouponCount = coupons.filter((coupon) => couponStates.get(coupon.id)?.label === 'Enabled').length;
+  const couponsUnavailable = Boolean(data?.couponsUnavailable);
+  const couponControlsDisabled = disabled || couponsUnavailable;
 
   return (
     <OwnerPage active="settings" outlet={outlet}>
@@ -871,7 +915,7 @@ export function SettingsScreen({
             <PageSection
               n="03"
               id="settings-outlets"
-              title="Account"
+              title="Outlets &amp; account"
             >
 
               <Panel
@@ -972,7 +1016,7 @@ export function SettingsScreen({
                 flash={teamFlash}
                 origin={origin}
                 disabled={!live}
-                timeZone={data?.timezone ?? 'Asia/Kolkata'}
+                timeZone={restaurantTimeZone}
               />
             </PageSection>
 
@@ -984,8 +1028,17 @@ export function SettingsScreen({
             >
               <Panel
                 title="Coupons & promo codes"
-                meta={`${(data?.coupons ?? []).filter((c) => c.isActive).length} active`}
+                meta={couponsUnavailable ? 'Unavailable' : `${enabledCouponCount} ready`}
               >
+                {data?.couponsUnavailable ? (
+                  <Notice tone="due" label="Promo codes could not be loaded.">
+                    {data.couponsUnavailable}
+                  </Notice>
+                ) : null}
+                <p className="mb-3 text-[11.5px] leading-[1.5] text-gink-46">
+                  Save a new code, or enter an existing code to replace its discount, limits and schedule.
+                  Start and expiry dates use the restaurant&apos;s local timezone.
+                </p>
                 <form action={saveCouponAction} className="grid gap-3 sm:grid-cols-2">
                   <Field label="Promo code" htmlFor="coupon-code">
                     <input
@@ -994,7 +1047,7 @@ export function SettingsScreen({
                       type="text"
                       required
                       maxLength={24}
-                      disabled={disabled}
+                      disabled={couponControlsDisabled}
                       placeholder="WELCOME10"
                       className={`${inputClass} uppercase font-mono`}
                     />
@@ -1005,13 +1058,13 @@ export function SettingsScreen({
                       name="description"
                       type="text"
                       maxLength={120}
-                      disabled={disabled}
+                      disabled={couponControlsDisabled}
                       placeholder="10% off welcome offer"
                       className={inputClass}
                     />
                   </Field>
                   <Field label="Discount type" htmlFor="coupon-type">
-                    <select id="coupon-type" name="discountType" defaultValue="percent" disabled={disabled} className={inputClass}>
+                    <select id="coupon-type" name="discountType" defaultValue="percent" disabled={couponControlsDisabled} className={inputClass}>
                       <option value="percent">Percentage (%)</option>
                       <option value="flat">Flat amount (₹)</option>
                     </select>
@@ -1024,7 +1077,7 @@ export function SettingsScreen({
                       step="0.01"
                       min="0.01"
                       required
-                      disabled={disabled}
+                      disabled={couponControlsDisabled}
                       placeholder="10"
                       className={`${inputClass} tabular-nums`}
                     />
@@ -1036,7 +1089,7 @@ export function SettingsScreen({
                       type="number"
                       step="1"
                       min="0"
-                      disabled={disabled}
+                      disabled={couponControlsDisabled}
                       placeholder="299"
                       className={`${inputClass} tabular-nums`}
                     />
@@ -1048,7 +1101,7 @@ export function SettingsScreen({
                       type="number"
                       step="1"
                       min="1"
-                      disabled={disabled}
+                      disabled={couponControlsDisabled}
                       placeholder="150"
                       className={`${inputClass} tabular-nums`}
                     />
@@ -1060,74 +1113,96 @@ export function SettingsScreen({
                       type="number"
                       step="1"
                       min="1"
-                      disabled={disabled}
+                      disabled={couponControlsDisabled}
                       placeholder="100"
                       className={`${inputClass} tabular-nums`}
                     />
                   </Field>
-                  <Field label="Expires on (optional)" htmlFor="coupon-until">
+                  <Field
+                    label="Starts on (optional)"
+                    htmlFor="coupon-from"
+                    hint={`Blank means immediately; otherwise the code starts at midnight in ${restaurantTimeZone}.`}
+                  >
+                    <input
+                      id="coupon-from"
+                      name="validFrom"
+                      type="date"
+                      disabled={couponControlsDisabled}
+                      className={inputClass}
+                    />
+                  </Field>
+                  <Field
+                    label="Expires on (optional)"
+                    htmlFor="coupon-until"
+                    hint={`The code expires at the end of this date in ${restaurantTimeZone}.`}
+                  >
                     <input
                       id="coupon-until"
                       name="validUntil"
                       type="date"
-                      disabled={disabled}
+                      disabled={couponControlsDisabled}
                       className={inputClass}
                     />
                   </Field>
                   <div className="sm:col-span-2">
-                    <SubmitButton tone="solid" disabled={disabled} pendingLabel="Saving…">
+                    <SubmitButton tone="solid" disabled={couponControlsDisabled} pendingLabel="Saving…">
                       Save promo code
                     </SubmitButton>
                   </div>
                 </form>
 
-                {(data?.coupons ?? []).length > 0 ? (
+                {coupons.length > 0 ? (
                   <ul className="m-0 mt-4 flex list-none flex-col divide-y divide-hair border-t border-hair p-0">
-                    {(data?.coupons ?? []).map((coupon) => {
+                    {coupons.map((coupon) => {
+                      const state = couponStates.get(coupon.id) ?? couponDisplayState(coupon, couponNow);
                       const valLabel =
                         coupon.discountType === 'percent'
                           ? `${(coupon.discountValue / 100).toFixed(coupon.discountValue % 100 === 0 ? 0 : 2)}% off`
-                          : `₹${(coupon.discountValue / 100).toFixed(0)} off`;
+                          : `${formatBillMoney(coupon.discountValue)} off`;
                       return (
                         <li key={coupon.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-[12.5px]">
                           <div className="min-w-0">
                             <div className="flex flex-wrap items-center gap-2">
                               <span className="font-mono font-semibold text-gink">{coupon.code}</span>
-                              <Tag tone={coupon.isActive ? 'live' : 'neutral'}>
-                                {coupon.isActive ? 'Active' : 'Paused'}
-                              </Tag>
+                              <Tag tone={state.tone}>{state.label}</Tag>
                               <span className="text-[11.5px] text-gink-64">{valLabel}</span>
                               {coupon.minOrderPaise > 0 ? (
                                 <span className="text-[11.5px] text-gink-46">
-                                  Min ₹{Math.round(coupon.minOrderPaise / 100)}
+                                  Min {formatBillMoney(coupon.minOrderPaise)}
                                 </span>
                               ) : null}
-                              {coupon.maxDiscountPaise ? (
+                              {coupon.maxDiscountPaise !== null ? (
                                 <span className="text-[11.5px] text-gink-46">
-                                  Cap ₹{Math.round(coupon.maxDiscountPaise / 100)}
+                                  Cap {formatBillMoney(coupon.maxDiscountPaise)}
                                 </span>
                               ) : null}
                             </div>
                             <div className="mt-0.5 text-[11.5px] text-gink-46">
                               Used {coupon.usesCount}
                               {coupon.maxUses ? ` / ${coupon.maxUses}` : ''} times
+                              {coupon.validFrom ? ` · Starts ${dateLabelInZone(restaurantTimeZone, coupon.validFrom)}` : ''}
+                              {coupon.validUntil ? ` · Expires ${dateLabelInZone(restaurantTimeZone, coupon.validUntil)}` : ''}
                               {coupon.description ? ` · ${coupon.description}` : ''}
                             </div>
                           </div>
-                          {live && data?.canEdit ? (
-                            <form action={toggleCouponAction}>
-                              <input type="hidden" name="couponId" value={coupon.id} />
-                              <input type="hidden" name="isActive" value={coupon.isActive ? 'false' : 'true'} />
-                              <button type="submit" className={btn('quiet', 'sm')}>
-                                {coupon.isActive ? 'Pause' : 'Activate'}
-                              </button>
-                            </form>
+                          {live && data?.canEdit && !couponsUnavailable ? (
+                            state.reactivationHint ? (
+                              <span className="text-[11.5px] text-gink-46">{state.reactivationHint}</span>
+                            ) : (
+                              <form action={toggleCouponAction}>
+                                <input type="hidden" name="couponId" value={coupon.id} />
+                                <input type="hidden" name="isActive" value={coupon.isActive ? 'false' : 'true'} />
+                                <button type="submit" className={btn('quiet', 'sm')}>
+                                  {coupon.isActive ? 'Pause' : 'Activate'}
+                                </button>
+                              </form>
+                            )
                           ) : null}
                         </li>
                       );
                     })}
                   </ul>
-                ) : (
+                ) : couponsUnavailable ? null : (
                   <p className="mt-3 text-[11.5px] text-gink-46">
                     No promo codes yet.
                   </p>
@@ -1146,6 +1221,8 @@ export function SettingsScreen({
                 canEdit={Boolean(data?.canEdit)}
                 live={live}
                 restaurantName={details.name}
+                timeZone={restaurantTimeZone}
+                unavailable={data?.printersUnavailable}
               />
             </PageSection>
 
@@ -1162,6 +1239,7 @@ export function SettingsScreen({
                 posWebhookSecretConfigured={Boolean(data?.posWebhookSecretConfigured)}
                 canEdit={Boolean(data?.canEdit)}
                 live={live}
+                configurationUnavailable={data?.posIntegrationUnavailable}
               />
             </PageSection>
 
@@ -1171,7 +1249,15 @@ export function SettingsScreen({
               id="settings-operations"
               title="Operations"
             >
-              <OperationsPanel disabled={!live} />
+              {!live ? (
+                <OperationsPanel disabled />
+              ) : data?.canEdit ? (
+                <OperationsPanel />
+              ) : (
+                <Notice tone="plain" label="Owner or manager access required.">
+                  Operational incidents and delivery telemetry are limited to the owner and managers.
+                </Notice>
+              )}
             </PageSection>
           </div>
 
@@ -1299,7 +1385,7 @@ export function SettingsScreen({
                 ))}
               </ul>
               <p className="mt-2.5 text-[11.5px] leading-[1.5] text-gink-46">
-                Timezone: <strong className="text-gink">{data?.timezone ?? 'Asia/Kolkata'}</strong>.
+                Timezone: <strong className="text-gink">{restaurantTimeZone}</strong>.
                 Fixed at signup, because it decides which day a sale belongs to in Reports; changing
                 it mid-day would move yesterday&apos;s money into today.
               </p>

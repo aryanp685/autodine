@@ -144,6 +144,22 @@ describe('SettingsScreen', () => {
     expect(addressInput).not.toMatch(/\sdisabled(?:\s|=|\/?>)/);
   });
 
+  it('allows managers to edit the GST configuration that its RLS policy permits', () => {
+    const current = data();
+    const html = renderToStaticMarkup(
+      <SettingsScreen
+        data={data({
+          role: 'manager',
+          gst: { ...current.gst, mode: 'regular', gstin: '27AAAAA0000A1Z2' },
+        })}
+      />,
+    );
+    const gstConfigInput = html.match(/<input[^>]*id="gst-gstin"[^>]*>/)?.[0] ?? '';
+
+    expect(gstConfigInput).toContain('value="27AAAAA0000A1Z2"');
+    expect(gstConfigInput).not.toMatch(/\sdisabled(?:\s|=|\/?>)/);
+  });
+
   it('disables every control for a role that cannot write', () => {
     const html = renderToStaticMarkup(
       <SettingsScreen data={data({ role: 'cashier', canEdit: false })} />
@@ -154,6 +170,10 @@ describe('SettingsScreen', () => {
     // The values are still readable — the tax on a bill is never a mystery.
     expect(html).toContain('value="Maddi"');
     expect(html).toContain('disabled');
+    const operatingModeInput = html.match(/<input[^>]*name="operatingMode"[^>]*>/)?.[0] ?? '';
+    const couponStartDate = html.match(/<input[^>]*id="coupon-from"[^>]*>/)?.[0] ?? '';
+    expect(operatingModeInput).toMatch(/\sdisabled(?:\s|=|\/?>)/);
+    expect(couponStartDate).toMatch(/\sdisabled(?:\s|=|\/?>)/);
     // The confirmation checkbox only exists for someone who could act on it.
     expect(html).not.toContain('name="slugConfirm"');
   });
@@ -310,8 +330,222 @@ describe('Settings, the redesign', () => {
     expect(html).toContain('1 of 1 live');
     expect(html).toContain('Tax');
     expect(html).toContain('18%');
-    expect(html).toContain('Browser');
+    expect(html).toContain('Browser print');
     expect(html).toContain('Team');
+  });
+
+  it('explains which of several invoice printers is selected and the browser-print fallback', () => {
+    const html = renderToStaticMarkup(
+      <SettingsScreen
+        data={data({
+          printers: [
+            {
+              id: 'p-1',
+              name: 'Front counter',
+              role: 'counter',
+              printerType: 'thermal',
+              connectionType: 'network_tcp',
+              paperWidth: '80mm',
+              bridgePrinterName: null,
+              networkHost: '192.168.1.120',
+              networkPort: 9100,
+              isDefault: true,
+              autoPrintOnClose: true,
+              stationKey: null,
+              autoPrintKot: false,
+              status: 'offline',
+              lastSeenAt: '2026-12-04T08:30:00.000Z',
+              lastError: 'connection refused',
+            },
+            {
+              id: 'p-2',
+              name: 'Office PDF',
+              role: 'office',
+              printerType: 'a4',
+              connectionType: 'browser_os',
+              paperWidth: 'a4',
+              bridgePrinterName: null,
+              networkHost: null,
+              networkPort: null,
+              isDefault: false,
+              autoPrintOnClose: true,
+              stationKey: null,
+              autoPrintKot: false,
+              status: 'untested',
+              lastSeenAt: null,
+              lastError: null,
+            },
+          ],
+        })}
+      />,
+    );
+
+    expect(html).toContain('Several printers are marked for invoice-on-close.');
+    expect(html).toContain('Front counter is the only target used');
+    expect(html).toContain('Extra auto-print flag (ignored)');
+    expect(html).toContain('If Browser/OS is selected instead, the invoice opens for manual printing rather than starting a print job.');
+    expect(html).toContain('last reported status is Offline or Untested');
+    expect(html).toContain('Offline or Untested does not deactivate a saved printer.');
+    expect(html).toContain('Not checked yet');
+    expect(html).toContain('Last checked');
+    const autoPrintCheckbox = html.match(/<input[^>]*name="autoPrintOnClose"[^>]*>/)?.[0] ?? '';
+    expect(autoPrintCheckbox).not.toMatch(/\schecked(?:\s|=|\/?>)/);
+  });
+
+  it('shows coupon money, expiry and effective state without rounding paise away', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-04T12:00:00.000Z'));
+    const html = renderToStaticMarkup(
+      <SettingsScreen
+        data={data({
+          coupons: [
+            {
+              id: 'c-1',
+              code: 'HALFRUPEE',
+              description: 'Small-value offer',
+              discountType: 'flat',
+              discountValue: 5050,
+              minOrderPaise: 1050,
+              maxDiscountPaise: 250,
+              maxUses: 100,
+              usesCount: 4,
+              validFrom: null,
+              validUntil: '2026-12-31T18:29:59.999Z',
+              isActive: true,
+            },
+            {
+              id: 'c-2',
+              code: 'OLDNEWS',
+              description: '',
+              discountType: 'flat',
+              discountValue: 5000,
+              minOrderPaise: 0,
+              maxDiscountPaise: null,
+              maxUses: null,
+              usesCount: 0,
+              validFrom: null,
+              validUntil: '2026-11-30T18:29:59.999Z',
+              isActive: true,
+            },
+            {
+              id: 'c-3',
+              code: 'USEDUP',
+              description: '',
+              discountType: 'percent',
+              discountValue: 1000,
+              minOrderPaise: 0,
+              maxDiscountPaise: null,
+              maxUses: 5,
+              usesCount: 5,
+              validFrom: null,
+              validUntil: null,
+              isActive: true,
+            },
+            {
+              id: 'c-4',
+              code: 'PAUSED',
+              description: '',
+              discountType: 'percent',
+              discountValue: 1000,
+              minOrderPaise: 0,
+              maxDiscountPaise: null,
+              maxUses: null,
+              usesCount: 0,
+              validFrom: null,
+              validUntil: null,
+              isActive: false,
+            },
+            {
+              id: 'c-5',
+              code: 'BLOCKED',
+              description: '',
+              discountType: 'percent',
+              discountValue: 1000,
+              minOrderPaise: 0,
+              maxDiscountPaise: null,
+              maxUses: 5,
+              usesCount: 5,
+              validFrom: null,
+              validUntil: '2026-11-30T18:29:59.999Z',
+              isActive: false,
+            },
+            {
+              id: 'c-6',
+              code: 'COMINGSOON',
+              description: '',
+              discountType: 'percent',
+              discountValue: 1000,
+              minOrderPaise: 0,
+              maxDiscountPaise: null,
+              maxUses: null,
+              usesCount: 0,
+              validFrom: '2026-12-10T18:30:00.000Z',
+              validUntil: null,
+              isActive: true,
+            },
+          ],
+        })}
+      />,
+    );
+    vi.useRealTimers();
+
+    expect(html).toContain('₹50.50 off');
+    expect(html).toContain('Min ₹10.50');
+    expect(html).toContain('Cap ₹2.50');
+    expect(html).toContain('Expires 31 Dec 2026');
+    expect(html).toContain('Starts 11 Dec 2026');
+    expect(html).toContain('Scheduled');
+    expect(html).toContain('Expired');
+    expect(html).toContain('Usage limit reached');
+    expect(html).toContain('>Paused<');
+    expect(html).toContain('with a future expiry date and a higher usage limit to reactivate.');
+    expect(html).toContain('1 ready');
+  });
+
+  it('does not show a false empty coupon list or allow edits after the list read fails', () => {
+    const html = renderToStaticMarkup(
+      <SettingsScreen data={data({ coupons: [], couponsUnavailable: 'The promo code list could not be loaded.' })} />,
+    );
+    const codeInput = html.match(/<input[^>]*id="coupon-code"[^>]*>/)?.[0] ?? '';
+    const startDateInput = html.match(/<input[^>]*id="coupon-from"[^>]*>/)?.[0] ?? '';
+
+    expect(html).toContain('Promo codes could not be loaded.');
+    expect(html).not.toContain('No promo codes yet.');
+    expect(codeInput).toMatch(/\sdisabled(?:\s|=|\/?>)/);
+    expect(startDateInput).toMatch(/\sdisabled(?:\s|=|\/?>)/);
+  });
+
+  it('shows printer reads as unavailable and blocks config changes rather than claiming no printers', () => {
+    const html = renderToStaticMarkup(
+      <SettingsScreen data={data({ printers: [], printersUnavailable: 'Saved printer list could not be read.' })} />,
+    );
+    const printerName = html.match(/<input[^>]*id="printer-name"[^>]*>/)?.[0] ?? '';
+
+    expect(html).toContain('Unavailable');
+    expect(html).toContain('Saved printer settings could not be read.');
+    expect(html).not.toContain('No logical printers saved yet.');
+    expect(printerName).toMatch(/\sdisabled(?:\s|=|\/?>)/);
+  });
+
+  it('disables POS handoff edits after its saved settings could not be read', () => {
+    const html = renderToStaticMarkup(
+      <SettingsScreen data={data({ posIntegrationUnavailable: 'POS handoff settings could not be loaded.' })} />,
+    );
+    const webhookInput = html.match(/<input[^>]*id="settings-pos-webhook"[^>]*>/)?.[0] ?? '';
+    const operatingModeButton = [...html.matchAll(/<button[^>]*>Save operating mode<\/button>/g)]
+      .map((match) => match[0])
+      .join('');
+
+    expect(html).toContain('POS handoff settings could not be read.');
+    expect(webhookInput).toMatch(/\sdisabled(?:\s|=|\/?>)/);
+    expect(operatingModeButton).toMatch(/\sdisabled(?:\s|=|\/?>)/);
+  });
+
+  it('does not try to load owner-only operational telemetry for a cashier', () => {
+    const html = renderToStaticMarkup(<SettingsScreen data={data({ role: 'cashier', canEdit: false })} />);
+
+    expect(html).toContain('Operational incidents and delivery telemetry are limited to the owner and managers.');
+    expect(html).not.toContain('Nothing is open right now.');
   });
 
   it('turns the menu fact into a warning when nothing is published', () => {
@@ -329,7 +563,7 @@ describe('Settings, the redesign', () => {
 
     expect(html).toContain('What guests see');
     expect(html).toContain('What the bill charges');
-    expect(html).toContain('Account');
+    expect(html).toContain('Outlets &amp; account');
   });
 
   it('gives every form the same commit button', () => {
