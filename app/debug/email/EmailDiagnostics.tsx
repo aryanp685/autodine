@@ -13,6 +13,8 @@ type Report = {
   providerConnected: boolean;
 };
 
+type ErrorBody = { error?: string };
+
 type SendResult = {
   outcome: string;
   provider: string;
@@ -29,9 +31,14 @@ const TONE: Record<Check['status'], string> = {
 const MARK: Record<Check['status'], string> = { ok: '✓', warn: '!', fail: '✗' };
 
 /**
- * The operator opens /debug/email?token=<ADMIN_SECRET>. The token stays in the
- * address bar and in this component's memory; it is never rendered, logged, or
- * written to storage.
+ * The operator opens /debug/email?token=<AUTODINE_DEBUG_TOKEN>. The token stays
+ * in the address bar and in this component's memory; it is never rendered,
+ * logged, or written to storage.
+ *
+ * It is a separate variable from ADMIN_SECRET on purpose: Vercel will not show
+ * a sensitive variable back to its owner, so a token that lives only there can
+ * never be pasted into a URL. A token that cannot be copied is a page nobody
+ * can use -- which is exactly how the first version of this page failed.
  */
 function readToken(): string {
   if (typeof window === 'undefined') return '';
@@ -52,7 +59,14 @@ export function EmailDiagnostics() {
       const response = await fetch(`/api/debug/email-status?token=${encodeURIComponent(readToken())}`, {
         cache: 'no-store',
       });
-      setReport((await response.json()) as Report);
+      const body = (await response.json()) as Report | ErrorBody;
+      if ('error' in body && body.error) {
+        // Say what the server said. A silent empty table sends the reader
+        // hunting in the wrong place.
+        setReport({ checks: [{ label: 'Server', value: body.error, status: 'fail' }], providerConnected: false });
+        return;
+      }
+      setReport(body as Report);
     } catch {
       setReport({ checks: [{ label: 'Endpoint', value: 'could not be reached', status: 'fail' }], providerConnected: false });
     } finally {
@@ -69,7 +83,12 @@ export function EmailDiagnostics() {
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ to: recipient.trim() }),
       });
-      setSent((await response.json()) as SendResult);
+      const body = (await response.json()) as SendResult | ErrorBody;
+      if ('error' in body && body.error) {
+        setSent({ outcome: 'failed', provider: 'none', attempts: 0, detail: body.error });
+        return;
+      }
+      setSent(body as SendResult);
     } catch {
       setSent({ outcome: 'failed', provider: 'none', attempts: 0, detail: 'Request could not be sent.' });
     } finally {
@@ -87,6 +106,21 @@ export function EmailDiagnostics() {
         Reads the variables this deployment was built with and reports their <strong>shape</strong> — never a
         value. Clicking below sends one real message through the same code path an invitation uses.
       </p>
+
+      {!token ? (
+        <div className="mt-5 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-[13px] leading-relaxed text-amber-900">
+          <p className="font-semibold">This page needs a token in the URL.</p>
+          <p className="mt-1">
+            Add a variable named <code className="font-mono text-[12px]">AUTODINE_DEBUG_TOKEN</code> in Vercel
+            (Production), with any long random value you can read back — it is deliberately{' '}
+            <strong>not</strong> a sensitive variable, because Vercel will not show a sensitive one to you again.
+            Then open:
+          </p>
+          <p className="mt-2 break-all font-mono text-[12px]">
+            /debug/email?token=YOUR_VALUE_HERE
+          </p>
+        </div>
+      ) : null}
 
       <button
         type="button"

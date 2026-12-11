@@ -21,7 +21,7 @@ function request(path: string, init?: RequestInit) {
 describe('GET /api/debug/email-status', () => {
   beforeEach(() => {
     restoreEnv();
-    delete process.env.ADMIN_SECRET;
+    delete process.env.AUTODINE_DEBUG_TOKEN;
     delete process.env.BREVO_API_KEY;
     delete process.env.AUTODINE_EMAIL_FROM;
     delete process.env.AUTODINE_EMAIL_PROVIDER;
@@ -29,21 +29,21 @@ describe('GET /api/debug/email-status', () => {
   });
   afterEach(restoreEnv);
 
-  it('stays closed when ADMIN_SECRET is not set on the deployment', async () => {
+  it('stays closed when the debug token is not set on the deployment', async () => {
     const { GET } = await loadRoute();
     const response = await GET(request('/api/debug/email-status'));
     expect(response.status).toBe(503);
   });
 
   it('rejects a wrong token without reading any configuration', async () => {
-    process.env.ADMIN_SECRET = 'correct-secret';
+    process.env.AUTODINE_DEBUG_TOKEN = 'correct-secret';
     const { GET } = await loadRoute();
     const response = await GET(request('/api/debug/email-status?token=wrong'));
     expect(response.status).toBe(401);
   });
 
   it('never returns the API key, even when the configuration is correct', async () => {
-    process.env.ADMIN_SECRET = 'correct-secret';
+    process.env.AUTODINE_DEBUG_TOKEN = 'correct-secret';
     process.env.AUTODINE_EMAIL_PROVIDER = 'brevo';
     process.env.BREVO_API_KEY = 'xkeysib-abcdefghijklmnopqrstuvwxyz0123456789';
     process.env.AUTODINE_EMAIL_FROM = 'AutoDine <invites@autodine.in>';
@@ -67,7 +67,7 @@ describe('GET /api/debug/email-status', () => {
   });
 
   it('reports the absence of a provider instead of inventing one', async () => {
-    process.env.ADMIN_SECRET = 'correct-secret';
+    process.env.AUTODINE_DEBUG_TOKEN = 'correct-secret';
     const { GET } = await loadRoute();
     const response = await GET(request('/api/debug/email-status?token=correct-secret'));
     const parsed = (await response.json()) as { providerConnected: boolean };
@@ -76,7 +76,7 @@ describe('GET /api/debug/email-status', () => {
   });
 
   it('flags a malformed From identity rather than reporting it as connected', async () => {
-    process.env.ADMIN_SECRET = 'correct-secret';
+    process.env.AUTODINE_DEBUG_TOKEN = 'correct-secret';
     process.env.BREVO_API_KEY = 'xkeysib-abcdefghijklmnopqrstuvwxyz0123456789';
     process.env.AUTODINE_EMAIL_FROM = 'not-an-address';
 
@@ -88,7 +88,7 @@ describe('GET /api/debug/email-status', () => {
   });
 
   it('marks a non-Brevo key shape as a failure, because the provider fails closed', async () => {
-    process.env.ADMIN_SECRET = 'correct-secret';
+    process.env.AUTODINE_DEBUG_TOKEN = 'correct-secret';
     process.env.BREVO_API_KEY = 'sk-some-other-provider-key';
     process.env.AUTODINE_EMAIL_FROM = 'AutoDine <invites@autodine.in>';
 
@@ -104,14 +104,14 @@ describe('GET /api/debug/email-status', () => {
 describe('POST /api/debug/email-status', () => {
   beforeEach(() => {
     restoreEnv();
-    delete process.env.ADMIN_SECRET;
+    delete process.env.AUTODINE_DEBUG_TOKEN;
     delete process.env.BREVO_API_KEY;
     delete process.env.AUTODINE_EMAIL_FROM;
   });
   afterEach(restoreEnv);
 
   it('sends nothing without authorisation', async () => {
-    process.env.ADMIN_SECRET = 'correct-secret';
+    process.env.AUTODINE_DEBUG_TOKEN = 'correct-secret';
     const { POST } = await loadRoute();
     const response = await POST(
       request('/api/debug/email-status', {
@@ -123,7 +123,7 @@ describe('POST /api/debug/email-status', () => {
   });
 
   it('requires one explicitly typed recipient', async () => {
-    process.env.ADMIN_SECRET = 'correct-secret';
+    process.env.AUTODINE_DEBUG_TOKEN = 'correct-secret';
     const { POST } = await loadRoute();
     const response = await POST(
       request('/api/debug/email-status?token=correct-secret', {
@@ -135,7 +135,7 @@ describe('POST /api/debug/email-status', () => {
   });
 
   it('reports not_configured instead of claiming a delivery', async () => {
-    process.env.ADMIN_SECRET = 'correct-secret';
+    process.env.AUTODINE_DEBUG_TOKEN = 'correct-secret';
     const { POST } = await loadRoute();
     const response = await POST(
       request('/api/debug/email-status?token=correct-secret', {
