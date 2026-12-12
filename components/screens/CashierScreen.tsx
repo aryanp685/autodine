@@ -233,7 +233,7 @@ export function Cashier({
   /** Which ticket the cashier is looking at. Null means "the oldest one". */
   const [selectedKey, setSelectedKey] = useState<string | null>(focus?.trim() || null);
   const [queueSearch, setQueueSearch] = useState('');
-  /** Has the cashier dismissed the note about a bill that is no longer waiting? */
+  /** Has the cashier explicitly moved on from the requested ticket? */
   const [focusDismissed, setFocusDismissed] = useState(false);
   /** The order the cashier has asked to cancel, before they confirm. */
   const [confirmCancel, setConfirmCancel] = useState<string | null>(null);
@@ -344,25 +344,26 @@ export function Cashier({
     lastQueueData.current = data;
     setSettledNow([]);
   }, [data]);
-  // The selection follows the filtered queue. A search narrows both the list
-  // and the detail pane, so a hidden ticket can never look like a search result.
-  const order = filteredVisible.find((row) => row.key === selectedKey) ?? filteredVisible[0];
+  /** A stale ledger link must never silently fall back to another order. */
+  const wanted = focus?.trim() || null;
+  const selectedOrder = selectedKey
+    ? filteredVisible.find((row) => row.key === selectedKey || row.code === selectedKey)
+    : undefined;
+  // With no deep link or prior selection, the default cashier view opens the
+  // oldest visible ticket. An explicit selection never falls through to a
+  // different ticket if it disappears or is filtered out.
+  const order = selectedOrder ?? (!wanted && selectedKey === null ? filteredVisible[0] : undefined);
   const currentUpiRef =
     order && upiRefDraft?.orderKey === order.key ? upiRefDraft.value : '';
-  /**
-   * A bill can leave the queue between the ledger being drawn and the tap:
-   * somebody at the counter settles it, or the kitchen cancels it.
-   *
-   * The panel still has to show something, so it falls back to the oldest
-   * ticket -- but silently, that would look like the link went to the wrong
-   * order, and at a real counter it could mean taking the wrong table's money.
-   * So the fallback says out loud that it is a fallback.
-   */
-  const wanted = focus?.trim() || null;
   const focusMissing = Boolean(
     wanted &&
       !focusDismissed &&
       !visible.some((row) => row.key === wanted || row.code === wanted),
+  );
+  const selectedMissing = Boolean(
+    selectedKey &&
+      !focusMissing &&
+      !visible.some((row) => row.key === selectedKey || row.code === selectedKey),
   );
   const outstanding = useMemo(
     () => visible.reduce((sum, item) => sum + item.outstanding, 0),
@@ -1396,8 +1397,16 @@ export function Cashier({
                     </button>
                   ) : null}
                   <span className="pb-2 text-[10.5px] text-gink-46">
-                    {live ? 'Auto-updates every 20 seconds' : 'Preview queue · nothing saved'}
+                    {live ? 'Recent queue · last 24 hours · auto-updates every 20 seconds' : 'Preview queue · nothing saved'}
                   </span>
+                  {live ? (
+                    <Link
+                      href="/dashboard/orders?range=30d"
+                      className="pb-2 text-[10.5px] font-medium text-[var(--p-accent-deep)] underline underline-offset-2"
+                    >
+                      Review older orders
+                    </Link>
+                  ) : null}
                 </div>
                 {filteredVisible.length ? (
                   <ul className="m-0 flex list-none flex-col gap-2 p-0" data-counter-queue>
@@ -1421,6 +1430,7 @@ export function Cashier({
                             }
                             onClick={() => {
                               setSelectedKey(item.key);
+                              setFocusDismissed(true);
                               setConfirmCancel(null);
                               setUpiRefDraft(null);
                               setError('');
@@ -1476,11 +1486,20 @@ export function Cashier({
                   </Empty>
                 ) : (
                   <Empty>
-                    {isWaiter
-                      ? 'No active tickets are waiting for the floor team.'
-                      : live
-                        ? 'No orders are waiting for payment.'
-                        : 'No demo orders are waiting for payment.'}
+                    {isWaiter ? (
+                      <>
+                        No active tickets are in the recent floor queue.
+                        {live ? (
+                          <> Check <Link href="/dashboard/orders?range=30d" className="underline underline-offset-2">Orders</Link> for older tickets.</>
+                        ) : null}
+                      </>
+                    ) : live ? (
+                      <>
+                        No recent orders are waiting for payment. Check <Link href="/dashboard/orders?range=30d" className="underline underline-offset-2">Orders</Link> for older tickets.
+                      </>
+                    ) : (
+                      'No demo orders are waiting for payment.'
+                    )}
                   </Empty>
                 )}
                 {/* The rehearsal reset belongs to the QUEUE, not to the empty
@@ -1504,30 +1523,35 @@ export function Cashier({
               </section>
 
               {/* ------------------------------------------------------- detail */}
-              {order ? (
+              {focusMissing || selectedMissing ? (
+                <section aria-label="Requested ticket unavailable" className="min-w-0">
+                  <Notice
+                    role="status"
+                    className="mb-3"
+                    action={
+                      <button
+                        type="button"
+                        className={btn('ghost', 'sm')}
+                        onClick={() => {
+                          setFocusDismissed(true);
+                          setSelectedKey(visible[0]?.key ?? null);
+                          setQueueSearch('');
+                        }}
+                      >
+                        {visible.length > 0 ? 'Continue with oldest ticket' : 'Got it'}
+                      </button>
+                    }
+                  >
+                    {focusMissing
+                      ? isWaiter
+                        ? 'This order is not on the active floor queue. It may have been served, cancelled, or is no longer available in this outlet. Check the Orders ledger before taking action.'
+                        : 'This order is not waiting in the counter queue. It may have been paid, cancelled, or is outside the active queue. Verify the bill before taking payment.'
+                      : 'The selected ticket is no longer in the active queue. Refresh the queue and choose another ticket before taking action.'}
+                    {visible.length > 0 ? ' Choose a ticket from the list to continue with that order.' : ''}
+                  </Notice>
+                </section>
+              ) : order ? (
                 <section aria-labelledby="cashier-order-title" className="min-w-0">
-                  {focusMissing ? (
-                    <Notice
-                      role="status"
-                      className="mb-3"
-                      action={
-                        <button
-                          type="button"
-                          className={btn('ghost', 'sm')}
-                          onClick={() => {
-                            setFocusDismissed(true);
-                            setSelectedKey(null);
-                          }}
-                        >
-                          Got it
-                        </button>
-                      }
-                    >
-                      The bill you came for is not waiting any more — it was settled or cancelled
-                      just now. This is the oldest ticket still open.
-                    </Notice>
-                  ) : null}
-
                   {isWaiter ? (
                     <Card>
                       <div className="counter-bill-head">
@@ -2186,16 +2210,25 @@ export function Cashier({
                           ? 'All caught up'
                           : 'Queue clear'
                     }
-                    meta={visible.length > 0 ? 'search' : live ? 'all settled' : 'preview'}
+                    meta={visible.length > 0 ? 'search' : live ? 'recent queue' : 'preview'}
                   >
                     <p className="m-0 text-[13px] leading-[1.55] text-gink-64">
-                      {visible.length > 0
-                        ? 'No open ticket matches this search. Clear the search field to restore the full queue.'
-                        : isWaiter
-                          ? 'There are no active tickets waiting for the floor team.'
-                          : live
-                            ? 'Every order from the last day has been settled.'
-                            : 'Every demo order in this preview has been settled.'}
+                      {visible.length > 0 ? (
+                        'No open ticket matches this search. Clear the search field to restore the full queue.'
+                      ) : isWaiter ? (
+                        <>
+                          No active tickets are waiting in the recent floor queue.
+                          {live ? (
+                            <> Review <Link href="/dashboard/orders?range=30d" className="underline underline-offset-2">Orders</Link> for older tickets.</>
+                          ) : null}
+                        </>
+                      ) : live ? (
+                        <>
+                          No recent orders are waiting for payment. Review <Link href="/dashboard/orders?range=30d" className="underline underline-offset-2">Orders</Link> for older or settled tickets.
+                        </>
+                      ) : (
+                        'Every demo order in this preview has been settled.'
+                      )}
                     </p>
                     {visible.length > 0 ? (
                       <button

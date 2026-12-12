@@ -2,13 +2,12 @@
  * The staff order ledger.
  *
  * Owners and managers use the canonical report RPC so the ledger stays aligned
- * with the full sales report. Cashiers (and roles that cannot open this route)
- * get an explicit, orders-only projection: no payment rows, payment status, or
- * monetary columns are selected. This keeps the read-only ledger useful without
- * turning it into a second finance surface.
+ * with the full sales report. Cashiers and waiters get an explicit operational
+ * projection: no payment rows, payment status, or monetary columns are selected.
+ * They can still use the ledger without turning it into a second finance surface.
  */
 
-import { getStaffContextDetailed } from './staff';
+import { getStaffContextDetailed, type StaffContext } from './staff';
 import { loadKotRefsForOrders } from './kot';
 import type { KotCompactRef } from '@/lib/kot';
 import {
@@ -31,7 +30,8 @@ export type OrderLedgerSafeRow = Pick<
   ReportOrderRow,
   'id' | 'code' | 'placedAt' | 'prepStatus' | 'tableLabel'
 > & {
-  updatedAt?: string | null;
+  /** Latest placement/prep transition for this order's current kitchen stage. */
+  stageChangedAt?: string | null;
   holdRequired?: boolean;
   confirmedAt?: string | null;
   kitchenAnnouncementStatus?: string | null;
@@ -61,6 +61,8 @@ export type OrdersLedgerScreenData = {
   orders: OrderLedgerRow[];
   /** True when more orders exist in the range than the ledger lists. */
   ordersTruncated: boolean;
+  /** Whether this role can open the financial bill view. Waiters cannot. */
+  canViewBill: boolean;
   /** Cashier rows contain no finance columns; Owner/Manager rows do. */
   canViewFinance: boolean;
   canExport: boolean;
@@ -75,12 +77,48 @@ function resolvedRange(params: ReportsQueryParams, timezone: string, now: Date):
 }
 
 /**
+ * `orders.updated_at` is not a kitchen-stage clock: billing, POS handoff and
+ * other operational edits can update it without moving the ticket. Read the
+ * append-only status timeline and use the latest placement/prep transition
+ * that matches the order's current prep state instead.
+ */
+async function loadStageChangedAt(
+  supabase: StaffContext['supabase'],
+  restaurantId: string,
+  orders: ReadonlyArray<{ id: string; prepStatus: string }>,
+): Promise<Map<string, string>> {
+  const stageChangedAt = new Map<string, string>();
+  if (orders.length === 0) return stageChangedAt;
+
+  const { data, error } = await supabase
+    .from('order_status_events')
+    .select('order_id, event_type, to_status, created_at')
+    .eq('restaurant_id', restaurantId)
+    .in('order_id', orders.map((order) => order.id))
+    .in('event_type', ['placed', 'prep_changed'])
+    .order('created_at', { ascending: false });
+
+  // The event table was introduced after the original Orders screen. Keep the
+  // ledger usable on a database that has not applied that additive migration;
+  // health assessment then falls back to the order's placement time.
+  if (error?.code === '42P01' || error?.code === 'PGRST205') return stageChangedAt;
+  if (error) throw new Error(`Could not load order stage history: ${error.message}`);
+
+  const currentStatus = new Map(orders.map((order) => [order.id, order.prepStatus]));
+  for (const event of data ?? []) {
+    if (currentStatus.get(event.order_id) !== event.to_status || stageChangedAt.has(event.order_id)) continue;
+    stageChangedAt.set(event.order_id, event.created_at);
+  }
+  return stageChangedAt;
+}
+
+/**
  * Get the data for `/dashboard/orders` from the trusted selected-outlet context.
  *
- * Cashier queries select only order identity, kitchen state, timestamp and
- * table id from `orders`; table labels are a separate safe lookup. The list is
- * bounded to one extra row so truncation can be reported without loading the
- * full range or running finance aggregates.
+ * Cashier/Waiter queries select only order identity, kitchen state, stage and
+ * announcement metadata, timestamp and table id from `orders`; table labels
+ * are a separate safe lookup. The list is bounded to one extra row so truncation
+ * can be reported without loading the full range or running finance aggregates.
  */
 export async function getOrdersScreenData(
   params: ReportsQueryParams = {},
@@ -98,6 +136,7 @@ export async function getOrdersScreenData(
       range: resolvedRange(params, timezone, now),
       orders: [],
       ordersTruncated: false,
+      canViewBill: false,
       canViewFinance: false,
       canExport: false,
       blocked: staff.reason,
@@ -110,7 +149,7 @@ export async function getOrdersScreenData(
     const report = await getReportsScreenDataForStaff(context, params, now);
     const orderIds = report.report.orders.map((o) => o.id);
     const operationalState = new Map<string, Partial<OrderLedgerSafeRow>>();
-    const columns = 'id, updated_at, hold_required, confirmed_at, kitchen_announcement_status';
+    const columns = 'id, hold_required, confirmed_at, kitchen_announcement_status';
     for (let offset = 0; offset < orderIds.length; offset += 100) {
       const { data, error } = await context.supabase
         .from('orders')
@@ -120,7 +159,6 @@ export async function getOrdersScreenData(
       if (error) throw new Error(`Could not load order operational state: ${error.message}`);
       const rows = (data ?? []) as unknown as Array<{
         id: string;
-        updated_at: string | null;
         hold_required: boolean;
         confirmed_at: string | null;
         kitchen_announcement_status: string | null;
@@ -129,7 +167,6 @@ export async function getOrdersScreenData(
       }>;
       for (const row of rows) {
         operationalState.set(row.id, {
-          updatedAt: row.updated_at,
           holdRequired: row.hold_required,
           confirmedAt: row.confirmed_at,
           kitchenAnnouncementStatus: row.kitchen_announcement_status,
@@ -140,20 +177,21 @@ export async function getOrdersScreenData(
         });
       }
     }
-    const kotsByOrder = await loadKotRefsForOrders(
-      context.supabase,
-      context.restaurantId,
-      report.report.orders.map((o) => o.id),
-    );
+    const [stageTimesByOrder, kotsByOrder] = await Promise.all([
+      loadStageChangedAt(context.supabase, context.restaurantId, report.report.orders),
+      loadKotRefsForOrders(context.supabase, context.restaurantId, orderIds),
+    ]);
     return {
       timezone: report.timezone,
       range: report.range,
       orders: report.report.orders.map((order) => ({
         ...order,
         ...operationalState.get(order.id),
+        stageChangedAt: stageTimesByOrder.get(order.id) ?? null,
         ...(kotsByOrder.has(order.id) ? { kots: kotsByOrder.get(order.id) } : {}),
       })),
       ordersTruncated: report.ordersTruncated,
+      canViewBill: true,
       canViewFinance: true,
       canExport: true,
       ...(modeA
@@ -175,6 +213,7 @@ export async function getOrdersScreenData(
       range,
       orders: [],
       ordersTruncated: false,
+      canViewBill: false,
       canViewFinance: false,
       canExport: false,
       ...(modeA
@@ -187,9 +226,11 @@ export async function getOrdersScreenData(
   }
 
   const { supabase, restaurantId } = context;
+  const operationalColumns =
+    'id, code, table_id, prep_status, placed_at, hold_required, confirmed_at, kitchen_announcement_status';
   const selectCols = modeA
-    ? 'id, code, table_id, prep_status, placed_at, kot_handoff_status, kot_handoff_ref'
-    : 'id, code, table_id, prep_status, placed_at';
+    ? `${operationalColumns}, kot_handoff_status, kot_handoff_ref`
+    : operationalColumns;
   const primaryAttempt = await supabase
     .from('orders')
     .select(selectCols)
@@ -203,7 +244,7 @@ export async function getOrdersScreenData(
     modeA && primaryAttempt.error?.code === '42703'
       ? await supabase
           .from('orders')
-          .select('id, code, table_id, prep_status, placed_at')
+          .select(operationalColumns)
           .eq('restaurant_id', restaurantId)
           .gte('placed_at', range.fromIso)
           .lt('placed_at', range.toIso)
@@ -221,6 +262,9 @@ export async function getOrdersScreenData(
     table_id: string | null;
     prep_status: string;
     placed_at: string;
+    hold_required?: boolean | null;
+    confirmed_at?: string | null;
+    kitchen_announcement_status?: string | null;
     kot_handoff_status?: string | null;
     kot_handoff_ref?: string | null;
   }>;
@@ -239,11 +283,14 @@ export async function getOrdersScreenData(
     for (const table of tables ?? []) tableLabels.set(table.id, table.label);
   }
 
-  const kotsByOrder = await loadKotRefsForOrders(
-    supabase,
-    restaurantId,
-    selected.map((o) => o.id),
-  );
+  const [stageTimesByOrder, kotsByOrder] = await Promise.all([
+    loadStageChangedAt(
+      supabase,
+      restaurantId,
+      selected.map((order) => ({ id: order.id, prepStatus: order.prep_status })),
+    ),
+    loadKotRefsForOrders(supabase, restaurantId, selected.map((o) => o.id)),
+  ]);
 
   return {
     timezone,
@@ -254,6 +301,10 @@ export async function getOrdersScreenData(
       placedAt: order.placed_at,
       prepStatus: order.prep_status,
       tableLabel: order.table_id ? (tableLabels.get(order.table_id) ?? null) : null,
+      stageChangedAt: stageTimesByOrder.get(order.id) ?? null,
+      holdRequired: order.hold_required === true,
+      confirmedAt: order.confirmed_at ?? null,
+      kitchenAnnouncementStatus: order.kitchen_announcement_status ?? null,
       ...(kotsByOrder.has(order.id) ? { kots: kotsByOrder.get(order.id) } : {}),
       ...(modeA
         ? {
@@ -263,6 +314,7 @@ export async function getOrdersScreenData(
         : {}),
     })),
     ordersTruncated: candidates.length > REPORT_ORDER_LIMIT,
+    canViewBill: context.role === 'cashier',
     canViewFinance: false,
     canExport: false,
     ...(modeA

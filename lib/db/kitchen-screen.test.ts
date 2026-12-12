@@ -12,6 +12,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   staff: { result: null as unknown },
+  orderWindowFilters: [] as string[],
 }));
 
 vi.mock('@/lib/db/staff', () => ({
@@ -41,6 +42,10 @@ function fakeSupabase(rows: Record<string, Row[]>, writable: boolean | 'error' =
       eq: () => chain,
       neq: () => chain,
       gte: () => chain,
+      or: (filter: string) => {
+        if (table === 'orders') mocks.orderWindowFilters.push(filter);
+        return chain;
+      },
       in: () => chain,
       order: () => chain,
       range: () => chain,
@@ -77,6 +82,7 @@ const iso = (minsAgo: number) => new Date(NOW - minsAgo * 60_000).toISOString();
 
 beforeEach(() => {
   mocks.staff.result = null;
+  mocks.orderWindowFilters.length = 0;
 });
 
 describe('getKitchenScreenData', () => {
@@ -199,6 +205,23 @@ describe('getKitchenScreenData', () => {
 
     // 23 minutes is past the 20-minute "late" threshold the board colours by.
     expect((await getKitchenScreenData())?.tickets[0].ageMin).toBe(23);
+  });
+
+  it('keeps old active tickets on the kitchen board while bounding served history', async () => {
+    const oldActiveOrder = {
+      id: 'o-old',
+      code: 'A-OLD',
+      table_id: null,
+      customer_note: null,
+      prep_status: 'preparing',
+      placed_at: iso(10 * 60),
+    };
+    mocks.staff.result = signedIn(fakeSupabase({ orders: [oldActiveOrder], order_items: [] }));
+
+    const data = await getKitchenScreenData();
+
+    expect(data?.tickets.map((ticket) => ticket.code)).toContain('A-OLD');
+    expect(mocks.orderWindowFilters[0]).toContain('prep_status.neq.served,placed_at.gte.');
   });
 
   it('uses order-time item details instead of a mutable menu pronunciation', async () => {

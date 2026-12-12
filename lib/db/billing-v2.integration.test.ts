@@ -285,6 +285,24 @@ describe.skipIf(!URL_VALUE)('Billing Spec v2.0 (disposable PostgreSQL)', () => {
     });
     expect(Number(refund1.amount_paise)).toBe(2000);
 
+    // A refund is an audited cash adjustment, not a reopened counter bill:
+    // the original settlement stays paid and the refund is a separate row.
+    const afterRefund = (
+      await db.query(
+        `select o.payment_status,
+                coalesce(sum(p.amount_paise) filter (where p.status = 'recorded'), 0)::bigint as recorded_paise,
+                coalesce(sum(p.amount_paise) filter (where p.status = 'refunded'), 0)::bigint as refunded_paise
+           from public.orders o
+           left join public.payments p on p.order_id = o.id
+          where o.id = $1
+          group by o.id`,
+        [orderId],
+      )
+    ).rows[0];
+    expect(afterRefund).toMatchObject({ payment_status: 'paid' });
+    expect(Number(afterRefund.recorded_paise)).toBe(18_900);
+    expect(Number(afterRefund.refunded_paise)).toBe(2_000);
+
     await expect(
       asUser(ownerId, () =>
         db.query(`select record_counter_refund($1, 9000, 'Too much', $2::uuid)`, [cashPaymentId, randomUUID()]),

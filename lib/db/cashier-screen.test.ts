@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   staff: { result: null as unknown },
+  orFilters: [] as string[],
 }));
 
 vi.mock('@/lib/db/staff', () => ({
@@ -23,6 +24,10 @@ function fakeSupabase(rows: Record<string, Row[]>, errors: Record<string, string
       eq: () => chain,
       neq: () => chain,
       gte: () => chain,
+      or: (filter: string) => {
+        mocks.orFilters.push(filter);
+        return chain;
+      },
       in: () => chain,
       order: () => chain,
       limit: () => chain,
@@ -71,9 +76,46 @@ function order(overrides: Record<string, unknown> = {}) {
 
 beforeEach(() => {
   mocks.staff.result = null;
+  mocks.orFilters.length = 0;
 });
 
 describe('getCashierScreenData', () => {
+  it('loads a ledger-targeted unpaid order outside the normal 24-hour window', async () => {
+    const focusOrderId = '00000000-0000-4000-8000-000000000001';
+    const oldOrder = order({
+      id: focusOrderId,
+      placed_at: new Date(Date.now() - 48 * 60 * 60_000).toISOString(),
+    });
+    const staff = signedIn(fakeSupabase({ orders_finance: [oldOrder], order_items: [] }));
+    mocks.staff.result = { ...staff, context: { ...staff.context, role: 'owner' } };
+
+    const data = await getCashierScreenData({ focusOrderId });
+
+    expect(data?.queue.map((row) => row.id)).toContain(focusOrderId);
+    expect(mocks.orFilters[0]).toContain(`id.eq.${focusOrderId}`);
+  });
+
+  it('lets a waiter open an older active order from the ledger without finance fields', async () => {
+    const focusOrderId = '00000000-0000-4000-8000-000000000002';
+    const oldOrder = order({
+      id: focusOrderId,
+      placed_at: new Date(Date.now() - 48 * 60 * 60_000).toISOString(),
+    });
+    const staff = signedIn(
+      fakeSupabase({
+        orders: [oldOrder],
+        dining_tables: [{ id: 't-3', label: 'T3' }],
+      }),
+    );
+    mocks.staff.result = { ...staff, context: { ...staff.context, role: 'waiter' } };
+
+    const data = await getCashierScreenData({ focusOrderId });
+
+    expect(data?.queue.map((row) => row.id)).toContain(focusOrderId);
+    expect(mocks.orFilters[0]).toContain(`id.eq.${focusOrderId}`);
+    expect(data?.queue[0]).not.toHaveProperty('totalPaise');
+  });
+
   it.each(['orders', 'items', 'item_variants', 'dining_tables', 'order_items'])('does not hide a failed %s read from waiters', async (table) => {
     const staff = signedIn(fakeSupabase({ orders: [order()] }, { [table]: 'database unavailable' }));
     mocks.staff.result = { ...staff, context: { ...staff.context, role: 'waiter' } };

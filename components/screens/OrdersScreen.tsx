@@ -6,10 +6,10 @@ import { AutoRefresh } from '@/components/owner/AutoRefresh';
 import { OpsSurface } from '@/components/owner/OpsSurface';
 import { KpiIcon, KpiWave } from '@/components/owner/KpiGlyph';
 import { OrderKotPrintButton } from '@/components/kot/KotPrintButton';
-import { demoReport, resolveRange } from '@/lib/db/reports';
+import { KotHandoffControl } from '@/components/orders/KotHandoffControl';
+import { demoReport, REPORT_ORDER_LIMIT, resolveRange } from '@/lib/db/reports';
 import type { OrderLedgerRow, OrdersLedgerScreenData } from '@/lib/db/orders-ledger';
 import { dateTimeInZone } from '@/lib/db/time';
-import { toggleOrderKotHandoffAction } from '@/app/orders/actions';
 import { kotHandoffLabel, normalizeKotHandoffStatus } from '@/lib/operating-mode';
 import { assessOrderReliability } from '@/lib/order-health';
 import {
@@ -143,6 +143,7 @@ export function OrdersScreen({
   const live = Boolean(data);
   const blocked = data?.blocked;
   const canViewFinance = data?.canViewFinance ?? true;
+  const canViewBill = data?.canViewBill === true;
   const canExport = data?.canExport === true;
   const isModeA = (data?.operatingMode ?? outlet?.operatingMode) === 'mode_a';
   const posIntegrationName = data?.posIntegrationName ?? outlet?.posIntegrationName ?? null;
@@ -173,7 +174,7 @@ export function OrdersScreen({
               code: order.code,
               tableLabel: order.tableLabel,
               placedAt: order.placedAt,
-              updatedAt: order.updatedAt,
+              stageChangedAt: order.stageChangedAt,
               prepStatus: order.prepStatus,
               holdRequired: order.holdRequired,
               confirmedAt: order.confirmedAt,
@@ -208,7 +209,7 @@ export function OrdersScreen({
         0,
       )
     : 0;
-  const pendingHandoffCount = isModeA
+  const needsHandoffCount = isModeA
     ? orders.filter((o) => {
         if (o.prepStatus === 'cancelled') return false;
         const status = normalizeKotHandoffStatus(o.kotHandoffStatus);
@@ -287,7 +288,7 @@ export function OrdersScreen({
           </div>
           {live ? (
             <div className="overview-clock">
-              <span className="overview-clock-label">In this range</span>
+              <span className="overview-clock-label">Orders loaded</span>
               <strong>
                 {orders.length} order{orders.length === 1 ? '' : 's'}
               </strong>
@@ -324,11 +325,21 @@ export function OrdersScreen({
           }
         >
           Billing stays in your existing POS.{' '}
-          {pendingHandoffCount > 0
-            ? `${pendingHandoffCount} active order${pendingHandoffCount === 1 ? ' is' : 's are'} awaiting POS entry — mark Entered in POS after punching the bill so nothing is duplicated.`
-            : 'All orders in this range are handed off to your billing POS.'}
+          {needsHandoffCount > 0
+            ? `Of the orders listed, ${needsHandoffCount} order${needsHandoffCount === 1 ? ' still needs' : 's still need'} a POS handoff (pending or failed). Mark Entered in POS after punching the bill so nothing is duplicated.`
+            : data?.ordersTruncated
+              ? `No unconfirmed POS handoffs are shown in this list. Older orders may be outside the ${REPORT_ORDER_LIMIT}-order window.`
+              : 'All non-cancelled orders in this range are marked as handed off to your billing POS.'}
         </Notice>
       )}
+
+      {data?.ordersTruncated && !blocked ? (
+        <Notice tone="plain" label="Recent orders only" className="mt-3">
+          Only the most recent {REPORT_ORDER_LIMIT} orders are loaded for this date range. Search results, status counts,
+          alerts, POS handoff counts, and the To collect amount below use this list only. Narrow the
+          date range to review older orders.
+        </Notice>
+      ) : null}
 
       {!blocked && orders.length > 0 && (
         <section aria-label="Ledger at a glance" className="ledger-stats">
@@ -563,7 +574,7 @@ export function OrdersScreen({
           meta={
             <>
               {query ? `Matching “${query}”` : 'Newest first'}
-              {data?.ordersTruncated ? ' · showing the most recent hundred' : ''}
+              {data?.ordersTruncated ? ` · showing the most recent ${REPORT_ORDER_LIMIT}` : ''}
             </>
           }
           className="orders-ledger"
@@ -607,7 +618,7 @@ export function OrdersScreen({
                               {dateTimeInZone(timezone, order.placedAt)}
                             </Td>
                             <Td>
-                              {live && !blocked ? (
+                              {canViewBill && live && !blocked ? (
                                 // The code is the safe door into this specific
                                 // bill; order identity is never taken from the URL.
                                 <Link
@@ -704,23 +715,10 @@ export function OrdersScreen({
                                       )}
                                     </Tag>
                                     {live && !blocked ? (
-                                      <form action={toggleOrderKotHandoffAction}>
-                                        <input type="hidden" name="orderId" value={order.id} />
-                                        <input
-                                          type="hidden"
-                                          name="nextStatus"
-                                          value={
-                                            order.kotHandoffStatus === 'entered_in_pos'
-                                              ? 'pending'
-                                              : 'entered_in_pos'
-                                          }
-                                        />
-                                        <button type="submit" className={btn('quiet', 'sm')}>
-                                          {order.kotHandoffStatus === 'entered_in_pos'
-                                            ? 'Reset'
-                                            : 'Mark entered'}
-                                        </button>
-                                      </form>
+                                      <KotHandoffControl
+                                        orderId={order.id}
+                                        status={normalizeKotHandoffStatus(order.kotHandoffStatus)}
+                                      />
                                     ) : null}
                                   </div>
                                 )}
@@ -760,7 +758,10 @@ export function OrdersScreen({
                               </>
                             ) : (
                               <Td align="right">
-                                {!cancelled && live && !blocked ? (
+                                {!cancelled &&
+                                (canViewBill || order.prepStatus !== 'served') &&
+                                live &&
+                                !blocked ? (
                                   <Link
                                     href={`/cashier?order=${encodeURIComponent(order.id)}`}
                                     title={`Open ${order.code} at the counter`}
@@ -787,7 +788,7 @@ export function OrdersScreen({
                     <li key={order.id} className={['px-4 py-3', cancelled ? 'bg-paper-deep' : ''].join(' ')}>
                       <div className="flex items-baseline justify-between gap-3">
                         <span className="text-[13px] font-semibold text-gink">
-                          {live && !blocked ? (
+                          {canViewBill && live && !blocked ? (
                             <Link href={`/bill/${order.id}`} title="Open this bill">
                               {order.code}
                             </Link>
@@ -863,6 +864,12 @@ export function OrdersScreen({
                                 live
                               />
                             ) : null}
+                            {isModeA && !cancelled && live && !blocked ? (
+                              <KotHandoffControl
+                                orderId={order.id}
+                                status={normalizeKotHandoffStatus(order.kotHandoffStatus)}
+                              />
+                            ) : null}
                             {outstanding > 0 && !cancelled ? (
                               <Link
                                 href={`/cashier?order=${encodeURIComponent(live && !blocked ? order.id : order.code)}`}
@@ -878,7 +885,10 @@ export function OrdersScreen({
                             )}
                           </div>
                         </div>
-                      ) : !cancelled && live && !blocked ? (
+                      ) : !cancelled &&
+                        (canViewBill || order.prepStatus !== 'served') &&
+                        live &&
+                        !blocked ? (
                         <div className="mt-2 flex items-center justify-end gap-1.5">
                           {!(order.holdRequired && !order.confirmedAt) ? (
                             <OrderKotPrintButton
@@ -891,6 +901,12 @@ export function OrdersScreen({
                               }
                               tone="quiet"
                               live
+                            />
+                          ) : null}
+                          {isModeA ? (
+                            <KotHandoffControl
+                              orderId={order.id}
+                              status={normalizeKotHandoffStatus(order.kotHandoffStatus)}
                             />
                           ) : null}
                           <Link
@@ -913,7 +929,9 @@ export function OrdersScreen({
                 <span className="block">
                   {orders.length === 0
                     ? 'No orders in this range.'
-                    : 'No orders match this filter.'}
+                    : data?.ordersTruncated
+                      ? `No matches among the most recent ${REPORT_ORDER_LIMIT} orders loaded.`
+                      : 'No orders match this filter.'}
                 </span>
                 {/* An empty view of a full ledger is not the same thing as an
                     empty day, and the way out has to be on the screen. */}
@@ -922,7 +940,9 @@ export function OrdersScreen({
                     href={href(rangeKey, 'all', '', dates)}
                     className="mt-2 inline-block text-[12.5px] font-medium text-[var(--p-accent-deep)] underline decoration-[color-mix(in_oklab,var(--p-accent-deep)_35%,transparent)] underline-offset-2 hover:decoration-[var(--p-accent-deep)]"
                   >
-                    Show all {orders.length} in this range
+                    {data?.ordersTruncated
+                      ? `Show all ${orders.length} loaded orders`
+                      : `Show all ${orders.length} in this range`}
                   </Link>
                 ) : null}
               </Empty>

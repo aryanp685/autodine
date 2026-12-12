@@ -35,7 +35,7 @@ export type OrderHealthInput = {
   code: string;
   tableLabel?: string | null;
   placedAt: string;
-  updatedAt?: string | null;
+  stageChangedAt?: string | null;
   prepStatus: string;
   holdRequired?: boolean;
   confirmedAt?: string | null;
@@ -79,8 +79,15 @@ export function assessOrderReliability(
 ): OrderHealthAssessment {
   const nowMs = (options.now ?? new Date()).getTime();
   const elapsedMinutes = minutesSince(order.placedAt, nowMs);
-  const stageElapsedMinutes = order.updatedAt
-    ? minutesSince(order.updatedAt, nowMs)
+  // A held table enters the kitchen queue when staff confirms it, not when the
+  // guest first submitted it. For all other stages, use the matching status
+  // event; if history is unavailable, conservatively fall back to placement.
+  const stageStartedAt =
+    order.prepStatus === 'new' && order.holdRequired && order.confirmedAt
+      ? order.confirmedAt
+      : order.stageChangedAt;
+  const stageElapsedMinutes = stageStartedAt
+    ? minutesSince(stageStartedAt, nowMs)
     : elapsedMinutes;
 
   const reasons: OrderAttentionReason[] = [];
@@ -97,11 +104,11 @@ export function assessOrderReliability(
         severity: elapsedMinutes >= HOLD_DELAY_MINUTES * 2 ? 'critical' : 'warn',
         label: `Table unconfirmed · ${elapsedMinutes}m`,
       });
-    } else if (!awaitingHold && order.prepStatus === 'new' && elapsedMinutes >= NEW_DELAY_MINUTES) {
+    } else if (!awaitingHold && order.prepStatus === 'new' && stageElapsedMinutes >= NEW_DELAY_MINUTES) {
       reasons.push({
         kind: 'kitchen_stall_new',
-        severity: elapsedMinutes >= NEW_DELAY_MINUTES * 2 ? 'critical' : 'warn',
-        label: `Waiting to start · ${elapsedMinutes}m`,
+        severity: stageElapsedMinutes >= NEW_DELAY_MINUTES * 2 ? 'critical' : 'warn',
+        label: `Waiting to start · ${stageElapsedMinutes}m`,
       });
     }
 

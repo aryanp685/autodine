@@ -304,7 +304,9 @@ export async function getKitchenScreenData(): Promise<KitchenScreenData | null> 
     .select(columns)
     .eq('restaurant_id', restaurantId)
     .neq('prep_status', 'cancelled')
-    .gte('placed_at', cutoff)
+    // Never drop an unfinished ticket because it aged past the history window.
+    // Served rows are history, so only those are cutoff at BOARD_WINDOW_HOURS.
+    .or(`prep_status.neq.served,placed_at.gte.${cutoff}`)
     .order('placed_at', { ascending: true }).order('id', { ascending: true }).range(from, to));
 
   const handoffAttempt = await queryOrders(orderColumnsWithHandoff);

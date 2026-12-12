@@ -120,6 +120,7 @@ export type CashierScreenData = {
 
 export const QUEUE_WINDOW_HOURS = 24;
 
+const ORDER_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const NO_TABLE = 'Takeaway';
 
 const PREP_LABEL: Record<string, string> = {
@@ -136,7 +137,7 @@ function channelLabel(channel: string | null | undefined): string {
   return NO_TABLE;
 }
 
-export async function getCashierScreenData(): Promise<CashierScreenData | null> {
+export async function getCashierScreenData(params: { focusOrderId?: string } = {}): Promise<CashierScreenData | null> {
   const staff = await getStaffContextDetailed();
 
   if (!staff.ok) {
@@ -151,19 +152,26 @@ export async function getCashierScreenData(): Promise<CashierScreenData | null> 
       ? { operatingMode, posIntegrationName: posIntegrationName ?? null }
       : {};
   const cutoff = new Date(Date.now() - QUEUE_WINDOW_HOURS * 3_600_000).toISOString();
+  // A ledger link may target an older unpaid/active order outside the normal
+  // queue window. Include only that validated, tenant-scoped ticket on demand.
+  const focusOrderId = ORDER_ID_RE.test(String(params.focusOrderId ?? '').trim())
+    ? String(params.focusOrderId).trim()
+    : null;
 
   // Waiters take floor/counter orders and see live tickets, without touching
   // financial views (`orders_finance` or payment settlement).
   if (role === 'waiter') {
+    const waiterOrdersBase = supabase
+      .from('orders')
+      .select('id, code, table_id, prep_status, placed_at, order_channel')
+      .eq('restaurant_id', restaurantId)
+      .neq('prep_status', 'cancelled')
+      .neq('prep_status', 'served');
+    const waiterOrdersWindow = focusOrderId
+      ? waiterOrdersBase.or(`placed_at.gte.${cutoff},id.eq.${focusOrderId}`)
+      : waiterOrdersBase.gte('placed_at', cutoff);
     const [waiterOrdersRes, tablesAllResult, itemsCatalogResult, variantsResult] = await Promise.all([
-      supabase
-        .from('orders')
-        .select('id, code, table_id, prep_status, placed_at, order_channel')
-        .eq('restaurant_id', restaurantId)
-        .neq('prep_status', 'cancelled')
-        .neq('prep_status', 'served')
-        .gte('placed_at', cutoff)
-        .order('placed_at', { ascending: true }),
+      waiterOrdersWindow.order('placed_at', { ascending: true }),
       supabase
         .from('dining_tables')
         .select('id, label')
@@ -257,38 +265,44 @@ export async function getCashierScreenData(): Promise<CashierScreenData | null> 
   };
 
   let rows: FinanceOrderRow[] = [];
-  const fullOrders = await supabase
+  const fullOrdersBase = supabase
     .from('orders_finance')
     .select(
       'id, order_session_id, code, table_id, prep_status, subtotal_paise, discount_paise, discount_reason, coupon_code, is_complimentary, service_charge_paise, packaging_charge_paise, delivery_charge_paise, round_off_paise, tax_paise, total_paise, placed_at, order_channel',
     )
     .eq('restaurant_id', restaurantId)
     .eq('payment_status', 'pending')
-    .neq('prep_status', 'cancelled')
-    .gte('placed_at', cutoff)
-    .order('placed_at', { ascending: true });
+    .neq('prep_status', 'cancelled');
+  const fullOrdersWindow = focusOrderId
+    ? fullOrdersBase.or(`placed_at.gte.${cutoff},id.eq.${focusOrderId}`)
+    : fullOrdersBase.gte('placed_at', cutoff);
+  const fullOrders = await fullOrdersWindow.order('placed_at', { ascending: true });
 
   if (fullOrders.error) {
     // Graceful fallback when connected to a pre-v2 database where orders_finance lacks v2 columns.
     const msg = fullOrders.error.message.toLowerCase();
     if (msg.includes('column') && msg.includes('does not exist')) {
-      const legacyOrders = await supabase
+      const legacyOrdersBase = supabase
         .from('orders_finance')
         .select('id, order_session_id, code, table_id, prep_status, total_paise, placed_at')
         .eq('restaurant_id', restaurantId)
         .eq('payment_status', 'pending')
-        .neq('prep_status', 'cancelled')
-        .gte('placed_at', cutoff)
-        .order('placed_at', { ascending: true });
+        .neq('prep_status', 'cancelled');
+      const legacyOrdersWindow = focusOrderId
+        ? legacyOrdersBase.or(`placed_at.gte.${cutoff},id.eq.${focusOrderId}`)
+        : legacyOrdersBase.gte('placed_at', cutoff);
+      const legacyOrders = await legacyOrdersWindow.order('placed_at', { ascending: true });
       if (legacyOrders.error) {
-        const legacyBase = await supabase
+        const legacyBaseQuery = supabase
           .from('orders_finance')
           .select('id, code, table_id, prep_status, total_paise, placed_at')
           .eq('restaurant_id', restaurantId)
           .eq('payment_status', 'pending')
-          .neq('prep_status', 'cancelled')
-          .gte('placed_at', cutoff)
-          .order('placed_at', { ascending: true });
+          .neq('prep_status', 'cancelled');
+        const legacyBaseWindow = focusOrderId
+          ? legacyBaseQuery.or(`placed_at.gte.${cutoff},id.eq.${focusOrderId}`)
+          : legacyBaseQuery.gte('placed_at', cutoff);
+        const legacyBase = await legacyBaseWindow.order('placed_at', { ascending: true });
         if (legacyBase.error) {
           throw new Error(`Could not load orders: ${legacyBase.error.message}`);
         }

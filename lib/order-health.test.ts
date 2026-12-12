@@ -21,6 +21,20 @@ describe('order-health reliability assessment', () => {
     expect(held.isDelayed).toBe(true);
     expect(held.summary).toContain('Table unconfirmed');
 
+    const newlyConfirmedHold = assessOrderReliability(
+      {
+        id: 'o-held-confirmed',
+        code: 'MA-1007',
+        placedAt: '2026-11-20T11:45:00Z', // 45m ago
+        stageChangedAt: '2026-11-20T11:45:00Z',
+        prepStatus: 'new',
+        holdRequired: true,
+        confirmedAt: '2026-11-20T12:28:00Z', // only 2m in the kitchen queue
+      },
+      { now: NOW },
+    );
+    expect(newlyConfirmedHold.needsAttention).toBe(false);
+
     const stalledNew = assessOrderReliability(
       {
         id: 'o2',
@@ -40,7 +54,7 @@ describe('order-health reliability assessment', () => {
         id: 'o3',
         code: 'MA-1003',
         placedAt: '2026-11-20T12:00:00Z',
-        updatedAt: '2026-11-20T12:15:00Z', // ready 15m ago
+        stageChangedAt: '2026-11-20T12:15:00Z', // ready 15m ago
         prepStatus: 'ready',
       },
       { now: NOW },
