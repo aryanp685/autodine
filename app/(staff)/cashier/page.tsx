@@ -22,15 +22,15 @@ export default async function CashierPage({
 }) {
   // Null means Supabase is not configured: the screen then renders its own
   // sample queue, exactly as it did before the database existed.
-  const [data, outlet, params] = await Promise.all([
-    getCashierScreenData(),
-    getOutletBar(),
-    searchParams,
-  ]);
-  // "Collect" on a ledger row arrives here as ?order=<id>. The screen opens on
-  // that ticket instead of the oldest one; an id that is no longer waiting is
-  // reported rather than swapped out silently.
+  const params = await searchParams;
+  // "Collect" on a ledger row arrives here as ?order=<id>. Include an older
+  // but still-open order outside the usual queue window, without widening the
+  // default cashier query for every visit.
   const focus = typeof params.order === 'string' ? params.order : undefined;
+  const [data, outlet] = await Promise.all([
+    getCashierScreenData({ focusOrderId: focus }),
+    getOutletBar(),
+  ]);
 
   /**
    * The bar is rendered HERE, on the server, and handed to the client screen
@@ -64,6 +64,7 @@ export default async function CashierPage({
       <AutoRefresh enabled={Boolean(data) && !data?.blocked} seconds={20} />
       <KotAutoPrintWatcher enabled={Boolean(data) && !data?.blocked} />
       <Cashier
+        key={focus?.trim() || 'queue'}
         data={data ?? undefined}
         focus={focus}
         nav={

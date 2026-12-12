@@ -18,7 +18,7 @@
  * the screen can say "sign in" instead of "no such bill".
  */
 
-import { getStaffContextDetailed } from '@/lib/db/staff';
+import { CASHIER_ROLES, getStaffContextDetailed } from '@/lib/db/staff';
 import {
   billLineLabel,
   billTaxRateBps,
@@ -62,6 +62,12 @@ export async function getBillData(orderId: string): Promise<BillResult> {
 
   const staff = await getStaffContextDetailed();
   if (!staff.ok) return { ok: false, reason: staff.reason };
+  // The orders_finance view independently enforces this boundary. Check it
+  // before reading restaurant contact details too, so a waiter receives the
+  // same not-found answer without making a financial bill request.
+  if (!CASHIER_ROLES.includes(staff.context.role)) {
+    return { ok: false, reason: 'not-found' };
+  }
 
   const { supabase, restaurantId, timezone } = staff.context;
 

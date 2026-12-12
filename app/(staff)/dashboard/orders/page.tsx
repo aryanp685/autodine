@@ -19,8 +19,8 @@ export default async function OrdersPage({
   const { range, from, to, status, q } = await searchParams;
 
   // Owner and Manager rows come from the same report aggregate as the sales
-  // report. Cashiers use a safe orders-only projection and never load payment
-  // details or the finance CSV from this page. Both paths use this same window.
+  // report. Cashiers and Waiters use a safe orders-only projection and never
+  // load payment details or the finance CSV from this page.
   const [data, outlet] = await Promise.all([
     getOrdersScreenData({ range: range ?? 'today', from, to }),
     getOutletBar(),

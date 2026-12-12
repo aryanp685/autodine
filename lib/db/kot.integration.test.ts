@@ -214,8 +214,18 @@ describe.skipIf(!URL_VALUE)('KOT station-split tickets & security boundaries', (
       { kot_code: 'KOT-003', station_key: 'kitchen', ticket_type: 'modified', qty_delta: -1 },
     ]);
 
-    // 4. Cancel order2 -> VOID KOT-004 with qty_delta = -1
-    await db.query("update public.orders set prep_status = 'cancelled' where id = $1", [order2]);
+    // 4. Staff cancellation -> order status and its deferred KOT void commit atomically.
+    const cancellation = await asRole(db, cashierId, async () => {
+      const result = await db.query(
+        "select public.cancel_order($1::uuid, null, 'KOT integration test') as result",
+        [order2],
+      );
+      return result.rows[0].result;
+    });
+    expect(cancellation).toMatchObject({ status: 'cancelled', already: false });
+    expect((await db.query('select prep_status from public.orders where id = $1', [order2])).rows[0].prep_status)
+      .toBe('cancelled');
+
     const voidTicket = (
       await db.query(
         "select kt.kot_code, kt.ticket_type, kti.qty_delta from public.kitchen_tickets kt join public.kitchen_ticket_items kti on kti.ticket_id = kt.id where kt.order_id = $1 and kt.ticket_type = 'void'",

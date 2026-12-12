@@ -12,6 +12,17 @@ import type { OrderLedgerRow, OrdersLedgerScreenData } from '@/lib/db/orders-led
 // The server action behind the bar pulls in the Supabase admin client, and the
 // outlet switcher needs a router. Neither is what this screen is about.
 vi.mock('@/app/auth/actions', () => ({ signOutAction: async () => undefined }));
+vi.mock('@/app/orders/actions', () => ({
+  toggleOrderKotHandoffAction: async ({ nextStatus }: { nextStatus: 'pending' | 'entered_in_pos' }) => ({
+    ok: true,
+    status: nextStatus,
+    message: 'Saved.',
+  }),
+}));
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ refresh: () => undefined, push: () => undefined, replace: () => undefined }),
+  usePathname: () => '/dashboard/orders',
+}));
 
 /**
  * The order ledger.
@@ -50,6 +61,7 @@ function live(over: { orders?: OrderLedgerRow[] } = {}): OrdersLedgerScreenData 
     range: resolveRange('today', TZ, NOW),
     orders: over.orders ?? [order()],
     ordersTruncated: false,
+    canViewBill: true,
     canViewFinance: true,
     canExport: true,
   };
@@ -68,6 +80,7 @@ function cashierData(): OrdersLedgerScreenData {
         },
       ],
     }),
+    canViewBill: true,
     canViewFinance: false,
     canExport: false,
   };
@@ -107,6 +120,27 @@ describe('OrdersScreen', () => {
     expect(html).not.toContain('Pending');
     expect(html).not.toContain('Settled');
     expect(html).not.toContain('₹');
+  });
+
+  it('does not send a waiter to the finance-only bill route', () => {
+    const data = cashierData();
+    data.canViewBill = false;
+    data.orders = [order({ prepStatus: 'preparing' })];
+    const html = renderToStaticMarkup(<OrdersScreen data={data} />);
+
+    expect(html).toContain('MA-1042');
+    expect(html).not.toContain('href="/bill/o1"');
+    expect(html).toContain('href="/cashier?order=o1"');
+  });
+
+  it('does not offer a waiter counter link for a served ticket outside the active queue', () => {
+    const data = cashierData();
+    data.canViewBill = false;
+    data.orders = [order({ prepStatus: 'served' })];
+    const html = renderToStaticMarkup(<OrdersScreen data={data} />);
+
+    expect(html).not.toContain('href="/bill/o1"');
+    expect(html).not.toContain('href="/cashier?order=o1"');
   });
 
   it('ignores a stale cashier settled filter instead of inferring payment state', () => {
@@ -336,6 +370,18 @@ describe('OrdersScreen, the ledger as a page', () => {
     expect(html).toContain('2026-10-03 → 2026-10-09');
   });
 
+  it('makes the 100-row window explicit and never describes its counts as range totals', () => {
+    const data = { ...three(), ordersTruncated: true };
+    const html = renderToStaticMarkup(
+      <OrdersScreen data={data} filter="cancelled" query="T9" />,
+    );
+
+    expect(html).toContain('Only the most recent 100 orders are loaded for this date range.');
+    expect(html).toContain('status counts');
+    expect(html).toContain('No matches among the most recent 100 orders loaded.');
+    expect(html).toContain('Show all 3 loaded orders');
+  });
+
   it('answers the outstanding column in words, never with a dash', () => {
     const html = renderToStaticMarkup(
       <OrdersScreen
@@ -405,7 +451,7 @@ describe('OrdersScreen, the ledger as a page', () => {
   it('shows Mode A KOT handoff status and toggles without disrupting the ledger', () => {
     const baseData = live({
       orders: [
-        { ...order({ id: 'o-pending', code: 'MA-201' }), kotHandoffStatus: 'pending' },
+        { ...order({ id: 'o-pending', code: 'MA-201', prepStatus: 'served' }), kotHandoffStatus: 'pending' },
         { ...order({ id: 'o-done', code: 'MA-202' }), kotHandoffStatus: 'entered_in_pos' },
       ],
     });
@@ -416,11 +462,31 @@ describe('OrdersScreen, the ledger as a page', () => {
     );
 
     expect(html).toContain('Mode A · Alongside Petpooja');
-    expect(html).toContain('1 active order is awaiting POS entry');
+    expect(html).toContain('Of the orders listed, 1 order still needs a POS handoff (pending or failed)');
+    expect(html).not.toContain('active order');
     expect(html).toContain('POS handoff');
     expect(html).toContain('Awaiting POS entry');
     expect(html).toContain('Entered in POS');
-    expect(html).toContain('Mark entered');
+    // The control is present in the desktop table and in the phone card.
+    expect(html.match(/>Mark entered<\/button>/g) ?? []).toHaveLength(2);
+    expect(html.match(/>Reset<\/button>/g) ?? []).toHaveLength(2);
+  });
+
+  it('counts served and failed handoffs, but excludes cancelled or already-sent orders', () => {
+    const data = live({
+      orders: [
+        { ...order({ id: 'served-pending', prepStatus: 'served' }), kotHandoffStatus: 'pending' },
+        { ...order({ id: 'failed', prepStatus: 'preparing' }), kotHandoffStatus: 'webhook_failed' },
+        { ...order({ id: 'cancelled', prepStatus: 'cancelled' }), kotHandoffStatus: 'pending' },
+        { ...order({ id: 'sent', prepStatus: 'served' }), kotHandoffStatus: 'webhook_sent' },
+      ],
+    });
+    const html = renderToStaticMarkup(
+      <OrdersScreen data={{ ...data, operatingMode: 'mode_a' }} />,
+    );
+
+    expect(html).toContain('Of the orders listed, 2 orders still need a POS handoff (pending or failed)');
+    expect(html).not.toContain('active order');
   });
 
   it('supports filtering delayed/unacknowledged orders and highlights why they need attention', () => {
@@ -441,6 +507,25 @@ describe('OrdersScreen, the ledger as a page', () => {
     expect(html).toContain('MA-901');
     expect(html).toContain('Waiting to start');
     expect(html).not.toContain('MA-902');
+  });
+
+  it('measures the current kitchen stage from its status event, not generic order updates', () => {
+    const now = Date.now();
+    const placedAt = new Date(now - 90 * 60_000).toISOString();
+    const stageChangedAt = new Date(now - 3 * 60_000).toISOString();
+    const html = renderToStaticMarkup(
+      <OrdersScreen
+        filter="delayed"
+        data={live({
+          orders: [{ ...order({ id: 'recent-stage', prepStatus: 'preparing', placedAt }), stageChangedAt }],
+        })}
+      />,
+    );
+
+    // This order entered its current stage 3 minutes ago, even though it was
+    // placed 90 minutes ago. POS handoff and payment updates cannot reset this clock.
+    expect(html).toContain('No orders match this filter.');
+    expect(html).not.toContain('Cooking slow');
   });
 
   it('names each stat with the number it shows, not only with its label', () => {

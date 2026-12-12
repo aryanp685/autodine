@@ -86,6 +86,9 @@ describe('Cashier', () => {
   it('shows an empty live queue as empty rather than as sample data', () => {
     const html = renderToStaticMarkup(<Cashier nav={nav} data={{ restaurantName: 'Kabir', queue: [] }} />);
     expect(html).toContain('Queue clear');
+    expect(html).toContain('Recent queue · last 24 hours');
+    expect(html).toContain('href="/dashboard/orders?range=30d"');
+    expect(html).toContain('No recent orders are waiting for payment.');
     expect(html).not.toContain('A-1041');
   });
 
@@ -99,13 +102,25 @@ describe('Cashier', () => {
     expect(pressed[0]).toContain('A-1038');
   });
 
-  it('says so when the bill it was handed is no longer waiting', () => {
+  it('does not expose a fallback payment action for a missing requested ticket', () => {
     const html = renderToStaticMarkup(<Cashier nav={nav} focus="A-9999" />);
 
-    expect(html).toContain('not waiting any more');
-    expect(html).toContain('Got it');
-    // It still shows a ticket, because a counter with no selection is unusable.
-    expect(html).toContain('Record cash ₹1,247');
+    expect(html).toContain('This order is not waiting in the counter queue.');
+    expect(html).toContain('Continue with oldest ticket');
+    expect(html).not.toContain('data-counter-cta');
+  });
+
+  it('shows a missing-ticket warning even when the live queue is empty', () => {
+    const html = renderToStaticMarkup(
+      <Cashier
+        nav={nav}
+        data={{ restaurantName: 'Saffron & Smoke', role: 'cashier', queue: [] }}
+        focus="missing-order"
+      />,
+    );
+
+    expect(html).toContain('This order is not waiting in the counter queue.');
+    expect(html).toContain('No recent orders are waiting for payment.');
   });
 
   it('says nothing about a bill it was never handed', () => {
@@ -182,7 +197,7 @@ describe('Counter, the redesign', () => {
   it('draws its notices as the same strip the rest of the product uses', () => {
     const doc = renderToStaticMarkup(<Cashier nav={nav} focus="A-9999" />);
 
-    const text = doc.indexOf('not waiting any more');
+    const text = doc.indexOf('This order is not waiting in the counter queue.');
     const at = doc.lastIndexOf('role="status"', text);
     const from = doc.lastIndexOf('<div', at);
     const opening = doc.slice(from, doc.indexOf('>', from) + 1);
