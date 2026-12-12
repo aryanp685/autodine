@@ -86,6 +86,13 @@ export function organizationJsonLd(origin: string) {
         }
       : {}),
     sameAs: [...BRAND_SAME_AS],
+    /**
+     * The mailbox a search engine or assistant should quote as the way to
+     * reach the business. Without it the only contact signal on the page is a
+     * `mailto:` link a crawler has to infer from markup; with it, the contact
+     * address is a stated fact in the graph.
+     */
+    ...(origin ? { email: SITE_CONTACT.email } : {}),
     areaServed: { '@type': 'Country', name: 'India' },
     knowsAbout: [
       'QR code table ordering',

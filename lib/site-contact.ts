@@ -7,9 +7,18 @@ export const SITE_CONTACT = {
   operator: 'AutoDine (autodine.in)',
   product: 'AutoDine',
   domain: 'autodine.in',
-  email: 'autodine.in@gmail.com',
+  /**
+   * The public contact mailbox, on the site's own domain.
+   *
+   * It used to be a Gmail address, which is the one thing a person checking a
+   * business reads as "not quite real yet" -- and a free mailbox domain cannot
+   * be DKIM/DMARC authenticated, so mail sent *from* it lands in spam. Zoho
+   * Mail hosts this address on the domain; `autodine.in@gmail.com` still
+   * exists and still forwards, but it is no longer what the site publishes.
+   */
+  email: 'contact@autodine.in',
   line: 'AutoDine (autodine.in)',
-  contactLine: 'Contact: autodine.in@gmail.com',
+  contactLine: 'Contact: contact@autodine.in',
 } as const;
 
 /**

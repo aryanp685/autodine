@@ -51,7 +51,7 @@ Vercel → project **`new`** → Settings → Environment Variables, **Preview**
 | `AUTODINE_EMAIL_PROVIDER` | `brevo` | plain |
 | `BREVO_API_KEY` | the §1 API key for this environment | **Sensitive** |
 | `AUTODINE_EMAIL_FROM` | `AutoDine <verified sender>` (later: `AutoDine <invites@your-domain>`) | plain |
-| `AUTODINE_EMAIL_REPLY_TO` | *Optional.* `AutoDine <support mailbox>` — where staff-invitation replies should land. Unset: replies go to the `AUTODINE_EMAIL_FROM` mailbox (in this phase, your verified mailbox — usually what you want). A malformed value disables the provider (fails closed), so typo carefully | plain |
+| `AUTODINE_EMAIL_REPLY_TO` | `AutoDine <contact@autodine.in>` — where staff-invitation replies land. Set it: the sender is `invites@autodine.in`, an address that exists only as a From identity, so an unset reply-to sends a reply to a mailbox nobody reads (or to no mailbox at all). `contact@autodine.in` is the address the site already publishes, and Spaceship Email Forwarding receives it. A malformed value disables the provider (fails closed), so typo carefully | plain |
 | `BREVO_WEBHOOK_SECRET` | `openssl rand -hex 32` output — invent it here, reuse in Brevo below | **Sensitive** |
 
 Redeploy Preview (env applies to new deployments), then:
@@ -78,10 +78,30 @@ The domain is bought: `autodine.in` (owner, 2026-12-05), and production serves f
 2. Brevo shows the DNS records to add **at your domain's DNS host** (registrar/Cloudflare; exact names/values from Brevo — copy/paste):
    - **Brevo code** — `TXT`, host = the domain (`@`), value = Brevo's code (proves ownership).
    - **DKIM** — either 1 `TXT` or 2 `CNAME` records (`brevo1._domainkey…`, `brevo2._domainkey…`) with Brevo's values (signs the mail).
-   - **DMARC** — `TXT` at `_dmarc`, value like `v=DMARC1; p=none; rua=mailto:rua@dmarc.brevo.com` (use Brevo's exact value; if a DMARC record already exists, keep **one** record and merge the `rua` tag). Start `p=none`; tighten after clean reports.
-   - No separate SPF record is added on Brevo's shared sending setup unless Brevo's screen shows one (e.g. dedicated IP); add exactly what Brevo displays — nothing more, nothing guessed.
+   - **DMARC** — `TXT` at `_dmarc`, one record only. Start `p=none` and use a
+     `rua` you read (see below); tighten to `p=quarantine` after a few weeks of
+     clean reports.
+   - **SPF — almost always an EDIT, not a new record.** Spaceship Email Forwarding
+     already published one when forwarding was switched on
+     (`v=spf1 include:spf.efwd.spaceship.net ~all`). Brevo's include goes into
+     *that* record:
+
+     ```
+     v=spf1 include:spf.efwd.spaceship.net include:spf.brevo.com ~all
+     ```
+
+     Two `v=spf1` records on one domain is a permanent error (RFC 7208) and
+     every receiver treats the domain as unauthenticated. Brevo's screen may
+     not show an SPF record at all on shared sending; the include above is
+     still what makes DMARC pass on Gmail and Outlook.
+   - **DMARC `rua` — change it.** Brevo hands over
+     `rua=mailto:rua@dmarc.brevo.com`, which sends the reports to Brevo. Use a
+     mailbox you actually read: `rua=mailto:contact@autodine.in` (received by
+     the Spaceship forwarder). You want to see the report that tells you
+     somebody is spoofing the domain.
 3. Back in Brevo click **Authenticate this email domain**; wait for propagation (minutes to 48h) until DKIM + DMARC show green for the domain.
-4. Create senders on the domain (`invites@…`, `accounts@…`), then update: `AUTODINE_EMAIL_FROM` (Vercel, per target), the Supabase SMTP sender (per project), and repeat §2 + §4 tests. Only now is delivery "branded": From addresses on your domain, DKIM/DMARC aligned.
+4. Create senders on the domain (`invites@…`, `accounts@…`), then update: `AUTODINE_EMAIL_FROM` (Vercel, per target), `AUTODINE_EMAIL_REPLY_TO` (§3 — `contact@autodine.in`), the Supabase SMTP sender (per project), and repeat §2 + §4 tests. Only now is delivery "branded": From addresses on your domain, DKIM/DMARC aligned.
+5. **Who receives the replies.** Sending is Brevo's job; receiving is not. `contact@autodine.in` is a Spaceship Email Forwarding rule into the owner Gmail (see `DOMAIN_MAIL_RUNBOOK.md`), and every outbound identity above — `invites@`, `accounts@` — is a From-only identity with no inbox behind it. That is exactly why `AUTODINE_EMAIL_REPLY_TO` is set rather than left empty.
 
 ## 6. Limits, monitoring, troubleshooting
 

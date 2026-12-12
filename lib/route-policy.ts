@@ -58,6 +58,7 @@ const PUBLIC_SCREENS: readonly string[] = [
   // Diagnostics. Public by design: see the note above. noindex, nofollow.
   '/debug/analytics',
   '/debug/seo',
+  '/debug/email',
 ];
 
 /** Subtrees reachable without a session; the token in the URL is the credential. */
