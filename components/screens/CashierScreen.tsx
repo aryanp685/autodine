@@ -383,6 +383,15 @@ export function Cashier({
     [data?.menuItems, newLines],
   );
 
+  /** After an intentional settle/cancel, explicitly advance instead of leaving
+   * a stale selection (or making a stale deep link fall through implicitly). */
+  const advanceAfterOrderLeavesQueue = (orderKey: string) => {
+    setSelectedKey(filteredVisible.find((row) => row.key !== orderKey)?.key ?? null);
+    setFocusDismissed(true);
+    setConfirmCancel(null);
+    setUpiRefDraft(null);
+  };
+
   const recordPayment = () => {
     if (!order) return;
     if (paying.current.has(order.key)) return;
@@ -402,6 +411,7 @@ export function Cashier({
       release();
       if (!live) {
         setDemoDone((current) => [...current, order.key]);
+        advanceAfterOrderLeavesQueue(order.key);
         setMessage(
           `${order.code} marked paid in this preview. Nothing was recorded and no money changed hands.`,
         );
@@ -443,7 +453,7 @@ export function Cashier({
         // showing it for one render would offer the same bill a second time.
         setSettling((current) => current.filter((id) => id !== paidId));
         setSettledNow((current) => (current.includes(paidId) ? current : [...current, paidId]));
-        setUpiRefDraft(null);
+        advanceAfterOrderLeavesQueue(order.key);
         setMessage(result.message);
         setPaymentReceiptUrl(result.paymentReceiptUrl ?? null);
         router.refresh();
@@ -490,7 +500,7 @@ export function Cashier({
     if (!order.orderId) {
       if (!live) {
         setDemoDone((current) => [...current, order.key]);
-        setConfirmCancel(null);
+        advanceAfterOrderLeavesQueue(order.key);
         setMessage(`${order.code} cancelled in this preview. Nothing was recorded.`);
         return;
       }
@@ -516,6 +526,7 @@ export function Cashier({
     }
 
     setSettling((current) => [...current, id]);
+    advanceAfterOrderLeavesQueue(order.key);
     setMessage(result.message);
     router.refresh();
   };
