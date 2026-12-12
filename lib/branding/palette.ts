@@ -15,11 +15,9 @@
  *
  * The design-system guard freezes the number of hard-coded hex values in the
  * stylesheets (42, at ceiling). Putting six accents into CSS would add twelve
- * and require raising the ceiling for no design reason. Instead the chosen
- * accent is written as an inline `--p-accent` / `--p-accent-soft` custom
- * property on the guest root -- those two variables are already consumed 25
- * times in styles/guest.css, so the whole guest flow re-themes from one style
- * attribute and the stylesheets stay clean.
+ * and require raising the ceiling for no design reason. The fixed product
+ * action pair is written inline as `--p-accent` / `--p-accent-soft`; published
+ * restaurant themes may still set those identity tokens independently.
  */
 
 export type AccentKey = 'forest' | 'terracotta' | 'maroon' | 'indigo' | 'ochre' | 'slate';
@@ -35,17 +33,14 @@ export type Accent = {
 };
 
 /**
- * Order matters: this is the order the swatches are shown in, and `forest` is
- * first because it is the default for every restaurant that never picks one.
+ * Order matters: Maroon remains the saved restaurant-accent default and leads
+ * the persisted palette. The customer-flow action colour is a separate product
+ * token below, not this restaurant preference.
  */
 export const ACCENTS: readonly Accent[] = [
-  /* Maroon leads because it is the default, and because the flow's whole
-   * surface is warm cream: a wine-dark accent sits on it like ink on a menu
-   * card, where the green this used to default to read as a status colour
-   * next to photographs of food. Every value below was re-tuned darker and
-   * less saturated than the first set for the same reason -- an accent used
-   * at 12-26% in a background wash has to be deep, or the wash turns into a
-   * tint of the page. */
+  /* The stored accents are tuned to sit on the warm-cream menu when an owner
+   * uses them for restaurant identity. Product actions use GUEST_ACCENT below
+   * so selected controls stay consistent across restaurants and themes. */
   { key: 'maroon', label: 'Maroon', accent: '#6B2338', soft: '#f7e9ee' },
   { key: 'terracotta', label: 'Terracotta', accent: '#A34E24', soft: '#f8e9df' },
   { key: 'forest', label: 'Forest', accent: '#1F5B47', soft: '#e3ece7' },
@@ -73,29 +68,17 @@ export function accentFrom(value: unknown): Accent {
 }
 
 /**
- * The accent every guest sees, whichever restaurant they are sitting in.
- *
- * WHY THIS IS A CONSTANT AND NOT THE RESTAURANT'S ROW
- *
- * The flow used to take its accent from `restaurants.accent`, so two
- * restaurants produced two different products: same menu, same buttons, one
- * green and one maroon. A guest moving between them -- and an owner comparing
- * what they see against what they were shown -- had no way to tell a branding
- * choice from a design change. "Every customer should see the same UI" is the
- * instruction, and this is it: one look, one set of colours, everywhere.
- *
- * The palette below still exists and is still contrast-checked, because that is
- * what makes THIS colour safe; and `restaurants.accent` still holds whatever
- * an owner picked, waiting for a day when per-restaurant theming is a product
- * decision rather than an accident of plumbing. Nothing in the guest flow
- * reads it today.
+ * The product action colour for the customer flow. It is intentionally
+ * separate from the restaurant's saved accent and from published brand themes:
+ * menu actions, selected filters and the guest navigation share the dashboard's
+ * saffron-orange family, with a deep enough fill for white labels to pass AA.
+ * Brand themes still paint their own non-interactive identity accents.
  */
-export const GUEST_ACCENT: AccentKey = 'maroon';
+export const GUEST_ACCENT = { accent: '#c2410c', soft: '#fff1e6' } as const;
 
 /** Inline style object that paints the guest flow. Takes no input, on purpose. */
 export function guestAccentStyle(): Record<string, string> {
-  const { accent, soft } = accentFrom(GUEST_ACCENT);
-  return { '--p-accent': accent, '--p-accent-soft': soft };
+  return { '--p-accent': GUEST_ACCENT.accent, '--p-accent-soft': GUEST_ACCENT.soft };
 }
 
 /* ------------------------------------------------------------------ contrast */

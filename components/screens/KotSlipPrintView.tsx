@@ -166,7 +166,7 @@ export function KotSlipPrintView({
               </button>
             ) : null}
             {printerSettingsUnavailable ? (
-              <span className="hidden text-[11px] text-[var(--p-alert)] sm:inline">Choose size · not auto-recorded</span>
+              <span className="hidden text-[11.5px] text-[var(--p-alert)] sm:inline">Choose size · not auto-recorded</span>
             ) : null}
             {KOT_SLIP_WIDTHS.map((width) => (
               <button
@@ -194,7 +194,7 @@ export function KotSlipPrintView({
           </div>
         </div>
         {printCheck !== 'idle' || printMessage ? (
-          <div role="status" aria-live="polite" className="mx-auto max-w-xl px-4 pb-3 text-[12px] leading-[1.45] text-gink-64 print:hidden">
+          <div role="status" aria-live="polite" className="mx-auto max-w-xl px-4 pb-3 text-[12.5px] leading-[1.45] text-gink-64 print:hidden">
             <p className="m-0">
               {printCheck === 'awaiting'
                 ? 'The browser cannot tell whether you printed or canceled. Did these slips print?'
@@ -223,7 +223,7 @@ export function KotSlipPrintView({
           </div>
         ) : null}
         {printerSettingsUnavailable ? (
-          <p role="alert" className="mx-auto max-w-xl px-4 pb-3 text-[12px] leading-[1.45] text-[var(--p-alert)] print:hidden">
+          <p role="alert" className="mx-auto max-w-xl px-4 pb-3 text-[12.5px] leading-[1.45] text-[var(--p-alert)] print:hidden">
             Saved printer settings could not be read. Select 58 mm or 80 mm before printing; automatic printing is paused, and the page will ask you to confirm the result.
           </p>
         ) : null}

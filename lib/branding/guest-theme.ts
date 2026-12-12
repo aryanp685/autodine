@@ -4,13 +4,13 @@
  * THE CONTRACT (and the reason this file is small):
  *
  *   - A restaurant with no published brand profile — every restaurant that
- *     has never opened the Brand Studio — gets EXACTLY the product's own
- *     guest style: guestAccentStyle(), a constant, unchanged since the
- *     "every customer sees the same UI" decision.
+ *     has never opened the Brand Studio — gets the product's own guest style:
+ *     guestAccentStyle() supplies the dashboard-matched saffron action pair.
  *   - A restaurant that published a brand profile (restaurants.
  *     brand_theme_enabled = true, written only by publish_menu_brand_pair)
  *     gets the same design system re-painted from its validated theme:
- *     colour, typography character, card geometry, motifs.
+ *     identity colour, typography character, card geometry and motifs. The
+ *     product action controls deliberately stay saffron across both paths.
  *
  * No component reads a theme column directly (lib/guest-design.test.ts
  * enforces that screens never touch per-restaurant colour). Everything comes

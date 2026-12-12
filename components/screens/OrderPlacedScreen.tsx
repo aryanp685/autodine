@@ -134,7 +134,7 @@ function OrderTrack({ prepStatus, placedTime }: { prepStatus: string; placedTime
           className="h-full rounded-full transition-all duration-500"
           style={{
             width: `${progressPct}%`,
-            backgroundColor: 'var(--brand-primary, var(--g-cta))',
+            backgroundColor: 'var(--g-cta)',
           }}
         />
       </div>
@@ -158,14 +158,14 @@ function OrderTrack({ prepStatus, placedTime }: { prepStatus: string; placedTime
                 style={
                   state === 'done'
                     ? {
-                        backgroundColor: 'var(--brand-primary, var(--g-cta))',
+                        backgroundColor: 'var(--g-cta)',
                         color: '#ffffff',
                       }
                     : state === 'now'
                       ? {
                           backgroundColor: 'var(--g-panel-solid)',
-                          color: 'var(--brand-primary, var(--g-cta))',
-                          border: '2px solid var(--brand-primary, var(--g-cta))',
+                          color: 'var(--g-cta)',
+                          border: '2px solid var(--g-cta)',
                           boxShadow: '0 0 0 4px var(--g-cta-soft)',
                         }
                       : {

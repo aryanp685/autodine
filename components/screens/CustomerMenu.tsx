@@ -1367,7 +1367,7 @@ export function ItemSheet({
                           aria-hidden="true"
                           className={[
                             'grid size-4 shrink-0 place-items-center rounded-full border',
-                            on ? 'border-[var(--p-accent)]' : 'border-gink-28',
+                            on ? 'border-[var(--g-cta)]' : 'border-gink-28',
                           ].join(' ')}
                         >
                           <ChoiceDot on={on} motionOn={motionOn} />
@@ -1393,7 +1393,7 @@ export function ItemSheet({
                 <section key={group.id} className="mt-5">
                   <h3 className="flex flex-wrap items-baseline gap-1.5 text-[11px] font-semibold tracking-[0.1em] text-gink-46 uppercase">
                     <span className="text-gink-64">{group.name}</span>
-                    {group.required ? <span className="text-[var(--p-accent)]">· required</span> : null}
+                    {group.required ? <span className="text-[var(--g-cta-text)]">· required</span> : null}
                     {group.type === 'multi' ? <span className="normal-case">· pick up to {max}</span> : null}
                   </h3>
 
@@ -1418,7 +1418,7 @@ export function ItemSheet({
                               aria-hidden="true"
                               className={[
                                 'grid size-4 shrink-0 place-items-center rounded-full border',
-                                on ? 'border-[var(--p-accent)]' : 'border-gink-28',
+                                on ? 'border-[var(--g-cta)]' : 'border-gink-28',
                               ].join(' ')}
                             >
                               <ChoiceDot on={on} motionOn={motionOn} />
@@ -1564,7 +1564,7 @@ function ChoiceDot({ on, motionOn }: { on: boolean; motionOn: boolean }) {
   if (!on) return null;
   return (
     <motion.span
-      className="size-2 rounded-full bg-[var(--p-accent)]"
+      className="size-2 rounded-full bg-[var(--g-cta)]"
       initial={motionOn ? { scale: 0.35, opacity: 0 } : false}
       animate={motionOn ? { scale: 1, opacity: 1 } : undefined}
       transition={{ type: 'spring', stiffness: 620, damping: 22 }}

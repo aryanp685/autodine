@@ -99,7 +99,7 @@ export function GuestTabs({ slug, active }: { slug?: string | null; active: Gues
                 <span
                   aria-hidden="true"
                   className="mt-0.5 h-[2.5px] w-11 rounded-full"
-                  style={{ backgroundColor: 'var(--brand-primary, var(--g-cta))' }}
+                  style={{ backgroundColor: 'var(--g-cta)' }}
                 />
               ) : (
                 <span aria-hidden="true" className="mt-0.5 h-[2.5px] w-11" />

@@ -47,15 +47,25 @@ describe('guest flow design system', () => {
     }
   });
 
-  it('has no ink-filled primary button in the flow', () => {
-    // The primary action is the restaurant's accent. An `bg-gink` fill with
-    // white type was the old button, and it was reported as "black everywhere".
-    const offenders = [
+  it('keeps primary actions saffron even when a restaurant theme is enabled', () => {
+    // A `bg-gink` fill with white type was the old button, and it was reported
+    // as "black everywhere". Product actions now use the fixed saffron token;
+    // a restaurant's decorative `--brand-primary` cannot recolour them.
+    const actions = [
       ...guest.matchAll(/\.g-primary\s*\{([\s\S]*?)\}/g),
       ...css.matchAll(/\.g-primary\s*\{([\s\S]*?)\}/g),
     ].map((m) => m[1]);
-    expect(offenders.length).toBeGreaterThan(0);
-    for (const body of offenders) expect(body).toContain('var(--p-accent)');
+    expect(actions.length).toBeGreaterThan(0);
+    for (const body of actions) {
+      expect(body).toContain('var(--g-cta)');
+      expect(body).not.toContain('var(--brand-primary');
+      expect(body).toContain('var(--p-on-ink');
+    }
+
+    const selectedChip = guest.match(
+      /\.g-chip\[aria-pressed='true'\],[\s\S]*?\.g-chip\[data-chip-on='true'\]\s*\{([^}]*)\}/,
+    )?.[1];
+    expect(selectedChip).toContain('background: var(--g-cta)');
   });
 
   it('does not put a backdrop-filter on every card', () => {
@@ -81,12 +91,11 @@ describe('guest flow design system', () => {
 
   it('themes only opted-in restaurants, and never from a raw accent column', () => {
     // The history: the flow used to be painted with restaurants.accent, so
-    // two restaurants rendered two different products. That was replaced by
-    // one constant style for everyone — and the Brand Studio (migration
-    // 20261103000100) then reintroduced per-restaurant colour STRICTLY behind
-    // an opt-in: restaurants.brand_theme_enabled, applied only through
-    // lib/branding/guest-theme.ts, whose default is the same constant as
-    // before. The rules below pin all three halves of that contract.
+    // two restaurants rendered two different products. Product action controls
+    // now use one constant saffron pair; Brand Studio (migration 20261103000100)
+    // can still apply per-restaurant identity colour STRICTLY behind
+    // restaurants.brand_theme_enabled, through lib/branding/guest-theme.ts.
+    // The rules below pin all three halves of that contract.
     const screens = readdirSync(new URL('../components/screens/', import.meta.url))
       .filter((f) => f.endsWith('.tsx') && !f.endsWith('.test.tsx'))
       .map((f) => [

@@ -56,6 +56,100 @@ test.describe('menu, variants and prices', () => {
     await expect(tabs.getByRole('link', { name: 'Orders' })).toBeVisible();
   });
 
+  test('guest actions stay saffron and the measured shelf never covers the last dish, even with a safe-area inset', async ({ page }) => {
+    await seedCart(page, [{ itemId: 'it-hara-bhara', qty: 1 }]);
+
+    for (const viewport of [
+      { width: 320, height: 568 },
+      { width: 360, height: 640 },
+      { width: 390, height: 844 },
+      { width: 430, height: 932 },
+      { width: 844, height: 390 },
+    ]) {
+      await page.setViewportSize(viewport);
+      await page.goto('/menu');
+      await waitForAppReady(page);
+
+      const root = page.locator('[data-flow-root]').first();
+      const shelf = root.locator('[data-flow-shelf]');
+      await expect(shelf).toBeVisible();
+      await expect(root.locator('[data-flow-dock]')).toBeVisible();
+
+      // Model a restaurant's published maroon primary: the product actions
+      // stay saffron while the theme may still paint non-interactive identity.
+      await root.evaluate((element) => {
+        element.style.setProperty('--brand-primary', '#6b2338');
+        element.style.setProperty('--brand-primary-ink', '#ffffff');
+      });
+      const colors = await page.evaluate(() => {
+        const selected = document.querySelector<HTMLElement>(
+          '[aria-label="Courses"] [aria-pressed="true"]',
+        );
+        const primary = document.querySelector<HTMLElement>('[data-flow-root] .g-primary');
+        const activeTab = document.querySelector<HTMLElement>('[data-gtab-active="true"]');
+        return {
+          chip: selected ? getComputedStyle(selected).backgroundColor : null,
+          button: primary ? getComputedStyle(primary).backgroundColor : null,
+          tab: activeTab ? getComputedStyle(activeTab).color : null,
+        };
+      });
+      expect(colors.chip).toBe('rgb(194, 65, 12)');
+      expect(colors.button).toBe('rgb(194, 65, 12)');
+      expect(colors.tab).toBe('rgb(163, 55, 10)');
+
+      // Chromium in CI has no physical device inset. Simulate a 28px bottom
+      // safe-area reservation and make sure the measured shelf follows it.
+      await page.addStyleTag({
+        content: '[data-flow-root] [data-flow-chrome="shelf"] { padding-bottom: 28px !important; }',
+      });
+      await expect
+        .poll(async () =>
+          page.evaluate(() => {
+            const flow = document.querySelector<HTMLElement>('[data-flow-root]');
+            const shelfElement = flow?.querySelector<HTMLElement>('[data-flow-shelf]');
+            if (!flow || !shelfElement) return Number.NEGATIVE_INFINITY;
+            return (
+              Number.parseFloat(getComputedStyle(flow).paddingBottom) -
+              shelfElement.getBoundingClientRect().height
+            );
+          }),
+        )
+        .toBeGreaterThanOrEqual(14);
+      await expect
+        .poll(async () =>
+          page.evaluate(() => {
+            const flow = document.querySelector<HTMLElement>('[data-flow-root]');
+            const shelfElement = flow?.querySelector<HTMLElement>('[data-flow-shelf]');
+            if (!flow || !shelfElement) return Number.POSITIVE_INFINITY;
+            return (
+              Number.parseFloat(getComputedStyle(flow).paddingBottom) -
+              shelfElement.getBoundingClientRect().height
+            );
+          }),
+        )
+        .toBeLessThanOrEqual(15.5);
+
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+      const geometry = await page.evaluate(() => {
+        const flow = document.querySelector<HTMLElement>('[data-flow-root]');
+        const shelfElement = flow?.querySelector<HTMLElement>('[data-flow-shelf]');
+        const dishes = Array.from(document.querySelectorAll<HTMLElement>('main article.g-card'));
+        const lastDish = dishes.at(-1);
+        if (!flow || !shelfElement || !lastDish) return null;
+        return {
+          lastDishBottom: lastDish.getBoundingClientRect().bottom,
+          shelfTop: shelfElement.getBoundingClientRect().top,
+          horizontalOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        };
+      });
+      expect(geometry, 'the menu should render its last dish and bottom shelf').not.toBeNull();
+      expect(geometry!.lastDishBottom).toBeLessThanOrEqual(geometry!.shelfTop - 13);
+      expect(geometry!.horizontalOverflow).toBeLessThanOrEqual(1);
+    }
+
+    expect(await page.locator('meta[name="viewport"]').getAttribute('content')).toContain('viewport-fit=cover');
+  });
+
   test('a sold-out dish is named and cannot be added', async ({ page }) => {
     await page.goto('/menu');
 
@@ -158,9 +252,41 @@ test.describe('totals recomputed from the menu', () => {
 
 test.describe('special instructions', () => {
   test('a note written at checkout is carried into the order form', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
     await seedCart(page, [{ itemId: 'it-hara-bhara', qty: 1 }]);
     await page.goto('/menu/checkout');
     await waitForAppReady(page);
+
+    // Checkout has its own pinned bar rather than the shared tabs shelf. It
+    // participates in the same measured-height reservation, with the safe-area
+    // inset already included in the bar's box.
+    const dock = page.locator('[data-flow-root] [data-co-bar]');
+    await expect(dock).toBeVisible();
+    // Model a non-zero device inset so Checkout's independently measured bar
+    // also reserves the safe-area space instead of covering form content.
+    await page.addStyleTag({
+      content: '[data-flow-root] [data-flow-chrome="shelf"] { padding-bottom: 28px !important; }',
+    });
+    await expect
+      .poll(async () =>
+        page.evaluate(() => {
+          const flow = document.querySelector<HTMLElement>('[data-flow-root]');
+          const bar = flow?.querySelector<HTMLElement>('[data-co-bar]');
+          if (!flow || !bar) return Number.NEGATIVE_INFINITY;
+          return Number.parseFloat(getComputedStyle(flow).paddingBottom) - bar.getBoundingClientRect().height;
+        }),
+      )
+      .toBeGreaterThanOrEqual(14);
+    await expect
+      .poll(async () =>
+        page.evaluate(() => {
+          const flow = document.querySelector<HTMLElement>('[data-flow-root]');
+          const bar = flow?.querySelector<HTMLElement>('[data-co-bar]');
+          if (!flow || !bar) return Number.POSITIVE_INFINITY;
+          return Number.parseFloat(getComputedStyle(flow).paddingBottom) - bar.getBoundingClientRect().height;
+        }),
+      )
+      .toBeLessThanOrEqual(15.5);
 
     const note = page.locator('textarea[name="note"]');
     await expect(note).toBeVisible();

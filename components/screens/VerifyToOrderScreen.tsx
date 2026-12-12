@@ -126,7 +126,7 @@ export function VerifyToOrderScreen({
               There is nothing in this cart yet.{' '}
               <Link
                 href={`/menu?s=${encodeURIComponent(slug)}`}
-                className="font-semibold text-[var(--p-accent)] underline underline-offset-2"
+                className="font-semibold text-[var(--g-cta-text)] underline underline-offset-2"
               >
                 Open the menu
               </Link>{' '}
