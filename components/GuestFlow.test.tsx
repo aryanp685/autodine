@@ -122,7 +122,7 @@ describe('GuestFlow — the bottom shelf', () => {
     expect(html).not.toContain('data-flow-chrome="shelf"');
   });
 
-  it('reserves room for both rows, not just one', () => {
+  it('reserves a safe SSR fallback until the visible shelf is measured', () => {
     const both = renderToStaticMarkup(
       <GuestFlow step="cart" dock={dock} tabs={tabs}>
         <p>cart</p>
@@ -136,11 +136,12 @@ describe('GuestFlow — the bottom shelf', () => {
 
     const pad = (html: string) =>
       Number(html.match(/padding-bottom:calc\((\d+)px/)?.[1] ?? '0');
-    // 14 (breathing room) + 68 (dock row) + 72 (tab row). The two rows are
-    // measured, not guessed: under-reserving is the bug (a dish you cannot
-    // tap), and these are the heights the markup actually renders at.
-    expect(pad(both)).toBe(154);
-    expect(pad(dockOnly)).toBe(82);
+    // Keep the existing conservative fallback in server markup. In a browser,
+    // GuestFlow replaces it with the shelf's measured height (including its
+    // safe-area padding) plus a 14px breathing gap; that runtime geometry is
+    // covered by the responsive Playwright test.
+    expect(pad(both)).toBe(168);
+    expect(pad(dockOnly)).toBe(90);
     expect(pad(both)).toBeGreaterThan(pad(dockOnly));
   });
 });

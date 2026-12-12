@@ -653,10 +653,12 @@ select::-ms-expand { display: none; }
 
   /* ---- hospitality palette (warm ivory + tangerine + deep forest) ------- */
   --g-serif: 'Fraunces', Georgia, 'Times New Roman', serif;
-  --g-cta: #f06d0c;
-  --g-cta-deep: #e25604;
-  --g-cta-text: #d45504;
-  --g-cta-soft: #fdecd9;
+  /* Saffron product actions match the dashboard; the darker text step and
+     white-on-fill pair both clear WCAG AA. Published themes remain decorative. */
+  --g-cta: #c2410c;
+  --g-cta-deep: #a3370a;
+  --g-cta-text: #a3370a;
+  --g-cta-soft: #fff1e6;
   --g-forest: #1b3123;
   --g-forest-deep: #132419;
   --g-forest-ink: #fdf9f2;
@@ -745,21 +747,21 @@ select::-ms-expand { display: none; }
 
 /* ---- semantic accent & dark surfaces ----------------------------------- */
 [data-flow-root] .g-accent-text {
-  color: var(--brand-primary, var(--g-cta-text));
+  color: var(--g-cta-text);
 }
 
-/* The current tab label is 11px, so it needs the ink-safe brand colour, not the
-   raw brand colour that a pale palette would fail 4.5:1 against. */
+/* Active navigation uses the dark saffron text step on the light shelf. The
+   button foreground token is for orange fills and would disappear on paper. */
 [data-flow-root] .g-tab-active {
-  color: var(--brand-primary-ink, var(--p-ink-80));
+  color: var(--g-cta-text);
 }
 [data-flow-root] .g-accent-bg {
-  background-color: var(--brand-primary, var(--g-cta));
-  color: var(--brand-primary-ink, var(--p-on-ink));
+  background-color: var(--g-cta);
+  color: var(--p-on-ink, var(--g-forest-ink));
 }
 [data-flow-root] .g-accent-soft {
   background-color: var(--g-cta-soft);
-  color: var(--brand-primary, var(--g-cta-text));
+  color: var(--g-cta-text);
 }
 [data-flow-root] .g-forest-text {
   color: var(--g-forest);
@@ -776,8 +778,8 @@ select::-ms-expand { display: none; }
 }
 [data-flow-root] .g-outline-cta {
   background: var(--g-panel-solid);
-  color: var(--brand-primary, var(--g-cta-text));
-  border: 1.5px solid var(--brand-primary, var(--g-cta));
+  color: var(--g-cta-text);
+  border: 1.5px solid var(--g-cta);
   box-shadow: var(--p-shadow-1);
   transition: background-color 180ms var(--p-ease), transform 160ms var(--p-ease);
 }
@@ -831,16 +833,15 @@ select::-ms-expand { display: none; }
 }
 
 /* ---- actions ------------------------------------------------------------
-   The primary action is the restaurant's accent, lit from above: a white
-   gradient over the fill plus an inset highlight, which is what separates a
-   coloured button from a coloured rectangle. Contrast for white-on-accent is
-   guaranteed by lib/branding/palette.test.ts, which refuses any accent below
-   4.5:1. */
+   The primary action uses the product's saffron-orange token, even when a
+   restaurant opts into a different decorative brand theme. A white gradient
+   and inset highlight lift the fill; its white-label contrast is checked in
+   lib/branding/palette.test.ts. */
 [data-flow-root] .g-primary {
   background:
     linear-gradient(180deg, rgba(255, 255, 255, 0.18), rgba(0, 0, 0, 0.06)),
-    var(--brand-primary, var(--g-cta, var(--p-accent)));
-  color: var(--brand-primary-ink, var(--p-on-ink));
+    var(--g-cta);
+  color: var(--p-on-ink, var(--g-forest-ink));
   border: 1px solid rgba(255, 255, 255, 0.22);
   box-shadow: var(--p-shadow-2), inset 0 1px 0 rgba(255, 255, 255, 0.28);
   transition: filter 180ms var(--p-ease), transform 180ms var(--p-ease), opacity 180ms linear;
@@ -855,16 +856,16 @@ select::-ms-expand { display: none; }
 [data-flow-root] .g-primary--done {
   background:
     linear-gradient(180deg, rgba(255, 255, 255, 0.18), rgba(0, 0, 0, 0.04)),
-    var(--brand-primary, var(--g-cta, var(--p-accent)));
-  color: var(--brand-primary-ink, var(--p-on-ink));
+    var(--g-cta);
+  color: var(--p-on-ink, var(--g-forest-ink));
 }
 
 /* ---- brand theme (opt-in, migration 20261103000100) ---------------------- */
 [data-flow-root] .g-primary {
   background:
     linear-gradient(180deg, rgba(255, 255, 255, 0.18), rgba(0, 0, 0, 0.06)),
-    var(--brand-primary, var(--g-cta, var(--p-accent)));
-  color: var(--brand-primary-ink, var(--p-on-ink));
+    var(--g-cta);
+  color: var(--p-on-ink, var(--g-forest-ink));
 }
 [data-flow-root][data-brand] {
   font-family: var(--brand-font, inherit);
@@ -935,9 +936,9 @@ select::-ms-expand { display: none; }
 }
 [data-flow-root] .g-chip[aria-pressed='true'],
 [data-flow-root] .g-chip[data-chip-on='true'] {
-  background: var(--brand-primary, var(--g-forest));
+  background: var(--g-cta);
   border-color: transparent;
-  color: var(--brand-primary-ink, var(--g-forest-ink));
+  color: var(--p-on-ink, var(--g-forest-ink));
   box-shadow: var(--p-shadow-1), inset 0 1px 0 rgba(255, 255, 255, 0.12);
 }
 
@@ -952,7 +953,7 @@ select::-ms-expand { display: none; }
   font-weight: 600;
   letter-spacing: 0.03em;
   background: var(--g-cta-soft);
-  color: var(--brand-primary, var(--g-cta-text));
+  color: var(--g-cta-text);
 }
 
 /* Horizontal rails on a phone: a visible scrollbar under a row of chips is
@@ -976,8 +977,8 @@ select::-ms-expand { display: none; }
   transition: border-color 160ms var(--p-ease), background-color 160ms var(--p-ease);
 }
 [data-flow-root] .g-choice[data-choice='on'] {
-  border-color: color-mix(in oklab, var(--p-accent) 55%, transparent);
-  background: color-mix(in oklab, var(--p-accent-soft) 72%, white);
+  border-color: color-mix(in oklab, var(--g-cta) 55%, transparent);
+  background: color-mix(in oklab, var(--g-cta-soft) 72%, white);
 }
 @media (hover: hover) {
   [data-flow-root] .g-choice[data-choice='off']:hover {
@@ -5728,6 +5729,8 @@ a.ledger-stat:focus-visible { outline: 2px solid var(--overview-color-38); outli
   /* A4 with a real margin. Without @page the browser adds its own header and
      footer — the URL and the date — across the top of the first card. */
   @page { size: A4; margin: 12mm; }
+  @page kot-slip { size: auto; margin: 0; }
+  [data-kot-slip] { page: kot-slip; }
   .print-sheet { background: var(--p-surface); }
   .print-page-head {
     border-bottom-width: 1px;

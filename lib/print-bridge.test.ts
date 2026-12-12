@@ -1,11 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  buildThermalKotJob,
   checkPrintBridgeStatus,
   sendBridgeTestPrint,
+  sendKotToLocalPrintBridge,
   sendToLocalPrintBridge,
   validatePrintBridgeUrl,
   type PrintBridgeJob,
 } from './print-bridge';
+import { demoKotTickets } from '@/lib/kot';
 
 const JOB: PrintBridgeJob = {
   invoiceId: '00000000-0000-4000-8000-000000000001',
@@ -55,6 +58,81 @@ describe('validatePrintBridgeUrl — browser Mixed Content & PNA guard', () => {
     const lan = validatePrintBridgeUrl('http://192.168.1.45:19800');
     expect(lan.ok).toBe(false);
     if (!lan.ok) expect(lan.error).toMatch(/Mixed Content/i);
+  });
+});
+
+describe('sendKotToLocalPrintBridge — only confirmed completion is printable success', () => {
+  it('keeps a 202 job in queued state when polling expires', async () => {
+    const ticket = demoKotTickets()[0];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValueOnce(
+        new Response(JSON.stringify({ ok: true, jobId: 'job-kot-1', status: 'queued' }), { status: 202 }),
+      ),
+    );
+
+    const result = await sendKotToLocalPrintBridge(buildThermalKotJob(ticket), {
+      endpoint: 'http://127.0.0.1:19800',
+      pollTimeoutMs: 0,
+    });
+
+    expect(result).toEqual({
+      ok: true,
+      state: 'queued',
+      jobId: 'job-kot-1',
+      message: `Queued ${ticket.kotCode}; printer completion has not been confirmed.`,
+    });
+  });
+
+  it('does not treat a 200 response with an explicit bridge failure as printed', async () => {
+    const ticket = demoKotTickets()[0];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValueOnce(
+        new Response(JSON.stringify({ ok: false, status: 'failed', error: 'Paper out' }), { status: 200 }),
+      ),
+    );
+
+    const result = await sendKotToLocalPrintBridge(buildThermalKotJob(ticket), {
+      endpoint: 'http://127.0.0.1:19800',
+    });
+
+    expect(result).toEqual({ ok: false, state: 'failed', error: 'Paper out' });
+  });
+
+  it('marks a lost bridge reply unconfirmed rather than asserting a printer failure', async () => {
+    const ticket = demoKotTickets()[0];
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValueOnce(new DOMException('aborted', 'AbortError')));
+
+    const result = await sendKotToLocalPrintBridge(buildThermalKotJob(ticket), {
+      endpoint: 'http://127.0.0.1:19800',
+    });
+
+    expect(result).toEqual({
+      ok: false,
+      state: 'unconfirmed',
+      error: 'Print Bridge timed out before confirming completion.',
+    });
+  });
+
+  it('marks a queued job completed only after the bridge status endpoint confirms it', async () => {
+    const ticket = demoKotTickets()[0];
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ ok: true, jobId: 'job-kot-2', status: 'queued' }), { status: 202 }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ id: 'job-kot-2', status: 'completed' }), { status: 200 }),
+      );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const result = await sendKotToLocalPrintBridge(buildThermalKotJob(ticket), {
+      endpoint: 'http://127.0.0.1:19800',
+      pollTimeoutMs: 1000,
+    });
+
+    expect(result).toMatchObject({ ok: true, state: 'completed', jobId: 'job-kot-2' });
   });
 });
 

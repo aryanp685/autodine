@@ -17,6 +17,11 @@ export type KotAutoPrintStatus = 'pending' | 'claimed' | 'printed' | 'failed' | 
 
 export type KotPrintChannel = 'bridge_auto' | 'bridge_manual' | 'browser';
 
+/** Per-poll payload batch size; eligible tickets beyond it remain queued for the next poll. */
+export const KOT_PENDING_AUTO_PRINT_BATCH_LIMIT = 25;
+/** Bounded Recent-board window; older tickets remain reachable from their order. */
+export const KOT_RECENT_TICKET_LIMIT = 120;
+
 const STATION_SET = new Set<string>(KOT_STATIONS.map((s) => s.key));
 
 const STATION_LABELS: Record<KotStationKey, string> = {

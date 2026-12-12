@@ -36,6 +36,20 @@ describe('accent palette', () => {
     }
   });
 
+  it('keeps the product saffron action colour readable on paper and under white', () => {
+    expect(contrast(GUEST_ACCENT.accent, PAPER), 'saffron on paper').toBeGreaterThanOrEqual(4.5);
+    expect(contrast(GUEST_ACCENT.accent, '#ffffff'), 'white on saffron').toBeGreaterThanOrEqual(4.5);
+    expect(contrast(GUEST_ACCENT.soft, '#0c0b09'), 'saffron wash under ink').toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('keeps selected-navigation saffron text readable on paper and its soft wash', () => {
+    const css = readFileSync(new URL('../../app/globals.css', import.meta.url), 'utf8');
+    const ctaText = css.match(/--g-cta-text:\s*(#[0-9a-f]{6})/i)?.[1];
+    expect(ctaText, 'the guest navigation text token should be a concrete color').toBeTruthy();
+    expect(contrast(ctaText!, PAPER), 'saffron navigation text on paper').toBeGreaterThanOrEqual(4.5);
+    expect(contrast(ctaText!, GUEST_ACCENT.soft), 'saffron text on the soft wash').toBeGreaterThanOrEqual(4.5);
+  });
+
   it('has no duplicate keys or colours', () => {
     expect(new Set(ACCENT_KEYS).size).toBe(ACCENTS.length);
     expect(new Set(ACCENTS.map((a) => a.accent)).size).toBe(ACCENTS.length);
@@ -59,19 +73,19 @@ describe('accent palette', () => {
   });
 
   /**
-   * One look for every customer.
-   *
-   * The flow used to paint itself with `restaurants.accent`, so the same product
-   * appeared in a different colour at every restaurant -- and an owner
-   * comparing their menu against a screenshot could not tell a branding choice
-   * from a design change. guestAccentStyle() takes NO input: there is no
-   * argument through which a per-restaurant colour could get back in.
+   * Product actions have one saffron colour; this fallback helper takes no
+   * restaurant input. A published identity theme is resolved separately by
+   * guestBrandStyle and does not recolour the fixed action controls.
    */
-  it('paints the same accent for every restaurant, and takes no input', () => {
+  it('paints the product saffron accent and takes no restaurant input', () => {
     expect(guestAccentStyle).toHaveLength(0);
-    expect(guestAccentStyle()['--p-accent']).toBe(accentFrom(GUEST_ACCENT).accent);
-    expect(guestAccentStyle()['--p-accent-soft']).toBe(accentFrom(GUEST_ACCENT).soft);
-    expect(GUEST_ACCENT).toBe(DEFAULT_ACCENT);
+    expect(guestAccentStyle()['--p-accent']).toBe(GUEST_ACCENT.accent);
+    expect(guestAccentStyle()['--p-accent-soft']).toBe(GUEST_ACCENT.soft);
+    expect(guestAccentStyle()).toEqual({
+      '--p-accent': '#c2410c',
+      '--p-accent-soft': '#fff1e6',
+    });
+    expect(DEFAULT_ACCENT).toBe('maroon');
   });
 
   /**

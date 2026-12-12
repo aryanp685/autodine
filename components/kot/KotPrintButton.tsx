@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useState } from 'react';
 import { btn } from '@/components/owner/chrome';
 import type { PrinterSummary } from '@/lib/db/printers';
@@ -26,8 +27,53 @@ function toPrinterTarget(printer: PrinterSummary | null) {
   };
 }
 
-function openBrowserKot(path: string) {
-  window.open(path, '_blank', 'noopener,noreferrer');
+function openBrowserKot(path: string): boolean {
+  const popup = window.open(path, '_blank');
+  if (popup) popup.opener = null;
+  return Boolean(popup);
+}
+
+function reserveBrowserKotWindow(): Window | null {
+  const popup = window.open('about:blank', '_blank');
+  if (popup) popup.opener = null;
+  return popup;
+}
+
+export type KotPrintRoute = { ticket: KotTicketSummary; printer: PrinterSummary | null };
+
+/** Keep browser/OS jobs out of a bridge batch so a fallback cannot reprint bridge copies. */
+export function splitKotPrintBatch(
+  tickets: readonly KotTicketSummary[],
+  printers: readonly PrinterSummary[],
+): { browser: KotPrintRoute[]; bridge: KotPrintRoute[] } {
+  const browser: KotPrintRoute[] = [];
+  const bridge: KotPrintRoute[] = [];
+  for (const ticket of tickets) {
+    const route = { ticket, printer: pickKotPrinter(printers, ticket.stationKey) };
+    (route.printer?.connectionType === 'browser_os' ? browser : bridge).push(route);
+  }
+  return { browser, bridge };
+}
+
+export function buildOrderKotPrintPath(
+  orderId: string,
+  ticketIds?: readonly string[],
+  width?: 58 | 80,
+  autoPrint = true,
+): string {
+  const query = new URLSearchParams({ scope: 'order' });
+  if (autoPrint) query.set('auto', '1');
+  if (width) query.set('width', String(width));
+  for (const id of ticketIds ?? []) query.append('ticket', id);
+  return `/kot/${encodeURIComponent(orderId)}?${query.toString()}`;
+}
+
+function buildTicketKotPrintPath(ticketId: string, width?: 58 | 80, autoPrint = true): string {
+  const query = new URLSearchParams();
+  if (autoPrint) query.set('auto', '1');
+  if (width) query.set('width', String(width));
+  const suffix = query.size > 0 ? `?${query.toString()}` : '';
+  return `/kot/${encodeURIComponent(ticketId)}${suffix}`;
 }
 
 /**
@@ -52,6 +98,7 @@ export function KotTicketPrintButton({
   ticket,
   printers = [],
   live = true,
+  printerUnavailable = false,
   size = 'sm',
   tone,
   onPrinted,
@@ -59,6 +106,7 @@ export function KotTicketPrintButton({
   ticket: KotTicketSummary;
   printers?: readonly PrinterSummary[];
   live?: boolean;
+  printerUnavailable?: boolean;
   size?: 'sm' | 'md';
   tone?: 'primary' | 'ghost' | 'quiet';
   onPrinted?: (ticketId: string, nextCount: number) => void;
@@ -66,26 +114,43 @@ export function KotTicketPrintButton({
   const [busy, setBusy] = useState(false);
   const [count, setCount] = useState(ticket.printCount);
   const [error, setError] = useState<string | null>(null);
+  const [canBrowserFallback, setCanBrowserFallback] = useState(false);
+  const [needsCheck, setNeedsCheck] = useState(false);
 
   const shownCount = resolvePrintCount(count, ticket.printCount);
   const isReprint = shownCount > 0;
   const resolvedTone = tone ?? (isReprint ? 'ghost' : 'primary');
+  const printer = pickKotPrinter(printers, ticket.stationKey);
+  const widthMm: 58 | 80 = printer?.paperWidth === '58mm' ? 58 : 80;
 
   async function handlePrint() {
     setError(null);
-    const printer = pickKotPrinter(printers, ticket.stationKey);
-    const widthParam = printer?.paperWidth === '58mm' ? '58' : '80';
+    setCanBrowserFallback(false);
+    setNeedsCheck(false);
 
     if (!live) {
-      openBrowserKot(`/kot/${encodeURIComponent(ticket.id)}?width=${widthParam}&auto=1`);
+      if (!openBrowserKot(buildTicketKotPrintPath(ticket.id, widthMm))) {
+        setError('Allow pop-ups for this site to open the browser print sheet.');
+        setCanBrowserFallback(true);
+      }
       return;
     }
 
     const bridgeUrl = getConfiguredPrintBridgeUrl();
-    const useBridge = Boolean(bridgeUrl) && printer?.connectionType !== 'browser_os';
+    const useBridge =
+      !printerUnavailable && Boolean(bridgeUrl) && printer?.connectionType !== 'browser_os';
 
     if (!useBridge) {
-      openBrowserKot(`/kot/${encodeURIComponent(ticket.id)}?width=${widthParam}&auto=1`);
+      if (!openBrowserKot(
+        buildTicketKotPrintPath(
+          ticket.id,
+          printerUnavailable ? undefined : widthMm,
+          !printerUnavailable,
+        ),
+      )) {
+        setError('Allow pop-ups for this site to open the browser print sheet.');
+        setCanBrowserFallback(true);
+      }
       return;
     }
 
@@ -93,27 +158,64 @@ export function KotTicketPrintButton({
     try {
       const nextCopy = shownCount + 1;
       const job = buildThermalKotJob(ticket, {
-        widthMm: printer?.paperWidth === '58mm' ? 58 : 80,
+        widthMm,
         copyNumber: nextCopy,
         isReprint: nextCopy > 1,
         printerTarget: toPrinterTarget(printer),
       });
       const res = await sendKotToLocalPrintBridge(job, bridgeUrl);
-      const rec = await recordKotPrintAction({
-        ticketId: ticket.id,
-        channel: 'bridge_manual',
-        ok: res.ok,
-        printerId: printer?.id ?? null,
-        printerName: printer?.name ?? null,
-        error: res.ok ? null : res.error,
-      });
       if (!res.ok) {
-        setError(res.error);
+        if (res.state !== 'unconfirmed') {
+          try {
+            await recordKotPrintAction({
+              ticketId: ticket.id,
+              channel: 'bridge_manual',
+              ok: false,
+              printerId: printer?.id ?? null,
+              printerName: printer?.name ?? null,
+              error: res.error,
+            });
+          } catch {
+            // The bridge outcome is still reported below; the board remains the source of truth.
+          }
+        }
+        setError(
+          res.state === 'unconfirmed'
+            ? `${res.error} Check the bridge before retrying or using browser print.`
+            : res.error,
+        );
+        setNeedsCheck(res.state === 'unconfirmed');
+        setCanBrowserFallback(res.state !== 'unconfirmed');
         return;
       }
-      const nextCount = rec.ok ? rec.printCount : nextCopy;
-      setCount(nextCount);
-      onPrinted?.(ticket.id, nextCount);
+      if (res.state === 'queued') {
+        setNeedsCheck(true);
+        setError(`${ticket.kotCode} is still queued at the Print Bridge. Its print status was not marked; check the bridge before retrying.`);
+        return;
+      }
+
+      let rec: Awaited<ReturnType<typeof recordKotPrintAction>>;
+      try {
+        rec = await recordKotPrintAction({
+          ticketId: ticket.id,
+          channel: 'bridge_manual',
+          ok: true,
+          printerId: printer?.id ?? null,
+          printerName: printer?.name ?? null,
+        });
+      } catch {
+        rec = { ok: false, error: 'The print status could not be saved.' };
+      }
+      if (!rec.ok) {
+        setNeedsCheck(true);
+        setError('The bridge reported a completed print, but KOT status could not be saved. Check the board before retrying.');
+        return;
+      }
+      setCount(rec.printCount);
+      onPrinted?.(ticket.id, rec.printCount);
+    } catch (cause) {
+      setNeedsCheck(true);
+      setError(cause instanceof Error ? cause.message : 'KOT print status could not be confirmed. Check the bridge before retrying.');
     } finally {
       setBusy(false);
     }
@@ -124,19 +226,45 @@ export function KotTicketPrintButton({
       <button
         type="button"
         onClick={() => void handlePrint()}
-        disabled={busy}
+        disabled={busy || needsCheck}
         className={btn(resolvedTone, size)}
       >
-        {busy ? 'Printing…' : isReprint ? `Reprint (${shownCount})` : 'Print KOT'}
+        {busy
+          ? 'Printing…'
+          : needsCheck
+            ? 'Print status uncertain'
+            : isReprint
+              ? `Reprint (${shownCount})`
+              : 'Print KOT'}
       </button>
-      {error ? (
+      {error ? <span role="alert" className="max-w-[260px] text-[11px] leading-[1.35] text-[var(--p-alert)]">{error}</span> : null}
+      {canBrowserFallback ? (
         <button
           type="button"
-          onClick={() => openBrowserKot(`/kot/${encodeURIComponent(ticket.id)}?auto=1`)}
-          title={error}
+          onClick={() => {
+            if (!openBrowserKot(
+              buildTicketKotPrintPath(
+                ticket.id,
+                printerUnavailable ? undefined : widthMm,
+                !printerUnavailable,
+              ),
+            )) {
+              setError('Allow pop-ups for this site to open the browser print sheet.');
+            }
+          }}
+          title="Check whether the bridge printed before using browser fallback."
           className={btn('quiet', 'sm')}
         >
           Browser print
+        </button>
+      ) : null}
+      {needsCheck ? (
+        <button
+          type="button"
+          onClick={() => window.location.reload()}
+          className={btn('quiet', 'sm')}
+        >
+          Refresh KOT status
         </button>
       ) : null}
     </span>
@@ -167,66 +295,153 @@ export function OrderKotPrintButton({
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(printedCount > 0);
   const [failed, setFailed] = useState(false);
+  const [needsCheck, setNeedsCheck] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   async function handleClick() {
     setFailed(false);
+    setNeedsCheck(false);
+    setError(null);
+    const browserPath = buildOrderKotPrintPath(orderId);
     if (!live) {
-      openBrowserKot(`/kot/${encodeURIComponent(orderId)}?scope=order&auto=1`);
+      if (!openBrowserKot(browserPath)) {
+        setFailed(true);
+        setError('Allow pop-ups for this site to open the browser print sheet.');
+      }
       return;
     }
 
     const bridgeUrl = getConfiguredPrintBridgeUrl();
     if (!bridgeUrl) {
-      openBrowserKot(`/kot/${encodeURIComponent(orderId)}?scope=order&auto=1`);
+      if (!openBrowserKot(browserPath)) {
+        setFailed(true);
+        setError('Allow pop-ups for this site to open the browser print sheet.');
+      } else {
+        setNeedsCheck(true);
+        setError('Browser print opened. Confirm the print result on the slip page; this button does not mark it printed automatically.');
+      }
       return;
     }
 
+    // Reserve a tab during the click gesture. Browser/OS printers are only
+    // known after the server action, when browsers may block a late window.open.
+    const browserWindow = reserveBrowserKotWindow();
     setBusy(true);
     try {
       const res = await getOrderKotsForPrintAction(orderId);
       if (!res.ok || res.tickets.length === 0) {
+        if (browserWindow?.location.href === 'about:blank') browserWindow.close();
         setFailed(true);
+        setError(res.ok ? 'No KOT ready for this order.' : res.error);
         return;
       }
 
       const unprinted = res.tickets.filter((t) => t.printCount === 0);
       const batch = unprinted.length > 0 ? unprinted : res.tickets;
-      let anyBrowser = false;
       let anyFail = false;
+      let needsCheck = false;
+      const statusMessages: string[] = [];
 
-      for (const ticket of batch) {
-        const printer = pickKotPrinter(res.printers, ticket.stationKey);
-        if (printer?.connectionType === 'browser_os') {
-          anyBrowser = true;
-          continue;
+      if (res.printerUnavailable) {
+        if (browserWindow) {
+          browserWindow.location.replace(buildOrderKotPrintPath(orderId, batch.map((t) => t.id), undefined, false));
+          needsCheck = true;
+          statusMessages.push('Saved printer settings could not be read. Choose a width and confirm the print result on the slip page.');
+        } else {
+          anyFail = true;
+          statusMessages.push('Allow pop-ups for this site to print KOTs while printer settings are unavailable.');
         }
-        const nextCopy = ticket.printCount + 1;
-        const job = buildThermalKotJob(ticket, {
-          widthMm: printer?.paperWidth === '58mm' ? 58 : 80,
-          copyNumber: nextCopy,
-          isReprint: nextCopy > 1,
-          printerTarget: toPrinterTarget(printer),
-        });
-        const sendRes = await sendKotToLocalPrintBridge(job, bridgeUrl);
-        await recordKotPrintAction({
-          ticketId: ticket.id,
-          channel: 'bridge_manual',
-          ok: sendRes.ok,
-          printerId: printer?.id ?? null,
-          printerName: printer?.name ?? null,
-          error: sendRes.ok ? null : sendRes.error,
-        });
-        if (!sendRes.ok) anyFail = true;
+      } else {
+        const routes = splitKotPrintBatch(batch, res.printers);
+        if (routes.browser.length > 0) {
+          if (browserWindow) {
+            browserWindow.location.replace(
+              buildOrderKotPrintPath(
+                orderId,
+                routes.browser.map(({ ticket }) => ticket.id),
+              ),
+            );
+            needsCheck = true;
+            statusMessages.push('Browser print opened. Confirm its result on the slip page; this button does not mark it printed automatically.');
+          } else {
+            anyFail = true;
+            statusMessages.push('Allow pop-ups for this site to open the browser print sheet.');
+          }
+        } else if (browserWindow?.location.href === 'about:blank') {
+          browserWindow.close();
+        }
+
+        for (const { ticket, printer } of routes.bridge) {
+          const nextCopy = ticket.printCount + 1;
+          const job = buildThermalKotJob(ticket, {
+            widthMm: printer?.paperWidth === '58mm' ? 58 : 80,
+            copyNumber: nextCopy,
+            isReprint: nextCopy > 1,
+            printerTarget: toPrinterTarget(printer),
+          });
+          const sendRes = await sendKotToLocalPrintBridge(job, bridgeUrl);
+          if (!sendRes.ok) {
+            if (sendRes.state !== 'unconfirmed') {
+              try {
+                await recordKotPrintAction({
+                  ticketId: ticket.id,
+                  channel: 'bridge_manual',
+                  ok: false,
+                  printerId: printer?.id ?? null,
+                  printerName: printer?.name ?? null,
+                  error: sendRes.error,
+                });
+              } catch {
+                // Do not hide the bridge result if its audit write also failed.
+              }
+            }
+            if (sendRes.state === 'unconfirmed') {
+              needsCheck = true;
+              statusMessages.push(`${sendRes.error} Check the bridge before retrying.`);
+            } else {
+              anyFail = true;
+              statusMessages.push(sendRes.error);
+            }
+            continue;
+          }
+          if (sendRes.state === 'queued') {
+            needsCheck = true;
+            statusMessages.push(`${ticket.kotCode} is still queued at the Print Bridge; it has not been marked printed. Check the bridge before retrying.`);
+            continue;
+          }
+
+          let recordRes: Awaited<ReturnType<typeof recordKotPrintAction>>;
+          try {
+            recordRes = await recordKotPrintAction({
+              ticketId: ticket.id,
+              channel: 'bridge_manual',
+              ok: true,
+              printerId: printer?.id ?? null,
+              printerName: printer?.name ?? null,
+            });
+          } catch {
+            recordRes = { ok: false, error: 'The print result could not be saved.' };
+          }
+          if (!recordRes.ok) {
+            needsCheck = true;
+            statusMessages.push('The bridge reported a completed slip, but its print record could not be confirmed. Check KOT status before retrying.');
+          }
+        }
       }
 
-      if (anyBrowser) {
-        openBrowserKot(`/kot/${encodeURIComponent(orderId)}?scope=order&auto=1`);
-      }
-      if (anyFail) {
+      if (needsCheck) {
+        setNeedsCheck(true);
+        setError(statusMessages.join(' ') || 'Some KOT slips could not be confirmed. Check the KOT board before retrying.');
+      } else if (anyFail) {
         setFailed(true);
+        setError(statusMessages.join(' ') || 'Some KOT slips could not be confirmed. Check the KOT board before retrying.');
       } else {
         setDone(true);
       }
+    } catch (cause) {
+      if (browserWindow?.location.href === 'about:blank') browserWindow.close();
+      setFailed(true);
+      setError(cause instanceof Error ? cause.message : 'KOT printing could not be prepared. Try again.');
     } finally {
       setBusy(false);
     }
@@ -234,18 +449,29 @@ export function OrderKotPrintButton({
 
   const text = busy
     ? 'Printing…'
-    : failed
-      ? 'Retry KOT'
-      : label ?? (done ? 'Reprint KOT' : 'KOT');
+    : needsCheck
+      ? 'Print status uncertain'
+      : failed
+        ? 'Retry KOT'
+        : label ?? (done ? 'Reprint KOT' : 'KOT');
 
   return (
-    <button
-      type="button"
-      onClick={() => void handleClick()}
-      disabled={busy}
-      className={`${btn(tone, size)} ${className}`.trim()}
-    >
-      {text}
-    </button>
+    <span className="inline-flex flex-col items-start gap-1">
+      <button
+        type="button"
+        onClick={() => void handleClick()}
+        disabled={busy || needsCheck}
+        title={error ?? undefined}
+        className={`${btn(tone, size)} ${className}`.trim()}
+      >
+        {text}
+      </button>
+      {error ? <span role="alert" className="max-w-[220px] text-[11px] leading-[1.35] text-[var(--p-alert)]">{error}</span> : null}
+      {needsCheck ? (
+        <Link href="/dashboard/kot" className={btn('quiet', 'sm')}>
+          Open KOT board
+        </Link>
+      ) : null}
+    </span>
   );
 }

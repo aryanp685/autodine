@@ -1,3 +1,6 @@
+'use client';
+
+import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import Link from 'next/link';
 import { BrandMark } from '@/components/BrandMark';
@@ -54,20 +57,62 @@ export function GuestFlow({
   const hasTabs = Boolean(tabs);
   const stepsSrOnly = Boolean(headerRight) || hideVisibleSteps;
 
-  const TABS_SPACE = 72;
-  const DOCK_SPACE = 68;
+  // The numbers are only an SSR/no-JavaScript fallback. Once the shelf is in
+  // the DOM, reserve its measured height instead of assuming that two rows
+  // always have the same height across devices, fonts, zoom and safe areas.
+  const TABS_SPACE = 78;
+  const DOCK_SPACE = 76;
+  const fallbackPadding = 14 + (hasDock ? DOCK_SPACE : 0) + (hasTabs ? TABS_SPACE : 0);
+  const flowRootRef = useRef<HTMLDivElement>(null);
+  const [measuredShelfHeight, setMeasuredShelfHeight] = useState<number | null>(null);
+
+  useEffect(() => {
+    const root = flowRootRef.current;
+    if (!root) return;
+
+    // Checkout owns a compact fixed bar inside its form rather than the shared
+    // GuestFlow shelf. Measure that bar through the same contract; all other
+    // screens use the shared [data-flow-shelf] wrapper below.
+    const shelf =
+      root.querySelector<HTMLElement>('[data-flow-shelf]') ??
+      root.querySelector<HTMLElement>('[data-co-bar]');
+    if (!shelf) {
+      setMeasuredShelfHeight(null);
+      return;
+    }
+
+    const measure = () => {
+      const height = Math.ceil(shelf.getBoundingClientRect().height);
+      setMeasuredShelfHeight((current) => (current === height ? current : height));
+    };
+
+    measure();
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
+    observer?.observe(shelf);
+    window.addEventListener('resize', measure, { passive: true });
+    const visualViewport = window.visualViewport;
+    visualViewport?.addEventListener('resize', measure);
+
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', measure);
+      visualViewport?.removeEventListener('resize', measure);
+    };
+  }, [hasDock, hasTabs]);
 
   return (
     <div
+      ref={flowRootRef}
       data-flow-root=""
       data-flow-docked={hasDock ? 'true' : undefined}
       {...brandAttrs}
       className="min-h-dvh text-gink antialiased"
       style={{
         ...style,
-        paddingBottom: `calc(${
-          14 + (hasDock ? DOCK_SPACE : 0) + (hasTabs ? TABS_SPACE : 0)
-        }px + env(safe-area-inset-bottom))`,
+        paddingBottom:
+          measuredShelfHeight === null
+            ? `calc(${fallbackPadding}px + env(safe-area-inset-bottom))`
+            : `calc(${measuredShelfHeight + 14}px)`,
       }}
     >
       {/* Subtle botanical leaf corner flourishes matching the warm cream paper */}
@@ -90,7 +135,7 @@ export function GuestFlow({
                   href={back.href}
                   data-flow-back=""
                   aria-label={back.label}
-                  className="-ml-1 grid size-8 shrink-0 place-items-center rounded-full text-gink-80 transition hover:bg-gink-07 hover:text-gink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--p-accent)]"
+                  className="-ml-1 grid size-8 shrink-0 place-items-center rounded-full text-gink-80 transition hover:bg-gink-07 hover:text-gink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--g-cta)]"
                 >
                   <svg
                     viewBox="0 0 24 24"
@@ -158,7 +203,7 @@ export function GuestFlow({
                       style={{
                         backgroundColor:
                           state === 'done' || state === 'now'
-                            ? 'var(--brand-primary, var(--g-cta))'
+                            ? 'var(--g-cta)'
                             : 'rgba(217, 167, 106, 0.35)',
                       }}
                     >

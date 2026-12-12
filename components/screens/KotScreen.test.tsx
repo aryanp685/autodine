@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { KotScreen } from './KotScreen';
 import type { KotScreenData } from '@/lib/db/kot';
-import type { KotTicketSummary } from '@/lib/kot';
+import { KOT_RECENT_TICKET_LIMIT, type KotTicketSummary } from '@/lib/kot';
 
 vi.mock('@/app/auth/actions', () => ({ signOutAction: async () => undefined }));
 
@@ -95,6 +95,16 @@ describe('KotScreen header', () => {
   it('admits there is no printer rather than implying slips print themselves', () => {
     expect(render()).toContain('no printer paired, so a slip opens the browser print sheet');
   });
+
+  it('names the intentional Recent window when the bounded board is full', () => {
+    const tickets = Array.from({ length: KOT_RECENT_TICKET_LIMIT }, (_, index) =>
+      ticket({ id: `recent-${index}`, stationKey: 'kitchen' }),
+    );
+    const html = render({ tickets }, 'all');
+
+    expect(html).toContain(`Showing the latest ${KOT_RECENT_TICKET_LIMIT} tickets`);
+    expect(html).toContain('Older tickets stay with their order in Orders.');
+  });
 });
 
 describe('KotScreen filters', () => {
@@ -174,9 +184,12 @@ describe('KotScreen non-happy views', () => {
 
   it('gives a quiet day a next step rather than a bare "No KOTs"', () => {
     const html = render({ tickets: [] });
+    const recent = render({ tickets: [] }, 'all');
 
     expect(html).toContain('No kitchen tickets yet today');
     expect(html).toContain('Each new order opens one ticket per station');
+    expect(recent).toContain(`No kitchen tickets in the last ${KOT_RECENT_TICKET_LIMIT}`);
+    expect(recent).toContain('Older ones stay with their order in Orders.');
   });
 
   it('says the board is incomplete when the ticket query failed', () => {
@@ -188,5 +201,12 @@ describe('KotScreen non-happy views', () => {
 
   it('does not claim failure on a healthy load', () => {
     expect(render()).not.toContain('Could not read the tickets');
+  });
+
+  it('does not claim there are no paired printers when the settings read failed', () => {
+    const html = render({ printerUnavailable: true, printers: [] });
+
+    expect(html).toContain('printer settings could not be read');
+    expect(html).not.toContain('no printer paired');
   });
 });

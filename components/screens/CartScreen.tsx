@@ -509,7 +509,7 @@ export function Cart({
                     type="button"
                     data-cart-notice-action=""
                     onClick={() => cart.removeItems([...priced.missingIds, ...priced.unavailableIds])}
-                    className="mt-1.5 text-[12.5px] font-semibold text-[var(--p-accent)] underline underline-offset-2"
+                    className="mt-1.5 text-[12.5px] font-semibold text-[var(--g-cta-text)] underline underline-offset-2"
                   >
                     Remove {dropped === 1 ? 'it' : 'them'} from my cart
                   </button>

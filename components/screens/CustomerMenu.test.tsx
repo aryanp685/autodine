@@ -93,7 +93,7 @@ describe('one look for every customer', () => {
     );
 
     const accentOf = (html: string) => html.match(/--p-accent:#[0-9A-Fa-f]{6}/)?.[0];
-    expect(accentOf(green)).toBeTruthy();
+    expect(accentOf(green)).toBe('--p-accent:#c2410c');
     expect(accentOf(green)).toBe(accentOf(indigo));
   });
 });

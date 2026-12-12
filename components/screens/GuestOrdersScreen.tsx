@@ -159,7 +159,7 @@ export function GuestOrdersScreen({
               <span>{orders.length > 1 ? `${orders.length} orders on this phone` : 'Order on this phone'}</span>
               <button
                 type="button"
-                className="font-semibold text-[var(--p-accent)] underline underline-offset-2"
+                className="font-semibold text-[var(--g-cta-text)] underline underline-offset-2"
                 onClick={() => {
                   forgetLastOrder(browserStorage(), slug);
                   setOrders([]);

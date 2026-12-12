@@ -305,7 +305,7 @@ export function PromoBannerCarousel({
                   onClick={() => goTo(i)}
                   style={
                     active
-                      ? { backgroundColor: 'var(--brand-primary, var(--g-cta))' }
+                      ? { backgroundColor: 'var(--g-cta)' }
                       : undefined
                   }
                   className={[

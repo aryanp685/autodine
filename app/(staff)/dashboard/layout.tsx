@@ -13,11 +13,11 @@ import { getStaffContextDetailed } from '@/lib/db/staff';
  * dashboard's destinations from that role (components/shell-links.ts) and this
  * refuses the URL, so a typed /dashboard behaves like a hidden link.
  *
- * A cashier IS allowed in, because the day's bills and the counter's payments
- * are their work and Orders lives under this segment. The screens that are
- * genuinely the owner's -- menus, branding, tables, reports, settings -- each
- * carry their own gate below this one, and the database refuses the writes even
- * if one is ever forgotten.
+ * Cashiers and waiters are allowed through this shared segment for their
+ * Orders and KOT screens. The overview redirects non-managers, invoices has a
+ * cashier-only child gate, and the genuinely owner-facing screens -- menus,
+ * branding, tables, reports, settings -- each carry their own gate below this
+ * one. The database still refuses writes even if a route gate is ever forgotten.
  */
 export default async function Layout({ children }: { children: ReactNode }) {
   // The post-trial wall. A paid plan, an unfinished trial or any failed or
@@ -31,7 +31,7 @@ export default async function Layout({ children }: { children: ReactNode }) {
   }
 
   return (
-    <RoleGate allow={['owner', 'manager', 'cashier'] as const} area="dashboard">
+    <RoleGate allow={['owner', 'manager', 'cashier', 'waiter'] as const} area="dashboard">
       <KotAutoPrintWatcher enabled={staff.ok} />
       {children}
     </RoleGate>

@@ -275,10 +275,11 @@ export function themeAccentOverrides(theme: BrandTheme): Record<string, string> 
 }
 
 /**
- * The full guest-surface override: accent + page/surface colours + the
- * geometry tokens the flow already rounds with (--g-r*) + the brand-*
- * properties the scoped CSS block in app/globals.css consumes behind
- * [data-brand].
+ * The full guest-surface override: restaurant identity accent + page/surface
+ * colours + the geometry tokens the flow already rounds with (--g-r*) + the
+ * brand-* properties the scoped CSS block in app/globals.css consumes behind
+ * [data-brand]. Product action controls use the separate fixed --g-cta tokens,
+ * so a published theme cannot turn the shared saffron buttons back to maroon.
  *
  * Everything is an override of EXISTING custom properties or a new property
  * with a CSS fallback, so a restaurant with no theme renders byte-identical:
