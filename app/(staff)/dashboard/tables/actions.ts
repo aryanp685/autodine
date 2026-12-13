@@ -189,13 +189,17 @@ export async function setTableActiveAction(formData: FormData): Promise<void> {
     }
   }
 
-  const { error } = await ctx.supabase
+  const { data: updated, error } = await ctx.supabase
     .from('dining_tables')
     .update({ is_active: makeActive })
     .eq('id', tableId)
-    .eq('restaurant_id', ctx.restaurantId);
+    .eq('restaurant_id', ctx.restaurantId)
+    .select('id');
 
   if (error) fail(`Could not update table: ${error.message}`);
+  if (!updated || updated.length === 0) {
+    fail('That table is no longer on this floor. Refresh and try again.');
+  }
 
   revalidatePath(TABLES_PATH);
 
@@ -310,7 +314,7 @@ export async function deleteTableAction(formData: FormData): Promise<void> {
 
   revalidatePath(TABLES_PATH);
   const msg = data === 'archived'
-    ? 'Table archived — it has order history so it was disabled instead of deleted.'
+    ? 'Table archived and disabled — history or an active guest session required keeping its record. The old QR was revoked; create a new one before re-enabling it.'
     : 'Table deleted.';
   redirect(`${TABLES_PATH}?notice=${encodeURIComponent(msg)}`);
 }
@@ -389,9 +393,10 @@ export async function moveTableAction(formData: FormData): Promise<void> {
  * check runs on the server because a form can be posted without the panel.
  *
  * Each table still goes through delete_table_safe, which archives instead of
- * deleting when the table has order history. A bulk path that hard-deleted
- * would either fail on the first historic table or silently drop orders'
- * table references, and neither is something an owner can undo.
+ * deleting when it has order or waiter-call history, or an active guest
+ * session. A bulk path that hard-deleted would either fail on a referenced row
+ * or silently drop operational history, and neither is something an owner can
+ * undo.
  */
 export async function removeAllTablesAction(formData: FormData): Promise<void> {
   const ctx = await currentRestaurant();
@@ -433,7 +438,7 @@ export async function removeAllTablesAction(formData: FormData): Promise<void> {
   revalidatePath(TABLES_PATH);
   const parts = [];
   if (deleted > 0) parts.push(`${deleted} deleted`);
-  if (archived > 0) parts.push(`${archived} archived (they have order history)`);
+  if (archived > 0) parts.push(`${archived} archived (table history kept; old QRs revoked)`);
   redirect(
     `${TABLES_PATH}?notice=${encodeURIComponent(`All ${rows.length} tables removed — ${parts.join(', ')}.`)}`,
   );

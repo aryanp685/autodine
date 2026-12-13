@@ -3,9 +3,9 @@
 import { redirect } from 'next/navigation';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { parseCart } from '@/lib/cart-storage';
-import { codePageHref, loadTableAccess } from '@/lib/table-access';
+import { codePageHref, loadTableAccess, scanCardHref } from '@/lib/table-access';
 import { cookies } from 'next/headers';
-import { THROTTLE_COOKIE, notPlacedNotice, readThrottleFlag } from '@/lib/scan-outcome';
+import { THROTTLE_COOKIE, notPlacedNotice, readThrottleFlagForCard } from '@/lib/scan-outcome';
 import { decodeOrderAttempt, wasReplayedOrderAttempt } from '@/lib/order-attempt-result';
 import { ipHash } from '@/lib/ip-hash';
 import {
@@ -109,52 +109,52 @@ export async function placeOrderAction(formData: FormData): Promise<void> {
   // without a table session, so this cannot quietly fall back even if this
   // line were wrong; the check here exists so the guest gets a sentence they
   // can act on instead of a Postgres error, and so a guest whose hour ran out
-  // is sent back to the code form rather than left staring at a cart.
+  // is sent through the database-confirmed verification flow rather than left
+  // staring at a cart.
   const access = await loadTableAccess(slug);
 
   /**
-   * A guest who scanned a live card but has not entered the code yet.
-   *
-   * This is the expected case now, not an error: browsing is open, ordering is
-   * not, and the code form is one screen away with the cart untouched. The
-   * `next` names the checkout so the code lands them back on it, and
-   * safeNextPath narrows it to a path this app knows before anything is
-   * redirected to.
+   * A live card but no current session. Code mode asks for digits; scan modes
+   * retry through the scan route; an unknown saved mode never guesses. The
+   * checkout destination is narrowed by the route or code action before any
+   * redirect is followed.
    */
   if (access.status === 'browse') {
     /*
-     * THE ONE CASE WHERE THE CODE FORM IS THE WRONG ANSWER.
-     *
-     * `browse` normally means "you scanned, now type the six digits". But a
-     * guest whose scan was throttled has no session, and if the restaurant has
-     * switched the rotating code off there are no digits to type at all — so
-     * sending them to the code form is a dead end dressed as a step.
-     *
-     * The throttle cookie is set by `app/t/[token]/route.ts` and only ever for
-     * a restaurant that is NOT on the code, which is why it is safe to treat
-     * this as "there is nothing here to type". Nothing is bypassed: the order
-     * is still refused, exactly as it was before, and the guest is told why
-     * instead of being sent in a circle.
+     * A throttle note is copy, not permission. The scan endpoint can only
+     * return it for scan-mode admission; still match it to this database-
+     * confirmed card so a pause on another table cannot block this one.
      */
-    const throttle = readThrottleFlag((await cookies()).get(THROTTLE_COOKIE)?.value);
-    if (throttle.throttled) fail(notPlacedNotice(throttle.retryAfterSeconds), slug);
+    if (access.verificationMode === 'unknown') {
+      fail('We could not confirm how this table verifies orders. Please order with staff.', slug);
+    }
+
+    const throttle = readThrottleFlagForCard((await cookies()).get(THROTTLE_COOKIE)?.value, access.qrToken);
+    const scanOnly = access.verificationMode === 'scan' || access.verificationMode === 'scan_confirm';
+    if (scanOnly && throttle.throttled) fail(notPlacedNotice(throttle.retryAfterSeconds), slug);
 
     const back = `/menu/checkout?s=${encodeURIComponent(slug)}`;
-    redirect(`${codePageHref(access.qrToken)}?next=${encodeURIComponent(back)}`);
+    if (access.verificationMode === 'code') {
+      redirect(`${codePageHref(access.qrToken)}?next=${encodeURIComponent(back)}`);
+    }
+    // Scan-mode restaurants do not have digits to type. Retry their live card
+    // through the route, which asks open_table_session and returns either a
+    // fresh session or a scoped throttle notice to checkout.
+    redirect(scanCardHref(access.qrToken, back));
   }
 
   if (access.status === 'stale' && access.qrToken) {
-    // One tap back to the code form. The cart lives in localStorage, so
-    // nothing is lost by leaving the page.
+    // Re-run the card's current database policy: code mode returns to browsing
+    // and asks for digits at checkout; scan modes may mint a fresh session.
     const back = `/menu/checkout?s=${encodeURIComponent(slug)}`;
-    redirect(`${codePageHref(access.qrToken)}?next=${encodeURIComponent(back)}`);
+    redirect(scanCardHref(access.qrToken, back));
   }
 
   if (access.status === 'stale') {
-    fail('Your table session has ended. Scan the QR code on your table and enter the current code to order.', slug);
+    fail('Your table session could not be confirmed. Scan the QR code on your table again or ask staff to take your order.', slug);
   }
   if (access.status === 'none') {
-    fail('This menu takes orders from a table. Scan the QR code on your table and enter the code showing inside the restaurant.', slug);
+    fail('This menu takes orders from a table. Scan the QR code on your table before ordering.', slug);
   }
   if (access.status === 'unavailable') {
     fail('We could not check your table just now. Please try again, or order with staff.', slug);

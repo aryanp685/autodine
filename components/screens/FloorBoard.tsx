@@ -37,7 +37,7 @@ import {
 
 /** The QR state as a word and a tone. Colour is never the only signal. */
 const STATE: Record<string, { tone: PillTone; word: string }> = {
-  active: { tone: 'live', word: 'Live' },
+  active: { tone: 'live', word: 'QR ready' },
   /* Not "Revoked": a table switched on with no code has nothing to scan, and
      calling it revoked sent an owner looking for who took their code away. */
   'no-code': { tone: 'due', word: 'No code' },
@@ -104,7 +104,7 @@ export function FloorBoard({
             { value: 'all', label: <>All <span className="floor-chip-count">{counts.all}</span></> },
             {
               value: 'live',
-              label: <>Live <span className="floor-chip-count">{counts.live}</span></>,
+              label: <>QR ready <span className="floor-chip-count">{counts.live}</span></>,
             },
             {
               value: 'attention',
@@ -244,11 +244,11 @@ export function FloorBoard({
                   <dl className="floor-card-facts">
                     <div>
                       <dt>Last order</dt>
-                      <dd>{t.lastScan}</dd>
+                      <dd>{t.lastOrder}</dd>
                     </div>
                     <div>
                       <dt>Today</dt>
-                      <dd className="tnum">{t.orders}</dd>
+                      <dd className="tnum">{t.ordersToday}</dd>
                     </div>
                   </dl>
 
@@ -369,8 +369,8 @@ export function FloorBoard({
                             data-table-action="delete"
                             size="sm"
                             tone="danger"
-                            question={`Delete ${t.code}? This removes the table${t.orders > 0 ? ' (archived if it has orders)' : ''}.`}
-                            confirmLabel={t.orders > 0 ? 'Archive it' : 'Delete it'}
+                            question={`Delete ${t.code}? With order or waiter-call history, or an active guest session, it will be archived and disabled. Its current QR will stop working; otherwise the table and its QR will be deleted.`}
+                            confirmLabel="Continue"
                           >
                             Delete
                           </ConfirmSubmit>

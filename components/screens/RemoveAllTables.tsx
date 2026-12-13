@@ -36,10 +36,12 @@ export function RemoveAllTables({
       {open ? (
         <form action={action} className="floor-danger-panel">
           <p className="floor-danger-copy">
-            Removes all {total} tables and their printed codes. Tables with order history are
-            archived instead of deleted, so old bills keep their table. This cannot be undone
-            from here.
-          </p>          <label className="floor-danger-field">
+            Removes all {total} tables from the active floor. Tables with order or waiter-call
+            history, or an active guest session, are archived and disabled; otherwise they are
+            deleted. Archived tables' QR codes are revoked, so those printed cards stop accepting
+            scans; create a new code before re-enabling a table. This cannot be undone from here.
+          </p>
+          <label className="floor-danger-field">
             <span>
               Type <strong>{total}</strong> — how many tables there are — to confirm
             </span>

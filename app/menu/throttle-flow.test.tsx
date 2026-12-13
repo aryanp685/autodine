@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { throttleFlagForCard } from '@/lib/scan-outcome';
 
 /**
  * A THROTTLED GUEST, WALKED THROUGH THE REAL SCREENS.
@@ -9,11 +10,11 @@ import { renderToStaticMarkup } from 'react-dom/server';
  *
  * The previous round proved two halves of this separately, and the join between
  * them was an assumption: the route test checked that a `limited` answer became
- * `?v=throttled` plus a cookie, and the screen test checked that a component
- * given a notice rendered one. Neither could fail if the two disagreed — a
+ * a card-scoped `?v=throttled.<token>` plus a cookie, and the screen test
+ * checked that a component given a notice rendered one. Neither could fail if the two disagreed — a
  * renamed parameter, a cookie written under a different name, a message built
  * twice and drifting. And the demonstration of the live behaviour was `curl
- * '/menu?v=throttled'`, which is exactly the shortcut this file replaces: a URL
+ * '/menu?v=throttled.<card>'`, which is exactly the shortcut this file replaces: a URL
  * anybody can type is not evidence that a refused scan produces it.
  *
  * WHAT IS REAL HERE
@@ -203,11 +204,18 @@ function database(answers: {
   open?: () => unknown;
   session?: unknown[] | null;
   place?: (params: Record<string, unknown>) => unknown;
+  verificationMode?: 'code' | 'scan_confirm' | 'scan';
 }) {
   mocks.rpc.mockImplementation(async (name: string, params: Record<string, unknown>) => {
-    if (name === 'public_qr_intro') {
+    if (name === 'public_qr_intro_with_mode') {
       return {
-        data: [{ restaurant_slug: 'maddi', table_label: 'T3', window_seconds: 600 }],
+        data: [{
+          restaurant_slug: 'maddi',
+          restaurant_name: 'Maddi',
+          table_label: 'T3',
+          window_seconds: 600,
+          guest_verification_mode: answers.verificationMode ?? 'scan',
+        }],
         error: null,
       };
     }
@@ -223,9 +231,10 @@ function database(answers: {
 
 /** Follow the redirect a scan produces, exactly as a browser would. */
 async function scanTheCard() {
-  const request = new NextRequest(`http://localhost:3000/t/${CARD}`, {
-    headers: { 'x-forwarded-for': '203.0.113.7' },
-  });
+  const headers = new Headers({ 'x-forwarded-for': '203.0.113.7' });
+  const cookieHeader = [...mocks.jar].map(([name, value]) => `${name}=${value}`).join('; ');
+  if (cookieHeader) headers.set('cookie', cookieHeader);
+  const request = new NextRequest(`http://localhost:3000/t/${CARD}`, { headers });
   const response = await GET(request, { params: Promise.resolve({ token: CARD }) });
 
   // The browser stores what the response told it to store.
@@ -296,11 +305,11 @@ describe('a scan the database refuses for rate limiting', () => {
 
     // The refusal is in the address the browser actually followed...
     expect(response.status).toBe(307);
-    expect(params.v).toBe('throttled');
+    expect(params.v).toBe(`throttled.${CARD}`);
     expect(params.s).toBe('maddi');
 
     // ...and it was recorded, so the next screens know.
-    expect(mocks.jar.get('autodine_throttled')).toBe('throttled');
+    expect(mocks.jar.get('autodine_throttled')).toBe(`throttled.${CARD}`);
     // ...without a session, which is the one thing that would make it a bypass.
     expect(mocks.jar.has('autodine_table')).toBe(false);
     expect(mocks.jar.get('autodine_table_card')).toBe(CARD);
@@ -398,6 +407,19 @@ describe('a scan the database refuses for rate limiting', () => {
     expect(second).toBe(first);
     expect(mocks.calls.filter((call) => call.name === 'place_public_order_attempt')).toEqual([]);
   });
+
+  it('does not let a throttle on another card block this card’s code flow', async () => {
+    database({ verificationMode: 'code' });
+    const otherCard = 'qr_qrstuvwxyzabcdef';
+    mocks.jar.set('autodine_table_card', CARD);
+    mocks.jar.set('autodine_throttled', throttleFlagForCard(otherCard));
+
+    const target = await place(checkoutForm());
+    const url = new URL(target, 'http://localhost:3000');
+
+    expect(url.pathname).toBe(`/t/${CARD}/code`);
+    expect(url.searchParams.get('next')).toBe('/menu/checkout?s=maddi');
+  });
 });
 
 describe('what the guest is told about waiting', () => {
@@ -429,8 +451,8 @@ describe('what the guest is told about waiting', () => {
     const { params } = await scanTheCard();
     const text = visibleText(await renderPageAt(params));
 
-    expect(params.v).toBe('throttled.600');
-    expect(mocks.jar.get('autodine_throttled')).toBe('throttled.600');
+    expect(params.v).toBe(`throttled.600.${CARD}`);
+    expect(mocks.jar.get('autodine_throttled')).toBe(`throttled.600.${CARD}`);
     expect(text).toContain('paused for about 10 minutes');
 
     const url = new URL(await place(checkoutForm()), 'http://localhost:3000');
@@ -442,13 +464,13 @@ describe('what the guest is told about waiting', () => {
     // throttle at all, and must not become "in about -3 minutes".
     database({ open: () => limited() });
     const { params } = await scanTheCard();
-    mocks.jar.set('autodine_throttled', 'throttled.-5');
+    mocks.jar.set('autodine_throttled', `throttled.-5.${CARD}`);
 
     const text = visibleText(await renderPageAt({ ...params, v: '' }));
     expect(text).toContain('a short while');
     expect(text).not.toContain('-5');
 
-    mocks.jar.set('autodine_throttled', 'throttled.999999999');
+    mocks.jar.set('autodine_throttled', `throttled.999999999.${CARD}`);
     const big = visibleText(await renderPageAt({ ...params, v: '' }));
     expect(big).toContain('a short while');
   });

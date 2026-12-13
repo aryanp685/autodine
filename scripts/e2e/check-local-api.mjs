@@ -6,6 +6,15 @@ const slug = 'kings-of-kings';
 const token = 'localcard0000000000000000000000000000000000000000000000000001';
 
 if (!url || !anonKey) throw new Error('Local Supabase-compatible URL and anon JWT are required.');
+let parsedUrl;
+try {
+  parsedUrl = new URL(url);
+} catch {
+  throw new Error('The Supabase-compatible URL is not valid.');
+}
+if (parsedUrl.protocol !== 'http:' || !['127.0.0.1', 'localhost', '[::1]'].includes(parsedUrl.hostname)) {
+  throw new Error(`Refusing non-loopback Supabase URL (${parsedUrl.hostname}); this API preflight is local-only.`);
+}
 
 const client = createClient(url, anonKey, {
   auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
@@ -39,6 +48,19 @@ const intro = await check(
 );
 const introRow = Array.isArray(intro) ? intro[0] : null;
 if (!introRow || introRow.restaurant_slug !== slug) throw new Error('Synthetic scan card did not resolve to the expected restaurant.');
+
+const introWithMode = await check(
+  'public_qr_intro_with_mode saved verification-mode RPC',
+  client.rpc('public_qr_intro_with_mode', { p_public_token: token }),
+);
+const introWithModeRow = Array.isArray(introWithMode) ? introWithMode[0] : null;
+if (
+  !introWithModeRow
+  || introWithModeRow.restaurant_slug !== slug
+  || !['code', 'scan_confirm', 'scan'].includes(introWithModeRow.guest_verification_mode)
+) {
+  throw new Error('Synthetic scan card did not resolve with a recognized saved verification mode.');
+}
 
 const restaurant = await check(
   'getRestaurantMenu restaurant lookup (public_restaurant_profile)',

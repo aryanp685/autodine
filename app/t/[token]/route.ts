@@ -5,13 +5,14 @@ import { isQrToken, TABLE_SESSION_COOKIE, TABLE_SESSION_COOKIE_OPTIONS } from '@
 import { loadTableAccess } from '@/lib/table-access';
 import { addressFromHeaders, hashAddress } from '@/lib/ip-hash';
 import { TABLE_CARD_COOKIE, TABLE_CARD_COOKIE_OPTIONS } from '@/lib/table-card';
+import { safeNextPath } from '@/lib/verify-next';
 import {
   THROTTLE_COOKIE,
   THROTTLE_COOKIE_OPTIONS,
   THROTTLE_PARAM,
   readRetryAfter,
   scanOutcome,
-  throttleFlag,
+  throttleFlagForCard,
 } from '@/lib/scan-outcome';
 
 /**
@@ -28,21 +29,22 @@ import {
  * The card's address opens the menu. Scanning is not a proof of anything and
  * does not pretend to be: it records which card was scanned -- in an httpOnly
  * cookie, server-side only -- and sends the guest to the restaurant's menu,
- * where they belong. The six-digit code is asked for at checkout, at the
- * moment an order would otherwise be written, which is the only moment the
- * answer actually changes anything.
+ * where they belong. In code mode, the six-digit code is asked for at
+ * checkout, when an order would otherwise be written. Restaurants that chose
+ * scan-only modes let the database admit a scan under that saved policy.
  *
  * WHY A GET IS ALLOWED TO SET THAT COOKIE
  *
  * The cookie grants nothing but reading a published menu, which any anonymous
- * reader can already select under RLS (see lib/table-card.ts). It cannot mint
- * a session, name a price, or place an order: place_public_order still refuses
- * without a table session, and the only function that mints one is
- * verify_table_qr_with_code, which demands the rotating code.
+ * reader can already select under RLS (see lib/table-card.ts). It cannot name a
+ * price or place an order: place_public_order still refuses without a live table
+ * session. In code mode, only verify_table_qr_with_code can mint that session,
+ * and it demands the rotating code; scan-mode admission is separately decided
+ * by open_table_session in the database.
  *
- * The card is still checked here -- live card, table in service, restaurant
- * taking orders -- so a revoked card lands on the explanation page instead of
- * a menu it cannot order from.
+ * The card is still checked here -- live card, active table and restaurant --
+ * so a revoked card lands on the explanation page instead of a menu it cannot
+ * order from. The saved verification mode is returned as policy copy only.
  *
  * RESTAURANTS THAT HAVE OPTED OUT OF THE CODE
  *
@@ -79,14 +81,14 @@ export async function GET(
   const supabase = await createSupabaseServerClient();
   if (!supabase) return to('/t/problem?r=offline', request);
 
-  const { data, error } = await supabase.rpc('public_qr_intro', {
+  const { data, error } = await supabase.rpc('public_qr_intro_with_mode', {
     p_public_token: token,
   });
 
   if (error) {
     // Ours, not the guest's: a constraint, a permission problem, a database
     // that is not answering. Its words are not for a guest.
-    console.error('[table-scan] public_qr_intro failed', error);
+    console.error('[table-scan] public_qr_intro_with_mode failed', error);
     return to('/t/problem?r=failed', request);
   }
 
@@ -94,21 +96,35 @@ export async function GET(
   if (!row) return to('/t/problem?r=unreadable', request);
 
   const menuHref = `/menu?s=${encodeURIComponent(row.restaurant_slug)}`;
+  // A checkout recovery may return here with a `next` path. Accept only the
+  // app's closed guest-path list and always overwrite its restaurant slug.
+  const requestedNext = request.nextUrl.searchParams.get('next');
+  const destination = requestedNext
+    ? safeNextPath(requestedNext, row.restaurant_slug)
+    : menuHref;
 
-  // Already verified at this restaurant -- the database says so, not the
-  // cookie -- so a re-scan goes straight back to the menu with no form at all.
+  // Re-scanning the SAME table needs no second form. A live session for another
+  // table in this restaurant is not enough: otherwise scanning table B could
+  // silently keep ordering against table A. Compare the restaurant and table
+  // label returned by the database on both reads; never trust qrToken metadata
+  // from the editable session cookie. Table labels are unique within a floor.
   const access = await loadTableAccess(row.restaurant_slug);
-  if (access.status === 'verified') {
-    const response = to(menuHref, request);
+  const alreadyAtThisTable = access.status === 'verified'
+    && access.slug === row.restaurant_slug
+    && access.tableLabel === row.table_label;
+  if (alreadyAtThisTable) {
+    const response = to(destination, request);
     response.cookies.set(TABLE_CARD_COOKIE, token, TABLE_CARD_COOKIE_OPTIONS);
-    // Already verified, so an earlier throttle no longer describes this guest.
-    response.cookies.set(THROTTLE_COOKIE, '', { ...THROTTLE_COOKIE_OPTIONS, maxAge: 0 });
+    // A live, matching session supersedes any old throttle note.
+    if (request.cookies.get(THROTTLE_COOKIE)) {
+      response.cookies.set(THROTTLE_COOKIE, '', { ...THROTTLE_COOKIE_OPTIONS, maxAge: 0 });
+    }
     return response;
   }
 
-  // No session yet. In a scan-mode restaurant the scan itself is the proof the
-  // restaurant chose to accept, so a session is minted here -- the database
-  // decides whether this card, this table and this restaurant qualify.
+  // The scan may be for a different table (or restaurant), or the old session
+  // may have expired/revoked. In scan mode the database can mint a replacement;
+  // in code mode it refuses and the guest will enter the code at checkout.
   const opened = await openSessionOnScan(token, request);
   /*
    * The wait travels WITH the flag, when the database gave one.
@@ -116,14 +132,12 @@ export async function GET(
    * `open_table_session` has no retry column today, so this is `throttled` and
    * the screens say "a short while". If a later migration adds one, the number
    * reaches the guest without a second change here — and it is capped and
-   * rounded by `throttleFlag()` first, because it is about to be written into a
-   * sentence and a URL.
+   * rounded before `throttleFlagForCard()` puts it in the URL and cookie.
    */
-  const flag = opened?.throttled ? throttleFlag(opened.retryAfterSeconds) : null;
-  const response = to(
-    flag ? `${menuHref}&${THROTTLE_PARAM}=${encodeURIComponent(flag)}` : menuHref,
-    request
-  );
+  const flag = opened?.throttled ? throttleFlagForCard(token, opened.retryAfterSeconds) : null;
+  const target = new URL(destination, request.url);
+  if (flag) target.searchParams.set(THROTTLE_PARAM, flag);
+  const response = NextResponse.redirect(target);
   // Retry-After on the redirect itself: the refusal says how long, at the
   // HTTP level as well as in the sentence the menu shows. Only when the
   // database gave a real number — a header carrying a made-up wait is worse
@@ -146,9 +160,9 @@ export async function GET(
    */
   if (flag) {
     response.cookies.set(THROTTLE_COOKIE, flag, THROTTLE_COOKIE_OPTIONS);
-  } else if (opened) {
-    // The ordinary case: this browser just proved it can be given a session, so
-    // any stale "you were throttled" note is no longer true.
+  } else if (request.cookies.get(THROTTLE_COOKIE)) {
+    // This live scan was not throttled. Clear any old note, including one for a
+    // different card or a previous scan-mode restaurant.
     response.cookies.set(THROTTLE_COOKIE, '', { ...THROTTLE_COOKIE_OPTIONS, maxAge: 0 });
   }
   /*
@@ -165,11 +179,17 @@ export async function GET(
     // Written on the RESPONSE, like the card cookie above, rather than through
     // cookies().set(): this handler already owns a response, and one cookie
     // mechanism per handler is one place to look when a guest arrives without
-    // a table.
+    // a table. This replaces any session for the previously scanned table.
     response.cookies.set(TABLE_SESSION_COOKIE, JSON.stringify(opened), {
       ...TABLE_SESSION_COOKIE_OPTIONS,
       maxAge: 60 * 59,
     });
+  } else if (request.cookies.get(TABLE_SESSION_COOKIE)) {
+    // A refused or indeterminate scan cannot inherit a prior session from a
+    // different table. Clear only when a cookie was actually sent: a fresh
+    // browser gets no synthetic deletion cookie, and an unreadable cookie
+    // cannot linger after a real scan.
+    response.cookies.set(TABLE_SESSION_COOKIE, '', { ...TABLE_SESSION_COOKIE_OPTIONS, maxAge: 0 });
   }
   return response;
 }
@@ -207,9 +227,9 @@ async function openSessionOnScan(cardToken: string, request: NextRequest) {
    * else -- which collapsed five different answers into one silent outcome. It
    * is still silent BY DESIGN for a guest (they always get their menu), but the
    * meaning is now explicit: `code` is expected, `revoked` is a dead card, and
-   * `limited` is a throttle that the guest is currently told nothing about.
-   * See lib/scan-outcome.ts for why that distinction is a bug and not a
-   * nuance, and docs/scan-throttle-coverage.md for the throttle evidence map
+   * `limited` is a throttle whose next step is shown on the menu and at checkout.
+   * See lib/scan-outcome.ts for why that distinction matters, and
+   * docs/scan-throttle-coverage.md for the throttle evidence map
    * (the former docs/scan-limit-l1.md proposal was removed in the
    * 2026-11-21 cleanup).
    */

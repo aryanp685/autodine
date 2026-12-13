@@ -20,11 +20,12 @@ import { safeNextPath } from '@/lib/verify-next';
  * token. Now the exchange is a POST that carries a code a person had to read
  * off a screen, and it cannot happen as a side effect of opening a URL.
  *
- * THE COOKIE IS WRITTEN HERE, NOT IN THE PAGE
+ * THE CODE-MODE COOKIE IS WRITTEN HERE
  *
- * Only Route Handlers and Server Actions may write cookies. This is the only
- * place a guest's session is created, so there is exactly one write to
- * reason about.
+ * Only Route Handlers and Server Actions may write cookies. This action stores
+ * a session only after code-mode redemption succeeds; scan-mode sessions are
+ * stored by the card Route Handler only after open_table_session admits them.
+ * Both paths rely on the database's current saved-mode and live-card checks.
  *
  * FAILURES ARE STATUS WORDS, NOT MESSAGES
  *
@@ -89,6 +90,14 @@ export async function verifyTableCodeAction(formData: FormData): Promise<void> {
     // A mistyped digit is fixed by typing it again, so the guest goes back to
     // the form rather than to a page telling them to find a member of staff.
     redirect(codeHref(`e=${row.code_rotated ? 'rotated' : 'wrong'}`));
+  }
+
+  if (row.status === 'scan_mode') {
+    // The saved mode changed after this form was rendered, or a caller reached
+    // the action directly. Return through the card route so the database makes
+    // a fresh scan decision; never exchange a code for a scan-mode session.
+    const destination = safeNextPath(next, row.restaurant_slug);
+    redirect(`/t/${encodeURIComponent(token)}?next=${encodeURIComponent(destination)}`);
   }
 
   if (row.status === 'limited') {

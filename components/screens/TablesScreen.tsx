@@ -21,6 +21,8 @@ import { AddTablesPanel } from './AddTablesPanel';
 import { RemoveAllTables } from './RemoveAllTables';
 import { FloorStats } from './FloorStats';
 import type { TablesScreenData, TableRow } from '@/lib/db/tables-screen';
+import type { GuestVerificationMode } from '@/lib/db/guest-verification-mode';
+import { normalizeTimeZone, RESTAURANT_TIME_ZONE } from '@/lib/db/time';
 import {
   addTableAction,
   removeAllTablesAction,
@@ -30,11 +32,11 @@ import {
 /**
  * Tables & QR — the floor board.
  *
- * Two questions, in this order: which code do I read out, and which table needs
- * something. The on-site code is the page's focal point because it is the only
- * thing here a guest ever sees; the floor follows as a board of table tents.
- * Filters and search live on the board (FloorBoard), so twelve tables stay one
- * screen instead of twelve rows of controls.
+ * Two questions, in this order: which guest-verification flow is active, and
+ * which table needs something. In code mode, the live on-site code is the
+ * page's focal point because it is what guests need at checkout; the floor
+ * follows as a board of table tents. Filters and search live on the board
+ * (FloorBoard), so twelve tables stay one screen instead of twelve rows of controls.
  *
  * `data` is the live floor plan when the database is configured. When it is
  * absent the screen falls back to its demo rows: twelve fictional tables with
@@ -50,12 +52,43 @@ const displayName =
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-/** "3 Dec 2026" — written out rather than locale-formatted so every printer,
- *  in every CI container, stamps the same words on the same day. */
-function printStamp(now: Date = new Date()): string {
+/** "3 Dec 2026" — stable English wording, using the restaurant's calendar day. */
+export function printStamp(
+  now: Date = new Date(),
+  timezone: string = RESTAURANT_TIME_ZONE,
+): string {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: normalizeTimeZone(timezone),
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  }).formatToParts(now);
+  const values = new Map(parts.map(({ type, value }) => [type, value]));
+  const day = Number(values.get('day'));
+  const month = Number(values.get('month'));
+  const year = values.get('year');
   const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-  return `${now.getDate()} ${months[now.getMonth()]} ${now.getFullYear()}`;
+  return `${day} ${months[month - 1] ?? 'Jan'} ${year ?? ''}`.trim();
 }
+
+const GUEST_CARD_GUIDANCE: Record<GuestVerificationMode, { steps: [string, string]; note: string }> = {
+  code: {
+    steps: ['Scan with your phone camera', 'If asked, enter the six digits shown on the counter screen'],
+    note: 'No app needed. The code is shown inside the restaurant.',
+  },
+  scan_confirm: {
+    steps: ['Scan with your phone camera', 'Place your order; staff confirms the first order for this sitting'],
+    note: 'Your first order for each sitting waits for one staff confirmation.',
+  },
+  scan: {
+    steps: ['Scan with your phone camera', 'Open the menu and place your order'],
+    note: 'No code or staff confirmation is required.',
+  },
+  unknown: {
+    steps: ['Scan with your phone camera', 'Follow the steps shown on your phone or ask staff for help'],
+    note: 'Confirm the guest-verification setting in Tables & QR before distributing these cards.',
+  },
+};
 
 export function TablesScreen({
   data,
@@ -73,6 +106,10 @@ export function TablesScreen({
   const live = Boolean(data);
   const tables: TableRow[] = live && data ? data.tables : (demoTables as TableRow[]);
   const restaurantName = data?.restaurantName ?? displayName;
+  // Missing setting data is never treated as code mode: real output requires
+  // a fresh, RLS-scoped read before showing digits or printing instructions.
+  const verificationMode = data?.guestVerificationMode ?? 'unknown';
+  const guestCardGuidance = GUEST_CARD_GUIDANCE[verificationMode];
 
   const codeMinutes = Math.max(
     1,
@@ -83,12 +120,12 @@ export function TablesScreen({
   const liveCount = tables.filter((t) => t.qr === 'active').length;
   const offCount = tables.filter((t) => t.qr === 'disabled').length;
   const codeless = live ? tables.filter((t) => t.qr === 'no-code') : [];
-  const ordersToday = tables.reduce((sum, t) => sum + t.orders, 0);
+  const ordersToday = tables.reduce((sum, table) => sum + table.ordersToday, 0);
   const needsAttention = tables.length - liveCount;
 
   /* Stamped once per render, so every page of one print run carries the same
      date even if the press happens after midnight. */
-  const printDate = printStamp();
+  const printDate = printStamp(new Date(), data?.timezone);
 
   /* Pages of six, so the printed sheet and the screen agree about what prints. */
   const pages: TableRow[][] = [];
@@ -109,9 +146,11 @@ export function TablesScreen({
               </p>
               <h1>{restaurantName}</h1>
               <div className="overview-actions">
-                <PrintButton className="staff-action-forest cursor-pointer">
-                  Print QR sheet
-                </PrintButton>
+                {!live || tables.length > 0 ? (
+                  <PrintButton className="staff-action-forest cursor-pointer">
+                    Print QR sheet
+                  </PrintButton>
+                ) : null}
                 {/* Without a database this submit could only fail, so the
                     whole form is absent rather than present-and-disabled: a
                     greyed control with no way to fix it is a dead end with a
@@ -138,12 +177,16 @@ export function TablesScreen({
               <strong className="tables-clock-value tnum">{ordersToday}</strong>
               <span className="tables-clock-note">
                 {live ? (
-                  <>
-                    <Dot tone={needsAttention > 0 ? 'alert' : 'live'} />{' '}
-                    {needsAttention > 0
-                      ? `${plural(needsAttention, 'table needs', 'tables need')} a look`
-                      : 'Every table is live'}
-                  </>
+                  tables.length === 0 ? (
+                    'Add a table to get started'
+                  ) : (
+                    <>
+                      <Dot tone={needsAttention > 0 ? 'alert' : 'live'} />{' '}
+                      {needsAttention > 0
+                        ? `${plural(needsAttention, 'table needs', 'tables need')} a look`
+                        : 'Every table QR is ready'}
+                    </>
+                  )
                 ) : (
                   'Fictional — nothing is saved'
                 )}
@@ -164,6 +207,25 @@ export function TablesScreen({
             </Notice>
           ) : null}
 
+          {live && verificationMode === 'scan_confirm' ? (
+            <Notice tone="accent" label="Scan + one tap is active.">
+              A scan opens a table session but does not prove the guest is in the room. The first
+              order for each sitting waits on the kitchen board for one staff confirmation.
+            </Notice>
+          ) : null}
+          {live && verificationMode === 'scan' ? (
+            <Notice tone="due" label="Scan only is active.">
+              Orders go straight through without staff confirmation. Anyone with a photo of a table
+              QR can place an order during the session window.
+            </Notice>
+          ) : null}
+          {live && verificationMode === 'unknown' ? (
+            <Notice tone="due" label="Guest-verification setting unavailable.">
+              The floor and QR status are still shown, but the guest instructions could not be
+              confirmed. Check Settings before printing cards or directing guests.
+            </Notice>
+          ) : null}
+
           {/* The one thing on this screen that needs a decision today, said
               once instead of twelve times. */}
           {codeless.length > 0 ? (
@@ -174,8 +236,9 @@ export function TablesScreen({
                 <span className="text-[11.5px] text-gink-46">Create one on the card below</span>
               }
             >
-              {codeless.map((t) => t.code).join(', ')} — nobody can scan in at these, so nobody can
-              order from them until a code is created.
+              {codeless.map((t) => t.code).join(', ')} — these enabled tables have no live QR code,
+              so guests cannot open a table session from them. Create or restore a code before
+              placing the card; restaurant opening and menu publishing are managed separately.
             </Notice>
           ) : null}
 
@@ -190,7 +253,7 @@ export function TablesScreen({
               one thing set in display type. Everything around it is
               instructions, and it sits on its own plate so the digits can be
               read from across a counter. */}
-          {data?.verification ? (
+          {verificationMode === 'code' && data?.verification ? (
             <Card className="mb-4 overflow-hidden">
               <div className="grid lg:grid-cols-[minmax(0,1fr)_272px]">
                 <div className="px-5 py-5">
@@ -219,7 +282,7 @@ export function TablesScreen({
                     </form>
                   </div>
                   <p className="mt-3 max-w-[54ch] text-[11.5px] leading-[1.55] text-gink-46">
-                    Guests cannot verify? Check that the table they scanned says <em>Live</em>{' '}
+                    Guests cannot verify? Check that the table they scanned says <em>QR ready</em>{' '}
                     below, then read the current code from the display. &ldquo;New code now&rdquo;
                     retires the digits on every screen immediately — use it if a code has been
                     shared outside the restaurant.
@@ -269,7 +332,7 @@ export function TablesScreen({
               title={<span id="floor-plan">The floor</span>}
               meta={
                 live
-                  ? `${plural(liveCount, 'table live', 'tables live')} · ${plural(offCount, 'switched off', 'switched off')}`
+                  ? `${plural(liveCount, 'table QR-ready', 'tables QR-ready')} · ${plural(offCount, 'switched off', 'switched off')}`
                   : `${plural(tables.length, 'table', 'tables')} · sample`
               }
             />
@@ -290,84 +353,85 @@ export function TablesScreen({
             On screen it is a preview of the A4 pages; on paper they are the
             pages. It sits OUTSIDE the `print:hidden` wrapper above for exactly
             that reason -- and the wrapper's closing tag must stay above it. */}
-        <section aria-labelledby="print-sheet" className="mt-7 print:mt-0" data-print-sheet>
-          <div className="print:hidden">
-            <SectionHead
-              title={<span id="print-sheet">Print sheet</span>}
-              meta={plural(pages.length, 'A4 page', 'A4 pages')}
-            />
-          </div>
-          <Card className="print-sheet px-4 py-4 print:rounded-none print:border-0 print:p-0">
-            {pages.map((page, index) => (
-              <div key={index} className="print-page" data-print-page>
-                {/* On paper every loose sheet must say where it belongs and
-                    how old it is: two restaurants' cards sit side by side on a
-                    counter, and a stale sheet looks exactly like a fresh one. */}
-                <div className="print-page-head" aria-hidden="true">
-                  <span className="print-page-name">{restaurantName}</span>
-                  <span className="print-page-meta">
-                    Table cards · Page {index + 1} of {pages.length} · {printDate}
-                  </span>
-                </div>
-                <div
-                  data-print-grid
-                  className={`print-grid grid grid-cols-2 gap-3 print:grid-cols-3 sm:grid-cols-3${
-                    index < pages.length - 1 ? ' print:break-after-page' : ''
-                  }`}
-                >
-                  {page.map((t) => {
-                    const scannable = t.qr === 'active' && Boolean(t.qrSvg);
-                    return (
-                      <div key={t.code} className="print-card">
-                        <div className="print-card-head">
-                          <p className="print-card-restaurant">{restaurantName}</p>
-                          <p className="print-card-seats">{t.label}</p>
-                        </div>
-                        <p className="print-card-code">{t.code}</p>
-                        <div className="print-card-qr">
+        {pages.length > 0 ? (
+          <section aria-labelledby="print-sheet" className="mt-7 print:mt-0" data-print-sheet>
+            <div className="print:hidden">
+              <SectionHead
+                title={<span id="print-sheet">Print sheet</span>}
+                meta={plural(pages.length, 'A4 page', 'A4 pages')}
+              />
+            </div>
+            <Card className="print-sheet px-4 py-4 print:rounded-none print:border-0 print:p-0">
+              {pages.map((page, index) => (
+                <div key={index} className="print-page" data-print-page>
+                  {/* On paper every loose sheet must say where it belongs and
+                      how old it is: two restaurants' cards sit side by side on a
+                      counter, and a stale sheet looks exactly like a fresh one. */}
+                  <div className="print-page-head" aria-hidden="true">
+                    <span className="print-page-name">{restaurantName}</span>
+                    <span className="print-page-meta">
+                      Table cards · Page {index + 1} of {pages.length} · {printDate}
+                    </span>
+                  </div>
+                  <div
+                    data-print-grid
+                    className={`print-grid grid grid-cols-2 gap-3 print:grid-cols-3 sm:grid-cols-3${
+                      index < pages.length - 1 ? ' print:break-after-page' : ''
+                    }`}
+                  >
+                    {page.map((t) => {
+                      const scannable = t.qr === 'active' && Boolean(t.qrSvg);
+                      return (
+                        <div key={t.code} className="print-card">
+                          <div className="print-card-head">
+                            <p className="print-card-restaurant">{restaurantName}</p>
+                            <p className="print-card-seats">{t.label}</p>
+                          </div>
+                          <p className="print-card-code">{t.code}</p>
+                          <div className="print-card-qr">
+                            {scannable ? (
+                              <TableQr
+                                svg={t.qrSvg as string}
+                                fallbackValue={`${restaurantName}-${t.code}`}
+                                size={150}
+                              />
+                            ) : (
+                              <span className="print-card-qr-empty">
+                                {t.qr === 'disabled'
+                                  ? 'Switched off'
+                                  : t.token
+                                    ? 'Code not drawn'
+                                    : 'No code'}
+                              </span>
+                            )}
+                          </div>
                           {scannable ? (
-                            <TableQr
-                              svg={t.qrSvg as string}
-                              fallbackValue={`${restaurantName}-${t.code}`}
-                              size={150}
-                            />
-                          ) : (
-                            <span className="print-card-qr-empty">
-                              {t.qr === 'disabled'
-                                ? 'Switched off'
+                            <ol className="print-card-steps">
+                              {guestCardGuidance.steps.map((step) => <li key={step}>{step}</li>)}
+                            </ol>
+                          ) : null}
+                          <p className="print-card-copy">
+                            {t.qr === 'disabled'
+                              ? 'This table is switched off. Enable it on Tables & QR before putting this card out.'
+                              : scannable
+                                ? guestCardGuidance.note
                                 : t.token
-                                  ? 'Code not drawn'
-                                  : 'No code'}
-                            </span>
-                          )}
+                                  ? 'The QR could not be drawn. Refresh Tables & QR before printing; do not put a blank card out.'
+                                  : 'Create a code first on Tables & QR.'}
+                          </p>
+                          {/* A tent: fold here and stand it up, face out. */}
+                          <span className="print-card-fold" aria-hidden="true">
+                            fold here to stand the card up
+                          </span>
                         </div>
-                        {scannable ? (
-                          <ol className="print-card-steps">
-                            <li>Scan with your phone camera</li>
-                            <li>Type the code shown on the counter screen</li>
-                          </ol>
-                        ) : null}
-                        <p className="print-card-copy">
-                          {t.qr === 'disabled'
-                            ? 'This table is switched off. Enable it on Tables & QR before putting this card out.'
-                            : scannable
-                              ? 'No app needed. Scan, then type the code shown at the counter.'
-                              : t.token
-                                ? 'Regenerate this code on Tables & QR before printing.'
-                                : 'Create a code first on Tables & QR.'}
-                        </p>
-                        {/* A tent: fold here and stand it up, face out. */}
-                        <span className="print-card-fold" aria-hidden="true">
-                          fold here to stand the card up
-                        </span>
-                      </div>
-                    );
-                  })}
+                      );
+                    })}
+                  </div>
                 </div>
-              </div>
-            ))}
-          </Card>
-        </section>
+              ))}
+            </Card>
+          </section>
+        ) : null}
       </OpsSurface>
     </OwnerPage>
   );

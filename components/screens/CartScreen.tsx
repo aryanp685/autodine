@@ -9,6 +9,7 @@ import { GuestTabs } from '@/components/GuestTabs';
 import { OrderRecoveryBanner } from '@/components/OrderRecoveryBanner';
 import { SittingBillCard, sittingItemCount } from '@/components/GuestSittingBill';
 import type { TableSessionBill } from '@/lib/db/table-session-bill';
+import type { GuestVerificationMode } from '@/lib/db/guest-verification-mode';
 import { guestBrandStyle, type GuestBrandState } from '@/lib/branding/guest-theme';
 import { useCart } from '@/components/CartProvider';
 import { inr } from '@/lib/demo-data';
@@ -133,7 +134,8 @@ export function Cart({
   items,
   placedError,
   placedErrorCode,
-  needsCode = false,
+  verificationMode,
+  throttleNotice,
   tableBill,
 }: {
   brandState?: GuestBrandState | null;
@@ -147,12 +149,10 @@ export function Cart({
   taxRateBps?: number;
   /** The approved GST mode the order RPC will use. Defaults to GST off. */
   gstMode?: GstMode;
-  /**
-   * The guest scanned a live card but has not entered the on-site code yet.
-   * Said here, once, so the code at checkout is expected rather than a
-   * surprise at the last tap.
-   */
-  needsCode?: boolean;
+  /** The database-confirmed guest workflow for the live scanned card. */
+  verificationMode?: GuestVerificationMode;
+  /** Card-scoped notice when a scan-only verification attempt was throttled. */
+  throttleNotice?: string | null;
   items: MenuItemPrice[];
   /**
    * Why the last attempt to place this order failed, in the action's own words.
@@ -186,6 +186,13 @@ export function Cart({
   const motionOn = !reduce;
 
   const withSlug = (path: string) => (slug ? `${path}?s=${encodeURIComponent(slug)}` : path);
+  const verificationHint = verificationMode === 'code'
+    ? 'Table code required at checkout'
+    : verificationMode === 'scan' || verificationMode === 'scan_confirm'
+      ? 'Scan the table QR again to verify before ordering'
+      : verificationMode === 'unknown'
+        ? 'Table verification is unavailable. Please order with staff.'
+        : null;
   const priced = priceCart(
     cart.lines,
     items,
@@ -298,13 +305,20 @@ export function Cart({
             </p>
           </div>
         </div>
-        {needsCode && priced.lines.length > 0 ? (
+        {verificationHint && priced.lines.length > 0 ? (
           <p className="g-accent-soft relative mt-2.5 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11.5px] font-semibold">
             <span aria-hidden="true" className="g-accent-bg size-1.5 shrink-0 rounded-full" />
-            Table code required at checkout
+            {verificationHint}
           </p>
         ) : null}
       </header>
+
+      {throttleNotice ? (
+        <div role="status" data-throttle-note="" className="g-card mx-3.5 mt-2.5 rounded-[16px] px-3.5 py-2.5">
+          <p className="text-[10.5px] font-semibold tracking-[0.1em] text-gink-46 uppercase">Table check paused</p>
+          <p className="mt-1 text-[13px] leading-[1.45] text-gink">{throttleNotice}</p>
+        </div>
+      ) : null}
 
       {slug && !placedError ? (
         <div className="px-4 pb-2">

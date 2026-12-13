@@ -6,8 +6,8 @@ import { defineConfig, devices } from '@playwright/test';
  * `playwright.config.ts` is hermetic on purpose: demo mode, no Supabase
  * environment, no secrets in CI. That makes it fast and safe, and it also means
  * it can never produce a genuine `limited` answer from Postgres — the only way
- * to get one in that setup is to type `?v=throttled` into the address bar,
- * which proves nothing.
+ * to get one in that setup is to type a card-scoped `?v=throttled.<card>` into
+ * the address bar, which proves nothing.
  *
  * So the throttle is exercised here instead, against a dedicated local-only
  * runner. It is a separate config on purpose:

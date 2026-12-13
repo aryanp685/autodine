@@ -39,7 +39,7 @@ const read = (p) => {
   }
 };
 
-// 1. Migration inventory: exactly 148 files, unique 14-digit versions.
+// 1. Migration inventory: exactly 152 files, unique 14-digit versions.
 // 98 at the 2026-11-14 baseline, plus three 2026-11-19 remediation migrations
 // (receipt-helper ACL restore, new-outlet 0% tax default, guest GST quote
 // projection) plus one announcement claim-recovery (20261119000400) plus two
@@ -71,12 +71,16 @@ const read = (p) => {
 // (20261209000000), optional UPI references (20261209000100), and the day-end
 // recorded-payment time basis (20261209000200), exact checkout-reference
 // persistence, history exposure, and one-checkout/one-period enforcement
-// (20261210000000), and closed-storefront settlement while keeping guest
-// entry closed (20261211000100).
+// (20261210000000), closed-storefront settlement while keeping guest entry
+// closed (20261211000100), local-day table activity (20261211000200), table QR
+// session lifecycle guards (20261211000300), public QR verification-mode
+// projection (20261211000400), and database-enforced guest verification-mode
+// gates for code redemption, scan admission, live sessions and order stamping
+// (20261211000500).
 const migDir = join(root, 'supabase/migrations');
 const migFiles = readdirSync(migDir).filter((f) => f.endsWith('.sql')).sort();
 const versions = migFiles.map((f) => f.slice(0, 14));
-check('migration_count_148', migFiles.length === 148, `found ${migFiles.length}`);
+check('migration_count_152', migFiles.length === 152, `found ${migFiles.length}`);
 check('migration_versions_unique', new Set(versions).size === versions.length);
 check('migration_versions_14_digit', versions.every((v) => /^[0-9]{14}$/.test(v)));
 
@@ -90,7 +94,7 @@ for (const f of GST_B) check(`gst_irp_present:${f.slice(0,14)}`, migFiles.includ
 const manifest = existsSync(join(root, 'docs/migration-manifest-2026-11-14.md')) ? read('docs/migration-manifest-2026-11-14.md') : '';
 const manifestVersions = new Set([...manifest.matchAll(/`([0-9]{14})`/g)].map((m) => m[1]));
 const actualVersions = new Set(versions);
-check('manifest_tracks_all_148', actualVersions.size === manifestVersions.size && [...actualVersions].every((v) => manifestVersions.has(v)),
+check('manifest_tracks_all_152', actualVersions.size === manifestVersions.size && [...actualVersions].every((v) => manifestVersions.has(v)),
   `manifest ${manifestVersions.size} versions vs actual ${actualVersions.size}`);
 
 check('manifest_marks_gst_irp_unauthorized', manifest.includes('NOT AUTHORIZED') && manifest.includes('GST/IRP'));

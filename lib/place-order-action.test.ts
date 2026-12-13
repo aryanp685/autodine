@@ -49,6 +49,8 @@ vi.mock('@/lib/cart-storage', () => ({ parseCart: mocks.parseCart }));
 vi.mock('@/lib/table-access', () => ({
   loadTableAccess: mocks.loadTableAccess,
   codePageHref: (token: string) => `/t/${encodeURIComponent(token)}/code`,
+  scanCardHref: (token: string, next?: string) =>
+    `/t/${encodeURIComponent(token)}${next ? `?next=${encodeURIComponent(next)}` : ''}`,
 }));
 
 vi.mock('next/navigation', () => ({
@@ -288,6 +290,7 @@ describe('placeOrderAction', () => {
       slug: 'kings-of-kings',
       tableLabel: 'T2',
       windowSeconds: 600,
+      verificationMode: 'code',
     });
 
     const url = await run(() => placeOrderAction(form()));
@@ -311,13 +314,14 @@ describe('placeOrderAction', () => {
      * Nothing is loosened by this branch: the order is still refused, and the
      * sentence says so first.
      */
-    mocks.throttle = 'throttled';
+    mocks.throttle = 'throttled.qr_abcdefghijklmnop';
     mocks.loadTableAccess.mockResolvedValue({
       status: 'browse',
       qrToken: 'qr_abcdefghijklmnop',
       slug: 'kings-of-kings',
       tableLabel: 'T2',
       windowSeconds: 600,
+      verificationMode: 'scan',
     });
 
     const url = await run(() => placeOrderAction(form()));
@@ -345,10 +349,47 @@ describe('placeOrderAction', () => {
       slug: 'kings-of-kings',
       tableLabel: 'T2',
       windowSeconds: 600,
+      verificationMode: 'code',
     });
 
     const url = await run(() => placeOrderAction(form()));
     expect(new URL(url, 'https://example.test').pathname).toBe('/t/qr_abcdefghijklmnop/code');
+  });
+
+  it('retries a scan-mode card through the admission route instead of showing a code form', async () => {
+    mocks.loadTableAccess.mockResolvedValue({
+      status: 'browse',
+      qrToken: 'qr_abcdefghijklmnop',
+      slug: 'kings-of-kings',
+      tableLabel: 'T2',
+      windowSeconds: 600,
+      verificationMode: 'scan_confirm',
+    });
+
+    const url = await run(() => placeOrderAction(form()));
+    const parsed = new URL(url, 'https://example.test');
+
+    expect(parsed.pathname).toBe('/t/qr_abcdefghijklmnop');
+    expect(parsed.searchParams.get('next')).toBe('/menu/checkout?s=kings-of-kings');
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
+  it('fails closed when the saved verification mode cannot be read', async () => {
+    mocks.loadTableAccess.mockResolvedValue({
+      status: 'browse',
+      qrToken: 'qr_abcdefghijklmnop',
+      slug: 'kings-of-kings',
+      tableLabel: 'T2',
+      windowSeconds: 600,
+      verificationMode: 'unknown',
+    });
+
+    const url = await run(() => placeOrderAction(form()));
+    const parsed = new URL(url, 'https://example.test');
+
+    expect(parsed.pathname).toBe('/menu/cart');
+    expect(parsed.searchParams.get('error')).toContain('could not confirm');
+    expect(mocks.rpc).not.toHaveBeenCalled();
   });
 
   it('will not write an order for a guest the database did not verify', async () => {

@@ -139,7 +139,7 @@ describe('loadTableAccess', () => {
     expect(access.session.expiresAt).toBe(EXPIRES);
   });
 
-  it('is stale when the database has no live session, even if the cookie looks fresh', async () => {
+  it('is stale when neither the session nor its card can be resolved as live', async () => {
     state.cookie = cookie();
     state.rpc = async () => noRow();
 
@@ -147,9 +147,9 @@ describe('loadTableAccess', () => {
 
     expect(access.status).toBe('stale');
     if (access.status !== 'stale') return;
-    expect(access.qrToken).toBe(QR_TOKEN);
-    // The code form, not the card's own address: /t/<token> now opens the menu.
-    expect(verifyAgainHref(access)).toBe(`/t/${QR_TOKEN}/code`);
+    expect(access.qrToken).toBeNull();
+    // The dead card cannot be used as a verification shortcut.
+    expect(verifyAgainHref(access)).toBeNull();
   });
 
   it('is stale, with no shortcut back, for a cookie written before the card token was kept', async () => {
@@ -198,19 +198,18 @@ describe('loadTableAccess', () => {
 });
 
 /**
- * Browsing without the code.
+ * Browsing without a current table session.
  *
- * These are the tests for the flow the brief asked for: scanning a live card
- * lets a guest read the menu, and the code is asked for at checkout. The two
- * things that must stay true are that the card is resolved by the DATABASE on
- * every request (not read from the cookie's own claims) and that a dead card
- * cannot browse at all.
+ * A live card lets a guest read the menu, and its database-saved mode controls
+ * the next checkout step. The card is resolved by the DATABASE on every
+ * request (not read from the cookie's own claims), and a dead card cannot
+ * browse at all.
  */
 describe('loadTableAccess — browsing on a scanned card', () => {
   it('is browse, not none, when a live card is scanned but no code was entered', async () => {
     state.cardCookie = QR_TOKEN;
     state.rpc = async (name) =>
-      name === 'public_qr_intro'
+      name === 'public_qr_intro_with_mode'
         ? {
             data: [
               {
@@ -218,6 +217,7 @@ describe('loadTableAccess — browsing on a scanned card', () => {
                 restaurant_name: 'Maddi',
                 table_label: 'T3',
                 window_seconds: 600,
+                guest_verification_mode: 'code',
               },
             ],
             error: null,
@@ -233,6 +233,49 @@ describe('loadTableAccess — browsing on a scanned card', () => {
     expect(access.slug).toBe('maddi');
     expect(access.qrToken).toBe(QR_TOKEN);
     expect(access.windowSeconds).toBe(600);
+    expect(access.verificationMode).toBe('code');
+    expect(state.calls[0]).toEqual({
+      name: 'public_qr_intro_with_mode',
+      args: { p_public_token: QR_TOKEN },
+    });
+  });
+
+  it.each(['scan', 'scan_confirm'] as const)('returns the saved %s mode from the live card', async (mode) => {
+    state.cardCookie = QR_TOKEN;
+    state.rpc = async () => ({
+      data: [{
+        restaurant_slug: 'maddi',
+        restaurant_name: 'Maddi',
+        table_label: 'T3',
+        window_seconds: 600,
+        guest_verification_mode: mode,
+      }],
+      error: null,
+    });
+
+    const access = await loadTableAccess('maddi');
+
+    expect(access.status).toBe('browse');
+    if (access.status === 'browse') expect(access.verificationMode).toBe(mode);
+  });
+
+  it('keeps an unreadable saved mode unknown instead of assuming code mode', async () => {
+    state.cardCookie = QR_TOKEN;
+    state.rpc = async () => ({
+      data: [{
+        restaurant_slug: 'maddi',
+        restaurant_name: 'Maddi',
+        table_label: 'T3',
+        window_seconds: 600,
+        guest_verification_mode: null,
+      }],
+      error: null,
+    });
+
+    const access = await loadTableAccess('maddi');
+
+    expect(access.status).toBe('browse');
+    if (access.status === 'browse') expect(access.verificationMode).toBe('unknown');
   });
 
   it('does not browse a revoked card', async () => {
@@ -254,6 +297,7 @@ describe('loadTableAccess — browsing on a scanned card', () => {
           restaurant_name: 'Elsewhere',
           table_label: 'T9',
           window_seconds: 600,
+          guest_verification_mode: 'code',
         },
       ],
       error: null,
@@ -280,6 +324,7 @@ describe('loadTableAccess — browsing on a scanned card', () => {
                 restaurant_name: 'Maddi',
                 table_label: 'T1',
                 window_seconds: 600,
+                guest_verification_mode: 'code',
               },
             ],
             error: null,
@@ -312,12 +357,12 @@ describe('loadTableAccess — browsing on a scanned card', () => {
 });
 
 describe('verifyAgainHref', () => {
-  it('offers the card form only when the card is known', () => {
+  it('reopens a known card through its database verification policy', () => {
     expect(verifyAgainHref({ status: 'none' })).toBeNull();
     expect(verifyAgainHref({ status: 'unavailable' })).toBeNull();
     expect(verifyAgainHref({ status: 'demo', tableLabel: null })).toBeNull();
     expect(verifyAgainHref({ status: 'stale', qrToken: null, slug: 'maddi' })).toBeNull();
-    expect(verifyAgainHref({ status: 'stale', qrToken: 'abc', slug: 'maddi' })).toBe('/t/abc/code');
+    expect(verifyAgainHref({ status: 'stale', qrToken: 'abc', slug: 'maddi' })).toBe('/t/abc');
     expect(
       verifyAgainHref({
         status: 'browse',
@@ -325,7 +370,25 @@ describe('verifyAgainHref', () => {
         slug: 'maddi',
         tableLabel: 'T1',
         windowSeconds: 600,
+        verificationMode: 'code',
       }),
     ).toBe('/t/qr_abcdefghijklmnop/code');
+
+    expect(verifyAgainHref({
+      status: 'browse',
+      qrToken: 'qr_abcdefghijklmnop',
+      slug: 'maddi',
+      tableLabel: 'T1',
+      windowSeconds: 600,
+      verificationMode: 'scan',
+    })).toBe('/t/qr_abcdefghijklmnop');
+    expect(verifyAgainHref({
+      status: 'browse',
+      qrToken: 'qr_abcdefghijklmnop',
+      slug: 'maddi',
+      tableLabel: 'T1',
+      windowSeconds: 600,
+      verificationMode: 'unknown',
+    })).toBeNull();
   });
 });

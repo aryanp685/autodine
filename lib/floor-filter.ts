@@ -6,9 +6,10 @@
  * says 3 but four cards show" is possible, and it is cheaper to pin that with
  * a unit test than to click through it in a browser.
  *
- * The three filters map to the same words the cards carry: "Live" is a table
- * with a working code, "Needs attention" is every table that is not live
- * (no code, or switched off), and "Switched off" is a table someone closed.
+ * The three filters map to the same words the cards carry: "QR ready" is an
+ * enabled table with a live code (not a claim that the restaurant is open),
+ * "Needs attention" is every table that is not QR-ready, and "Switched off"
+ * is a table someone closed.
  */
 import type { TableStatus } from './db/tables-screen';
 

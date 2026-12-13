@@ -16,8 +16,8 @@ async function fixture(): Promise<Fixture> {
   const slug = 'ready-' + randomUUID();
   const user = randomUUID(), kitchen = randomUUID();
   await db.query('insert into profiles(id) values ($1),($2)', [user, kitchen]);
-  const restaurant = (await db.query(`insert into restaurants(slug,name,address,tax_rate_bps,guest_verification_mode)
-    values ($1,'Readiness restaurant','Test-only address',0,'scan') returning id`, [slug])).rows[0].id;
+  const restaurant = (await db.query(`insert into restaurants(slug,name,address,tax_rate_bps,guest_verification_mode,timezone)
+    values ($1,'Readiness restaurant','Test-only address',0,'scan','Asia/Kolkata') returning id`, [slug])).rows[0].id;
   await db.query(`insert into memberships(restaurant_id,user_id,role) values ($1,$2,'owner'),($1,$3,'kitchen')`, [restaurant,user,kitchen]);
   const menu = (await db.query(`insert into menus(restaurant_id,name,is_published) values($1,'Main',true) returning id`,[restaurant])).rows[0].id;
   const category = (await db.query(`insert into categories(restaurant_id,menu_id,name) values($1,$2,'Mains') returning id`,[restaurant,menu])).rows[0].id;
@@ -94,6 +94,153 @@ describe.skipIf(!URL_VALUE)('native PostgreSQL commercial boundary regression', 
   beforeAll(async()=> { db=new Client({connectionString:URL_VALUE});await db.connect();a=await fixture();b=await fixture(); },30000);
   beforeEach(async()=>{await db.query("select set_config('request.jwt.claim.sub','',false)");});
   afterAll(async()=>{if(db)await db.end();});
+  it('returns the saved verification mode only for a live public table card', async () => {
+    const f = await fixture();
+    const token = (await db.query('select public_token from table_qr_codes where table_id=$1 and revoked_at is null', [f.table])).rows[0].public_token;
+
+    const intro = await asGuest(() => db.query('select * from public_qr_intro_with_mode($1)', [token]));
+    expect(intro.rows).toHaveLength(1);
+    expect(intro.rows[0]).toMatchObject({ restaurant_slug: f.slug, table_label: 'T1', guest_verification_mode: 'scan' });
+
+    await db.query("update restaurants set guest_verification_mode='scan_confirm' where id=$1", [f.restaurant]);
+    const changedMode = await asGuest(() => db.query('select * from public_qr_intro_with_mode($1)', [token]));
+    expect(changedMode.rows[0].guest_verification_mode).toBe('scan_confirm');
+
+    await db.query('update table_qr_codes set revoked_at=statement_timestamp() where public_token=$1', [token]);
+    const retired = await asGuest(() => db.query('select * from public_qr_intro_with_mode($1)', [token]));
+    expect(retired.rows).toHaveLength(0);
+  });
+
+  it('does not let a browse-only guest write an order without a live table session', async () => {
+    const f = await fixture();
+    const before = (await db.query('select count(*)::int n from orders where restaurant_id=$1', [f.restaurant])).rows[0].n;
+    const result = (await db.query(
+      'select place_public_order_attempt($1,$2::jsonb,null,null,$3) result',
+      [f.slug, JSON.stringify([{ itemId: f.item, qty: 1 }]), randomUUID()],
+    )).rows[0].result;
+
+    expect(result.code).toBeNull();
+    expect(result.error).toBeTruthy();
+    expect((await db.query('select count(*)::int n from orders where restaurant_id=$1', [f.restaurant])).rows[0].n).toBe(before);
+  });
+
+  it('permits code redemption only in code mode and returns scan modes to database scan admission', async () => {
+    const f = await fixture();
+    const qr = (await db.query(
+      'select id, public_token from table_qr_codes where table_id=$1 and revoked_at is null',
+      [f.table],
+    )).rows[0];
+    const ip = 'b'.repeat(64);
+    const before = (await db.query(
+      'select count(*)::int n from qr_verification_attempts where qr_code_id=$1 and ip_hash=$2',
+      [qr.id, ip],
+    )).rows[0].n;
+
+    const result = await asGuest(() => db.query(
+      'select * from verify_table_qr_with_code($1,$2,$3)',
+      [qr.public_token, '482916', ip],
+    ));
+
+    expect(result.rows[0]).toMatchObject({
+      status: 'scan_mode',
+      session_token: null,
+      restaurant_slug: f.slug,
+      table_label: 'T1',
+    });
+    // A code post to a scan-mode card is not a code attempt and cannot spend
+    // the code budget before the guest is routed through a fresh scan.
+    expect((await db.query(
+      'select count(*)::int n from qr_verification_attempts where qr_code_id=$1 and ip_hash=$2',
+      [qr.id, ip],
+    )).rows[0].n).toBe(before);
+  });
+
+  it('fails closed across existing sessions, scan admission, code entry, orders and stamping for an unknown mode', async () => {
+    const f = await fixture();
+    const qr = (await db.query(
+      'select public_token from table_qr_codes where table_id=$1 and revoked_at is null',
+      [f.table],
+    )).rows[0].public_token;
+    await db.query('begin');
+    try {
+      const constraints = (await db.query(`
+        select quote_ident(conname) as quoted_name
+          from pg_constraint
+         where conrelid = 'public.restaurants'::regclass
+           and contype = 'c'
+           and pg_get_constraintdef(oid) ilike '%guest_verification_mode%'
+      `)).rows;
+      expect(constraints.length).toBeGreaterThan(0);
+      for (const constraint of constraints) {
+        await db.query(`alter table public.restaurants drop constraint ${constraint.quoted_name}`);
+      }
+      // Simulate a future or corrupted policy value without changing the
+      // checked-in constraint or leaving any state behind after this test.
+      await db.query("update public.restaurants set guest_verification_mode='future_mode' where id=$1", [f.restaurant]);
+
+      expect((await db.query('select * from current_table_session($1)', [f.sessionToken])).rows).toHaveLength(0);
+      const scan = (await db.query('select * from open_table_session($1,$2)', [qr, 'c'.repeat(64)])).rows[0];
+      expect(scan).toMatchObject({ status: 'unknown', session_token: null });
+      const code = (await db.query('select * from verify_table_qr_with_code($1,$2,$3)', [qr, '482916', 'd'.repeat(64)])).rows[0];
+      expect(code).toMatchObject({ status: 'unknown_mode', session_token: null });
+
+      const attempt = (await db.query(
+        'select place_public_order_attempt($1,$2::jsonb,null,$3,$4) result',
+        [f.slug, JSON.stringify([{ itemId: f.item, qty: 1 }]), f.sessionToken, randomUUID()],
+      )).rows[0].result;
+      expect(attempt.code).toBeNull();
+      expect(attempt.error).toBeTruthy();
+
+      const existingCode = (await db.query('select code from orders where id=$1', [f.order])).rows[0].code;
+      await db.query('savepoint stamp_guard');
+      await expect(db.query(
+        'select stamp_guest_verification($1,$2,$3)',
+        [existingCode, f.restaurant, f.sessionToken],
+      )).rejects.toThrow(/mode/i);
+      await db.query('rollback to savepoint stamp_guard');
+
+      expect((await db.query('select count(*)::int n from orders where restaurant_id=$1', [f.restaurant])).rows[0].n).toBe(1);
+    } finally {
+      await db.query('rollback');
+    }
+  });
+
+  it('rejects a session whose QR no longer matches its recorded table', async () => {
+    const f = await fixture();
+    const otherTable = (await db.query(
+      'insert into dining_tables(restaurant_id,label) values($1,$2) returning id',
+      [f.restaurant, 'Different table'],
+    )).rows[0].id;
+    const otherQr = (await db.query(
+      'select id from table_qr_codes where table_id=$1 and revoked_at is null',
+      [otherTable],
+    )).rows[0].id;
+    await db.query(`update table_verification_sessions set qr_code_id=$2
+      where token_hash=encode(sha256($1::bytea),'hex')`, [f.sessionToken, otherQr]);
+
+    expect((await db.query('select * from current_table_session($1)', [f.sessionToken])).rows).toHaveLength(0);
+    await expect(db.query(
+      'select place_public_order($1,$2::jsonb,null,$3,$4::uuid,null)',
+      [f.slug, JSON.stringify([{ itemId: f.item, qty: 1 }]), f.sessionToken, randomUUID()],
+    )).rejects.toThrow(/verification|table/i);
+    await expect(db.query(
+      'select stamp_guest_verification($1,$2,$3)',
+      [(await db.query('select code from orders where id=$1', [f.order])).rows[0].code, f.restaurant, f.sessionToken],
+    )).rejects.toThrow(/live/i);
+    expect((await db.query('select count(*)::int n from orders where restaurant_id=$1', [f.restaurant])).rows[0].n).toBe(1);
+  });
+
+  it('rejects an order after the session is revoked by disabling its table', async () => {
+    const f = await fixture();
+    await db.query('update dining_tables set is_active=false where id=$1', [f.table]);
+
+    await expect(db.query(
+      'select place_public_order($1,$2::jsonb,null,$3,$4::uuid,null)',
+      [f.slug, JSON.stringify([{ itemId: f.item, qty: 1 }]), f.sessionToken, randomUUID()],
+    )).rejects.toThrow(/verification|table/i);
+    expect((await db.query('select count(*)::int n from orders where restaurant_id=$1', [f.restaurant])).rows[0].n).toBe(1);
+  });
+
   it('removes browser maintenance and sequence access for current and future public objects', async () => {
     const version=Number((await db.query("select current_setting('server_version_num')::int version")).rows[0].version);
     const roles=['anon','authenticated'];
@@ -503,6 +650,7 @@ describe.skipIf(!URL_VALUE)('native PostgreSQL commercial boundary regression', 
     const del=await def('public.delete_table_safe(uuid)');
     expect(del).toMatch(/restaurant_can_write\(v_restaurant_id\)/);
     expect(del).toMatch(/from public\.table_waiter_calls c where c\.table_id = p_table_id/);
+    expect(del).toMatch(/from public\.table_qr_codes q[\s\S]*?for update[\s\S]*?from public\.table_verification_sessions s/);
     const kitchen=await def('public.claim_kitchen_order_announcement(uuid)');
     expect(kitchen).toMatch(/kitchen_announcement_status = 'announced'/);
     // Claimability follows the announcement, not the prep column: a ticket the
@@ -513,6 +661,133 @@ describe.skipIf(!URL_VALUE)('native PostgreSQL commercial boundary regression', 
     const waiter=await def('public.claim_table_waiter_call_announcement(uuid)');
     expect(waiter.match(/announcement_claimed_at < statement_timestamp\(\) - interval '2 minutes'/g)).toHaveLength(2);
   });
+
+  it('closes existing scan sessions when a restaurant switches back to code verification', async () => {
+    const f=await fixture();
+    expect((await db.query('select * from current_table_session($1)',[f.sessionToken])).rows).toHaveLength(1);
+    const before=(await db.query('select hold_required,confirmed_at from orders where id=$1',[f.order])).rows[0];
+
+    await db.query("update restaurants set guest_verification_mode='code' where id=$1",[f.restaurant]);
+
+    expect((await db.query('select * from current_table_session($1)',[f.sessionToken])).rows).toHaveLength(0);
+    expect((await db.query(`select revoked_at from table_verification_sessions
+      where token_hash=encode(sha256($1::bytea),'hex')`,[f.sessionToken])).rows[0].revoked_at).not.toBeNull();
+    // A mode change closes sessions, not already-created tickets whose
+    // verification decision was snapshotted when they were placed.
+    expect((await db.query('select hold_required,confirmed_at from orders where id=$1',[f.order])).rows[0]).toEqual(before);
+  });
+
+  it('serializes order stamping with a concurrent session revocation', async () => {
+    const f = await fixture();
+    const code = (await db.query('select code from orders where id=$1', [f.order])).rows[0].code;
+    const stamper = new Client({ connectionString: URL_VALUE });
+    const revoker = new Client({ connectionString: URL_VALUE });
+    await stamper.connect();
+    await revoker.connect();
+    let revocation: Promise<unknown> | undefined;
+    try {
+      await stamper.query('begin');
+      await stamper.query("set local statement_timeout = '8s'");
+      // The existing order makes this an idempotent stamp, but the live session
+      // row must remain share-locked until the caller's transaction commits.
+      await stamper.query('select stamp_guest_verification($1,$2,$3)', [code, f.restaurant, f.sessionToken]);
+
+      await revoker.query('begin');
+      await revoker.query("set local statement_timeout = '8s'");
+      const pid = (await revoker.query('select pg_backend_pid() pid')).rows[0].pid;
+      revocation = revoker.query(`update table_verification_sessions
+        set revoked_at=statement_timestamp()
+        where token_hash=encode(sha256($1::bytea),'hex') and revoked_at is null`, [f.sessionToken]);
+      await expect.poll(async () => (await db.query(
+        'select cardinality(pg_blocking_pids($1)) > 0 blocked', [pid],
+      )).rows[0].blocked, { timeout: 4000 }).toBe(true);
+
+      await stamper.query('commit');
+      await expect(revocation).resolves.toMatchObject({ rowCount: 1 });
+      await revoker.query('commit');
+      expect((await db.query('select * from current_table_session($1)', [f.sessionToken])).rows).toHaveLength(0);
+    } finally {
+      await stamper.query('rollback').catch(() => undefined);
+      await revoker.query('rollback').catch(() => undefined);
+      if (revocation) await revocation.catch(() => undefined);
+      await stamper.end();
+      await revoker.end();
+    }
+  }, 15000);
+
+  it('does not revive a guest session when a table is disabled and later re-enabled', async () => {
+    const f=await fixture();
+    expect((await db.query('select * from current_table_session($1)',[f.sessionToken])).rows).toHaveLength(1);
+
+    await db.query('update dining_tables set is_active=false where id=$1',[f.table]);
+    expect((await db.query('select * from current_table_session($1)',[f.sessionToken])).rows).toHaveLength(0);
+    expect((await db.query(`select revoked_at from table_verification_sessions
+      where token_hash=encode(sha256($1::bytea),'hex')`,[f.sessionToken])).rows[0].revoked_at).not.toBeNull();
+
+    await db.query('update dining_tables set is_active=true where id=$1',[f.table]);
+    expect((await db.query('select * from current_table_session($1)',[f.sessionToken])).rows).toHaveLength(0);
+  });
+
+  it('does not revive a guest session when a retired QR is restored', async () => {
+    const f=await fixture();
+    expect((await db.query('select * from current_table_session($1)',[f.sessionToken])).rows).toHaveLength(1);
+
+    await withActor(f.user,async()=>{
+      await db.query('select retire_table_qr_code($1)',[f.table]);
+    });
+    expect((await db.query('select * from current_table_session($1)',[f.sessionToken])).rows).toHaveLength(0);
+
+    await withActor(f.user,async()=>{
+      const restored=await db.query('select restore_table_qr_code($1) token',[f.table]);
+      expect(restored.rows[0].token).toBeTruthy();
+    });
+    expect((await db.query('select * from current_table_session($1)',[f.sessionToken])).rows).toHaveLength(0);
+  });
+
+  it('archives a table when a scan wins the lock before safe deletion checks history', async () => {
+    const f=await fixture();
+    const table=(await db.query('insert into dining_tables(restaurant_id,label) values($1,$2) returning id',
+      [f.restaurant,'Concurrent scan'])).rows[0].id;
+    const cardToken=randomUUID().replaceAll('-','')+randomUUID().replaceAll('-','');
+    await db.query('delete from table_qr_codes where table_id=$1',[table]);
+    await db.query('insert into table_qr_codes(restaurant_id,table_id,public_token) values($1,$2,$3)',
+      [f.restaurant,table,cardToken]);
+
+    const scanner=new Client({connectionString:URL_VALUE});
+    const owner=new Client({connectionString:URL_VALUE});
+    await scanner.connect();
+    await owner.connect();
+    let deletion: Promise<{rows:Array<{result:string}>}> | null=null;
+    try {
+      await scanner.query('begin');
+      await scanner.query('set local role anon');
+      const opened=(await scanner.query('select * from open_table_session($1,$2)',[cardToken,'b'.repeat(64)])).rows[0];
+      expect(opened.status).toBe('opened');
+
+      await owner.query('begin');
+      await owner.query("select set_config('request.jwt.claim.sub',$1,true)",[f.user]);
+      await owner.query('set local role authenticated');
+      const pid=(await owner.query('select pg_backend_pid() pid')).rows[0].pid;
+      deletion=owner.query('select delete_table_safe($1) result',[table]);
+      await expect.poll(async()=>
+        (await db.query('select cardinality(pg_blocking_pids($1))>0 blocked',[pid])).rows[0].blocked,
+        {timeout:4000},
+      ).toBe(true);
+
+      await scanner.query('commit');
+      await expect(deletion).resolves.toMatchObject({rows:[{result:'archived'}]});
+      await owner.query('commit');
+      expect((await db.query('select is_active from dining_tables where id=$1',[table])).rows[0].is_active).toBe(false);
+      expect((await db.query(`select revoked_at from table_verification_sessions
+        where token_hash=encode(sha256($1::bytea),'hex')`,[opened.session_token])).rows[0].revoked_at).not.toBeNull();
+    } finally {
+      await scanner.query('rollback').catch(()=>undefined);
+      await owner.query('rollback').catch(()=>undefined);
+      if(deletion) await deletion.catch(()=>undefined);
+      await scanner.end();
+      await owner.end();
+    }
+  },15000);
 
   it('announces a follow-up ticket in the same sitting after the board has accepted it', async () => {
     const f=await fixture();
@@ -1036,11 +1311,59 @@ describe.skipIf(!URL_VALUE)('native PostgreSQL commercial boundary regression', 
       expect((await db.query('select id from orders where id=$1',[b.order])).rowCount).toBe(0);
     });
   });
-  it('aggregates floor-plan activity without bypassing tenant RLS', async()=>{
+  it('aggregates current restaurant-local-day floor activity without bypassing tenant RLS', async()=>{
     await asStaff(a.user, async()=>{
-      expect((await db.query('select * from table_order_activity($1)',[a.restaurant])).rows[0].order_count).toBe('1');
-      expect((await db.query('select * from table_order_activity($1)',[b.restaurant])).rowCount).toBe(0);
+      expect((await db.query('select * from table_order_activity($1,$2)',[a.restaurant,'Asia/Kolkata'])).rows[0].order_count).toBe('1');
+      expect((await db.query('select * from table_order_activity($1,$2)',[b.restaurant,'Asia/Kolkata'])).rowCount).toBe(0);
     });
+  });
+  it('counts the restaurant-local day inclusively at midnight and excludes both adjacent boundaries', async()=>{
+    const timezone='Asia/Kolkata';
+    await db.query('begin');
+    try {
+      // One order already exists; add three within this transaction so the
+      // boundary setup exercises the real placement flow without leaving rows.
+      const orderIds=[a.order];
+      for(let i=0;i<3;i++) {
+        const code=(await db.query('select place_public_order($1,$2::jsonb,null,$3,$4::uuid,null) code',
+          [a.slug,JSON.stringify([{itemId:a.item,qty:1}]),a.sessionToken,randomUUID()])).rows[0].code;
+        orderIds.push((await db.query('select id from orders where restaurant_id=$1 and code=$2',
+          [a.restaurant,code])).rows[0].id);
+      }
+
+      // Asia/Kolkata midnight is 18:30 UTC on the previous date. These four
+      // rows straddle that local boundary: just before it, exactly at it, just
+      // before the next local midnight, and exactly at the next midnight.
+      await db.query(`
+        with clock as materialized (
+          select transaction_timestamp() as as_of, $1::text as timezone
+        ), bounds as materialized (
+          select
+            ((as_of at time zone timezone)::date::timestamp at time zone timezone) as day_start,
+            (((as_of at time zone timezone)::date + 1)::timestamp at time zone timezone) as next_day_start
+          from clock
+        ), slots as (
+          select id, ordinality
+          from unnest($2::uuid[]) with ordinality as u(id, ordinality)
+        )
+        update public.orders o
+           set placed_at = case slots.ordinality
+             when 1 then bounds.day_start - interval '1 microsecond'
+             when 2 then bounds.day_start
+             when 3 then bounds.next_day_start - interval '1 microsecond'
+             else bounds.next_day_start
+           end
+          from slots cross join bounds
+         where o.id = slots.id`,
+        [timezone,orderIds],
+      );
+
+      await db.query("select set_config('request.jwt.claim.sub',$1,true)",[a.user]);
+      await db.query('set local role authenticated');
+      const activity=await db.query('select * from table_order_activity($1,$2)',[a.restaurant,timezone]);
+      const tableActivity=activity.rows.find((row)=>row.table_id===a.table);
+      expect(tableActivity?.order_count).toBe('2');
+    } finally { await db.query('rollback'); }
   });
   it('requires membership for voice budgets and enforces the shared fixed user quota', async()=>{
     await expect(asStaff(b.user,()=>db.query('select * from reserve_staff_tts_attempt($1)',[a.restaurant]))).rejects.toMatchObject({code:'42501'});

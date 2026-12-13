@@ -494,23 +494,23 @@ export type TableRow = {
   label: string;
   seats: number;
   qr: 'active' | 'no-code' | 'disabled';
-  lastScan: string;
-  orders: number;
+  lastOrder: string;
+  ordersToday: number;
 };
 
 export const tables: TableRow[] = [
-  { code: 'T1', label: 'Window · 2 seater', seats: 2, qr: 'active', lastScan: '2 min ago', orders: 3 },
-  { code: 'T2', label: 'Window · 4 seater', seats: 4, qr: 'active', lastScan: '18 min ago', orders: 1 },
-  { code: 'T3', label: 'Main floor', seats: 4, qr: 'active', lastScan: 'just now', orders: 2 },
-  { code: 'T4', label: 'Main floor', seats: 4, qr: 'active', lastScan: '1 h ago', orders: 0 },
-  { code: 'T5', label: 'Main floor', seats: 6, qr: 'active', lastScan: '24 min ago', orders: 4 },
-  { code: 'T6', label: 'Corner booth', seats: 6, qr: 'active', lastScan: '6 min ago', orders: 2 },
-  { code: 'T7', label: 'Corner booth', seats: 4, qr: 'active', lastScan: 'just now', orders: 1 },
-  { code: 'T8', label: 'Mezzanine', seats: 2, qr: 'no-code', lastScan: '3 days ago', orders: 0 },
-  { code: 'T9', label: 'Mezzanine', seats: 4, qr: 'active', lastScan: '27 min ago', orders: 2 },
-  { code: 'T10', label: 'Outdoor', seats: 4, qr: 'active', lastScan: '41 min ago', orders: 1 },
-  { code: 'T11', label: 'Outdoor', seats: 6, qr: 'disabled', lastScan: '—', orders: 0 },
-  { code: 'T12', label: 'Private dining', seats: 10, qr: 'active', lastScan: '15 min ago', orders: 5 },
+  { code: 'T1', label: 'Window · 2 seater', seats: 2, qr: 'active', lastOrder: '2 min ago', ordersToday: 3 },
+  { code: 'T2', label: 'Window · 4 seater', seats: 4, qr: 'active', lastOrder: '18 min ago', ordersToday: 1 },
+  { code: 'T3', label: 'Main floor', seats: 4, qr: 'active', lastOrder: 'just now', ordersToday: 2 },
+  { code: 'T4', label: 'Main floor', seats: 4, qr: 'active', lastOrder: '1 h ago', ordersToday: 0 },
+  { code: 'T5', label: 'Main floor', seats: 6, qr: 'active', lastOrder: '24 min ago', ordersToday: 4 },
+  { code: 'T6', label: 'Corner booth', seats: 6, qr: 'active', lastOrder: '6 min ago', ordersToday: 2 },
+  { code: 'T7', label: 'Corner booth', seats: 4, qr: 'active', lastOrder: 'just now', ordersToday: 1 },
+  { code: 'T8', label: 'Mezzanine', seats: 2, qr: 'no-code', lastOrder: '3 days ago', ordersToday: 0 },
+  { code: 'T9', label: 'Mezzanine', seats: 4, qr: 'active', lastOrder: '27 min ago', ordersToday: 2 },
+  { code: 'T10', label: 'Outdoor', seats: 4, qr: 'active', lastOrder: '41 min ago', ordersToday: 1 },
+  { code: 'T11', label: 'Outdoor', seats: 6, qr: 'disabled', lastOrder: '—', ordersToday: 0 },
+  { code: 'T12', label: 'Private dining', seats: 10, qr: 'active', lastOrder: '15 min ago', ordersToday: 5 },
 ];
 
 export const staff = [

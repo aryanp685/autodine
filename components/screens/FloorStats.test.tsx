@@ -23,8 +23,8 @@ function table(code: string, qr: 'active' | 'no-code') {
     label: '4 seater',
     seats: 4,
     qr,
-    lastScan: '—',
-    orders: 0,
+    lastOrder: '—',
+    ordersToday: 0,
     token: `qr_${code}`,
     scanUrl: `https://example.test/t/qr_${code}`,
     qrSvg: null,
@@ -67,5 +67,18 @@ describe('the summary tile', () => {
     });
 
     expect(host.textContent).toContain('Showing 2 of 3 tables');
+  });
+
+  it('does not guess table archival from the restaurant-local count for today', () => {
+    act(() => root.render(<FloorBoard tables={[table('T1', 'active')]} live restaurantName="Maddi" />));
+
+    const deleteButton = [...host.querySelectorAll('button')].find((button) => button.textContent === 'Delete');
+    expect(deleteButton).toBeTruthy();
+    act(() => deleteButton?.click());
+
+    expect(host.textContent).toContain('With order or waiter-call history, or an active guest session, it will be archived and disabled.');
+    expect(host.textContent).toContain('Its current QR will stop working; otherwise the table and its QR will be deleted.');
+    expect(host.textContent).toContain('Continue');
+    expect(host.textContent).not.toContain('Archive it');
   });
 });

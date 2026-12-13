@@ -36,6 +36,7 @@ export type ScanStatus =
   | 'held'
   | 'limited'
   | 'code'
+  | 'unknown'
   | 'revoked'
   | 'notserving'
   | 'nomenu'
@@ -81,6 +82,8 @@ const OUTCOMES: Record<ScanStatus, ScanOutcome> = {
   limited: { keepSession: false, reason: 'throttled', expectOrder: false },
   // The restaurant wants digits. Not an error: checkout asks for them.
   code: { keepSession: false, reason: 'code-mode', expectOrder: true },
+  // An unknown saved policy is never a session-opening answer.
+  unknown: { keepSession: false, reason: null, expectOrder: false },
   revoked: { keepSession: false, reason: 'card', expectOrder: false },
   notserving: { keepSession: false, reason: 'closed', expectOrder: false },
   nomenu: { keepSession: false, reason: 'empty', expectOrder: false },
@@ -145,17 +148,18 @@ export function formatRetry(seconds?: number | null): string | null {
  * A scan answers with the menu URL, so there is nowhere else to put the answer.
  * Two carriers, because they do two different jobs:
  *
- *   `?v=throttled`      the first screen after the scan. It is in the address,
+ *   `?v=throttled.<card>` the first screen after the scan. It is in the address,
  *                       so it survives a hard refresh and can be shared.
  *   `autodine_throttled` every screen after that — the item sheet, the cart,
- *                       the checkout. Without it a guest who was throttled at
- *                       the door would be told again at checkout that they need
- *                       a code, in a restaurant that has none.
+ *                       the checkout. Both are scoped to the scanned card so a
+ *                       limit on one table cannot block a different table's
+ *                       code flow in the same browser.
  *
  * THE COOKIE GRANTS NOTHING. It is read for copy and for nothing else, and it
- * cannot become a session: `place_public_order` still refuses without one, and
- * the only function that mints one is the one that just refused. A guest who
- * edited it would change what a sentence says, not what they are allowed to do.
+ * cannot become a session: `place_public_order` still refuses without a live
+ * one, while `verify_table_qr_with_code` and `open_table_session` independently
+ * enforce the saved mode and live card/table state. This flag is not evidence
+ * passed to either function; editing it changes copy, not what the guest may do.
  */
 export const THROTTLE_PARAM = 'v';
 export const THROTTLE_VALUE = 'throttled';
@@ -239,6 +243,28 @@ export function readThrottleFlag(value: string | null | undefined): ThrottleFlag
     throttled: true,
     retryAfterSeconds: readRetryAfter({ retry_after_seconds: value.slice(THROTTLE_VALUE.length + 1) }),
   };
+}
+
+const QR_TOKEN_PATTERN = /^[A-Za-z0-9_-]{8,128}$/;
+const NO_THROTTLE: ThrottleFlag = { throttled: false, retryAfterSeconds: null };
+
+/** Attach a scan-throttle note to the card that produced it. */
+export function throttleFlagForCard(cardToken: string, retryAfterSeconds?: number | null): string {
+  if (!QR_TOKEN_PATTERN.test(cardToken)) return THROTTLE_VALUE;
+  return `${throttleFlag(retryAfterSeconds)}.${cardToken}`;
+}
+
+/** Read a URL or cookie note only when it belongs to the currently browsed card. */
+export function readThrottleFlagForCard(
+  value: string | null | undefined,
+  cardToken: string | null | undefined,
+): ThrottleFlag {
+  if (typeof value !== 'string' || typeof cardToken !== 'string' || !QR_TOKEN_PATTERN.test(cardToken)) {
+    return NO_THROTTLE;
+  }
+  const cardSuffix = `.${cardToken}`;
+  if (!value.endsWith(cardSuffix)) return NO_THROTTLE;
+  return readThrottleFlag(value.slice(0, -cardSuffix.length));
 }
 
 /** Is this request one that was throttled at the door? */

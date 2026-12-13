@@ -32,11 +32,10 @@
  * built from these.
  *
  * `browse` is the fifth answer and it is a different KIND of answer: the guest
- * has a live card for this restaurant but has not entered the on-site code.
- * They may read the menu and build a cart -- that is what they sat down to do
- * -- and the code is asked for at the one moment it has to be: before an order
- * is written. The database still refuses place_public_order without a session,
- * so this state cannot become an order on its own.
+ * has a live card for this restaurant but no current table session. They may
+ * read the menu and build a cart; the saved mode determines the next step at
+ * checkout. The database still refuses place_public_order without a live
+ * session, so a browse pass cannot become an order on its own.
  *
  * `demo` exists for the same reason lib/db/menu-screen.ts has one: the site
  * must build and render with no environment variables at all.
@@ -45,6 +44,7 @@
 import { isSupabaseConfigured } from '@/lib/supabase/env';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { readCardPass } from '@/lib/table-card';
+import { parseGuestVerificationMode, type GuestVerificationMode } from '@/lib/db/guest-verification-mode';
 import {
   isExpired,
   readTableSession,
@@ -62,9 +62,9 @@ export type TableAccess =
   /** No database configured: render the demo screens, as before. */
   | { status: 'demo'; tableLabel: string | null }
   /**
-   * A live card for this restaurant, no table session. Read the menu, build a
-   * cart; the code is asked for at checkout. `qrToken` is the card that was
-   * scanned, so the code form can be offered without a second scan.
+   * A live card for this restaurant, no current table session. Its saved mode
+   * decides whether checkout asks for digits or a fresh scan; an unknown mode
+   * never guesses. Browsing cannot become an order without a session.
    */
   | {
       status: 'browse';
@@ -72,6 +72,7 @@ export type TableAccess =
       slug: string;
       tableLabel: string;
       windowSeconds: number;
+      verificationMode: GuestVerificationMode;
     }
   /** No usable cookie: this guest has not scanned a card. */
   | { status: 'none' }
@@ -114,43 +115,46 @@ export async function loadTableAccess(slug?: string | null): Promise<TableAccess
    *
    * Consulted whenever there is no session that the database will stand
    * behind -- including a session that exists in the cookie but has expired,
-   * been revoked, or belongs to a card that is no longer live. The card token
-   * is resolved here, on the server, every time: `public_qr_intro` answers
-   * only for a live card on a table in service in a restaurant that is taking
-   * orders, so a revoked card cannot browse and a forged cookie cannot invent
-   * a restaurant.
+   * been revoked, or belongs to a card that is no longer live. The public
+   * lookup resolves the card, active table and restaurant on every request,
+   * and returns the saved guest mode without treating it as proof or permission.
    */
-  const browse = async (): Promise<TableAccess | null> => {
-    const qrToken = await readCardPass();
-    if (!qrToken) return null;
+  const browse = async (sessionQrToken?: string): Promise<TableAccess | null> => {
+    const cardPass = await readCardPass();
+    const candidates = [...new Set([cardPass, sessionQrToken].filter((value): value is string => Boolean(value)))];
+    if (candidates.length === 0) return null;
 
-    const { data, error } = await supabase.rpc('public_qr_intro', {
-      p_public_token: qrToken,
-    });
+    for (const qrToken of candidates) {
+      const { data, error } = await supabase.rpc('public_qr_intro_with_mode', {
+        p_public_token: qrToken,
+      });
 
-    if (error) {
-      console.error('[table-access] could not resolve the scanned card', error);
-      return { status: 'unavailable' };
+      if (error) {
+        console.error('[table-access] could not resolve the scanned card', error);
+        return { status: 'unavailable' };
+      }
+
+      const intro = Array.isArray(data) ? data[0] : undefined;
+      // A stale card is skipped in favour of the session's card token when
+      // available; neither token can invent a live card or restaurant.
+      if (!intro) continue;
+
+      if (slug && slug.trim() !== '' && slug.trim() !== intro.restaurant_slug) {
+        // This is a live card for another restaurant, not access to this page.
+        continue;
+      }
+
+      return {
+        status: 'browse',
+        qrToken,
+        slug: intro.restaurant_slug,
+        tableLabel: intro.table_label,
+        windowSeconds: intro.window_seconds,
+        verificationMode: parseGuestVerificationMode(intro.guest_verification_mode),
+      };
     }
 
-    const intro = Array.isArray(data) ? data[0] : undefined;
-    // Dead card, dead table, closed restaurant, nothing published: there is
-    // nothing to browse, and the honest next step is the card on the table.
-    if (!intro) return null;
-
-    if (slug && slug.trim() !== '' && slug.trim() !== intro.restaurant_slug) {
-      // A live card, but for a different restaurant than this page. The guest
-      // is looking at the wrong link; this page is not theirs to browse.
-      return null;
-    }
-
-    return {
-      status: 'browse',
-      qrToken,
-      slug: intro.restaurant_slug,
-      tableLabel: intro.table_label,
-      windowSeconds: intro.window_seconds,
-    };
+    return null;
   };
 
   if (!session) return (await browse()) ?? { status: 'none' };
@@ -172,19 +176,16 @@ export async function loadTableAccess(slug?: string | null): Promise<TableAccess
     // The session is gone, but the card behind it may well still be on the
     // table. Falling back to browsing is what lets an hour-old guest keep
     // reading the menu instead of being sent back to a scanner.
-    return (
-      (await browse()) ?? {
-        status: 'stale',
-        qrToken: session.qrToken ?? null,
-        slug: session.slug,
-      }
-    );
+    const browsed = await browse(session.qrToken);
+    return browsed ?? { status: 'stale', qrToken: null, slug: session.slug };
   }
 
   if (slug && slug.trim() !== '' && slug.trim() !== row.restaurant_slug) {
-    // A live session, but for somewhere else. The guest is real and verified;
-    // they are just looking at the wrong restaurant's link.
-    return { status: 'stale', qrToken: session.qrToken ?? null, slug: session.slug };
+    // A live session, but for somewhere else. A live browse card for the
+    // requested restaurant may still be present; it is not permission to use
+    // this other restaurant's session.
+    const browsed = await browse(session.qrToken);
+    return browsed ?? { status: 'stale', qrToken: session.qrToken ?? null, slug: session.slug };
   }
 
   return {
@@ -214,7 +215,19 @@ export function codePageHref(qrToken: string): string {
   return `/t/${encodeURIComponent(qrToken)}/code`;
 }
 
+/** Re-run a live card through the database scan decision before resuming a guest path. */
+export function scanCardHref(qrToken: string, next?: string): string {
+  const path = `/t/${encodeURIComponent(qrToken)}`;
+  return next ? `${path}?next=${encodeURIComponent(next)}` : path;
+}
+
 export function verifyAgainHref(access: TableAccess): string | null {
-  if (access.status === 'browse') return codePageHref(access.qrToken);
-  return access.status === 'stale' && access.qrToken ? codePageHref(access.qrToken) : null;
+  if (access.status === 'browse') {
+    if (access.verificationMode === 'code') return codePageHref(access.qrToken);
+    if (access.verificationMode === 'scan' || access.verificationMode === 'scan_confirm') {
+      return scanCardHref(access.qrToken);
+    }
+    return null;
+  }
+  return access.status === 'stale' && access.qrToken ? scanCardHref(access.qrToken) : null;
 }
