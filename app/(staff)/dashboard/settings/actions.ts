@@ -58,7 +58,15 @@ import { endOfLocalDayUtc, normalizeTimeZone, startOfLocalDayUtc } from '@/lib/d
 const SETTINGS_PATH = '/dashboard/settings';
 
 /** Paths that show something this screen can change. */
-const AFFECTED_PATHS = ['/dashboard/settings', '/dashboard', '/menu', '/menu/cart', '/menu/checkout'];
+const AFFECTED_PATHS = [
+  '/dashboard/settings',
+  '/dashboard',
+  '/dashboard/tables',
+  '/dashboard/display',
+  '/menu',
+  '/menu/cart',
+  '/menu/checkout',
+];
 
 function fail(message: string): never {
   redirect(`${SETTINGS_PATH}?error=${encodeURIComponent(message)}`);
@@ -281,7 +289,7 @@ export async function saveGuestVerificationAction(formData: FormData): Promise<v
 
   done(
     raw === 'code'
-      ? 'Guests will enter the six digits from the screen at the counter. Nothing else has changed.'
+      ? 'Code mode is active. After switching back from scan mode, guests with an earlier table session must scan and enter the current six digits before their next order.'
       : raw === 'scan_confirm'
         ? 'Guests can order straight from a scan. The first order at each table waits for one tap on the kitchen board.'
         : 'Guests can order straight from a scan and nothing waits for staff. A photographed QR code can order at that table, and the screen says so.',

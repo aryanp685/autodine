@@ -10,17 +10,14 @@ import { priceCart, type MenuItemPrice } from '@/lib/cart-pricing';
 import { inr } from '@/lib/demo-data';
 import { paiseToRupees } from '@/lib/money';
 import type { GstMode } from '@/lib/pricing';
+import type { GuestVerificationMode } from '@/lib/db/guest-verification-mode';
 
 /**
- * The one moment a guest is asked for the on-site code.
+ * The order-time verification step for a guest with a live card and no session.
  *
- * WHY HERE AND NOT AT THE DOOR
- *
- * The code exists to stop a photograph of a table's card ordering from
- * somewhere else. It does that job perfectly well at the till end of the flow:
- * the order is the thing that must not be forged, and the order is what this
- * screen guards. Asking at the scan instead made every guest work before they
- * could read a menu, which is the friction the brief asked to remove.
+ * Code mode asks for the on-site digits here. Scan modes offer another database
+ * admission attempt instead, and unknown policy fails closed. A QR browse pass
+ * never grants permission to write an order.
  *
  * WHY THE BILL IS ON THIS SCREEN
  *
@@ -47,6 +44,8 @@ export function VerifyToOrderScreen({
   items,
   taxRateBps,
   gstMode = 'off',
+  verificationMode = 'code',
+  throttleNotice,
   cartCount,
   cartTotalPaise,
 }: {
@@ -61,6 +60,10 @@ export function VerifyToOrderScreen({
   taxRateBps?: number;
   /** The approved GST mode the order RPC will use. Defaults to GST off. */
   gstMode?: GstMode;
+  /** Saved policy on the live card, returned by the public QR lookup. */
+  verificationMode?: GuestVerificationMode;
+  /** Card-scoped explanation when a scan-only retry was throttled. */
+  throttleNotice?: string | null;
   /**
    * The cart as the browser holds it. Used only for the "your cart is safe"
    * line when the priced cart cannot be read on the server -- the bill itself
@@ -96,9 +99,19 @@ export function VerifyToOrderScreen({
     >
       <header className="px-4 pt-5 pb-3">
         <p className="g-eyebrow">Table {tableLabel}</p>
-        <h1 className="g-title mt-1 text-[24px]">Confirm your table</h1>
+        <h1 className="g-title mt-1 text-[24px]">
+          {verificationMode === 'code'
+            ? 'Confirm your table'
+            : verificationMode === 'scan' || verificationMode === 'scan_confirm'
+              ? 'Scan your table again'
+              : 'Table verification unavailable'}
+        </h1>
         <p className="mt-1 text-[13px] leading-[1.45] text-gink-64">
-          Enter the 6-digit code shown inside {restaurantName ?? 'the restaurant'}. Nothing has been ordered yet.
+          {verificationMode === 'code'
+            ? <>Enter the 6-digit code shown inside {restaurantName ?? 'the restaurant'}. Nothing has been ordered yet.</>
+            : verificationMode === 'scan' || verificationMode === 'scan_confirm'
+              ? <>This table needs a fresh scan before an order can be sent. Nothing has been ordered yet.</>
+              : <>We could not confirm how this table verifies orders. Nothing has been ordered; please ask a member of staff.</>}
         </p>
       </header>
 
@@ -162,14 +175,49 @@ export function VerifyToOrderScreen({
           )}
         </section>
 
-        <WhereToFindCode windowMinutes={windowMinutes} />
-
-        <VerifyCodeForm
-          token={token}
-          windowMinutes={windowMinutes}
-          next={next}
-          cta="Place the order"
-        />
+        {verificationMode === 'code' ? (
+          <>
+            <WhereToFindCode windowMinutes={windowMinutes} />
+            <VerifyCodeForm
+              token={token}
+              windowMinutes={windowMinutes}
+              next={next}
+              cta="Place the order"
+            />
+          </>
+        ) : verificationMode === 'scan' || verificationMode === 'scan_confirm' ? (
+          <section className="mt-5 rounded-[18px] border border-hair bg-paper-deep px-4 py-4">
+            {throttleNotice ? (
+              <div role="status" data-throttle-note="">
+                <p className="m-0 text-[10.5px] font-semibold tracking-[0.1em] text-gink-46 uppercase">
+                  Table check paused
+                </p>
+                <p className="mt-1 mb-0 text-[13px] leading-[1.45] text-gink">{throttleNotice}</p>
+              </div>
+            ) : (
+              <p className="m-0 text-[13px] leading-[1.5] text-gink-64">
+                Open the QR code on your table again to retry. Your cart will stay on this phone.
+              </p>
+            )}
+            {!throttleNotice ? (
+              <Link
+                href={`/t/${encodeURIComponent(token)}?next=${encodeURIComponent(next)}`}
+                className="mt-3 inline-flex min-h-11 items-center justify-center rounded-full bg-[var(--g-cta)] px-5 py-2 text-[13px] font-semibold text-[var(--g-cta-text)]"
+              >
+                Scan the table QR again
+              </Link>
+            ) : null}
+            <p className="mt-3 mb-0 text-[12px] text-gink-46">
+              You can also ask a member of staff to take your order.
+            </p>
+          </section>
+        ) : (
+          <section role="alert" className="mt-5 rounded-[18px] border border-hair bg-paper-deep px-4 py-4">
+            <p className="m-0 text-[13px] leading-[1.5] text-gink">
+              Please ask a member of staff to take your order. Your cart is still saved on this phone.
+            </p>
+          </section>
+        )}
       </div>
     </GuestFlow>
   );

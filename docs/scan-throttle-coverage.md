@@ -3,7 +3,10 @@
 Written after the criticism that `curl '/menu?v=throttled'` is not evidence that
 real throttling works. It was a fair criticism: that URL is something anybody can
 type, and it bypasses every step between "Postgres refuses" and "the guest reads
-a sentence". This file is the honest map.
+a sentence". This file is the honest map. The shipped flag now also carries the
+scanned card token, so one table's throttle note cannot block another table's
+verification flow in the same browser. A scan-only refusal also stays scan-only:
+the guest sees the pause and is never sent to a code form the restaurant does not use.
 
 ## The chain, and which link each test actually covers
 
@@ -11,7 +14,7 @@ a sentence". This file is the honest map.
  Postgres decides          the route answers       the guest's screens
  ─────────────────         ──────────────────      ────────────────────────
  open_table_session   →    /t/<card> → 307   →    /menu…  →  cart  →  checkout
- returns 'limited'         ?v=throttled            banner     message   refusal
+ returns 'limited'         ?v=throttled.<card>     banner     message   refusal
         │                        │                      │         │        │
         │                        │                      │         │        │
    ─────┴────────      ──────────┴─────────     ────────┴─────────┴────────┴─────
@@ -26,7 +29,10 @@ a sentence". This file is the honest map.
 | a refusal writes no session and no opens row | §4 | **no** | **yes** |
 | a refusal is a status-only row (no token, no expiry) | §9 | **no** | **yes** |
 | order submission is never throttled | §10 | **no** | **yes** |
-| `limited` becomes `?v=throttled` + a cookie, never a session | `app/t/[token]/route.test.ts` | yes | no |
+| `limited` becomes a card-scoped `?v=throttled.<card>` + cookie, never a session | `app/t/[token]/route.test.ts` | yes | no |
+| live-card lookup returns the database-saved verification mode; unknown stays unknown | `lib/table-access.test.ts` + `lib/db/readiness.integration.test.ts` | yes | yes for SQL row/grant probe |
+| verified-session reuse is limited to the scanned database-confirmed table | `app/t/[token]/code/page.test.tsx` + `app/t/[token]/route.test.ts` | yes | no |
+| scan-mode recovery retries the card and never asks for digits | `lib/place-order-action.test.ts` + `components/screens/VerifyToOrderScreen.test.tsx` | yes | no |
 | the real page at that address shows the notice, above the food | `app/menu/throttle-flow.test.tsx` | yes | no |
 | Place order refuses, writes nothing, and says "not sent" | same file | yes | no |
 | the wait quoted matches what the server sent (and nothing is invented) | same file + `lib/scan-outcome.test.ts` | yes | no |
@@ -100,8 +106,8 @@ Three options were considered and rejected:
    green, and green would then mean "the mock answers", not "the app works".
 2. **Seed a database in CI.** A real Supabase project per pull request is not a
    ₹0/month arrangement, and it needs a service key in the pipeline.
-3. **Assert on `?v=throttled`.** That is the shortcut this document exists
-   because of.
+3. **Assert on `?v=throttled.<card>`.** That is the shortcut this document
+   exists because of.
 
 The in-process flow test is the compromise: it mocks exactly one boundary — the
 Supabase client — with answers written to the SQL's own contract, and runs every

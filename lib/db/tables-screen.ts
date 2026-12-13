@@ -50,12 +50,15 @@
  */
 
 import { getStaffContextDetailed } from './staff';
+import { getGuestVerificationMode, type GuestVerificationMode } from './guest-verification-mode';
 import { qrSvg, siteOrigin, tableScanUrl } from '../qr';
 
 /**
  * A table's code state, as the floor plan has to show it.
  *
- *   active     a live code exists and the table can take orders
+ *   active     the table is enabled and has a live QR code. This does not
+ *              imply that the restaurant is open, entitled to take orders, or
+ *              has a published menu; guest ordering checks those separately.
  *   no-code    the table is switched on but has NO printable code. This is a
  *              real state and it used to be mislabelled 'revoked', which read
  *              as "somebody took your code away". It is not: the table has
@@ -78,8 +81,9 @@ export type TableRow = {
   seats: number;
   qr: TableStatus;
   /** Humanised time of the most recent order at this table, or '—'. */
-  lastScan: string;
-  orders: number;
+  lastOrder: string;
+  /** Orders placed since the current restaurant-local midnight. */
+  ordersToday: number;
   /**
    * The code this table scans with. Shown to staff in full, because they have
    * to be able to reprint a card, and they are already inside the
@@ -118,6 +122,10 @@ export type VerificationCode = {
 
 export type TablesScreenData = {
   restaurantName: string;
+  /** Restaurant-local calendar zone, used for the printed sheet timestamp. */
+  timezone?: string;
+  /** Exact guest flow for printed instructions; unknown never defaults to a false claim. */
+  guestVerificationMode?: GuestVerificationMode;
   tables: TableRow[];
   /**
    * Null when the code could not be read (see verificationError) or when the
@@ -171,9 +179,9 @@ export async function getTablesScreenData(): Promise<TablesScreenData | null> {
     return { restaurantName: '', tables: [], blocked: staff.reason };
   }
 
-  const { supabase, restaurantId, restaurantName } = staff.context;
+  const { supabase, restaurantId, restaurantName, timezone } = staff.context;
 
-  const [withOrder, tokensResult, ordersResult, codeResult] = await Promise.all([
+  const [withOrder, tokensResult, ordersResult, guestVerificationMode] = await Promise.all([
     supabase
       .from('dining_tables')
       .select('id, label, seats, is_active, sort_order')
@@ -187,13 +195,22 @@ export async function getTablesScreenData(): Promise<TablesScreenData | null> {
       .from('table_qr_codes')
       .select('id, table_id, public_token, created_at')
       .eq('restaurant_id', restaurantId)
-      .is('revoked_at', null),
-    supabase.rpc('table_order_activity', { p_restaurant_id: restaurantId }),
-    // The on-site code. SECURITY DEFINER with a membership check inside, so
-    // this cannot be pointed at another restaurant by passing an id from the
-    // browser -- restaurantId here came from the caller's own membership row.
-    supabase.rpc('current_verification_code', { p_restaurant_id: restaurantId }),
+      .is('revoked_at', null)
+      .order('created_at', { ascending: false }),
+    supabase.rpc('table_order_activity', {
+      p_restaurant_id: restaurantId,
+      p_timezone: timezone,
+    }),
+    getGuestVerificationMode(supabase, restaurantId),
   ]);
+
+  // Six digits are only the requested proof in code mode. Do not fetch or show
+  // a usable code when the saved workflow is scan + staff confirmation or scan
+  // only. Unknown settings fail closed; the floor remains useful and the UI
+  // tells staff to confirm the workflow before directing guests.
+  const codeResult = guestVerificationMode === 'code'
+    ? await supabase.rpc('current_verification_code', { p_restaurant_id: restaurantId })
+    : { data: null, error: null };
 
   /* The running order is new (migration 20261203000000). Until that migration
      is applied to a database, asking for the column makes PostgREST reject the
@@ -268,10 +285,13 @@ export async function getTablesScreenData(): Promise<TablesScreenData | null> {
     })
   );
 
-  const statsByTable = new Map<string, { orders: number; last: string | null }>();
+  const statsByTable = new Map<string, { ordersToday: number; last: string | null }>();
   for (const row of ordersResult.data ?? []) {
     if (!row.table_id) continue;
-    statsByTable.set(row.table_id, { orders: Number(row.order_count), last: row.last_order_at });
+    statsByTable.set(row.table_id, {
+      ordersToday: Number(row.order_count),
+      last: row.last_order_at,
+    });
   }
 
   const tables: TableRow[] = (tablesResult.data ?? []).map((row) => {
@@ -284,8 +304,8 @@ export async function getTablesScreenData(): Promise<TablesScreenData | null> {
       label: `${row.seats} seater`,
       seats: row.seats,
       qr: !row.is_active ? 'disabled' : token ? 'active' : 'no-code',
-      lastScan: ago(stats?.last ?? null),
-      orders: stats?.orders ?? 0,
+      lastOrder: ago(stats?.last ?? null),
+      ordersToday: stats?.ordersToday ?? 0,
       token,
       scanUrl: token ? tableScanUrl(origin, token) : null,
       qrSvg: token ? (svgByToken.get(token) ?? null) : null,
@@ -294,10 +314,16 @@ export async function getTablesScreenData(): Promise<TablesScreenData | null> {
 
   return {
     restaurantName,
+    timezone,
+    guestVerificationMode,
     tables,
     verification,
-    ...(codeResult.error
-      ? { verificationError: 'The on-site code could not be read. Guests will not be able to verify until it is.' }
+    ...(guestVerificationMode === 'code' && !verification
+      ? {
+          verificationError: codeResult.error
+            ? 'The six-digit code could not be read. Guests cannot use code verification until it is available.'
+            : 'The six-digit code is not available. Check the code setting before service.',
+        }
       : {}),
   };
 }

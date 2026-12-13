@@ -10,8 +10,8 @@ import { Client, Pool } from 'pg';
  * This is the test the previous round could not write: everything in it is real
  * except Supabase's REST layer. The route handler, the access check, the page,
  * the screen and the order action are the shipped code; `open_table_session`,
- * `public_qr_intro` and `place_public_order` are the real SQL functions from
- * `20261028000900`, executed by a real database. Only the transport between
+ * `public_qr_intro_with_mode` and `place_public_order` are the real SQL
+ * functions from the migration chain, executed by a real database. Only the transport between
  * them is replaced — `.rpc()` becomes `select * from public.<fn>(…)` over `pg`,
  * because this environment has Postgres but no PostgREST.
  *
@@ -141,8 +141,8 @@ const { placeOrderAction } = await import('@/app/menu/checkout/actions');
 async function installRpc(db: Client) {
   state.rpc = async (name, params) => {
     try {
-      if (name === 'public_qr_intro') {
-        const { rows } = await db.query('select * from public.public_qr_intro($1)', [params.p_public_token]);
+      if (name === 'public_qr_intro_with_mode') {
+        const { rows } = await db.query('select * from public.public_qr_intro_with_mode($1)', [params.p_public_token]);
         return { data: rows, error: null };
       }
       if (name === 'current_table_session') {
@@ -308,11 +308,11 @@ describe.skipIf(!DB)('throttling, against a real PostgreSQL', () => {
     // The database's own limit: ten opens per card per hour.
     expect(opened).toHaveLength(10);
     expect(refused).not.toBeNull();
-    expect(refused!.params.v).toBe('throttled');
+    expect(refused!.params.v).toBe(`throttled.${CARD}`);
 
     // A refusal mints nothing.
     expect(state.jar.has('autodine_table')).toBe(false);
-    expect(state.jar.get('autodine_throttled')).toBe('throttled');
+    expect(state.jar.get('autodine_throttled')).toBe(`throttled.${CARD}`);
 
     // …and the guest is told, on the real screen.
     const html = renderToStaticMarkup(await CustomerMenuPage({ searchParams: Promise.resolve(refused!.params) }));

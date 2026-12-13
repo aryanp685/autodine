@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   redirect: vi.fn(),
   revalidate: vi.fn(),
   tableCodes: [] as Array<{ id: string }>,
+  updatedRows: [] as Array<{ id: string }>,
 }));
 
 vi.mock('next/navigation', () => ({
@@ -21,7 +22,7 @@ vi.mock('@/lib/db/staff', () => ({
   getStaffContextDetailed: () => Promise.resolve(mocks.staff.result),
 }));
 
-import { setTableActiveAction } from './actions';
+import { deleteTableAction, setTableActiveAction } from './actions';
 
 const TABLE_ID = '11111111-1111-1111-1111-111111111111';
 
@@ -52,8 +53,9 @@ beforeEach(() => {
     },
   };
   mocks.tableCodes = [{ id: 'qr-1' }];
+  mocks.updatedRows = [{ id: TABLE_ID }];
   mocks.rpc.mockReset().mockResolvedValue({ data: null, error: null });
-  mocks.update.mockReset().mockResolvedValue({ error: null });
+  mocks.update.mockReset();
   mocks.from.mockReset().mockImplementation((table: string) => {
     if (table === 'table_qr_codes') {
       const query = {
@@ -71,7 +73,9 @@ beforeEach(() => {
           return query;
         },
         eq: () => query,
-        then: (resolve: (value: { error: null }) => unknown) => resolve({ error: null }),
+        select: () => query,
+        then: (resolve: (value: { data: Array<{ id: string }>; error: null }) => unknown) =>
+          resolve({ data: mocks.updatedRows, error: null }),
       };
       return query;
     }
@@ -79,6 +83,20 @@ beforeEach(() => {
   });
   mocks.redirect.mockReset();
   mocks.revalidate.mockReset();
+});
+
+describe('deleteTableAction', () => {
+  it('reports the database archive result without guessing from today\'s order count', async () => {
+    mocks.rpc.mockResolvedValue({ data: 'archived', error: null });
+
+    const url = await redirectedUrl(() => deleteTableAction(form({ tableId: TABLE_ID })));
+
+    expect(mocks.rpc).toHaveBeenCalledWith('delete_table_safe', { p_table_id: TABLE_ID });
+    const notice = new URL(url, 'https://example.test').searchParams.get('notice');
+    expect(notice).toContain('history or an active guest session required keeping its record');
+    expect(notice).toContain('old QR was revoked');
+    expect(notice).toContain('create a new one before re-enabling it');
+  });
 });
 
 describe('setTableActiveAction', () => {
@@ -98,6 +116,15 @@ describe('setTableActiveAction', () => {
     expect(mocks.rpc).not.toHaveBeenCalled();
     expect(mocks.update).toHaveBeenCalledWith({ is_active: false });
     expect(new URL(url, 'https://example.test').searchParams.get('notice')).toMatch(/table disabled/i);
+  });
+
+  it('does not report success if a stale table id updates no row', async () => {
+    mocks.updatedRows = [];
+
+    const url = await redirectedUrl(() => setTableActiveAction(form({ tableId: TABLE_ID, active: 'false' })));
+
+    expect(new URL(url, 'https://example.test').searchParams.get('error')).toMatch(/no longer on this floor/i);
+    expect(new URL(url, 'https://example.test').searchParams.has('notice')).toBe(false);
   });
 
   it.each([undefined, '', 'yes'])('refuses a missing or malformed active state (%s)', async (active) => {

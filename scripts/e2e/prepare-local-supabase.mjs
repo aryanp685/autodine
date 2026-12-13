@@ -85,12 +85,14 @@ try {
   // Keep this exact count synchronized with the migration chain: a lower
   // bound would allow one or more missing files to be hidden by the current
   // count, and an added migration must deliberately update this assertion.
-  // 148 migrations are expected, including the menu-import idempotency and
+  // 152 migrations are expected, including menu-import idempotency and
   // persisted publish guards, invoice share/IRP guard and signed-QR binding,
   // the day-end recorded-payment time basis, price/outlet restore, optional UPI
-  // references, exact checkout-reference persistence, and closed-storefront
-  // settlement. Keep this in sync with the release verifier and manifest.
-  const expectedRepositoryMigrations = 148;
+  // references, exact checkout-reference persistence, closed-storefront
+  // settlement, table activity/session guards, QR mode projection, and the
+  // database-enforced guest mode gates. Keep this in sync with the release
+  // verifier and manifest.
+  const expectedRepositoryMigrations = 152;
   const requiredBoundaryMigrations = [
     '20261112000500_role_scoped_order_reads.sql',
     '20261112000600_cap_subscription_history_ceiling.sql',
@@ -112,6 +114,11 @@ try {
     '20261204070000_invoice_signed_qr_binding.sql',
     '20261209000000_restore_prices_and_resize_outlets.sql',
     '20261209000100_optional_upi_reference.sql',
+    '20261211000100_closed_storefront_existing_orders.sql',
+    '20261211000200_table_activity_today_local_day.sql',
+    '20261211000300_table_qr_session_lifecycle_guards.sql',
+    '20261211000400_public_qr_intro_guest_mode.sql',
+    '20261211000500_guest_verification_mode_order_gates.sql',
   ];
   const missingBoundaryMigrations = requiredBoundaryMigrations.filter((file) => !migrationFiles.includes(file));
   if (migrationFiles.length !== expectedRepositoryMigrations || missingBoundaryMigrations.length > 0) {
@@ -126,6 +133,7 @@ try {
       to_regprocedure('public.open_table_session(text,text)') is not null as open_session,
       to_regprocedure('public.place_public_order(text,jsonb,text,text,uuid,text)') is not null as place_order,
       to_regprocedure('public.public_qr_intro(text)') is not null as qr_intro,
+      to_regprocedure('public.public_qr_intro_with_mode(text)') is not null as qr_intro_with_mode,
       to_regprocedure('public.create_staff_invite(uuid,public.member_role,integer)') is not null as staff_invites,
       to_regclass('storage.buckets') is not null as storage_schema,
       exists (select 1 from pg_publication where pubname = 'supabase_realtime') as realtime_publication

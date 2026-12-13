@@ -16,7 +16,7 @@ import StructuredData from '@/components/StructuredData';
 import {
   THROTTLE_COOKIE,
   THROTTLE_PARAM,
-  readThrottleFlag,
+  readThrottleFlagForCard,
   throttleNotice,
 } from '@/lib/scan-outcome';
 
@@ -40,14 +40,14 @@ export const metadata: Metadata = { title: 'Order · AutoDine', robots: { index:
  * confirmed holds either a live table session OR a live card that was scanned
  * (the `browse` state). Both are resolved server-side from a cookie the guest
  * cannot usefully forge: the session token is hashed and re-read on every
- * request, and the card token is resolved through public_qr_intro, which
- * answers only for a live card on a table in service in a restaurant that is
- * taking orders.
+ * request, and the card token is resolved through public_qr_intro_with_mode,
+ * which answers only for a live card on an active table and restaurant.
  *
- * Browsing is deliberately not gated behind the six-digit code. The code is
- * asked for at checkout, at the one moment it changes anything -- whether an
- * order may be written. A guest who scanned a real card at a real table reads
- * the menu first and types six digits once, instead of twice nothing.
+ * Browsing is deliberately separate from ordering. The saved verification
+ * mode is completed at checkout: code mode asks for the six digits, while
+ * scan modes require a database-approved live session. A guest who scanned a
+ * real card at a real table reads the menu first; no browse pass can place an
+ * order.
  */
 export default async function CustomerMenuPage({
   searchParams,
@@ -108,10 +108,10 @@ export default async function CustomerMenuPage({
   /*
    * WERE WE TURNED AWAY AT THE DOOR?
    *
-   * The scan handler puts the answer in the address (`?v=throttled`) and in a
-   * short-lived cookie, because the guest needs it on this screen AND at
-   * checkout. Both are read here, and neither grants anything: the notice is
-   * copy, and the order path refuses a session-less order exactly as before.
+   * The scan handler puts the answer in the address and in a short-lived
+   * cookie. Both carry the card token so the note cannot leak across tables;
+   * the guest needs it on this screen AND at checkout. Both carry copy only;
+   * the order path refuses a session-less order exactly as before.
    *
    * `throttleNotice()` deliberately says "a short while" rather than a number
    * when the database did not give one. The current `open_table_session` does
@@ -121,9 +121,10 @@ export default async function CustomerMenuPage({
    * The address wins over the cookie: a guest who has just been throttled has
    * both, and the address is the newer statement of the two.
    */
-  const fromAddress = readThrottleFlag(v);
+  const cardToken = access.status === 'browse' ? access.qrToken : null;
+  const fromAddress = readThrottleFlagForCard(v, cardToken);
   const rawThrottleCookie = (await cookies()).get(THROTTLE_COOKIE)?.value;
-  const fromCookie = readThrottleFlag(rawThrottleCookie);
+  const fromCookie = readThrottleFlagForCard(rawThrottleCookie, cardToken);
   const throttle = fromAddress.throttled ? fromAddress : fromCookie;
 
   // The cart is keyed by restaurant, so it is mounted where the slug is known.

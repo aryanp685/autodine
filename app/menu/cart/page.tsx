@@ -7,6 +7,8 @@ import { getTableSessionBill } from '@/lib/db/table-session-bill';
 import { menuPriceItems, restaurant as demoRestaurant } from '@/lib/demo-data';
 import { isSupabaseConfigured } from '@/lib/supabase/env';
 import { loadTableAccess, verifyAgainHref } from '@/lib/table-access';
+import { cookies } from 'next/headers';
+import { THROTTLE_COOKIE, THROTTLE_PARAM, readThrottleFlagForCard, throttleNotice } from '@/lib/scan-outcome';
 
 export const metadata: Metadata = { title: 'Your order · AutoDine', robots: { index: false, follow: false } };
 
@@ -28,15 +30,17 @@ export const metadata: Metadata = { title: 'Your order · AutoDine', robots: { i
  *
  * A guest who scanned a live card (`browse`) sees their own cart. That is not a
  * weakening: the cart is their own browser's localStorage, the page does not
- * write anything, and the next screen asks for the code before a single row
- * reaches a kitchen.
+ * write anything, and checkout completes the saved verification mode before a
+ * single row reaches a kitchen.
  */
 export default async function CartPage({
   searchParams,
 }: {
-  searchParams: Promise<{ s?: string; error?: string; code?: string }>;
+  searchParams: Promise<{ s?: string; error?: string; code?: string; [key: string]: string | undefined }>;
 }) {
-  const { s, error, code } = await searchParams;
+  const params = await searchParams;
+  const { s, error, code } = params;
+  const v = params[THROTTLE_PARAM];
 
   const access = await loadTableAccess(s);
 
@@ -45,6 +49,19 @@ export default async function CartPage({
   if (access.status === 'stale') {
     return <TableGateScreen reason="stale" verifyHref={verifyAgainHref(access)} />;
   }
+
+  // Throttle notices are copy only, and are scoped to the database-confirmed
+  // card. A different card's scan can never carry its pause onto this cart.
+  const cardToken = access.status === 'browse' ? access.qrToken : null;
+  const fromAddress = readThrottleFlagForCard(v, cardToken);
+  const throttleCookie = (await cookies()).get(THROTTLE_COOKIE)?.value;
+  const fromCookie = readThrottleFlagForCard(throttleCookie, cardToken);
+  const throttle = fromAddress.throttled ? fromAddress : fromCookie;
+  const throttleCopy = access.status === 'browse'
+    && (access.verificationMode === 'scan' || access.verificationMode === 'scan_confirm')
+    && throttle.throttled
+      ? throttleNotice(throttle.retryAfterSeconds)
+      : null;
 
   // One query, not two: the restaurants row carries the brand state too.
   // A restaurant with no published brand paints the product's own style
@@ -87,9 +104,10 @@ export default async function CartPage({
         // a small reference so a failure nobody has seen before can be named
         // from a screenshot instead of reproduced.
         placedErrorCode={code}
-        // Browsing on a scanned card: say now that the code is coming, rather
-        // than at the last tap.
-        needsCode={access.status === 'browse'}
+        // Tell the guest the next required step for the saved mode, and keep a
+        // matching throttle explanation visible after they leave the menu.
+        verificationMode={access.status === 'browse' ? access.verificationMode : undefined}
+        throttleNotice={throttleCopy}
         tableBill={tableBill}
       />
     </CartProvider>

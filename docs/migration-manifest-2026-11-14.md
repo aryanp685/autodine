@@ -1,4 +1,4 @@
-# Production migration manifest — 2026-11-14 (all 148 files accounted for; updated 2026-12-10)
+# Production migration manifest — 2026-11-14 (all 152 files accounted for; updated 2026-12-04)
 
 **Generated from `supabase/migrations/` on branch `arena/9b120325-autodine`;
 extended 2026-11-16 on `arena/2670dd12-autodine`; extended 2026-11-19 on
@@ -14,7 +14,11 @@ plus one announcement claim-recovery (`20261119000400`), plus two QR
 migrations (`20261118002200` staff boundary F-01/F-02/F-03 + `20261118002300`
 owner management), three of the six branch set now on hosted (announcement
 recovery + QR pair, see rows), plus the closed-storefront existing-order
-settlement migration (`20261211000100`). Zero duplicate versions (checked 2026-11-14;
+settlement migration (`20261211000100`), three current-branch guest table
+activity/session/verification-mode migrations (`20261211000200`–`20261211000400`),
+and database-enforced guest verification-mode order gates (`20261211000500`);
+none of the latter five have been applied to a hosted database. Zero duplicate
+versions (checked 2026-11-14;
 rechecked 2026-11-16 at 93/93 and 2026-11-19 at 104/104, rechecked 2026-11-20
 post-B1 at 104/104). The release-prep document
 (`docs/production-release-prep-2026-11-14.md`) binds this manifest into the
@@ -178,6 +182,10 @@ without separate written authorization each.
 | `20261209000200` | `report_day_end_recorded_payment_time` | Groups recorded payments in `report_day_end_closing` by `recorded_at` (falling back to `created_at` for legacy rows); refund rows remain grouped by their creation time. This aligns daily collections with settlement time rather than asynchronous payment-attempt creation. | Versioned after the observed hosted production history and the repository's existing migrations; no hosted application requested or performed. |
 | `20261210000000` | `exact_checkout_reference` | Requires successful subscription payment records to include the exact provider checkout reference, persists it in payment history, serializes reuse, and prevents one successful checkout from granting multiple paid periods. | Added in the current branch; no hosted application requested or performed. |
 | `20261211000100` | `closed_storefront_existing_orders` | Separates storefront closure from the account write entitlement so staff can settle and progress already accepted orders while guest scan and new-order entry remain closed. | Added in the current branch; no hosted application requested or performed. |
+| `20261211000200` | `table_activity_today_local_day` | Adds a restaurant-local-day table activity RPC, with timezone-aware midnight-to-midnight counts while preserving lifetime last-order activity. | Added in the current branch; disposable PostgreSQL validation only; no hosted application requested or performed. |
+| `20261211000300` | `table_qr_session_lifecycle_guards` | Revokes guest sessions when tables/cards are retired or code mode is restored, and serializes safe table deletion against concurrent scan admission. | Added in the current branch; disposable PostgreSQL validation only; no hosted application requested or performed. |
+| `20261211000400` | `public_qr_intro_guest_mode` | Adds a live-card-only public QR intro RPC that includes the saved verification mode, allowing guest recovery to choose code entry, a fresh scan, or a fail-closed unknown state. | Added in the current branch; no hosted application requested or performed. |
+| `20261211000500` | `guest_verification_mode_order_gates` | Enforces saved verification mode in the database: code redemption is exclusive to `code`, fresh scans can open sessions only in `scan`/`scan_confirm`, unknown modes cannot reuse sessions or place orders, and order stamping fails closed unless the live session/card/table/restaurant match. | Added in the current branch; validated on disposable PostgreSQL only. No staging or production database was touched. |
 
 ## Owner-operation (never applied automatically — separate on purpose)
 

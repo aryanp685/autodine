@@ -46,7 +46,7 @@ export function FloorStats({
         <div className="staff-kpi-row">
           <KpiIcon name="check" tone="pine" />
           <div className="staff-kpi-body">
-            <span className="ledger-stat-label">Taking orders</span>
+            <span className="ledger-stat-label">QR ready</span>
             <span className="ledger-stat-value tnum">{live}</span>
           </div>
         </div>

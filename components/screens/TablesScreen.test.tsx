@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { TablesScreen } from './TablesScreen';
+import { printStamp, TablesScreen } from './TablesScreen';
 import type { TablesScreenData } from '@/lib/db/tables-screen';
 
 // The actions pull in the Supabase server client (and the `server-only`
@@ -26,14 +26,16 @@ vi.mock('@/components/owner/CodeExpiry', () => ({
 }));
 
 /**
- * The on-site code is the second half of the scan: without it, no guest can
- * verify and no order can be placed. So the one thing this screen must never do
- * is fail to show it -- or show a stale one without saying it changes.
+ * Guest verification can be a rotating code, scan + staff confirmation, or
+ * scan-only. The screen and printed cards must reflect the database setting;
+ * no absent or stale setting may be guessed into an instruction.
  */
 
 function data(over: Partial<TablesScreenData> = {}): TablesScreenData {
   return {
     restaurantName: 'Maddi',
+    timezone: 'Asia/Kolkata',
+    guestVerificationMode: 'code',
     tables: [
       {
         id: '11111111-1111-1111-1111-111111111111',
@@ -41,8 +43,8 @@ function data(over: Partial<TablesScreenData> = {}): TablesScreenData {
         label: '4 seater',
         seats: 4,
         qr: 'active',
-        lastScan: '—',
-        orders: 0,
+        lastOrder: '—',
+        ordersToday: 0,
         token: 'qr_abcdefghijklmnop',
         scanUrl: 'https://example.test/t/qr_abcdefghijklmnop',
         qrSvg: null,
@@ -81,8 +83,8 @@ describe('a table with no live code', () => {
         label: '4 seater',
         seats: 4,
         qr: 'no-code',
-        lastScan: '—',
-        orders: 0,
+        lastOrder: '—',
+        ordersToday: 0,
         token: null,
         scanUrl: null,
         qrSvg: null,
@@ -117,6 +119,79 @@ describe('a table with no live code', () => {
 });
 
 describe('TablesScreen', () => {
+  it('shows the restaurant-local daily order total from the per-table counts', () => {
+    const html = renderToStaticMarkup(
+      <TablesScreen
+        data={data({
+          tables: [
+            table({ ordersToday: 4 }),
+            table({ code: 'T2', id: '22222222-2222-2222-2222-222222222222', ordersToday: 1 }),
+          ],
+        })}
+      />,
+    );
+
+    expect(html).toContain('Orders today');
+    expect(html).toMatch(/Orders today<\/span><strong[^>]*>5<\/strong>/);
+    expect(html).toContain('<dt>Today</dt><dd class="tnum">4</dd>');
+    expect(html).toContain('<dt>Today</dt><dd class="tnum">1</dd>');
+  });
+
+  it.each([
+    ['scan', 'Scan only is active.', 'without staff confirmation'],
+    ['scan_confirm', 'Scan + one tap is active.', 'first order for each sitting waits'],
+  ] as const)('shows the actual %s guest flow and hides stale code digits', (mode, notice, detail) => {
+    const html = renderToStaticMarkup(
+      <TablesScreen
+        data={data({
+          guestVerificationMode: mode,
+          verification: {
+            code: '948111',
+            expiresAt: '2026-10-22T10:10:00.000Z',
+            windowSeconds: 600,
+            serverNow: '2026-10-22T10:00:00.000Z',
+          },
+        })}
+      />,
+    );
+
+    expect(html).toContain(notice);
+    expect(html.toLowerCase()).toContain(detail);
+    expect(html).not.toContain('On-site code');
+    expect(html).not.toContain('948111');
+  });
+
+  it('does not guess code mode when the saved setting is missing', () => {
+    const html = renderToStaticMarkup(
+      <TablesScreen
+        data={data({
+          guestVerificationMode: undefined,
+          tables: [table({ qrSvg: '<svg></svg>' })],
+        })}
+      />,
+    );
+
+    expect(html).toContain('Guest-verification setting unavailable.');
+    expect(html).not.toContain('On-site code');
+    expect(html).not.toContain('948111');
+    expect(printSheet(html)).toContain('Confirm the guest-verification setting in Tables &amp; QR');
+  });
+
+  it('uses generic, safe instructions when it cannot confirm the saved guest flow', () => {
+    const html = printSheet(renderToStaticMarkup(
+      <TablesScreen
+        data={data({
+          guestVerificationMode: 'unknown',
+          tables: [table({ qrSvg: '<svg></svg>' })],
+        })}
+      />,
+    ));
+
+    expect(html).toContain('Confirm the guest-verification setting in Tables &amp; QR before distributing these cards.');
+    expect(html).toContain('Follow the steps shown on your phone or ask staff for help');
+    expect(html).not.toContain('six digits shown on the counter screen');
+  });
+
   it('submits the intended table state as a hidden form field, not the Server Action button name', () => {
     const activeMarkup = renderToStaticMarkup(<TablesScreen data={data()} />);
     expect(activeMarkup).toMatch(/name="active" value="false"/);
@@ -237,8 +312,8 @@ function table(over: Partial<TablesScreenData['tables'][number]> = {}) {
     label: '4 seater',
     seats: 4,
     qr: 'active' as const,
-    lastScan: '—',
-    orders: 0,
+    lastOrder: '—',
+    ordersToday: 0,
     token: 'qr_abcdefghijklmnop',
     scanUrl: 'https://example.test/t/qr_abcdefghijklmnop',
     qrSvg: null,
@@ -332,9 +407,13 @@ describe('the redesign', () => {
     expect(html).toContain('Print QR sheet');
   });
 
-  it('says the floor is empty instead of drawing an empty grid', () => {
+  it('says the floor is empty and offers no empty QR print sheet', () => {
     const html = renderToStaticMarkup(<TablesScreen data={data({ tables: [] })} />);
     expect(html).toContain('No tables yet');
+    expect(html).toContain('Add a table to get started');
+    expect(html).not.toContain('Every table QR is ready');
+    expect(html).not.toContain('Print QR sheet');
+    expect(html).not.toContain('0 A4 pages');
   });
 
   it('adds tables through one trigger, not a fixed seat list', () => {
@@ -347,6 +426,14 @@ describe('the redesign', () => {
     expect(html).toContain('Add tables');
     expect(html).not.toContain('<option value="10">');
     expect(html).not.toContain('<select');
+  });
+
+  it('stamps the restaurant-local calendar date instead of the server UTC date', () => {
+    const justAfterMidnightInIndia = new Date('2026-12-04T18:31:00.000Z');
+
+    expect(printStamp(justAfterMidnightInIndia, 'Asia/Kolkata')).toBe('5 Dec 2026');
+    expect(printStamp(justAfterMidnightInIndia, 'UTC')).toBe('4 Dec 2026');
+    expect(printStamp(justAfterMidnightInIndia, 'Mars/Olympus_Mons')).toBe('5 Dec 2026');
   });
 
   it('stamps every printed page with the restaurant, the page number and a fold line', () => {
@@ -403,16 +490,18 @@ describe('the redesign', () => {
 
     expect(html).toContain('Code not drawn');
     expect(html).not.toContain('No code yet');
-    expect(printSheet(html)).toContain('Regenerate this code');
+    expect(printSheet(html)).toContain('The QR could not be drawn. Refresh Tables &amp; QR before printing; do not put a blank card out.');
+    expect(printSheet(html)).not.toContain('Regenerate this code');
   });
 
-  it('says what a missing code costs: the table cannot take an order', () => {
+  it('explains that a missing live QR prevents guests opening a table session', () => {
     const html = renderToStaticMarkup(
       <TablesScreen data={data({ tables: [table({ code: 'T8', qr: 'no-code', token: null })] })} />
     );
-    // "orders will not be stamped with a table" was wrong: with no way to scan
-    // in, there is no order at that table at all.
-    expect(html).toContain('nobody can order from them');
+    // A disabled scan path means a guest cannot open a table session; it does
+    // not claim that the restaurant itself is closed or cannot take orders.
+    expect(html).toContain('guests cannot open a table session from them');
+    expect(html).toContain('restaurant opening and menu publishing are managed separately');
   });
 
   it('does not claim the sample floor plan carries working codes', () => {

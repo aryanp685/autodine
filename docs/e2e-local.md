@@ -28,7 +28,7 @@ not browser E2E evidence.
 
 On the repository's Linux/Node 22 sandbox, `npm ci` followed by
 `npm run test:db:local` starts an isolated embedded PostgreSQL 17.11 cluster
-under a fresh temporary directory. It replays all 101 checked-in migrations,
+under a fresh temporary directory. It replays all 152 checked-in migrations,
 adds only the already documented local Supabase shim and inferred scaffold,
 checks the resulting objects and SQL regressions in
 `supabase/checks/06_scan_limits.sql`, `07_p8_close_settlement.sql`, and
@@ -42,7 +42,8 @@ run verified 100 sessions and 100 SQL orders across two synthetic restaurants;
 session-open took 368ms (272/s) and order-write took 978ms (102/s). This was a
 disposable SQL smoke using the local shim and inferred scaffold, not a
 Supabase/PostgREST or browser load test. It used an 82-migration chain and
-predates the current 101-migration chain. Earlier 5,000-row measurements
+predates the 101-migration chain that was current when this note was written;
+the repository now has 152 migrations. Earlier 5,000-row measurements
 remain historical and are not repeated-load evidence. Use a staged provider
 environment for any hosted capacity claim.
 
@@ -61,7 +62,7 @@ skips are not passes; those integration flows were not verified by this command.
 
 `.github/workflows/supabase-e2e-load.yml` is the GitHub-hosted full-stack runner. It
 uses the pinned Supabase CLI to start local Postgres 17 plus Auth, Storage,
-Realtime and Studio, applies all 83 checked-in migrations plus only the marked
+Realtime and Studio, applies all 152 checked-in migrations plus only the marked
 inferred local scaffold, creates random synthetic Auth identities and fixtures,
 and builds the app against that loopback stack. It runs the hermetic 64 and the
 49 database-backed Playwright tests in separate stages, so the complete 113-test
@@ -91,8 +92,8 @@ reported 0 failures (order creation p50 445 ms, p95 1,984 ms at concurrency 128)
 and the Kitchen polling workload observed 1,500/1,500 rows across three waves.
 GitHub retains the artifact for 30 days; a copy of the run metadata, JSON
 reports and HTML reports is under `test-results/supabase-e2e-hosted/44485869573/`.
-This run used `main`'s 98-migration chain; it does not include the local
-101-migration GST work in this checkout, and it is a disposable Docker stack,
+This run used `main`'s 98-migration chain; it does not include the later local
+migrations now present in this checkout, and it is a disposable Docker stack,
 not hosted capacity.
 
 **Run `44489193816` (2026-11-19, push to `main` at `8c557e0`):** completed

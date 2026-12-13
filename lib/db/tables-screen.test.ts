@@ -13,6 +13,7 @@ type Row = Record<string, unknown>;
 const mocks = vi.hoisted(() => ({
   staff: { value: null as unknown },
   qr: { svg: '<svg/>' as string | null },
+  rpcCalls: [] as Array<{ fn: string; args: Record<string, unknown> }>,
 }));
 
 vi.mock('./staff', () => ({
@@ -27,43 +28,55 @@ vi.mock('../qr', () => ({
 
 import { getTablesScreenData } from './tables-screen';
 
-/** Minimal chainable builder good enough for the four reads in the loader. */
+/** Minimal chainable builder for table reads, the saved mode, and activity RPCs. */
 function fakeSupabase(rows: Record<string, Row[]>, rpc: Record<string, { data: unknown; error: unknown }>) {
-  const respond = (key: string) => ({
-    data: rows[key] ?? [],
-    error: null,
-  });
+  const respond = (key: string) => ({ data: rows[key] ?? [], error: null });
   return {
-    from: (table: string) => ({
-      select: () => ({
-        eq: () => {
-          // The floor query chains two order() calls (sort_order, then label);
-          // the stub has to return itself so the second one exists.
-          const ordered = {
-            order: () => ordered,
+    from: (table: string) => {
+      if (table === 'restaurants') {
+        const query = {
+          maybeSingle: () => Promise.resolve({
+            data: rows.restaurants?.[0] ?? { guest_verification_mode: 'code' },
+            error: null,
+          }),
+          eq: () => query,
+          select: () => query,
+        };
+        return query;
+      }
+      return {
+        select: () => {
+          const query = {
+            is: () => query,
+            order: () => query,
             then: (resolve: (value: unknown) => unknown, reject?: (reason: unknown) => unknown) =>
               Promise.resolve(respond(table)).then(resolve, reject),
           };
-          return {
-            is: () => respond(table),
-            order: () => ordered,
-          };
+          return { eq: () => query };
         },
-        eq2: undefined,
-      }),
-    }),
-    rpc: (fn: string) => Promise.resolve(rpc[fn] ?? { data: null, error: null }),
+      };
+    },
+    rpc: (fn: string, args: Record<string, unknown> = {}) => {
+      mocks.rpcCalls.push({ fn, args });
+      return Promise.resolve(rpc[fn] ?? { data: null, error: null });
+    },
   };
 }
 
 const staffOk = (supabase: unknown) => ({
   ok: true as const,
-  context: { supabase, restaurantId: 'r-1', restaurantName: 'Saffron & Smoke' },
+  context: {
+    supabase,
+    restaurantId: 'r-1',
+    restaurantName: 'Saffron & Smoke',
+    timezone: 'America/Los_Angeles',
+  },
 });
 
 beforeEach(() => {
   mocks.staff.value = null;
   mocks.qr.svg = '<svg/>';
+  mocks.rpcCalls = [];
 });
 
 describe('getTablesScreenData', () => {
@@ -96,14 +109,42 @@ describe('getTablesScreenData', () => {
 
     const data = await getTablesScreenData();
     expect(data?.restaurantName).toBe('Saffron & Smoke');
+    expect(data?.timezone).toBe('America/Los_Angeles');
+    expect(data?.guestVerificationMode).toBe('code');
     const [t1, t2] = data?.tables ?? [];
     expect(t1?.qr).toBe('active');
     expect(t1?.token).toBe('abc123');
     expect(t1?.scanUrl).toBe('https://new-alpha-five-43.vercel.app/join?t=abc123');
-    expect(t1?.orders).toBe(3);
+    expect(t1?.ordersToday).toBe(3);
+    expect(t1?.lastOrder).not.toBe('—');
+    expect(mocks.rpcCalls).toContainEqual({
+      fn: 'table_order_activity',
+      args: { p_restaurant_id: 'r-1', p_timezone: 'America/Los_Angeles' },
+    });
     expect(t1?.qrSvg).toBe('<svg/>');
     expect(t2?.qr).toBe('disabled');
     expect(t2?.token ?? null).toBeNull();
+  });
+
+  it('does not fetch or show a six-digit code in scan mode', async () => {
+    const supabase = fakeSupabase(
+      {
+        restaurants: [{ guest_verification_mode: 'scan' }],
+        dining_tables: [{ id: 't-1', label: 'T1', seats: 4, is_active: true }],
+        table_qr_codes: [{ id: 'q-1', table_id: 't-1', public_token: 'tok', created_at: null }],
+      },
+      {
+        table_order_activity: { data: [], error: null },
+        current_verification_code: { data: { code: '123456' }, error: null },
+      },
+    );
+    mocks.staff.value = staffOk(supabase);
+
+    const data = await getTablesScreenData();
+
+    expect(data?.guestVerificationMode).toBe('scan');
+    expect(data?.verification ?? null).toBeNull();
+    expect(mocks.rpcCalls.map(({ fn }) => fn)).not.toContain('current_verification_code');
   });
 
   it('labels an active table with no live code as no-code, not revoked', async () => {
@@ -118,7 +159,7 @@ describe('getTablesScreenData', () => {
 
     const data = await getTablesScreenData();
     expect(data?.tables[0]?.qr).toBe('no-code');
-    expect(data?.tables[0]?.orders).toBe(0);
+    expect(data?.tables[0]?.ordersToday).toBe(0);
   });
 
   it('still loads the floor when the database has no sort_order column yet', async () => {
@@ -130,21 +171,31 @@ describe('getTablesScreenData', () => {
       table_qr_codes: [],
     };
     const supabase = {
-      from: (table: string) => ({
-        select: (columns: string) => {
-          const missingColumn = table === 'dining_tables' && columns.includes('sort_order');
-          const result = missingColumn
-            ? { data: null, error: { code: '42703', message: 'column dining_tables.sort_order does not exist' } }
-            : { data: rows[table] ?? [], error: null };
-          const chain = {
-            order: () => chain,
-            is: () => result,
-            then: (resolve: (value: unknown) => unknown, reject?: (reason: unknown) => unknown) =>
-              Promise.resolve(result).then(resolve, reject),
+      from: (table: string) => {
+        if (table === 'restaurants') {
+          const query = {
+            maybeSingle: () => Promise.resolve({ data: { guest_verification_mode: 'code' }, error: null }),
+            eq: () => query,
+            select: () => query,
           };
-          return { eq: () => chain };
-        },
-      }),
+          return query;
+        }
+        return {
+          select: (columns: string) => {
+            const missingColumn = table === 'dining_tables' && columns.includes('sort_order');
+            const result = missingColumn
+              ? { data: null, error: { code: '42703', message: 'column dining_tables.sort_order does not exist' } }
+              : { data: rows[table] ?? [], error: null };
+            const chain = {
+              order: () => chain,
+              is: () => chain,
+              then: (resolve: (value: unknown) => unknown, reject?: (reason: unknown) => unknown) =>
+                Promise.resolve(result).then(resolve, reject),
+            };
+            return { eq: () => chain };
+          },
+        };
+      },
       rpc: () => Promise.resolve({ data: null, error: null }),
     };
     mocks.staff.value = staffOk(supabase);
@@ -174,27 +225,30 @@ describe('getTablesScreenData', () => {
 
   it('throws on a real tables read failure instead of rendering an empty room', async () => {
     const supabase = {
-      from: (_table: string) => ({
-        select: () => ({
-          eq: () => ({
-            order: () => {
-              const ordered = {
-                order: () => ordered,
-                then: (
-                  resolve: (value: unknown) => unknown,
-                  reject?: (reason: unknown) => unknown,
-                ) =>
-                  Promise.resolve({ data: [], error: { message: 'connection reset' } }).then(
-                    resolve,
-                    reject,
-                  ),
-              };
-              return ordered;
-            },
-            is: () => ({ data: [], error: null }),
-          }),
-        }),
-      }),
+      from: (table: string) => {
+        if (table === 'restaurants') {
+          const query = {
+            maybeSingle: () => Promise.resolve({ data: { guest_verification_mode: 'code' }, error: null }),
+            eq: () => query,
+            select: () => query,
+          };
+          return query;
+        }
+        return {
+          select: () => {
+            const result = table === 'dining_tables'
+              ? { data: [], error: { message: 'connection reset' } }
+              : { data: [], error: null };
+            const query = {
+              is: () => query,
+              order: () => query,
+              then: (resolve: (value: unknown) => unknown, reject?: (reason: unknown) => unknown) =>
+                Promise.resolve(result).then(resolve, reject),
+            };
+            return { eq: () => query };
+          },
+        };
+      },
       rpc: () => Promise.resolve({ data: null, error: null }),
     };
     mocks.staff.value = staffOk(supabase);

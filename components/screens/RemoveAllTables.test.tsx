@@ -46,7 +46,10 @@ describe('RemoveAllTables', () => {
     // with the floor, so it cannot be typed from memory.
     expect(input?.placeholder).toBe('12');
     expect(host.textContent).toContain('how many tables there are');
-    expect(host.textContent).toContain('archived instead of deleted');
+    expect(host.textContent).toContain('archived and disabled; otherwise they are deleted');
+    expect(host.textContent).toContain('active guest session');
+    expect(host.textContent).toContain('Archived tables\' QR codes are revoked');
+    expect(host.textContent).toContain('create a new code before re-enabling a table');
     expect(host.textContent).toContain('Remove all 12 tables');
   });
 });

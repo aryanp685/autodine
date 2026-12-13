@@ -346,11 +346,23 @@ describe('saveGuestVerificationAction', () => {
     expect(mocks.state.patches).toHaveLength(0);
   });
 
-  it('writes one of the three offered modes', async () => {
+  it('writes one of the three offered modes and refreshes QR-dependent screens', async () => {
     await expect(saveGuestVerificationAction(form({ guestVerificationMode: 'scan' }))).rejects.toThrow(
       'redirect:',
     );
     expect(mocks.state.patches).toEqual([{ guest_verification_mode: 'scan' }]);
+    expect(mocks.revalidate.mock.calls.map(([path]) => path)).toEqual(
+      expect.arrayContaining(['/dashboard/tables', '/dashboard/display']),
+    );
+  });
+
+  it('explains that returning to code mode closes earlier scan sessions', async () => {
+    await expect(saveGuestVerificationAction(form({ guestVerificationMode: 'code' }))).rejects.toThrow(
+      'redirect:',
+    );
+    expect(decodeURIComponent(String(mocks.redirect.mock.calls.at(-1)?.[0]))).toContain(
+      'earlier table session must scan and enter the current six digits',
+    );
   });
 });
 

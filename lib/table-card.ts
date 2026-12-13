@@ -20,15 +20,17 @@
  * restaurant (migration 20261019000002). The old page-level gate therefore
  * never protected the menu's contents -- it only put a form in front of them.
  * The thing that actually matters, writing an order into a kitchen, is guarded
- * by a table session minted from the rotating on-site code, and that guard is
- * untouched: see place_public_order in migration 20261023000900.
+ * by a live table session admitted through the database's saved-mode policy:
+ * the rotating on-site code in code mode, or a fresh scan in scan modes. The
+ * order guard validates that session independently; see place_public_order in
+ * migration 20261023000900 and its later enforcement migrations.
  *
  * WHAT IS IN THE COOKIE -- AND WHAT IS NOT
  *
  * Only the card token, which is printed on the table in the first place. The
  * restaurant, the table label and the code window are NOT stored here, because
  * a cookie is customer-editable: every one of them is re-read from
- * public_qr_intro() on each request, which returns nothing at all unless the
+ * public_qr_intro_with_mode() on each request, which returns nothing at all unless the
  * card is live, the table is in service and the restaurant is taking orders.
  *
  * A card that has been revoked, a table that has been switched off, and a
@@ -46,8 +48,8 @@ export const TABLE_CARD_COOKIE = 'autodine_table_card';
  * Cookie options for the browse pass.
  *
  * One hour, matching the session ceiling: a guest who scanned an hour ago and
- * is still at the table is still browsing, and one who is not will be asked
- * for a code again -- which is the event that re-reads the card anyway.
+ * is still at the table is still browsing, and one who is not must pass through
+ * the card route again -- which re-reads the mode and card.
  */
 export const TABLE_CARD_COOKIE_OPTIONS = {
   httpOnly: true,

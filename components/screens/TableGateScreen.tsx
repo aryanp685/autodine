@@ -51,14 +51,14 @@ export function TableGateScreen({
 }) {
   const copy = COPY[reason];
 
-  // Where this screen sits in the three steps. A guest who never scanned is on
-  // step one; one whose session ended still has their card, so the next thing
-  // they do is enter the code (or scan again, which the copy also says).
+  // Where this screen sits in the flow. A guest who never scanned is on the
+  // first step; a stale session re-enters through the card so its current mode
+  // decides whether digits or a scan are needed.
   return (
     <GuestNote
       eyebrow="Table access"
       title={copy.title}
-      steps={reason === 'none' ? 'scan' : 'code'}
+      steps={reason === 'none' || reason === 'stale' ? 'scan' : 'code'}
       foot={
         <>
           Behind the counter? Your own menu lives in the{' '}
@@ -69,12 +69,9 @@ export function TableGateScreen({
       <GuestNoteText>{copy.detail}</GuestNoteText>
 
       <GuestNoteActions>
-        {/* The only thing a guest can DO here is re-enter the code, and only
-            when we still know which card they scanned. The dashboard used to
-            be the primary button on this screen, which handed a guest whose
-            code had expired the least useful action available. It stays in
-            the footnote, where staff look for it. */}
-        {verifyHref ? <GuestNoteCta href={verifyHref}>Enter the code again</GuestNoteCta> : null}
+        {/* Re-open the card through its current database policy. The route
+            decides whether this is code mode, scan mode, or a dead card. */}
+        {verifyHref ? <GuestNoteCta href={verifyHref}>Try this table again</GuestNoteCta> : null}
         {/* Not able to scan? There is still something to look at, and it is
             labelled as a sample rather than as this restaurant's menu. */}
         <GuestNoteGhost href="/demo/menu">See what a menu looks like</GuestNoteGhost>

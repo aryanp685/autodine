@@ -5,8 +5,10 @@ import {
   notPlacedNotice,
   readRetryAfter,
   readThrottleFlag,
+  readThrottleFlagForCard,
   scanOutcome,
   throttleFlag,
+  throttleFlagForCard,
   throttleNotice,
   type ScanStatus,
 } from './scan-outcome';
@@ -25,6 +27,7 @@ const ALL: ScanStatus[] = [
   'held',
   'limited',
   'code',
+  'unknown',
   'revoked',
   'notserving',
   'nomenu',
@@ -54,7 +57,7 @@ describe('what a scan answer means', () => {
   });
 
   it('does not promise an order for a card that cannot take one', () => {
-    for (const status of ['revoked', 'notserving', 'nomenu', 'unreadable', 'limited'] as const) {
+    for (const status of ['revoked', 'notserving', 'nomenu', 'unreadable', 'limited', 'unknown'] as const) {
       expect(scanOutcome(status).expectOrder, status).toBe(false);
     }
     // A code-mode restaurant is expected to end in an order -- at checkout,
@@ -253,5 +256,16 @@ describe('the flag that carries it', () => {
     for (const value of ['', 'throttle', 'THROTTLED', 'throttled ', 'v', '1', null, undefined]) {
       expect(readThrottleFlag(value as string).throttled, String(value)).toBe(false);
     }
+  });
+
+  it('binds the address and cookie flag to the card that was throttled', () => {
+    const card = 'qr_abcdefghijklmnop';
+    const otherCard = 'qr_qrstuvwxyzabcdef';
+    const flag = throttleFlagForCard(card, 600);
+
+    expect(flag).toBe('throttled.600.qr_abcdefghijklmnop');
+    expect(readThrottleFlagForCard(flag, card)).toEqual({ throttled: true, retryAfterSeconds: 600 });
+    expect(readThrottleFlagForCard(flag, otherCard)).toEqual({ throttled: false, retryAfterSeconds: null });
+    expect(readThrottleFlagForCard('throttled', card)).toEqual({ throttled: false, retryAfterSeconds: null });
   });
 });

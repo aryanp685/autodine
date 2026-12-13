@@ -30,19 +30,19 @@ describe('TableGateScreen', () => {
     expect(html).toContain('Scan the QR code on your table again');
   });
 
-  it('offers one tap back to the code form when the card is known', () => {
+  it('offers one tap back through the card policy when the card is known', () => {
     const html = renderToStaticMarkup(
       <TableGateScreen reason="stale" verifyHref="/t/qr_abcdefghijklmnop" />
     );
 
     expect(html).toContain('href="/t/qr_abcdefghijklmnop"');
-    expect(html).toContain('Enter the code again');
+    expect(html).toContain('Try this table again');
   });
 
   it('omits that link when the card is not known', () => {
     const html = renderToStaticMarkup(<TableGateScreen reason="stale" verifyHref={null} />);
 
-    expect(html).not.toContain('Enter the code again');
+    expect(html).not.toContain('Try this table again');
     expect(html).not.toContain('/t/');
   });
 
@@ -87,7 +87,6 @@ describe('TableGateScreen', () => {
     expect(never).toMatch(/data-gnote-step="now"[^>]*>.*?Scan/s);
 
     const stale = renderToStaticMarkup(<TableGateScreen reason="stale" />);
-    expect(stale).toMatch(/data-gnote-step="now"[^>]*>.*?Code/s);
-    expect(stale).toMatch(/data-gnote-step="done"[^>]*>.*?Scan/s);
+    expect(stale).toMatch(/data-gnote-step="now"[^>]*>.*?Scan/s);
   });
 });

@@ -61,6 +61,33 @@ beforeEach(() => {
   mocks.cart.ready = true;
 });
 
+describe('the cart verification hint', () => {
+  it('says when a code is required in code mode', () => {
+    setLines([{ itemId: 'i1', qty: 1 }]);
+    const html = renderToStaticMarkup(
+      <Cart slug="maddi" items={items} verificationMode="code" />,
+    );
+    expect(html).toContain('Table code required at checkout');
+  });
+
+  it('does not tell scan-only guests to enter digits', () => {
+    setLines([{ itemId: 'i1', qty: 1 }]);
+    const html = renderToStaticMarkup(
+      <Cart slug="maddi" items={items} verificationMode="scan_confirm" />,
+    );
+    expect(html).toContain('Scan the table QR again to verify before ordering');
+    expect(html).not.toContain('Table code required at checkout');
+  });
+
+  it('keeps a scan pause notice visible with the cart', () => {
+    const html = renderToStaticMarkup(
+      <Cart slug="maddi" items={items} verificationMode="scan" throttleNotice="Ordering is paused." />,
+    );
+    expect(html).toContain('data-throttle-note');
+    expect(html).toContain('Ordering is paused.');
+  });
+});
+
 describe('the cart bill', () => {
   it('shows the restaurant rate and does not call its own tax a sample', () => {
     setLines([{ itemId: 'i1', qty: 2 }]);

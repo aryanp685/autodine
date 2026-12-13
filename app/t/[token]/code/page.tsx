@@ -5,6 +5,8 @@ import { isVerifyErrorReason, verifyErrorText } from '@/lib/qr-problem';
 import { isSupabaseConfigured } from '@/lib/supabase/env';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { loadTableAccess } from '@/lib/table-access';
+import { parseGuestVerificationMode } from '@/lib/db/guest-verification-mode';
+import { isQrToken } from '@/lib/table-session';
 import { safeNextPath } from '@/lib/verify-next';
 
 export const dynamic = 'force-dynamic';
@@ -28,9 +30,9 @@ export const metadata: Metadata = {
  * way: an expired session, the "enter the code" button on a gate screen, or a
  * link a member of staff sends them.
  *
- * Already verified? Straight back to where they were going, because asking a
- * guest to type a code they have already proved is exactly the friction the
- * brief asked to remove.
+ * Already verified at THIS table? Straight back to where they were going.
+ * A session for another table in the same restaurant must not skip this
+ * card's verification.
  */
 export default async function TableVerifyCodePage({
   params,
@@ -42,17 +44,18 @@ export default async function TableVerifyCodePage({
   const { token } = await params;
   const { e, next, s } = await searchParams;
 
+  if (!isQrToken(token)) redirect('/t/problem?r=unreadable');
   if (!isSupabaseConfigured) redirect('/t/problem?r=offline');
 
   const supabase = await createSupabaseServerClient();
   if (!supabase) redirect('/t/problem?r=offline');
 
-  const { data, error } = await supabase.rpc('public_qr_intro', {
+  const { data, error } = await supabase.rpc('public_qr_intro_with_mode', {
     p_public_token: token,
   });
 
   if (error) {
-    console.error('[public_qr_intro] unexpected failure', error);
+    console.error('[public_qr_intro_with_mode] unexpected failure', error);
     redirect('/t/problem?r=failed');
   }
 
@@ -63,12 +66,25 @@ export default async function TableVerifyCodePage({
   if (!row) redirect('/t/problem?r=unreadable');
 
   const destination = safeNextPath(next, row.restaurant_slug);
+  const verificationMode = parseGuestVerificationMode(row.guest_verification_mode);
 
   // The database is asked, not the cookie: a cookie that merely looks
   // unexpired proves nothing. Already holding a live session means there is
-  // nothing to type.
+  // nothing to type, but only when the database says it is for this exact
+  // table. A different table in the same restaurant is not a match.
   const access = await loadTableAccess(row.restaurant_slug);
-  if (access.status === 'verified') redirect(destination);
+  const alreadyAtThisTable = access.status === 'verified'
+    && access.slug === row.restaurant_slug
+    && access.tableLabel === row.table_label;
+  if (alreadyAtThisTable) redirect(destination);
+
+  // Scan-only restaurants have no digits to enter. Retry the same live card
+  // through its normal GET path, which asks the database to admit or throttle
+  // the scan and returns the guest to the safe destination.
+  if (verificationMode === 'scan' || verificationMode === 'scan_confirm') {
+    redirect(`/t/${encodeURIComponent(token)}?next=${encodeURIComponent(destination)}`);
+  }
+  if (verificationMode !== 'code') redirect('/t/problem?r=failed');
 
   return (
     <TableVerifyScreen

@@ -671,7 +671,7 @@ export type Database = {
         Returns: { allowed: boolean; retry_after_seconds: number }[];
       };
       table_order_activity: {
-        Args: { p_restaurant_id: string };
+        Args: { p_restaurant_id: string; p_timezone: string };
         Returns: { table_id: string; order_count: number; last_order_at: string | null }[];
       };
       /** Atomic shared rate-limit counter; service role only. */
@@ -745,13 +745,14 @@ export type Database = {
        * verify_table_qr_with_code does: a refused scan is a normal answer, not
        * an error the guest should see a stack trace for.
        *
-       * 'opened' is the only success. Everything else is a reason to fall
-       * through to the menu and let the order path decide.
+       * 'opened' is the success status. 'unknown' means the saved policy is
+       * absent or unrecognized and must not mint a session; all refusal
+       * statuses fall through to menu browsing without granting order access.
        */
       open_table_session: {
         Args: { p_public_token: string; p_ip_hash: string };
         Returns: {
-          status: 'opened' | 'code' | 'revoked' | 'notserving' | 'nomenu' | 'limited' | 'unreadable';
+          status: 'opened' | 'code' | 'unknown' | 'revoked' | 'notserving' | 'nomenu' | 'limited' | 'unreadable';
           session_token: string | null;
           restaurant_slug: string | null;
           table_label: string | null;
@@ -930,13 +931,26 @@ export type Database = {
           window_seconds: number;
         }[];
       };
+      /** Live-card lookup for guest pages that must know whether to ask for digits or a fresh scan. */
+      public_qr_intro_with_mode: {
+        Args: { p_public_token: string };
+        Returns: {
+          restaurant_slug: string;
+          restaurant_name: string;
+          table_label: string;
+          window_seconds: number;
+          guest_verification_mode: string | null;
+        }[];
+      };
       /**
-       * Migration 20261023000900. THE ONLY WAY a table session is minted.
+       * Database-enforced guest session admission. In code mode,
+       * verify_table_qr_with_code is the credentialed path; in scan and
+       * scan_confirm modes, open_table_session is the fresh-scan path. Both
+       * functions recheck the saved mode and live card/table state.
        *
-       * Replaces verify_table_qr, which this migration drops: that function
-       * took a scanned token as sufficient proof, so a photograph of a card
-       * ordered from anywhere. This one also requires the short code showing
-       * on a screen inside the restaurant.
+       * verify_table_qr_with_code replaces verify_table_qr, which the original
+       * migration drops: a scanned token alone is not proof in code mode, so
+       * that path also requires the short code showing inside the restaurant.
        *
        * The token in the URL is printed on the table and is not a secret.
        * What comes back on success is: 64 hex characters, generated inside
@@ -957,6 +971,9 @@ export type Database = {
        *   nomenu      nothing published
        *   nosetup     the restaurant has no on-site code yet
        *   limited     too many attempts from this address
+       *   scan_mode   saved policy is scan/scan_confirm; retry through a fresh
+       *               database scan instead of redeeming digits
+       *   unknown_mode saved policy is unknown; no session is minted
        *   wrong       digits did not match; code_rotated says whether that
        *               wrong code was the one that replaced the secret
        *
@@ -1008,9 +1025,10 @@ export type Database = {
        * Migration 20261023000900. The read gate.
        *
        * Resolves a cookie's token against the live database -- expiry,
-       * revocation, table still active, card still live, restaurant still
-       * open. Returns no row for anything that does not hold, which is why
-       * every guest page asks this instead of trusting the cookie.
+       * revocation, active table, live matching card/restaurant ids, and a
+       * recognized saved verification mode. Returns no row for anything that
+       * does not hold, which is why every guest page asks this instead of
+       * trusting the cookie.
        *
        * Granted to anon: a guest has no account, and the token itself is the
        * only credential it will ever have.

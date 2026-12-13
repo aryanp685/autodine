@@ -33,8 +33,10 @@ const { GET } = await import('./route');
 
 const LIVE = '618d77118ea89cbfb12c4a70d9267858cf06d34dc0f6db49';
 
-function scan(token: string) {
-  const request = new NextRequest(`http://localhost:3000/t/${token}`);
+function scan(token: string, cookie?: string, query = '') {
+  const request = new NextRequest(`http://localhost:3000/t/${token}${query}`, {
+    headers: cookie ? { cookie } : undefined,
+  });
   return GET(request, { params: Promise.resolve({ token }) });
 }
 
@@ -131,12 +133,101 @@ describe('GET /t/<card token>', () => {
       status: 'verified',
       slug: 'maddi',
       tableLabel: 'T3',
-      session: { token: 'x'.repeat(64) },
+      session: { token: 'x'.repeat(64), qrToken: LIVE },
     });
 
     const response = await scan(LIVE);
 
     expect(response.headers.get('location')).toBe('http://localhost:3000/menu?s=maddi');
+    expect(mocks.rpc).not.toHaveBeenCalledWith('open_table_session', expect.anything());
+  });
+
+  it('returns a verified scan to a safe requested guest path with the database slug', async () => {
+    mocks.rpc.mockImplementation(async (name: string) => {
+      if (name === 'public_qr_intro_with_mode') {
+        return {
+          data: [{
+            restaurant_slug: 'maddi',
+            restaurant_name: 'Maddi',
+            table_label: 'T3',
+            window_seconds: 600,
+            guest_verification_mode: 'scan',
+          }],
+          error: null,
+        };
+      }
+      return {
+        data: [{
+          status: 'opened',
+          session_token: 'a'.repeat(64),
+          restaurant_slug: 'maddi',
+          table_label: 'T3',
+          expires_at: '2026-10-25T16:00:00.000Z',
+        }],
+        error: null,
+      };
+    });
+
+    const next = encodeURIComponent('/menu/checkout?s=attacker-choice');
+    const response = await scan(LIVE, undefined, `?next=${next}`);
+
+    expect(response.headers.get('location')).toBe('http://localhost:3000/menu/checkout?s=maddi');
+  });
+
+  it('clears a stale session cookie when the live card has no current session', async () => {
+    mocks.rpc.mockResolvedValue({
+      data: [{
+        restaurant_slug: 'maddi',
+        restaurant_name: 'Maddi',
+        table_label: 'T3',
+        window_seconds: 600,
+        guest_verification_mode: 'code',
+      }],
+      error: null,
+    });
+    mocks.loadTableAccess.mockResolvedValue({
+      status: 'browse',
+      qrToken: LIVE,
+      slug: 'maddi',
+      tableLabel: 'T3',
+      windowSeconds: 600,
+      verificationMode: 'code',
+    });
+
+    const response = await scan(LIVE, 'autodine_table=expired-session');
+    const sessionCookie = response.cookies.get('autodine_table');
+
+    expect(sessionCookie?.value).toBe('');
+    expect(sessionCookie?.maxAge).toBe(0);
+  });
+
+  it('replaces another table’s session instead of carrying it to the scanned card', async () => {
+    const nextCard = 'c'.repeat(48);
+    mocks.rpc.mockImplementation(async (name: string) => {
+      if (name === 'public_qr_intro_with_mode') {
+        return {
+          data: [{ restaurant_slug: 'maddi', restaurant_name: 'Maddi', table_label: 'T4', window_seconds: 600 }],
+          error: null,
+        };
+      }
+      return { data: [{ status: 'code' }], error: null };
+    });
+    mocks.loadTableAccess.mockResolvedValue({
+      status: 'verified',
+      slug: 'maddi',
+      tableLabel: 'T3',
+      // Cookie metadata is editable; do not let a forged card token mask the
+      // database-confirmed T3 label.
+      session: { token: 'x'.repeat(64), qrToken: nextCard },
+    });
+
+    const response = await scan(nextCard, 'autodine_table=old-session');
+    const sessionCookie = response.cookies.get('autodine_table');
+
+    expect(mocks.rpc).toHaveBeenCalledWith('open_table_session', expect.anything());
+    expect(sessionCookie?.value).toBe('');
+    expect(sessionCookie?.maxAge).toBe(0);
+    expect(response.cookies.get('autodine_table_card')?.value).toBe(nextCard);
   });
 });
 
@@ -149,7 +240,7 @@ describe('GET /t/<card token>, a restaurant on scan-only verification', () => {
    */
   function scanModeRpc(status: string, withToken = true) {
     mocks.rpc.mockImplementation(async (name: string) => {
-      if (name === 'public_qr_intro') {
+      if (name === 'public_qr_intro_with_mode') {
         return {
           data: [
             { restaurant_slug: 'maddi', restaurant_name: 'Maddi', table_label: 'T3', window_seconds: 600 },
@@ -276,7 +367,7 @@ describe('a throttled scan is explained', () => {
     const location = response.headers.get('location') ?? '';
 
     expect(location).toContain('/menu?s=kabir');
-    expect(location).toContain('v=throttled');
+    expect(location).toContain(`v=throttled.${LIVE}`);
   });
 
   it('remembers it for the screens after the menu, without granting anything', async () => {
@@ -287,7 +378,7 @@ describe('a throttled scan is explained', () => {
 
     const cookies = (await scan(LIVE)).headers.get('set-cookie') ?? '';
 
-    expect(cookies).toContain('autodine_throttled=throttled');
+    expect(cookies).toContain(`autodine_throttled=throttled.${LIVE}`);
     expect(cookies).toContain('HttpOnly');
     // The flag must not be mistaken for a table session.
     expect(cookies).not.toContain('autodine_table=');
@@ -309,7 +400,7 @@ describe('a throttled scan is explained', () => {
       error: null,
     });
 
-    const cookies = (await scan(LIVE)).headers.get('set-cookie') ?? '';
+    const cookies = (await scan(LIVE, `autodine_throttled=throttled.${LIVE}`)).headers.get('set-cookie') ?? '';
     expect(cookies).toContain('autodine_throttled=;');
   });
 });

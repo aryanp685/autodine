@@ -99,6 +99,36 @@ describe('VerifyToOrderScreen', () => {
     expect(html).toContain('/menu/checkout?s=maddi');
   });
 
+  it('asks scan-only guests to rescan instead of showing a six-digit form', () => {
+    const html = render({ verificationMode: 'scan' });
+
+    expect(html).toContain('Scan your table again');
+    expect(html).toContain('Scan the table QR again');
+    expect(html).not.toContain('Where to find the code');
+    expect(html).not.toContain('name="code"');
+    expect(html).toContain('next=%2Fmenu%2Fcheckout%3Fs%3Dmaddi');
+  });
+
+  it('shows a matching pause notice without offering a misleading code form', () => {
+    const html = render({
+      verificationMode: 'scan_confirm',
+      throttleNotice: 'Ordering is paused for this table.',
+    });
+
+    expect(html).toContain('data-throttle-note');
+    expect(html).toContain('Ordering is paused for this table.');
+    expect(html).not.toContain('name="code"');
+    expect(html).not.toContain('Scan the table QR again');
+  });
+
+  it('fails closed for an unknown mode without rendering the code form', () => {
+    const html = render({ verificationMode: 'unknown' });
+
+    expect(html).toContain('Table verification unavailable');
+    expect(html).toContain('Please ask a member of staff');
+    expect(html).not.toContain('name="code"');
+  });
+
   it('does not claim a cart is empty before the browser has read it', () => {
     mocks.cart.ready = false;
     const html = render();
