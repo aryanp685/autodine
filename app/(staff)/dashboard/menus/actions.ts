@@ -372,7 +372,8 @@ export async function addPresetCategoriesAction(formData: FormData): Promise<voi
   const { data: existing } = await ctx.supabase
     .from('categories')
     .select('name')
-    .eq('restaurant_id', ctx.restaurantId);
+    .eq('restaurant_id', ctx.restaurantId)
+    .eq('menu_id', menuId);
 
   const have = new Set((existing ?? []).map((c) => normaliseCategoryName(c.name)));
   const missing = PRESET_CATEGORIES.filter((n) => !have.has(normaliseCategoryName(n)));
@@ -384,7 +385,8 @@ export async function addPresetCategoriesAction(formData: FormData): Promise<voi
   const { count } = await ctx.supabase
     .from('categories')
     .select('id', { count: 'exact', head: true })
-    .eq('restaurant_id', ctx.restaurantId);
+    .eq('restaurant_id', ctx.restaurantId)
+    .eq('menu_id', menuId);
 
   const { defaultStationForCategoryName } = await import('@/lib/kot');
   let { error } = await ctx.supabase.from('categories').insert(
@@ -570,6 +572,7 @@ export async function saveItemAction(formData: FormData): Promise<void> {
   if (!itemId) fail('No item selected.');
   if (!name) fail('An item needs a name.');
   if (spokenName.length > 120) fail('That spoken name is too long to say in one breath.');
+  if (!rawPrice) fail('Enter a price.');
 
   const rupees = Number(rawPrice);
   if (!Number.isFinite(rupees) || rupees < 0) fail('Price must be a number.');
@@ -615,8 +618,12 @@ export async function addItemAction(formData: FormData): Promise<void> {
   if (!name) fail('Give the item a name.');
   if (name.length > 120) fail('That item name is too long.');
 
-  const rupees = Number(String(formData.get('price') ?? '0').trim());
-  const safePrice = Number.isFinite(rupees) && rupees >= 0 ? rupees : 0;
+  const rawPrice = String(formData.get('price') ?? '').trim();
+  if (!rawPrice) fail('Enter a price.');
+
+  const rupees = Number(rawPrice);
+  if (!Number.isFinite(rupees) || rupees < 0) fail('Price must be a number.');
+  if (rupees > 100000) fail('That price looks wrong. Please check it.');
 
   const vegRaw = String(formData.get('veg') ?? '').trim();
   const isVeg = vegRaw === 'veg' ? true : vegRaw === 'non' ? false : null;
@@ -637,7 +644,7 @@ export async function addItemAction(formData: FormData): Promise<void> {
     category_id: categoryId,
     name,
     description: null,
-    price_paise: rupeesToPaise(safePrice),
+    price_paise: rupeesToPaise(rupees),
     is_veg: isVeg,
     is_available: true,
     sort_order: 0,

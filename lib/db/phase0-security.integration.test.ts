@@ -21,7 +21,10 @@ if (URL_VALUE) {
 }
 
 type Fixture = {
-  restaurant: string; slug: string; item: string;
+  restaurant: string; slug: string; item: string; category: string; menu: string;
+  variant: string; addonGroup: string; addon: string;
+  draftMenu: string; draftCategory: string; draftItem: string; draftVariant: string;
+  draftGroup: string; draftAddon: string; uncategorisedItem: string;
   owner: string; kitchen: string; cashier: string; outsider: string;
   /** A table nobody has sat at yet. */
   freshQrToken: string;
@@ -43,9 +46,54 @@ async function fixture(): Promise<Fixture> {
   await db.query(
     `insert into memberships(restaurant_id,user_id,role) values ($1,$2,'owner'),($1,$3,'kitchen'),($1,$4,'cashier')`,
     [restaurant, owner, kitchen, cashier]);
-  const menu = (await db.query(`insert into menus(restaurant_id,name,is_published) values($1,'Main',true) returning id`, [restaurant])).rows[0].id;
-  const category = (await db.query(`insert into categories(restaurant_id,menu_id,name) values($1,$2,'Mains') returning id`, [restaurant, menu])).rows[0].id;
-  const item = (await db.query(`insert into items(restaurant_id,category_id,name,price_paise,is_available) values($1,$2,'Dish',12500,true) returning id`, [restaurant, category])).rows[0].id;
+  const menu = (await db.query(`insert into menus(restaurant_id,name,is_published) values($1,'Main',true) returning id`, [restaurant])).rows[0].id as string;
+  const category = (await db.query(`insert into categories(restaurant_id,menu_id,name) values($1,$2,'Mains') returning id`, [restaurant, menu])).rows[0].id as string;
+  const item = (await db.query(`insert into items(restaurant_id,category_id,name,price_paise,is_available) values($1,$2,'Dish',12500,true) returning id`, [restaurant, category])).rows[0].id as string;
+  const variant = (await db.query(
+    `insert into item_variants(item_id,name,price_paise) values($1,'Large',17500) returning id`,
+    [item],
+  )).rows[0].id as string;
+  const addonGroup = (await db.query(
+    `insert into item_addon_groups(item_id,name,min_select,max_select) values($1,'Extras',0,1) returning id`,
+    [item],
+  )).rows[0].id as string;
+  const addon = (await db.query(
+    `insert into item_addons(group_id,name,price_paise) values($1,'Extra cheese',1500) returning id`,
+    [addonGroup],
+  )).rows[0].id as string;
+
+  // A guest must not be able to enumerate an available draft dish, its size,
+  // or its add-ons through the public REST tables. The unfiled dish is also
+  // staff-only: it is not reachable from any published menu.
+  const draftMenu = (await db.query(
+    `insert into menus(restaurant_id,name,is_published) values($1,'Winter draft',false) returning id`,
+    [restaurant],
+  )).rows[0].id as string;
+  const draftCategory = (await db.query(
+    `insert into categories(restaurant_id,menu_id,name) values($1,$2,'Seasonal') returning id`,
+    [restaurant, draftMenu],
+  )).rows[0].id as string;
+  const draftItem = (await db.query(
+    `insert into items(restaurant_id,category_id,name,price_paise,is_available) values($1,$2,'Draft dish',9900,true) returning id`,
+    [restaurant, draftCategory],
+  )).rows[0].id as string;
+  const draftVariant = (await db.query(
+    `insert into item_variants(item_id,name,price_paise) values($1,'Large',14900) returning id`,
+    [draftItem],
+  )).rows[0].id as string;
+  const draftGroup = (await db.query(
+    `insert into item_addon_groups(item_id,name,min_select,max_select) values($1,'Draft extras',0,1) returning id`,
+    [draftItem],
+  )).rows[0].id as string;
+  const draftAddon = (await db.query(
+    `insert into item_addons(group_id,name,price_paise) values($1,'Draft topping',2500) returning id`,
+    [draftGroup],
+  )).rows[0].id as string;
+  const uncategorisedItem = (await db.query(
+    `insert into items(restaurant_id,category_id,name,price_paise,is_available) values($1,null,'Unfiled dish',5000,true) returning id`,
+    [restaurant],
+  )).rows[0].id as string;
+
   const tokens: string[] = [];
   for (const label of ['T1', 'T2']) {
     const table = (await db.query(`insert into dining_tables(restaurant_id,label) values($1,$2) returning id`, [restaurant, label])).rows[0].id;
@@ -65,7 +113,11 @@ async function fixture(): Promise<Fixture> {
   await db.query("select set_config('request.jwt.claim.sub',$1,false)", [owner]);
   await db.query('select record_counter_payment($1,$2,$3,$4,$5)', [slug, paidOrder, 'cash', 25000, randomUUID()]);
   await db.query("select set_config('request.jwt.claim.sub','',false)");
-  return { restaurant, slug, item, owner, kitchen, cashier, outsider, freshQrToken: tokens[1], order, paidOrder };
+  return {
+    restaurant, slug, item, category, menu, variant, addonGroup, addon,
+    draftMenu, draftCategory, draftItem, draftVariant, draftGroup, draftAddon, uncategorisedItem,
+    owner, kitchen, cashier, outsider, freshQrToken: tokens[1], order, paidOrder,
+  };
 }
 
 /** Runs `work` as a PostgREST role, then rolls everything back. */
@@ -146,6 +198,7 @@ describe.skipIf(!URL_VALUE)('Phase 0 database security boundaries', () => {
         await db.query('set local role anon');
         expect((await db.query('select is_active, name from public_restaurant_profile($1)', [a.slug])).rows).toEqual([{ is_active: false, name: 'Phase 0 restaurant' }]);
         expect((await db.query('select count(*)::int n from menus where restaurant_id=$1', [a.restaurant])).rows[0].n).toBe(0);
+        expect((await db.query('select count(*)::int n from categories where restaurant_id=$1', [a.restaurant])).rows[0].n).toBe(0);
         expect((await db.query('select count(*)::int n from items where restaurant_id=$1', [a.restaurant])).rows[0].n).toBe(0);
       } finally { await db.query('rollback'); }
     });
@@ -160,6 +213,43 @@ describe.skipIf(!URL_VALUE)('Phase 0 database security boundaries', () => {
       expect(counts).toEqual({ menus: 1, categories: 1, items: 1 });
     });
 
+    it('does not expose draft dishes, variants or add-ons through public REST tables', async () => {
+      const visible = await guest(async () => {
+        const menus = (await db.query('select id from menus where restaurant_id=$1', [a.restaurant])).rows;
+        const categories = (await db.query('select id from categories where restaurant_id=$1', [a.restaurant])).rows;
+        const items = (await db.query('select id from items where restaurant_id=$1', [a.restaurant])).rows;
+        const itemIds = [a.item, a.draftItem];
+        const groupIds = [a.addonGroup, a.draftGroup];
+        const variants = (await db.query('select id from item_variants where item_id = any($1::uuid[])', [itemIds])).rows;
+        const groups = (await db.query('select id from item_addon_groups where item_id = any($1::uuid[])', [itemIds])).rows;
+        const addons = (await db.query('select id from item_addons where group_id = any($1::uuid[])', [groupIds])).rows;
+        return { menus, categories, items, variants, groups, addons };
+      });
+
+      expect(visible.menus.map((row) => row.id)).toEqual([a.menu]);
+      expect(visible.categories.map((row) => row.id)).toEqual([a.category]);
+      expect(visible.items.map((row) => row.id)).toEqual([a.item]);
+      expect(visible.variants.map((row) => row.id)).toEqual([a.variant]);
+      expect(visible.groups.map((row) => row.id)).toEqual([a.addonGroup]);
+      expect(visible.addons.map((row) => row.id)).toEqual([a.addon]);
+      expect(visible.variants).not.toContainEqual({ id: a.draftVariant });
+      expect(visible.groups).not.toContainEqual({ id: a.draftGroup });
+      expect(visible.addons).not.toContainEqual({ id: a.draftAddon });
+      expect(visible.items).not.toContainEqual({ id: a.draftItem });
+      expect(visible.items).not.toContainEqual({ id: a.uncategorisedItem });
+    });
+
+    it('does not let an owner attach their rows to another restaurant\'s menu or category', async () => {
+      await expect(staff(a.owner, () => db.query(
+        `insert into categories(restaurant_id,menu_id,name) values($1,$2,'Foreign section')`,
+        [a.restaurant, b.menu],
+      ))).rejects.toMatchObject({ code: '42501' });
+      await expect(staff(a.owner, () => db.query(
+        `insert into items(restaurant_id,category_id,name,price_paise) values($1,$2,'Foreign link',1000)`,
+        [a.restaurant, b.category],
+      ))).rejects.toMatchObject({ code: '42501' });
+    });
+
     it('a guest still opens a table and places an order', async () => {
       await db.query('begin');
       try {
@@ -171,6 +261,22 @@ describe.skipIf(!URL_VALUE)('Phase 0 database security boundaries', () => {
           [a.slug, JSON.stringify([{ itemId: a.item, qty: 1 }]), session.session_token, randomUUID()]);
         await db.query('reset role');
         expect((await db.query('select count(*)::int n from orders where restaurant_id=$1', [a.restaurant])).rows[0].n).toBe(3);
+      } finally { await db.query('rollback'); }
+    });
+
+    it('rejects draft-menu dishes even when a guest submits their item id directly', async () => {
+      await db.query('begin');
+      try {
+        await db.query("select set_config('request.jwt.claim.sub','',true)");
+        await db.query('set local role anon');
+        const session = (await db.query('select * from open_table_session($1,$2)', [a.freshQrToken, 'd'.repeat(64)])).rows[0];
+        expect(session.status).toBe('opened');
+        const result = (await db.query(
+          'select place_public_order_attempt($1,$2::jsonb,null,$3,$4) result',
+          [a.slug, JSON.stringify([{ itemId: a.draftItem, qty: 1 }]), session.session_token, randomUUID()],
+        )).rows[0].result;
+        expect(result.code).toBeNull();
+        expect(result.error.message).toBe('None of those dishes are available right now.');
       } finally { await db.query('rollback'); }
     });
 
