@@ -671,7 +671,7 @@ export function MenuEditorScreen({
                       {liveCategories.map((c, index) => (
                         <li
                           key={c.id}
-                          className="flex items-baseline justify-between gap-2 border-b border-hair py-1.5 last:border-b-0"
+                          className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 border-b border-hair py-1.5 last:border-b-0"
                         >
                           {/* The category is a filter: tapping it narrows the
                               board to that category's dishes. Its accessible
@@ -681,11 +681,11 @@ export function MenuEditorScreen({
                             href={`/dashboard/menus?cat=${encodeURIComponent(c.id)}`}
                             aria-label={`${c.name} category`}
                             data-cat-active={cat === c.id ? 'true' : undefined}
-                            className={`rounded-[var(--p-r-chip)] text-[12.5px] no-underline outline-offset-2 hover:underline data-[cat-active=true]:font-semibold data-[cat-active=true]:text-[var(--p-accent)] ${cat && cat !== c.id ? 'text-gink-64' : 'text-gink'}`}
+                            className={`min-w-0 rounded-[var(--p-r-chip)] text-[12.5px] no-underline outline-offset-2 hover:underline data-[cat-active=true]:font-semibold data-[cat-active=true]:text-[var(--p-accent)] ${cat && cat !== c.id ? 'text-gink-64' : 'text-gink'}`}
                           >
                             {c.name}
                           </Link>
-                          <span className="flex items-center gap-1 text-[11.5px] text-gink-46 tabular-nums">
+                          <span className="flex shrink-0 items-center justify-end gap-1 text-[11.5px] text-gink-46 tabular-nums">
                             {/* Where the category sits in the menu. The
                                 arrows are plain submits: the same no-JS form
                                 pattern every other control here uses. */}
@@ -720,12 +720,6 @@ export function MenuEditorScreen({
                               </span>
                             )}
                             {c.itemCount}
-                            <CategoryStationSelect
-                              categoryId={c.id}
-                              categoryName={c.name}
-                              initialStation={c.kitchenStation}
-                              readOnly={readOnly}
-                            />
                             {c.itemCount === 0 && (
                               <form action={deleteCategoryAction}>
                                 <input type="hidden" name="categoryId" value={c.id} />
@@ -740,6 +734,14 @@ export function MenuEditorScreen({
                               </form>
                             )}
                           </span>
+                          <div className="col-start-2 flex justify-end">
+                            <CategoryStationSelect
+                              categoryId={c.id}
+                              categoryName={c.name}
+                              initialStation={c.kitchenStation}
+                              readOnly={readOnly}
+                            />
+                          </div>
                         </li>
                       ))}
                     </ul>
