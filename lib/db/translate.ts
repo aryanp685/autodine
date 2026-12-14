@@ -67,26 +67,15 @@ export async function getTranslateData(): Promise<TranslateData | null> {
   const remembered = await readRememberedMenu();
   const menu = chooseMenu(allMenus, remembered) ?? allMenus[0];
 
-  const [categoriesResult, itemsResult] = await Promise.all([
-    supabase
-      .from('categories')
-      .select('id, name, translations')
-      .eq('restaurant_id', restaurantId)
-      .eq('menu_id', menu.id)
-      .order('sort_order', { ascending: true }),
-    supabase
-      .from('items')
-      .select('id, name, description, category_id, price_paise, translations')
-      .eq('restaurant_id', restaurantId)
-      .order('sort_order', { ascending: true })
-      .order('created_at', { ascending: true }),
-  ]);
+  const categoriesResult = await supabase
+    .from('categories')
+    .select('id, name, translations')
+    .eq('restaurant_id', restaurantId)
+    .eq('menu_id', menu.id)
+    .order('sort_order', { ascending: true });
 
   if (categoriesResult.error) {
     throw new Error(`Could not load categories: ${categoriesResult.error.message}`);
-  }
-  if (itemsResult.error) {
-    throw new Error(`Could not load items: ${itemsResult.error.message}`);
   }
 
   const categoryRows = (categoriesResult.data ?? []) as {
@@ -94,6 +83,24 @@ export async function getTranslateData(): Promise<TranslateData | null> {
     name: string;
     translations: TranslationMap | null;
   }[];
+  const categoryIds = categoryRows.map((row) => row.id);
+
+  // A dish belongs to the menu through its category. Do not translate dishes
+  // from another menu at this restaurant (or uncategorised dishes that are not
+  // on any menu). Query by these category ids rather than only by restaurant.
+  const itemsResult = categoryIds.length
+    ? await supabase
+        .from('items')
+        .select('id, name, description, category_id, price_paise, translations')
+        .eq('restaurant_id', restaurantId)
+        .in('category_id', categoryIds)
+        .order('sort_order', { ascending: true })
+        .order('created_at', { ascending: true })
+    : { data: [], error: null };
+
+  if (itemsResult.error) {
+    throw new Error(`Could not load items: ${itemsResult.error.message}`);
+  }
 
   const itemRows = (itemsResult.data ?? []) as {
     id: string;

@@ -43,6 +43,7 @@ vi.mock('@/app/(staff)/dashboard/menus/actions', () => ({
   saveItemAction: mocks.action('saveItemAction'),
   setAllAvailabilityAction: mocks.action('setAllAvailabilityAction'),
   setItemAvailabilityAction: mocks.action('setItemAvailabilityAction'),
+  updateCategoryStationAction: mocks.action('updateCategoryStationAction'),
   uploadDishPhotoAction: mocks.action('uploadDishPhotoAction'),
   removeDishPhotoAction: mocks.action('removeDishPhotoAction'),
 }));
@@ -173,6 +174,7 @@ describe('MenuEditorScreen, live', () => {
 
     expect(html).toContain('name="name"');
     expect(html).toContain('name="price"');
+    expect(html).toContain('max="100000"');
     expect(html).toContain('name="veg"');
     expect(html).toContain('name="categoryId"');
     // Renamed from "Add item" to "Add dish" in the 2026-10-24 redesign: the
@@ -1052,6 +1054,20 @@ describe('MenuEditorScreen, a read-only account', () => {
     ]) {
       expect(isDisabled(tag(html, label)), label).toBe(true);
     }
+  });
+
+  it.each(['role', 'plan'] as const)('disables the KOT station selector for a read-only %s account', (reason) => {
+    const html = render({ ...board, readOnlyReason: reason });
+    const station = html.match(/<select[^>]*aria-label="KOT station for Starters"[^>]*>/)?.[0] ?? '';
+
+    expect(isDisabled(station)).toBe(true);
+  });
+
+  it('leaves the KOT station selector live when the account can write', () => {
+    const html = render({ ...board, readOnlyReason: null });
+    const station = html.match(/<select[^>]*aria-label="KOT station for Starters"[^>]*>/)?.[0] ?? '';
+
+    expect(isDisabled(station)).toBe(false);
   });
 
   it('leaves the same controls live when the account can write', () => {

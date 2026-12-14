@@ -151,6 +151,7 @@ describe('menu editor writes stay inside what the screen asked for', () => {
 
     return {
       writes,
+      from,
       staff: { ok: true, context: { supabase: { from }, restaurantId: 'restaurant-1', role: 'owner' } },
     };
   }
@@ -184,6 +185,59 @@ describe('menu editor writes stay inside what the screen asked for', () => {
     expect(w.writes).toHaveLength(0);
   });
 
+  it('seeds presets independently for each menu in a multi-menu restaurant', async () => {
+    const { addPresetCategoriesAction } = await import('./actions');
+    let inserted: Record<string, unknown>[] = [];
+    let categoriesSelectHead = false;
+
+    const from = vi.fn((table: string) => {
+      const filters: Record<string, unknown> = {};
+      const builder: Record<string, unknown> = {};
+      builder.select = (_columns: string, options?: { head?: boolean }) => {
+        categoriesSelectHead = table === 'categories' && Boolean(options?.head);
+        return builder;
+      };
+      builder.eq = (field: string, value: unknown) => {
+        filters[field] = value;
+        return builder;
+      };
+      builder.maybeSingle = () => Promise.resolve({ data: { id: 'menu-2' }, error: null });
+      builder.insert = (rows: Record<string, unknown>[]) => {
+        inserted = rows;
+        return builder;
+      };
+      (builder as { then?: unknown }).then = (
+        resolve?: (value: unknown) => unknown,
+        reject?: (reason: unknown) => unknown,
+      ) => {
+        if (inserted.length > 0) {
+          return Promise.resolve({ data: null, error: null }).then(resolve, reject);
+        }
+        if (categoriesSelectHead) {
+          return Promise.resolve({ data: null, error: null, count: 0 }).then(resolve, reject);
+        }
+        const rows = table === 'categories'
+          ? [{ name: 'Starters', menu_id: 'menu-1', restaurant_id: 'restaurant-1' }]
+              .filter((row) => Object.entries(filters).every(([field, value]) => row[field as keyof typeof row] === value))
+          : [];
+        return Promise.resolve({ data: rows, error: null }).then(resolve, reject);
+      };
+      return builder;
+    });
+    mocks.staffResult = {
+      ok: true,
+      context: { supabase: { from }, restaurantId: 'restaurant-1', role: 'owner' },
+    };
+
+    const form = new FormData();
+    form.set('menuId', 'menu-2');
+    await expect(addPresetCategoriesAction(form)).rejects.toThrow(/^redirect:/);
+
+    expect(inserted.map((row) => row.name)).toContain('Starters');
+    expect(inserted.every((row) => row.menu_id === 'menu-2')).toBe(true);
+    expect(from).toHaveBeenCalled();
+  });
+
   it('writes no category when the owner chose "No category"', async () => {
     const { saveItemAction } = await import('./actions');
     const w = writer();
@@ -201,6 +255,23 @@ describe('menu editor writes stay inside what the screen asked for', () => {
     const write = w.writes.find((row) => row.table === 'items');
     expect(write?.values).toMatchObject({ category_id: null, is_veg: null });
   });
+
+  it.each(['', '-1', 'NaN', 'Infinity', '100001'])(
+    'rejects invalid or over-limit prices when adding a dish (%s)',
+    async (price) => {
+      const { addItemAction } = await import('./actions');
+      const w = writer();
+      mocks.staffResult = w.staff;
+      const payload = new FormData();
+      payload.set('name', 'Paneer Tikka');
+      payload.set('price', price);
+      payload.set('categoryId', uuid(2));
+
+      await expect(addItemAction(payload)).rejects.toThrow(/^redirect:\/dashboard\/menus\?error=/);
+      expect(w.from).not.toHaveBeenCalled();
+      expect(w.writes).toHaveLength(0);
+    },
+  );
 
   it('keeps the open dish and the filter in the redirect', async () => {
     const { saveItemAction } = await import('./actions');

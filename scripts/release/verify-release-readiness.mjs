@@ -39,7 +39,7 @@ const read = (p) => {
   }
 };
 
-// 1. Migration inventory: exactly 152 files, unique 14-digit versions.
+// 1. Migration inventory: exactly 153 files, unique 14-digit versions.
 // 98 at the 2026-11-14 baseline, plus three 2026-11-19 remediation migrations
 // (receipt-helper ACL restore, new-outlet 0% tax default, guest GST quote
 // projection) plus one announcement claim-recovery (20261119000400) plus two
@@ -76,11 +76,12 @@ const read = (p) => {
 // session lifecycle guards (20261211000300), public QR verification-mode
 // projection (20261211000400), and database-enforced guest verification-mode
 // gates for code redemption, scan admission, live sessions and order stamping
-// (20261211000500).
+// (20261211000500), plus published-menu RLS visibility and tenant-link integrity
+// (20261212000100).
 const migDir = join(root, 'supabase/migrations');
 const migFiles = readdirSync(migDir).filter((f) => f.endsWith('.sql')).sort();
 const versions = migFiles.map((f) => f.slice(0, 14));
-check('migration_count_152', migFiles.length === 152, `found ${migFiles.length}`);
+check('migration_count_153', migFiles.length === 153, `found ${migFiles.length}`);
 check('migration_versions_unique', new Set(versions).size === versions.length);
 check('migration_versions_14_digit', versions.every((v) => /^[0-9]{14}$/.test(v)));
 

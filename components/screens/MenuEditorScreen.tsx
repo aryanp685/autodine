@@ -724,6 +724,7 @@ export function MenuEditorScreen({
                               categoryId={c.id}
                               categoryName={c.name}
                               initialStation={c.kitchenStation}
+                              readOnly={readOnly}
                             />
                             {c.itemCount === 0 && (
                               <form action={deleteCategoryAction}>
@@ -997,6 +998,7 @@ export function MenuEditorScreen({
                     name="price"
                     type="number"
                     min="0"
+                    max="100000"
                     step="1"
                     placeholder="0"
                     required

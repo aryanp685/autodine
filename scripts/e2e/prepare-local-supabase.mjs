@@ -85,14 +85,14 @@ try {
   // Keep this exact count synchronized with the migration chain: a lower
   // bound would allow one or more missing files to be hidden by the current
   // count, and an added migration must deliberately update this assertion.
-  // 152 migrations are expected, including menu-import idempotency and
+  // 153 migrations are expected, including menu-import idempotency and
   // persisted publish guards, invoice share/IRP guard and signed-QR binding,
   // the day-end recorded-payment time basis, price/outlet restore, optional UPI
   // references, exact checkout-reference persistence, closed-storefront
-  // settlement, table activity/session guards, QR mode projection, and the
-  // database-enforced guest mode gates. Keep this in sync with the release
-  // verifier and manifest.
-  const expectedRepositoryMigrations = 152;
+  // settlement, table activity/session guards, QR mode projection, the
+  // database-enforced guest mode gates, and published-menu RLS visibility.
+  // Keep this in sync with the release verifier and manifest.
+  const expectedRepositoryMigrations = 153;
   const requiredBoundaryMigrations = [
     '20261112000500_role_scoped_order_reads.sql',
     '20261112000600_cap_subscription_history_ceiling.sql',

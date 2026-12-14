@@ -43,7 +43,7 @@ session-open took 368ms (272/s) and order-write took 978ms (102/s). This was a
 disposable SQL smoke using the local shim and inferred scaffold, not a
 Supabase/PostgREST or browser load test. It used an 82-migration chain and
 predates the 101-migration chain that was current when this note was written;
-the repository now has 152 migrations. Earlier 5,000-row measurements
+the repository now has 153 migrations. Earlier 5,000-row measurements
 remain historical and are not repeated-load evidence. Use a staged provider
 environment for any hosted capacity claim.
 

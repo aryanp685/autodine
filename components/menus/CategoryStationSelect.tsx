@@ -8,10 +8,12 @@ export function CategoryStationSelect({
   categoryId,
   categoryName,
   initialStation,
+  readOnly = false,
 }: {
   categoryId: string;
   categoryName: string;
   initialStation?: string | null;
+  readOnly?: boolean;
 }) {
   const [value, setValue] = useState(() => normalizeKotStation(initialStation));
   const [pending, startTransition] = useTransition();
@@ -20,7 +22,7 @@ export function CategoryStationSelect({
     <select
       aria-label={`KOT station for ${categoryName}`}
       value={value}
-      disabled={pending}
+      disabled={pending || readOnly}
       onChange={(e) => {
         const next = normalizeKotStation(e.target.value);
         setValue(next);
