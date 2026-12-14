@@ -2,6 +2,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   redirect: vi.fn(),
+  setCookie: vi.fn(),
+  membership: vi.fn(),
+  eq: vi.fn(),
   createSupabaseServerClient: vi.fn(),
   consumeStaffInviteIpBudget: vi.fn(),
   getSupabaseAdmin: vi.fn(),
@@ -10,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   profileUpsert: vi.fn(),
 }));
 
+vi.mock('next/headers', () => ({ cookies: async () => ({ set: mocks.setCookie }) }));
 vi.mock('next/navigation', () => ({ redirect: mocks.redirect }));
 vi.mock('@/lib/supabase/server', () => ({ createSupabaseServerClient: mocks.createSupabaseServerClient }));
 vi.mock('@/lib/supabase/admin', () => ({ getSupabaseAdmin: mocks.getSupabaseAdmin }));
@@ -35,6 +39,8 @@ describe('staff invite actions', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     destinations = [];
+    mocks.eq.mockReturnValue({ eq: mocks.eq, maybeSingle: mocks.membership });
+    mocks.membership.mockResolvedValue({ data: { role: 'kitchen' }, error: null });
     mocks.redirect.mockImplementation((destination: string) => {
       destinations.push(destination);
       throw new Error(`REDIRECT:${destination}`);
@@ -45,6 +51,7 @@ describe('staff invite actions', () => {
         getUser: vi.fn().mockResolvedValue({ data: { user: { id: 'member-1', email: 'staff@example.test' } } }),
         signUp: mocks.signUp,
       },
+      from: () => ({ select: () => ({ eq: mocks.eq }) }),
       rpc,
     });
     mocks.getSupabaseAdmin.mockReturnValue({ from: () => ({ upsert: mocks.profileUpsert }) });
@@ -55,6 +62,47 @@ describe('staff invite actions', () => {
       error: null,
     });
     mocks.consumeStaffInviteIpBudget.mockResolvedValue({ allowed: true });
+  });
+
+  it.each([
+    ['manager', '/dashboard'], ['cashier', '/cashier'],
+    ['waiter', '/dashboard/orders'], ['kitchen', '/kitchen'],
+  ])('selects the invited outlet and verified %s home', async (role, path) => {
+    const posted = form();
+    posted.set('role', 'owner');
+    posted.set('restaurant_id', 'elsewhere');
+    rpc.mockResolvedValue({ data: [{ status: 'ok', role, restaurant_id: 'outlet-2' }] });
+    mocks.membership.mockResolvedValue({ data: { role } });
+    await expect(acceptInviteAction(posted)).rejects.toThrow(/^REDIRECT:/);
+    expect(rpc).toHaveBeenCalledWith('redeem_staff_invite', { p_code: 'K7QM3XPD9RTW2HNJ' });
+    expect(mocks.eq).toHaveBeenCalledWith('user_id', 'member-1');
+    expect(mocks.eq).toHaveBeenCalledWith('restaurant_id', 'outlet-2');
+    expect(mocks.setCookie).toHaveBeenCalledWith(expect.objectContaining({ name: 'ad_outlet', value: 'outlet-2', httpOnly: true }));
+    expect(destinations).toEqual([path]);
+  });
+
+  it.each(['already_member', 'ok'])('only previews existing access when the new status is %s', async (status) => {
+    const posted = form();
+    posted.set('intent', 'open-existing');
+    rpc.mockResolvedValue({ data: [{ status, role: 'manager', restaurant_id: 'r' }] });
+    await expect(acceptInviteAction(posted)).rejects.toThrow(/^REDIRECT:/);
+    expect(rpc).toHaveBeenCalledTimes(1);
+    expect(rpc).toHaveBeenCalledWith('preview_staff_invite', { p_code: 'K7QM3XPD9RTW2HNJ' });
+    if (status === 'already_member') expect(destinations).toEqual(['/kitchen']);
+    else expect(mocks.setCookie).not.toHaveBeenCalled();
+  });
+
+  it('keeps a kitchen member on their board when opening a manager invitation', async () => {
+    rpc.mockResolvedValue({ data: [{ status: 'already_member', role: 'manager', restaurant_id: 'r' }] });
+    await expect(acceptInviteAction(form())).rejects.toThrow(/^REDIRECT:/);
+    expect(destinations).toEqual(['/kitchen']);
+  });
+
+  it.each([null, 'manager', 'owner'])('refuses unverified new access (%s)', async (role) => {
+    rpc.mockResolvedValue({ data: [{ status: 'ok', role, restaurant_id: 'r' }] });
+    await expect(acceptInviteAction(form())).rejects.toThrow(/^REDIRECT:/);
+    expect(destinations[0]).toContain('error=');
+    expect(mocks.setCookie).not.toHaveBeenCalled();
   });
 
   it('does not expose raw database error details in the redirect', async () => {
@@ -131,7 +179,7 @@ describe('staff invite actions', () => {
         },
         error: null,
       });
-      rpc.mockResolvedValue({ data: [{ status: 'ok', role: 'kitchen' }], error: null });
+      rpc.mockResolvedValue({ data: [{ status: 'ok', restaurant_id: 'outlet-2', role: 'kitchen' }], error: null });
 
       await expect(joinSignUpAction(joinForm())).rejects.toThrow(/^REDIRECT:/);
 

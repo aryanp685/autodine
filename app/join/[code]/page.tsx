@@ -223,12 +223,16 @@ export default async function JoinPage({
           {error ?? copy.body}
         </div>
         {inviteStatus === 'already_member' ? (
-          <Link
-            href="/dashboard"
-            className="inline-flex h-11 items-center rounded-full bg-[var(--p-accent)] px-5 text-[13px] font-semibold text-[var(--p-on-accent)]"
-          >
-            Open your dashboard
-          </Link>
+          <form action={acceptInviteAction}>
+            <input type="hidden" name="code" value={code} />
+            <input type="hidden" name="intent" value="open-existing" />
+            <button
+              type="submit"
+              className="inline-flex h-11 items-center justify-center rounded-full bg-[var(--p-accent)] px-5 text-[13px] font-semibold text-[var(--p-on-accent)]"
+            >
+              Open with your current role
+            </button>
+          </form>
         ) : null}
         {copy.askForNewLink ? (
           <p className="text-[13px] leading-[1.55] text-gink-64">

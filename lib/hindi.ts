@@ -129,6 +129,9 @@ const WORDS: Record<string, string> = {
   'masala dosa': 'मसाला डोसा',
   'plain dosa': 'प्लेन डोसा',
   'idli sambar': 'इडली सांबार',
+  'misal pav': 'मिसल पाव', 'vada pav': 'वड़ा पाव', 'tarri poha': 'तर्री पोहा',
+  'puran poli': 'पूरण पोली', 'saoji': 'सावजी',
+  'veg': 'वेज', 'non veg': 'नॉन वेज', 'pav': 'पाव',
   'pav bhaji': 'पाव भाजी',
   'chole bhature': 'छोले भटूरे',
   'veg thali': 'वेज थाली',
@@ -233,6 +236,13 @@ const WORDS: Record<string, string> = {
   'dairy': 'डेयरी', 'gluten': 'ग्लूटेन', 'nuts': 'मेवे', 'nut': 'मेवा',
 
   // ---- the guest's note
+  // Roman Hindi in guest instructions. Keep negations distinct from quantities.
+  'mirchi': 'मिर्ची', 'mirch': 'मिर्च', 'kam': 'कम', 'kum': 'कम',
+  'teekha': 'तीखा', 'tikha': 'तीखा', 'zyada': 'ज़्यादा', 'jyada': 'ज़्यादा',
+  'pyaaz': 'प्याज़', 'pyaz': 'प्याज़', 'lahsun': 'लहसुन', 'lehsun': 'लहसुन',
+  'nahi': 'नहीं', 'nahin': 'नहीं', 'chahiye': 'चाहिए', 'rakhna': 'रखना',
+  'dalna': 'डालना', 'daalna': 'डालना', 'bina': 'बिना', 'alag': 'अलग',
+  'garam': 'गरम', 'jaldi': 'जल्दी', 'dena': 'देना', 'banana hai': 'बनाना है',
   'no': 'नो', 'without': 'विदाउट', 'less': 'कम', 'more': 'ज़्यादा', 'please': 'प्लीज़',
   'allergy': 'एलर्जी', 'allergic': 'एलर्जिक', 'jain': 'जैन', 'vegan': 'वीगन', 'fasting': 'व्रत',
 
@@ -690,6 +700,8 @@ function toInstruction(text: string): string {
 }
 
 const NOTE_REWRITES: [RegExp, string][] = [
+  [/\bmat\s+(?:dalna|daalna)\b/gi, 'मत डालना'],
+  [/\balag\s+se\b/gi, 'अलग से'],
   // Whole phrases, so the word-level rules below cannot mangle them into
   // transliterated gibberish ("on the side" must never reach the voice as
   // "ऑन थे साइड" -- a note is an instruction, not sounds).

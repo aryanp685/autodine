@@ -1539,6 +1539,60 @@ describe.skipIf(!URL_VALUE)('native PostgreSQL commercial boundary regression', 
     await expect(asStaff(c.user,()=>db.query('select set_order_line_quantities($1,$2::jsonb,null)',[c.order,JSON.stringify([{line_id:randomUUID(),qty:1}])]))).rejects.toMatchObject({code:'22023'});
   });
 
+  it('binds single-use invitations to their outlet and role without changing existing memberships', async () => {
+    const f = await fixture();
+    const invite = (actor: string, role: string) => asStaffCommitted(actor, async () =>
+      (await db.query('select create_staff_invite($1,$2,1) code', [f.restaurant, role])).rows[0].code);
+    const redeem = (actor: string, code: string) => asStaffCommitted(actor, async () =>
+      (await db.query('select * from redeem_staff_invite($1)', [code])).rows[0]);
+    const roles = async (id: string) =>
+      (await db.query('select restaurant_id, role from memberships where user_id=$1', [id])).rows;
+    await expect(invite(f.user, 'owner')).rejects.toMatchObject({ code: '42501' });
+    for (const role of ['manager', 'cashier', 'kitchen', 'waiter']) {
+      const code = await invite(f.user, role);
+      const actor = randomUUID();
+      const member = { restaurant_id: f.restaurant, role };
+      expect((await redeem(f.kitchen, code)).status).toBe('already_member');
+      expect(await roles(f.kitchen)).toEqual([{ restaurant_id: f.restaurant, role: 'kitchen' }]);
+      expect(await redeem(actor, code)).toMatchObject({ status: 'ok', ...member });
+      expect((await redeem(actor, code)).status).toBe('already_member');
+      expect(await roles(actor)).toEqual([member]);
+      const other = randomUUID();
+      expect((await redeem(other, code)).status).toBe('used');
+      expect(await roles(other)).toEqual([]);
+      await expect(invite(actor, 'manager')).rejects.toMatchObject({ code: '42501' });
+    }
+  });
+
+  it('carries a QR order through kitchen service and a retried cashier settlement exactly once', async () => {
+    const f = await fixture();
+    const cashier = randomUUID();
+    await db.query('insert into profiles(id) values ($1)', [cashier]);
+    await db.query("insert into memberships(restaurant_id,user_id,role) values ($1,$2,'cashier')", [f.restaurant, cashier]);
+
+    await asStaffCommitted(f.kitchen, async () => {
+      for (const state of ['preparing', 'ready', 'served']) {
+        const updated = await db.query('update orders set prep_status=$1 where id=$2 returning prep_status', [state, f.order]);
+        expect(updated.rows).toEqual([{ prep_status: state }]);
+      }
+    });
+    expect((await db.query('select payment_status from orders where id=$1', [f.order])).rows[0].payment_status).toBe('pending');
+    const close = () => asStaffCommitted(cashier, async () =>
+      (await db.query('select close_order_session_and_issue_receipt($1) id', [f.sitting])).rows[0].id);
+    await expect(close()).rejects.toThrow(/outstanding balance/i);
+    const attempt = randomUUID();
+    const pay = () => asStaffCommitted(cashier, async () =>
+      (await db.query("select record_counter_payment($1,$2,'cash',25000,$3) id", [f.slug, f.order, attempt])).rows[0].id);
+    const payment = await pay();
+    expect(await pay()).toBe(payment);
+    const receipt = await close();
+    expect(await close()).toBe(receipt);
+    expect((await db.query('select id, amount_paise::int from payments where order_id=$1', [f.order])).rows)
+      .toEqual([{ id: payment, amount_paise: 25000 }]);
+    expect((await db.query('select id, totals_snapshot from restaurant_invoices where order_session_id=$1', [f.sitting])).rows)
+      .toEqual([{ id: receipt, totals_snapshot: expect.objectContaining({ total_paise: 25000, outstanding_paise: 0 }) }]);
+  });
+
   it('keeps checkout open until every active ticket is fully paid and snapshots the settled balance', async()=>{
     const c=await fixture();
     const secondCode=(await db.query('select place_public_order($1,$2::jsonb,null,$3,$4::uuid,null) code',

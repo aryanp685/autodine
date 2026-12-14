@@ -12,7 +12,7 @@ vi.mock('@/lib/db/staff', () => ({
   getStaffContext: () => Promise.resolve(mocks.staff.result),
 }));
 
-import { recordPaymentAction } from './actions';
+import { recordPaymentAction, recordSplitPaymentAction, recordRefundAction } from './actions';
 
 const ORDER_ID = 'd220f1e4-f155-49b3-a56b-96b59ced7f50';
 const PAYMENT_ID = 'ee1bdc77-e632-40a2-b5f7-4c17139d6d85';
@@ -104,4 +104,42 @@ describe('recordPaymentAction — optional UPI reference', () => {
       expect.objectContaining({ p_method: 'cash', p_upi_ref: null }),
     );
   });
+});
+
+describe('split payment confirmation', () => {
+  const submit = () => recordSplitPaymentAction({
+    orderId: ORDER_ID,
+    idempotencyKey: KEY,
+    splits: [{ method: 'cash', amountRupees: '100' }],
+  });
+  const receipt = { order_id: ORDER_ID, payment_ids: [PAYMENT_ID], payment_status: 'paid', outstanding_paise: 0 };
+
+  it.each([null, {}, { ...receipt, outstanding_paise: -1 }, { ...receipt, outstanding_paise: 1 },
+    { ...receipt, order_id: KEY }, { ...receipt, payment_ids: [] }])('does not claim settlement for an unconfirmed result %j', async (data) => {
+    mocks.rpc.mockResolvedValue({ data, error: null });
+    expect(await submit()).toMatchObject({ ok: false, error: expect.stringMatching(/check.*balance/i) });
+    expect(mocks.rpc).toHaveBeenCalledTimes(1);
+  });
+
+  it('distinguishes partial receipts from a confirmed zero balance', async () => {
+    mocks.rpc.mockResolvedValueOnce({ data: { ...receipt, payment_status: 'pending', outstanding_paise: 1250 }, error: null });
+    expect(await submit()).toMatchObject({ ok: true, message: expect.stringContaining('still due') });
+    mocks.rpc.mockResolvedValueOnce({ data: receipt, error: null });
+    expect(await submit()).toMatchObject({ ok: true, message: expect.stringContaining('bill settled') });
+  });
+});
+
+it('requires a payment reference before confirming collection', async () => {
+  mocks.rpc.mockResolvedValue({ data: null, error: null });
+  expect(await recordPaymentAction({ orderId: ORDER_ID, method: 'cash', idempotencyKey: KEY }))
+    .toMatchObject({ ok: false, error: expect.stringContaining('Missing payment reference') });
+});
+
+it('confirms only a matching audited refund', async () => {
+  mocks.staff.result = { ...signedIn(), role: 'manager' };
+  const refund = () => recordRefundAction({ paymentId: PAYMENT_ID, amountRupees: '12.50', reason: 'Returned dish', idempotencyKey: KEY });
+  mocks.rpc.mockResolvedValueOnce({ data: { refund_id: KEY, amount_paise: 125 }, error: null });
+  expect(await refund()).toMatchObject({ ok: false });
+  mocks.rpc.mockResolvedValueOnce({ data: { refund_id: KEY, amount_paise: 1250 }, error: null });
+  expect(await refund()).toMatchObject({ ok: true });
 });

@@ -368,8 +368,8 @@ describe('createServerSpeech', () => {
     expect(env.fetchCalls).toHaveLength(1);
     const call = env.fetchCalls[0];
     expect(call.text).toBe('नया ऑर्डर, टेबल टी वन। दो बटर नान।');
-    // One rate for the clip: the brisk kitchen pace.
-    expect(call.rate).toBe('+8%');
+    // One rate for the clip: neutral kitchen pace.
+    expect(call.rate).toBe('+0%');
     expect(onStart).toHaveBeenCalledTimes(1);
 
     // The clip finishing is what completes every planned sentence.
@@ -389,12 +389,12 @@ describe('createServerSpeech', () => {
     fastEngine.speak('दो बटर नान।', vi.fn());
     await new Promise((resolve) => setTimeout(resolve, 600));
 
-    // The whole point of "fast": clearly faster than the already-brisk
+    // The whole point of "fast": clearly faster than the neutral
     // normal pace. It used to land at +1% — indistinguishable from slow.
     const normalRate = normal.fetchCalls[0].rate;
     const fastRate = fast.fetchCalls[0].rate;
-    expect(normalRate).toBe('+8%');
-    expect(fastRate).toBe('+30%');
+    expect(normalRate).toBe('+0%');
+    expect(fastRate).toBe('+20%');
   });
 
   it('speak() with empty text reports failure', () => {

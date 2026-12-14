@@ -240,7 +240,13 @@ export function createPrintBridgeServer(options = {}) {
         return;
       }
 
-      const bytes = encodeEscPosReceipt(body);
+      let bytes;
+      try {
+        bytes = encodeEscPosReceipt(body);
+      } catch {
+        sendJson(res, 422, { ok: false, error: 'Cannot encode receipt. Check amounts and use browser printing for non-ASCII text.' });
+        return;
+      }
       const jobRecord = {
         id: crypto.randomUUID(),
         idempotencyKey,

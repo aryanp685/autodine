@@ -23,8 +23,8 @@ type Layout = 'a4' | '58mm' | '80mm';
 
 const PAGE: Record<Layout, { size: string; margin: string; label: string }> = {
   a4: { size: 'A4', margin: '12mm', label: 'A4' },
-  '58mm': { size: '58mm auto', margin: '2mm', label: '58 mm' },
-  '80mm': { size: '80mm auto', margin: '3mm', label: '80 mm' },
+  '58mm': { size: 'auto', margin: '0', label: '58 mm' },
+  '80mm': { size: 'auto', margin: '0', label: '80 mm' },
 };
 
 export function InvoiceScreen({ invoice, shared = false, staffRole }: { invoice: ReceiptData; shared?: boolean; staffRole?: string }) {
@@ -256,7 +256,20 @@ export function InvoiceScreen({ invoice, shared = false, staffRole }: { invoice:
 
   return (
     <div data-surface="owner" className="min-h-dvh bg-paper-deep text-gink antialiased">
-      <style>{`@media print { @page { size: ${page.size}; margin: ${page.margin}; } }`}</style>
+      <style>{`
+        [data-thermal] { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+        [data-thermal] header { display: block; text-align: center; }
+        [data-thermal] header > div:last-child { margin-top: 2mm; text-align: center; }
+        [data-thermal] [data-totals] { break-inside: avoid; font-size: 11.5px; }
+        [data-thermal] [data-totals] > div { gap: 1mm; padding-block: 1mm; }
+        [data-thermal] [data-totals] > div > span:last-child { flex-shrink: 0; }
+        @media print {
+          @page { size: ${page.size}; margin: ${page.margin}; }
+          [data-thermal][data-layout="58mm"] { max-width: 48mm; }
+          [data-thermal][data-layout="80mm"] { max-width: 72mm; }
+          [data-thermal], [data-thermal] * { color: black !important; border-color: black; background: white; }
+        }
+      `}</style>
       <div className="sticky top-0 z-10 border-b border-hair bg-paper px-4 py-3 print:hidden">
         <div className="mx-auto flex max-w-[820px] flex-wrap items-center justify-between gap-3">
           <Link href="/dashboard" className={`${btn('quiet', 'sm')} -ml-2`}>
@@ -362,6 +375,7 @@ export function InvoiceScreen({ invoice, shared = false, staffRole }: { invoice:
         <article
           data-invoice-sheet
           data-layout={layout}
+          data-thermal={layout === 'a4' ? undefined : ''}
           className={`mx-auto rounded-[14px] border border-hair bg-card shadow-[0_10px_36px_rgba(30,31,24,.06)] print:rounded-none print:border-0 print:p-0 print:shadow-none ${layoutClass}`}
         >
           {invoice.irpStatus === 'pending' ? (
@@ -460,38 +474,61 @@ export function InvoiceScreen({ invoice, shared = false, staffRole }: { invoice:
             </section>
           ) : null}
 
-          <div className="mt-5 overflow-hidden border-y border-hair">
-            <table className="w-full border-collapse text-[11.5px] print:text-[10px]">
-              <thead>
-                <tr className="text-[10px] font-semibold tracking-[0.08em] text-gink-46 uppercase">
-                  <th className="py-2 text-left">Qty</th>
-                  <th className="py-2 text-left">Item / ticket</th>
-                  <th className="py-2 text-right">Rate</th>
-                  <th className="py-2 text-right">Amount</th>
-                </tr>
-              </thead>
-              <tbody>
-                {invoice.lines.map((line) => (
-                  <tr key={line.id} className="border-t border-hair align-top">
-                    <td className="py-2 tabular-nums">{line.quantity}</td>
-                    <td className="py-2 pr-2">
-                      <div className="font-medium">{line.itemName}</div>
-                      {(line.variant || line.addons.length) ? (
-                        <div className="mt-0.5 text-[10px] text-gink-64">
-                          {[line.variant, ...line.addons].filter(Boolean).join(' · ')}
-                        </div>
-                      ) : null}
-                      <div className="mt-0.5 text-[10px] text-gink-46">Ticket {line.ticketCode}</div>
-                    </td>
-                    <td className="py-2 text-right tabular-nums">{formatBillMoney(line.unitPricePaise)}</td>
-                    <td className="py-2 text-right tabular-nums">{formatBillMoney(line.amountPaise)}</td>
+          {layout === 'a4' ? (
+            <div className="mt-5 overflow-hidden border-y border-hair">
+              <table className="w-full border-collapse text-[11.5px] print:text-[10px]">
+                <thead>
+                  <tr className="text-[10px] font-semibold tracking-[0.08em] text-gink-46 uppercase">
+                    <th className="py-2 text-left">Qty</th>
+                    <th className="py-2 text-left">Item / ticket</th>
+                    <th className="py-2 text-right">Rate</th>
+                    <th className="py-2 text-right">Amount</th>
                   </tr>
+                </thead>
+                <tbody>
+                  {invoice.lines.map((line) => (
+                    <tr key={line.id} className="border-t border-hair align-top">
+                      <td className="py-2 tabular-nums">{line.quantity}</td>
+                      <td className="py-2 pr-2">
+                        <div className="font-medium">{line.itemName}</div>
+                        {(line.variant || line.addons.length) ? (
+                          <div className="mt-0.5 text-[10px] text-gink-64">
+                            {[line.variant, ...line.addons].filter(Boolean).join(' · ')}
+                          </div>
+                        ) : null}
+                        <div className="mt-0.5 text-[10px] text-gink-46">Ticket {line.ticketCode}</div>
+                      </td>
+                      <td className="py-2 text-right tabular-nums">{formatBillMoney(line.unitPricePaise)}</td>
+                      <td className="py-2 text-right tabular-nums">{formatBillMoney(line.amountPaise)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <section aria-label="Receipt items" className="mt-3 border-y border-dashed">
+              <div className="flex justify-between py-1 text-[10px] font-bold uppercase tracking-wide">
+                <span>Item / Qty × Rate</span><span>Amount</span>
+              </div>
+              <ol>
+                {invoice.lines.map((line) => (
+                  <li key={line.id} className="break-inside-avoid border-t border-dashed py-1.5">
+                    <p className="text-[12.5px] font-semibold">{line.itemName}</p>
+                    {(line.variant || line.addons.length) ? (
+                      <p>{[line.variant, ...line.addons].filter(Boolean).join(' · ')}</p>
+                    ) : null}
+                    <p>Ticket {line.ticketCode}</p>
+                    <div className="flex flex-wrap justify-between gap-x-1 text-[11.5px]">
+                      <span>{line.quantity} × {formatBillMoney(line.unitPricePaise)}</span>
+                      <strong className="ml-auto">{formatBillMoney(line.amountPaise)}</strong>
+                    </div>
+                  </li>
                 ))}
-              </tbody>
-            </table>
-          </div>
+              </ol>
+            </section>
+          )}
 
-          <section className="ml-auto mt-4 w-full max-w-[310px] text-[11.5px] print:text-[10px]">
+          <section data-totals className="ml-auto mt-4 w-full max-w-[310px] text-[11.5px] print:text-[10px]">
             <Summary
               label={docType === 'gst_tax_invoice' ? 'Items total (GST-incl.)' : 'Subtotal'}
               value={formatBillMoney(invoice.totals.subtotalPaise)}

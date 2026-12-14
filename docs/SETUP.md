@@ -36,7 +36,7 @@ Required database values:
 - `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (or legacy `NEXT_PUBLIC_SUPABASE_ANON_KEY`)
 - `SUPABASE_SECRET_KEY` (or legacy `SUPABASE_SERVICE_ROLE_KEY`), kept server-side only
 
-Optional integrations such as menu AI require their own server-only keys and must show an honest unavailable state when absent. Do not configure payment gateway variables: online guest payments and subscription checkout are not available/approved in this build. Customer orders use the approved pay-at-counter flow.
+Optional integrations such as menu AI require their own server-only keys and must show an honest unavailable state when absent. Keep gateway credentials out of local tests. Cashfree is reserved for account subscriptions. Customer orders use the approved pay-at-counter flow.
 
 ### Google sign-in (owner sign in / sign up)
 
@@ -48,6 +48,14 @@ The code path is checked in; the provider is configured in the Supabase project,
 4. Verify with a non-production project: `/login` → Continue with Google → dashboard for an existing owner, or `/signup/complete` for a new one.
 
 Until step 2 is done the button stays visible and fails closed with an honest message instead of redirecting anywhere.
+
+### Verify order service and settlement locally
+
+Run `npm run migrations:verify` followed by `npm run test:db:integration`. The first checks the migration chain. The second replays it in a fresh local database and tests the order lifecycle, including a served ticket that is still unpaid, a rejected early close, and retries of payment and receipt issuance.
+
+With PostgREST 16.5 installed, run `PGRST_BIN="$(command -v postgrest)" npm run test:db:integration` after verifying `postgrest --version`. Check the summary for skips. Without the executable the two HTTP tests skip, even though the SQL role checks run. For full browser validation use the disposable Supabase workflow in `.github/workflows/supabase-e2e-load.yml`.
+
+With no Supabase configuration or deployment context, `npm run build` uses the isolated demo path in `scripts/isolated-next.mjs`. A successful local build says nothing about the deployed database or production credentials.
 
 ## 3. Production configuration checklist
 
@@ -68,7 +76,9 @@ npm run typecheck
 npm run lint
 npm run design:check
 npm run sql:check
+npm run migrations:verify
 npm test
+npm run test:db:integration
 npm run build
 ```
 

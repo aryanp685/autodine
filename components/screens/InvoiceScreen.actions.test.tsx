@@ -97,6 +97,27 @@ function printButton() {
 }
 
 describe('InvoiceScreen print audit', () => {
+  it.each(['58mm', '80mm'])('keeps full item details and snapshot amounts on %s', (width) => {
+    const itemName = 'Tandoori Paneer Tikka with fresh coriander and mint';
+    mount({ ...invoice, lines: [{
+      id: 'line', itemName, quantity: 2, unitPricePaise: 500, amountPaise: 1000,
+      ticketCode: 'K12', variant: 'Large', addons: ['Extra mint'], isVeg: true,
+    }] });
+    const select = host.querySelector<HTMLSelectElement>('[aria-label="Receipt print layout"]')!;
+    const choose = (value: string) => act(() => {
+      select.value = value;
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    choose(width);
+    const row = host.querySelector('[data-thermal] li');
+    for (const text of [itemName, 'Large · Extra mint', 'Ticket K12', '2 × ₹5', '₹10']) {
+      expect(row?.textContent).toContain(text);
+    }
+    choose('a4');
+    expect(host.querySelector('[data-thermal]')).toBeNull();
+    expect(host.querySelector('table')?.textContent).toContain(itemName);
+  });
+
   it('does not open the browser print dialog when audit recording fails', async () => {
     mocks.reprint.mockResolvedValue({ ok: false, error: 'audit table unavailable' });
     mount();

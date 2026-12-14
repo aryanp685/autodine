@@ -159,6 +159,8 @@ describe('Settings → People', () => {
       }),
     );
     expect(html).toContain('1 open');
+    expect(html).toContain('aria-label="Open Kitchen invitation"');
+    expect(html).toContain('aria-label="Expired Cashier invitation"');
     expect(html).toContain('expired');
     expect(html).toContain('No longer works');
   });

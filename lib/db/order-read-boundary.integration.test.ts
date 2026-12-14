@@ -397,6 +397,8 @@ describe.skipIf(!URL_VALUE)('role-scoped order read boundary', () => {
   });
 
   describe.skipIf(!PGRST_BIN)('direct local PostgREST access', () => {
+    // Earlier SQL cases cancel their ticket. HTTP needs its own open order.
+    let f: Fixture;
     let server: ChildProcess | null = null;
     let origin = '';
     let jwtSecret = '';
@@ -432,6 +434,7 @@ describe.skipIf(!URL_VALUE)('role-scoped order read boundary', () => {
     }
 
     beforeAll(async () => {
+      f = await fixture();
       const database = new URL(URL_VALUE);
       const databaseName = database.pathname.slice(1);
       const password = randomUUID().replaceAll('-', '');

@@ -30,6 +30,7 @@
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { HttpsProxyAgent } from 'https-proxy-agent';
 import { MsEdgeTTS, OUTPUT_FORMAT } from 'msedge-tts';
 import {
   EDGE_HINDI_VOICES,
@@ -69,7 +70,7 @@ const SAMPLE_ORDER = {
     { qty: 2, name: 'Paneer Tikka' },
     { qty: 1, name: 'Butter Naan', detail: 'Half' },
   ] as SpeakableItem[],
-  note: 'on the side',
+  note: 'mirchi kam rakhna, pyaaz nahi chahiye',
 };
 
 /**
@@ -147,7 +148,12 @@ async function synthesize(
   input: string,
   prosody: { rate: string; pitch: string; volume: string },
 ): Promise<Buffer> {
-  const tts = new MsEdgeTTS({ connectionTimeoutMs: PROBE_TIMEOUT_MS, synthesisTimeoutMs: 15_000 });
+  // Node's environment proxy support covers fetch. The WebSocket client
+  // needs an explicit agent in proxy-only test environments.
+  const proxy = process.env.NODE_USE_ENV_PROXY === '1'
+    ? process.env.https_proxy || process.env.HTTPS_PROXY
+    : undefined;
+  const tts = new MsEdgeTTS({ agent: proxy ? new HttpsProxyAgent(proxy) : undefined, connectionTimeoutMs: PROBE_TIMEOUT_MS, synthesisTimeoutMs: 15_000 });
   try {
     await tts.setMetadata(voiceName, OUTPUT_FORMAT.AUDIO_24KHZ_96KBITRATE_MONO_MP3);
     const { audioStream } = tts.toStream(input, prosody);
@@ -215,13 +221,13 @@ async function probeSsmlShapes(voiceName: string): Promise<void> {
       note(`shape ${shape.label} → OK, ${audio.length} bytes`);
     } catch (error) {
       const message = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
-      note(`shape ${shape.label} → REJECTED — ${message}`);
+      note(`shape ${shape.label} → FAILED — ${message}`);
       rejected.push(shape.label);
     }
   }
   // The shipped path is plain text; if that breaks, everything breaks.
   if (rejected.includes('plain-text') || rejected.includes('sentence-terminators')) {
-    fail(`shipped SSML shape rejected by the service: ${rejected.join(', ')}`);
+    fail(`required synthesis probes failed: ${rejected.join(', ')}`);
   }
 }
 
@@ -287,11 +293,11 @@ async function main(): Promise<void> {
   await probeVoiceList();
   // SSML shape support first, so a shape rejection is named, not guessed.
   await probeSsmlShapes(EDGE_HINDI_VOICES[0].name);
-  // Both characters, in the order the picker lists them.
+  // Exercise each configured voice.
   for (const voice of EDGE_HINDI_VOICES) {
     await probeSynthesis(voice.name, voiceGender(voice.name) === 'Female' ? 'female' : 'male');
   }
-  note('voice list, SSML shapes, and both synthesis probes passed');
+  note('Required speech checks completed. See individual probe and clip results above.');
 }
 
 main();

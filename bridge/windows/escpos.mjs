@@ -9,8 +9,18 @@ const GS = 0x1d;
 const LF = 0x0a;
 
 function formatInr(paise) {
-  const num = Number(paise ?? 0) / 100;
-  return `Rs.${num.toFixed(2)}`;
+  if (!Number.isSafeInteger(paise)) throw new Error('Invalid paise amount');
+  const digits = String(Math.abs(paise)).padStart(3, '0');
+  return `${paise < 0 ? '-' : ''}Rs.${digits.slice(0, -2)}.${digits.slice(-2)}`;
+}
+
+// This bridge uses ASCII printer fonts. Never send user text as control bytes.
+function receiptText(value) {
+  const str = String(value ?? '').replace(/₹/g, 'Rs.').replace(/×/g, 'x')
+    .replace(/[–—−]/g, '-').replace(/[’‘]/g, "'").replace(/[“”]/g, '"')
+    .replace(/[·•]/g, '*').replace(/\s/g, ' ');
+  if (/[^\x20-\x7e]/.test(str)) throw new Error('Unsupported printer text');
+  return str;
 }
 
 function padRow(left, right, width) {
@@ -27,6 +37,7 @@ function encodeQrCommands(data) {
   const payload = Buffer.from(String(data ?? ''), 'utf8');
   if (!payload.length) return Buffer.alloc(0);
   const storeLen = payload.length + 3;
+  if (storeLen > 0xffff) throw new Error('QR data exceeds printer command length');
   const pL = storeLen & 0xff;
   const pH = (storeLen >> 8) & 0xff;
   return Buffer.concat([
@@ -54,7 +65,23 @@ export function encodeEscPosReceipt(job) {
   const sep = '-'.repeat(cols);
   const chunks = [];
 
-  const text = (str) => chunks.push(Buffer.from(`${str}\n`, 'ascii'));
+  const text = (value) => {
+    let line = receiptText(value);
+    while (line.length > cols) {
+      const space = line.lastIndexOf(' ', cols);
+      const end = space > 0 ? space : cols;
+      chunks.push(Buffer.from(line.slice(0, end) + '\n', 'ascii'));
+      line = line.slice(end).trimStart();
+    }
+    chunks.push(Buffer.from(line + '\n', 'ascii'));
+  };
+  const pair = (label, value) => {
+    const left = receiptText(label);
+    const right = receiptText(value);
+    if (left.length + right.length < cols) return text(padRow(left, right, cols));
+    text(left);
+    if (right) text(right.padStart(cols));
+  };
   const raw = (bytes) => chunks.push(Buffer.from(bytes));
 
   // Initialize printer
@@ -69,11 +96,11 @@ export function encodeEscPosReceipt(job) {
 
   // Header
   raw([ESC, 0x61, 0x01, ESC, 0x45, 0x01]);
-  text(String(job.sellerName ?? 'AutoDine').slice(0, cols));
+  text(String(job.sellerName ?? 'AutoDine'));
   raw([ESC, 0x45, 0x00]);
   if (job.sellerAddress) {
     for (const line of String(job.sellerAddress).split(/\r?\n/)) {
-      if (line.trim()) text(line.trim().slice(0, cols));
+      if (line.trim()) text(line.trim());
     }
   }
   if (job.gstin) text(`GSTIN: ${job.gstin}`);
@@ -89,49 +116,61 @@ export function encodeEscPosReceipt(job) {
   raw([ESC, 0x45, 0x00, ESC, 0x61, 0x00]);
   text(sep);
 
-  text(padRow(`No: ${job.invoiceNumber}`, job.tableLabel ? `Tbl ${job.tableLabel}` : '', cols));
-  if (job.issuedAt) text(String(job.issuedAt).slice(0, cols));
+  pair(`No: ${job.invoiceNumber}`, job.tableLabel ? `Tbl ${job.tableLabel}` : '');
+  if (job.issuedAt) text(String(job.issuedAt));
   text(sep);
 
-  // Items
+  pair('ITEM / QTY x RATE', 'AMOUNT');
+  text(sep);
   for (const line of job.lines ?? []) {
-    const qtyName = `${line.qty}x ${line.name}`;
-    text(padRow(qtyName, formatInr(line.amountPaise), cols));
+    raw([ESC, 0x45, 0x01]);
+    text(line.name);
+    raw([ESC, 0x45, 0x00]);
     const meta = [line.variant, ...(line.addons ?? [])].filter(Boolean).join(', ');
-    if (meta) text(`  ${meta}`.slice(0, cols));
+    if (meta) text(`  ${meta}`);
+    const rate = line.unitPricePaise == null ? `Qty ${line.qty}` : `${line.qty} x ${formatInr(line.unitPricePaise)}`;
+    pair(rate, formatInr(line.amountPaise));
   }
   text(sep);
 
   const totals = job.totals ?? {};
-  text(padRow('Items total', formatInr(totals.subtotalPaise), cols));
+  pair('Items total', formatInr(totals.subtotalPaise));
   if ((totals.discountPaise ?? 0) > 0) {
-    text(padRow('Discount', `-${formatInr(totals.discountPaise)}`, cols));
+    pair('Discount', `-${formatInr(totals.discountPaise)}`);
   }
   if ((totals.serviceChargePaise ?? 0) > 0) {
-    text(padRow('Service charge', formatInr(totals.serviceChargePaise), cols));
+    pair('Service charge', formatInr(totals.serviceChargePaise));
   }
   if ((totals.packagingChargePaise ?? 0) > 0) {
-    text(padRow('Packaging', formatInr(totals.packagingChargePaise), cols));
+    pair('Packaging', formatInr(totals.packagingChargePaise));
   }
   if ((totals.deliveryChargePaise ?? 0) > 0) {
-    text(padRow('Delivery', formatInr(totals.deliveryChargePaise), cols));
+    pair('Delivery', formatInr(totals.deliveryChargePaise));
+  }
+  if (totals.otherChargesPaise > 0 && !totals.serviceChargePaise && !totals.packagingChargePaise && !totals.deliveryChargePaise) {
+    pair('Other charges', formatInr(totals.otherChargesPaise));
   }
   if ((totals.taxPaise ?? 0) > 0) {
-    text(padRow('Total GST', formatInr(totals.taxPaise), cols));
+    pair(job.documentType === 'gst_tax_invoice' ? 'GST included' : 'Total tax', formatInr(totals.taxPaise));
   }
   if ((totals.roundOffPaise ?? 0) !== 0) {
     const ro = Number(totals.roundOffPaise);
-    text(padRow('Round-off', `${ro > 0 ? '+' : '-'}${formatInr(Math.abs(ro))}`, cols));
+    pair('Round-off', `${ro > 0 ? '+' : '-'}${formatInr(Math.abs(ro))}`);
   }
   text(sep);
   raw([ESC, 0x45, 0x01]);
-  text(padRow('TOTAL PAYABLE', formatInr(totals.totalPaise), cols));
+  pair('TOTAL PAYABLE', formatInr(totals.totalPaise));
   raw([ESC, 0x45, 0x00]);
-  text(sep);
+  if (totals.paidPaise != null) pair('Amount paid', formatInr(totals.paidPaise));
+  if (totals.outstandingPaise != null) {
+    raw([ESC, 0x45, 0x01]);
+    pair('BALANCE DUE', formatInr(totals.outstandingPaise));
+    raw([ESC, 0x45, 0x00]);
+  }
+  text('='.repeat(cols));
 
   if (job.irn) {
-    text(`IRN: ${job.irn}`.slice(0, cols));
-    if (String(job.irn).length > cols) text(String(job.irn).slice(cols, cols * 2));
+    text(`IRN: ${job.irn}`);
   }
   if (job.ackNo) text(`Ack No: ${job.ackNo}`);
   if (job.signedQrPayload) {
@@ -139,7 +178,7 @@ export function encodeEscPosReceipt(job) {
   }
 
   raw([ESC, 0x61, 0x01]);
-  text(String(job.footerNote || 'Thank you for dining with us!').slice(0, cols));
+  text(String(job.footerNote || 'Thank you for dining with us!'));
   raw([ESC, 0x61, 0x00, LF, LF, LF]);
 
   // Partial cut (GS V 66 0)

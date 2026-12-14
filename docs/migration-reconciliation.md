@@ -2,7 +2,13 @@
 
 How to find out what a database still needs from `supabase/migrations/` without trusting its migration ledger.
 
-This file describes a local method and what it has established so far. It authorises nothing. Steps that touch a hosted project stay in `PHASE-3-HOSTED-BASELINE.md` (removed in the 2026-11-21 cleanup) and `PRODUCTION-BACKUP-RUNBOOK.md`, and each needs the owner's approval.
+Hosted changes require explicit approval and recovery evidence. See the [release blocker register](../RELEASE-BLOCKER-REPORT.md) for current limits.
+
+## Local verification on 2026-12-14
+
+At base `d9e4eb1` the 152 migration files have unique versions. All four deployed anchors checked by `npm run migrations:verify` are present. The chain replayed on disposable PostgreSQL 17 and a local Supabase stack through `20261211000500_guest_verification_mode_order_gates.sql`. Both use the repository's inferred base-table scaffold. The standalone PostgreSQL runner also uses the local Supabase shim. See [setup](SETUP.md) for commands.
+
+All 303 database tests passed with PostgREST 16.5, including the HTTP role checks. The local logical restore preserved the financial spot checks. No hosted schema was compared. The migration counts below belong to earlier reviews.
 
 ## Active-branch order and subscription-boundary update — 2026-11-06
 

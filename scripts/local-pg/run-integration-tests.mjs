@@ -1,5 +1,5 @@
 /**
- * Disposable-cluster runner for the ten PostgreSQL-gated vitest suites.
+ * Disposable-cluster runner for the PostgreSQL-gated vitest suites.
  *
  * Before this runner existed, the GST / credit-note / subscription / report-
  * sales / readiness / RLS integration suites could only run when somebody had
@@ -67,6 +67,7 @@ const INTEGRATION_SUITES = [
   'lib/db/gst-two-mode.integration.test.ts',
   'lib/db/phase0-security.integration.test.ts',
   'lib/db/readiness.integration.test.ts',
+  'lib/db/order-read-boundary.integration.test.ts',
   'lib/db/report-sales.integration.test.ts',
   'lib/db/account-link-audit.integration.test.ts',
   'lib/db/owner-billing-guard.integration.test.ts',
@@ -199,7 +200,8 @@ try {
     ['node_modules/vitest/vitest.mjs', 'run', '--no-file-parallelism', ...INTEGRATION_SUITES],
     env,
   );
-  console.log('All PostgreSQL-gated integration suites passed.');
+  if (!env.PGRST_BIN) console.log('Direct HTTP checks skipped. Set PGRST_BIN to the local PostgREST executable to include them.');
+  console.log('PostgreSQL integration runner completed.');
 } catch (error) {
   console.error(`INTEGRATION-DB FAILURE: ${error instanceof Error ? error.message : error}`);
   process.exitCode = 1;

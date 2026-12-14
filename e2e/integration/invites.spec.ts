@@ -96,6 +96,11 @@ test.describe('a team invitation, clicked through', () => {
     await expect(page.locator('#settings-people')).toBeVisible();
     await expect(page.getByRole('heading', { name: 'People', exact: true })).toBeVisible();
 
+    const openInvites = page.getByRole('group', {
+      name: new RegExp(`^Open ${INVITE_ROLE} invitation$`, 'i'),
+    }).filter({ has: page.getByRole('button', { name: 'Cancel link' }) });
+    const before = await openInvites.count();
+
     // The role picker only offers what the caller may hand out.
     await page.getByLabel(/which role/i).selectOption(INVITE_ROLE);
     await page.getByLabel(/how long should the link work/i).selectOption('1');
@@ -111,12 +116,10 @@ test.describe('a team invitation, clicked through', () => {
     expect(link.startsWith(BASE.replace(/\/$/, ''))).toBe(true);
 
     // The waiting list now names the role it was created for.
-    await expect(page.getByText(/Waiting to be used/i)).toBeVisible();
+    await expect(openInvites).toHaveCount(before + 1);
+    await expect(openInvites.first()).toBeVisible();
 
-    // Hand the link to the next test through the file system, not a global:
-    // Playwright runs serial tests in one worker, but a `test.info()` state
-    // file is what survives a retry.
-    test.info().annotations.push({ type: 'invite-link', description: link });
+    // Keep the one-time URL in the serial worker, out of report annotations.
     process.env.E2E_CREATED_INVITE_LINK = link;
 
     await owner.close();

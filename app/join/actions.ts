@@ -29,7 +29,9 @@ import { requestOrigin } from '@/lib/site-origin';
 import { homeForRole } from '@/lib/db/team';
 import { consumeStaffInviteIpBudget } from '@/lib/server/staff-invite-rate-limit';
 import { isWellFormedInviteCode, joinPath, normaliseInviteCode } from '@/lib/team-invite';
-import type { MemberRole } from '@/lib/db/database';
+import { cookies } from 'next/headers';
+import { OUTLET_COOKIE } from '@/lib/outlets';
+import { shouldUseSecureCookies } from '@/lib/cookie-security';
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -43,9 +45,11 @@ function back(code: string, key: 'error' | 'status', message: string): never {
  * Shared by the "accept" button and by a brand-new account, because the second
  * half of signing up through an invitation is exactly the same step.
  */
-async function redeemAndLand(
+async function resolveInviteAndLand(
   supabase: NonNullable<Awaited<ReturnType<typeof createSupabaseServerClient>>>,
   code: string,
+  userId: string,
+  existingOnly = false,
 ): Promise<never> {
   const budget = await consumeStaffInviteIpBudget('accept', code);
   if (!budget.allowed) {
@@ -53,7 +57,7 @@ async function redeemAndLand(
     back(code, 'error', 'Invitation checks are temporarily unavailable. Nothing was changed; please try again shortly.');
   }
 
-  const { data, error } = await supabase.rpc('redeem_staff_invite', { p_code: code });
+  const { data, error } = await supabase.rpc(existingOnly ? 'preview_staff_invite' : 'redeem_staff_invite', { p_code: code });
 
   if (error) {
     console.warn('[join] invitation redemption failed', { code: error.code ?? 'unknown' });
@@ -70,11 +74,34 @@ async function redeemAndLand(
     back(code, 'status', 'rate_limited');
   }
 
+  if (existingOnly && row.status === 'ok') {
+    back(code, 'error', 'Your team membership has changed. Check with the owner before joining.');
+  }
+
   if (row.status === 'ok' || row.status === 'already_member') {
-    /* Land on the screen this role works from. No ?notice= here: the kitchen
-       board and the counter do not read one, and a query parameter that nobody
-       displays is a message the product pretends to have sent. */
-    redirect(homeForRole((row.role ?? 'cashier') as MemberRole));
+    // An existing membership survives redemption unchanged, even when the
+    // invitation names a different role. Never infer access from the link.
+    const outlet = row.restaurant_id;
+    const unverified = 'We could not verify your access. Ask the owner to check your role in People.';
+    if (!outlet) back(code, 'error', unverified);
+    const { data: membership, error: readError } = await supabase
+      .from('memberships')
+      .select('role')
+      .eq('restaurant_id', outlet)
+      .eq('user_id', userId)
+      .maybeSingle();
+    const role = membership?.role;
+    if (readError || !role || !['manager', 'cashier', 'kitchen', 'waiter', 'owner'].includes(role) ||
+        (row.status === 'ok' && (role === 'owner' || role !== row.role))) {
+      back(code, 'error', unverified);
+    }
+
+    // Match the outlet switcher. Staff context rechecks membership on every request.
+    (await cookies()).set({
+      name: OUTLET_COOKIE, value: outlet, path: '/', httpOnly: true,
+      secure: shouldUseSecureCookies(), sameSite: 'lax', maxAge: 60 * 60 * 24 * 365,
+    });
+    redirect(homeForRole(role));
   }
 
   // Every other status is a real answer with its own sentence on the page.
@@ -101,7 +128,7 @@ export async function acceptInviteAction(formData: FormData): Promise<void> {
     redirect(`/login?next=${encodeURIComponent(joinPath(code))}`);
   }
 
-  await redeemAndLand(supabase, code);
+  await resolveInviteAndLand(supabase, code, user.id, formData.get('intent') === 'open-existing');
 }
 
 /**
@@ -194,5 +221,5 @@ export async function joinSignUpAction(formData: FormData): Promise<void> {
     );
   }
 
-  await redeemAndLand(supabase, code);
+  await resolveInviteAndLand(supabase, code, userId);
 }

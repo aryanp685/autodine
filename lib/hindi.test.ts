@@ -266,3 +266,17 @@ describe('the mispronunciations that were reported', () => {
     for (const [input, expected] of cases) expect(toDevanagari(input)).toBe(expected);
   });
 });
+
+describe('Roman Hindi kitchen pronunciation', () => {
+  it.each([
+    ['mirchi kam rakhna', 'मिर्ची कम रखना'],
+    ['pyaaz nahi chahiye', 'प्याज़ नहीं चाहिए'],
+    ['lahsun mat dalna', 'लहसुन मत डालना'],
+    ['zyada teekha nahi', 'ज़्यादा तीखा नहीं'],
+    ['Tarri Poha', 'तर्री पोहा'],
+    ['Veg Kolhapuri', 'वेज कोल्हापुरी'],
+    ['मिर्ची कम रखना', 'मिर्ची कम रखना'],
+  ])('reads %s without losing instructions', (input, output) => {
+    expect(noteToDevanagari(input)).toBe(output);
+  });
+});

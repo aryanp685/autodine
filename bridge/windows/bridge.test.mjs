@@ -267,3 +267,27 @@ describe('AutoDine Windows Print Bridge', () => {
     assert.deepEqual([...buf.subarray(buf.length - 4)], [0x1d, 0x56, 0x42, 0x00]);
   });
 });
+
+for (const widthMm of [58, 80]) {
+  it(`keeps full references, modifiers and exact settlement on ${widthMm}mm`, () => {
+    const irn = '0123456789abcdef'.repeat(4);
+    const name = 'Tandoori paneer tikka with fresh mint chutney and onion salad';
+    const invoiceNumber = 'TEST-2026-' + '1234567890'.repeat(5);
+    const job = {
+      widthMm, irn, invoiceNumber, tableLabel: 'Garden 12',
+      lines: [{ name, qty: 2, addons: ['More mint'], unitPricePaise: 12345, amountPaise: 24690 }],
+      totals: { subtotalPaise: 24690, totalPaise: 24690, paidPaise: 20000, outstandingPaise: 4690 },
+    };
+    const output = encodeEscPosReceipt(job).toString('latin1')
+      .replace(/\x1b@|\x1b[aE][\x00\x01]|\x1dVB\x00/g, '');
+    for (const line of output.split('\n')) assert.ok(line.length <= (widthMm === 58 ? 32 : 48), line);
+    for (const field of [irn, name, invoiceNumber, 'More mint', 'Garden 12']) {
+      assert.ok(output.replace(/\s/g, '').includes(field.replace(/\s/g, '')));
+    }
+    assert.match(output, /2 x Rs\.123\.45 +Rs\.246\.90/);
+    assert.match(output, /BALANCE DUE +Rs\.46\.90/);
+    assert.throws(() => encodeEscPosReceipt({ ...job, sellerName: 'Name\x1b@' }));
+    assert.throws(() => encodeEscPosReceipt({ ...job, signedQrPayload: 'a'.repeat(65536) }));
+    assert.throws(() => encodeEscPosReceipt({ ...job, totals: { totalPaise: 10.5, subtotalPaise: 10 } }));
+  });
+}

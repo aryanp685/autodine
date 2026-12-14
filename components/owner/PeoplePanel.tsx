@@ -334,7 +334,11 @@ export function PeoplePanel({
           <div className="flex flex-col">
             {data.invites.map((invite) => (
               <Row key={invite.id}>
-                <div className="flex flex-wrap items-center justify-between gap-3">
+                <div
+                  role="group"
+                  aria-label={`${invite.expired ? 'Expired' : 'Open'} ${roleLabel(invite.role)} invitation`}
+                  className="flex flex-wrap items-center justify-between gap-3"
+                >
                   <div className="min-w-0">
                     <span className="flex items-center gap-2">
                       <Tag tone={ROLE_TONE[invite.role]}>{roleLabel(invite.role)}</Tag>

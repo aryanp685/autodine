@@ -143,6 +143,8 @@ test.describe('kitchen — real database', () => {
     const ticket = board.locator('article[data-state="new"]', {
       hasText: 'e2e: cancel me from the pass',
     });
+    // Wait for a single ticket after navigation before using a strict locator.
+    await expect(ticket).toHaveCount(1);
     await expect(ticket).toBeVisible({ timeout: 45_000 });
 
     await ticket.getByRole('button', { name: /Cancel order for/ }).click();

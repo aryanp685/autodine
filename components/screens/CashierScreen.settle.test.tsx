@@ -15,6 +15,8 @@ import { createRoot, type Root } from 'react-dom/client';
  */
 
 const refresh = vi.fn();
+const refund = vi.fn();
+const cancel = vi.fn();
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ refresh, push: () => {}, replace: () => {} }),
@@ -31,11 +33,11 @@ vi.mock('@/app/(staff)/cashier/actions', () => ({
   createCounterOrderAction: async () => ({ ok: true }),
   applyBillingAdjustmentAction: async () => ({ ok: true }),
   recordSplitPaymentAction: async () => ({ ok: true }),
-  recordRefundAction: async () => ({ ok: true }),
+  recordRefundAction: (...args: unknown[]) => refund(...args),
   applyCouponAction: async () => ({ ok: true }),
   splitBillAction: async () => ({ ok: true }),
 }));
-vi.mock('@/app/orders/actions', () => ({ cancelStaffOrderAction: async () => ({ ok: true }) }));
+vi.mock('@/app/orders/actions', () => ({ cancelStaffOrderAction: () => cancel() }));
 
 import { Cashier } from './CashierScreen';
 import type { CashierScreenData } from '@/lib/db/cashier-screen';
@@ -200,4 +202,44 @@ describe('Cashier — a settled ticket leaves the queue', () => {
     expect(scope.textContent).toContain('same attempt key prevents a duplicate');
     expect(buttonWithText(scope, 'Record cash ₹349').disabled).toBe(false);
   });
+});
+
+it('releases the refund form after a lost response and reuses the attempt on retry', async () => {
+  refund.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ ok: true, message: 'Refund recorded' });
+  const scope = render({
+    ...data, role: 'manager', queue: [],
+    refundablePayments: [{
+      paymentId: 'pay1', orderId: 'o1', orderCode: 'A-1041', table: 'T3', method: 'cash',
+      amountPaise: 34900, refundedPaise: 0, refundablePaise: 34900, at: '',
+    }],
+  });
+  for (const [placeholder, value] of [['e.g. 120', '25'], ['Item out of stock / customer dispute', 'Missing side']]) {
+    const input = scope.querySelector<HTMLInputElement>(`input[placeholder="${placeholder}"]`)!;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  }
+  const button = buttonWithText(scope, 'Record audited refund');
+  await act(async () => { button.click(); button.click(); });
+  expect(refund).toHaveBeenCalledTimes(1);
+  expect(scope.textContent).toContain('Refund status unknown');
+  expect(button.disabled).toBe(false);
+  await act(async () => button.click());
+  expect(refund).toHaveBeenCalledTimes(2);
+  expect(refund.mock.calls[0][0]).toMatchObject({ amountRupees: '25', reason: 'Missing side', idempotencyKey: expect.any(String) });
+  expect(refund.mock.calls[1]).toEqual(refund.mock.calls[0]);
+  expect(scope.textContent).not.toContain('Refund status unknown');
+});
+
+it('keeps the ticket visible and refreshes when cancellation is unconfirmed', async () => {
+  cancel.mockRejectedValueOnce(new Error('offline'));
+  const scope = render();
+  await act(async () => buttonWithText(scope, 'Cancel this order').click());
+  await act(async () => buttonWithText(scope, 'Yes, cancel it').click());
+  expect(cancel).toHaveBeenCalledTimes(1);
+  expect(refresh).toHaveBeenCalledTimes(1);
+  expect(scope.textContent).toContain('Change not confirmed');
+  expect(buttonWithText(scope, 'Cancel this order').disabled).toBe(false);
+  expect(scope.querySelectorAll('[data-counter-ticket="true"]')).toHaveLength(1);
 });

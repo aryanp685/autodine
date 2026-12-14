@@ -195,6 +195,10 @@ export async function recordPaymentAction(input: {
 
   revalidatePath(CASHIER_PATH);
 
+  if (typeof paymentId !== 'string' || !UUID_RE.test(paymentId)) {
+    return { ok: false, error: 'Missing payment reference. Check the ticket balance and payment history before collecting more money.' };
+  }
+
   // If this order belongs to a session that already has an issued invoice,
   // the database trigger created a separate immutable payment acknowledgement.
   // A missing link must not turn a successful payment into an apparent failure.
@@ -393,7 +397,7 @@ export async function recordSplitPaymentAction(input: {
 
   const parsedSplits: Array<{ method: string; amount_paise: number; split_label?: string }> = [];
   for (const s of input.splits) {
-    if (!isSplitMethod(s.method)) {
+    if (!s || !isSplitMethod(s.method) || (s.splitLabel != null && typeof s.splitLabel !== 'string')) {
       return { ok: false, error: 'Choose Cash, UPI, Card, or Other for every split line.' };
     }
     const amt = parseRupeesToPaise(s.amountRupees, 'Split amount');
@@ -422,7 +426,20 @@ export async function recordSplitPaymentAction(input: {
   if (error) return { ok: false, error: error.message };
 
   const obj = (data && typeof data === 'object' && !Array.isArray(data) ? data : {}) as Record<string, unknown>;
-  const outstandingPaise = typeof obj.outstanding_paise === 'number' ? obj.outstanding_paise : 0;
+  const outstandingPaise = obj.outstanding_paise;
+  // The write may have committed even if its response is incomplete. Never
+  // infer a zero balance or present another collection as the next step.
+  if (
+    obj.order_id !== input.orderId.toLowerCase() ||
+    typeof outstandingPaise !== 'number' || !Number.isSafeInteger(outstandingPaise) || outstandingPaise < 0 ||
+    obj.payment_status !== (outstandingPaise === 0 ? 'paid' : 'pending') ||
+    !Array.isArray(obj.payment_ids) || obj.payment_ids.length !== parsedSplits.length ||
+    !obj.payment_ids.every((id) => typeof id === 'string' && UUID_RE.test(id)) ||
+    new Set(obj.payment_ids).size !== parsedSplits.length
+  ) {
+    revalidatePath(CASHIER_PATH);
+    return { ok: false, error: 'Payment confirmation incomplete. Check the ticket balance and payment history before collecting more money.' };
+  }
   const totalSplitPaise = parsedSplits.reduce((sum, s) => sum + s.amount_paise, 0);
 
   revalidatePath(CASHIER_PATH);
@@ -464,7 +481,7 @@ export async function recordRefundAction(input: {
     return { ok: false, error: 'Only an owner or manager can issue refunds.' };
   }
 
-  const { error } = await staff.supabase.rpc('record_counter_refund', {
+  const { data, error } = await staff.supabase.rpc('record_counter_refund', {
     p_payment_id: input.paymentId,
     p_amount_paise: amt.paise,
     p_reason: reason.slice(0, 160),
@@ -475,6 +492,11 @@ export async function recordRefundAction(input: {
 
   revalidatePath(CASHIER_PATH);
   revalidatePath('/dashboard/reports');
+  if (!data || typeof data !== 'object' || Array.isArray(data) ||
+      typeof data.refund_id !== 'string' || !UUID_RE.test(data.refund_id) ||
+      data.amount_paise !== amt.paise) {
+    return { ok: false, error: 'Refund confirmation incomplete. Check the payment history before issuing another refund.' };
+  }
   return {
     ok: true,
     message: `Refund of ${inr(paiseToRupees(amt.paise))} recorded (${reason}).`,

@@ -277,6 +277,10 @@ export function Cashier({
   const [refundAmount, setRefundAmount] = useState('');
   const [refundReason, setRefundReason] = useState('');
   const [refundBusy, setRefundBusy] = useState(false);
+  const refundInFlight = useRef(false);
+  const refundAttempt = useRef<{ draft: string; key: string } | null>(null);
+  const [refundError, setRefundError] = useState('');
+  const validRefundPayment = data?.refundablePayments?.some((p) => p.paymentId === refundPaymentId);
 
   const [couponInput, setCouponInput] = useState('');
   const [couponBusy, setCouponBusy] = useState(false);
@@ -478,6 +482,13 @@ export function Cashier({
    * cancelled order must not be settleable -- taking money for food that will
    * never arrive is the worst outcome this screen can produce.
    */
+  // Network failures reject the action promise instead of returning its
+  // normal error result. Release the controls and reconcile before retrying.
+  const unconfirmedChange = () => {
+    router.refresh();
+    return { ok: false as const, error: 'Change not confirmed. Check the current ticket before trying again.' };
+  };
+
   const cancelOrder = async () => {
     if (!order) return;
 
@@ -515,7 +526,7 @@ export function Cashier({
     setMessage('');
     setCancelling(id);
 
-    const result = await cancelStaffOrderAction({ orderId: id });
+    const result = await cancelStaffOrderAction({ orderId: id }).catch(unconfirmedChange);
 
     setCancelling(null);
     setConfirmCancel(null);
@@ -538,7 +549,7 @@ export function Cashier({
     setError('');
     setMessage('');
     setCouponBusy(true);
-    const res = await applyCouponAction({ orderId: order.orderId, code });
+    const res = await applyCouponAction({ orderId: order.orderId, code }).catch(unconfirmedChange);
     setCouponBusy(false);
     if (!res.ok) {
       setError(res.error);
@@ -557,7 +568,7 @@ export function Cashier({
     const res = await splitBillAction({
       sourceSessionId: order.sessionId,
       orderIds: [order.orderId],
-    });
+    }).catch(unconfirmedChange);
     setSplitBillBusy(false);
     if (!res.ok) {
       setError(res.error);
@@ -583,7 +594,7 @@ export function Cashier({
     const res = await splitBillAction({
       sourceSessionId: order.sessionId,
       itemSplits,
-    });
+    }).catch(unconfirmedChange);
     setSplitBillBusy(false);
     if (!res.ok) {
       setError(res.error);
@@ -791,7 +802,7 @@ export function Cashier({
       roundOff: adjRoundOff,
       isComplimentary: adjComplimentary,
       complimentaryReason: adjCompReason,
-    });
+    }).catch(unconfirmedChange);
     setSavingAdjust(false);
     if (!res.ok) {
       setError(res.error);
@@ -845,25 +856,41 @@ export function Cashier({
   };
 
   const submitRefund = async () => {
-    if (refundBusy || !refundPaymentId) return;
+    if (refundInFlight.current || !validRefundPayment) return;
+    refundInFlight.current = true;
+    setRefundError('');
     setError('');
     setMessage('');
     setRefundBusy(true);
-    const res = await recordRefundAction({
-      paymentId: refundPaymentId,
-      amountRupees: refundAmount,
-      reason: refundReason,
-      idempotencyKey: newIdempotencyKey(),
-    });
-    setRefundBusy(false);
-    if (!res.ok) {
-      setError(res.error);
-      return;
+    try {
+      // A lost response can follow a committed refund. Reuse its attempt
+      // until confirmation, but never attach the key to a different draft.
+      const draft = JSON.stringify([refundPaymentId, refundAmount, refundReason]);
+      if (refundAttempt.current?.draft !== draft) {
+        refundAttempt.current = { draft, key: newIdempotencyKey() };
+      }
+      const res = await recordRefundAction({
+        paymentId: refundPaymentId,
+        amountRupees: refundAmount,
+        reason: refundReason,
+        idempotencyKey: refundAttempt.current.key,
+      });
+      if (!res.ok) {
+        setRefundError(res.error);
+        return;
+      }
+      refundAttempt.current = null;
+      setMessage(res.message);
+      setRefundAmount('');
+      setRefundReason('');
+      router.refresh();
+    } catch {
+      setRefundError('Refund status unknown. Check payment history before retrying the same refund.');
+      router.refresh();
+    } finally {
+      refundInFlight.current = false;
+      setRefundBusy(false);
     }
-    setMessage(res.message);
-    setRefundAmount('');
-    setRefundReason('');
-    router.refresh();
   };
 
   const outstandingNote = isWaiter
@@ -2315,10 +2342,12 @@ export function Cashier({
                 <label className="text-[12.5px] text-gink-64">
                   Settled payment
                   <select
-                    value={refundPaymentId}
+                    disabled={refundBusy}
+                    value={validRefundPayment ? refundPaymentId : ''}
                     onChange={(e) => setRefundPaymentId(e.target.value)}
                     className="mt-1 w-full rounded-[var(--p-r-control)] border border-hair bg-paper px-2.5 py-2 text-[12.5px] text-gink"
                   >
+                    {!validRefundPayment && <option value="" disabled>Select a payment</option>}
                     {(data?.refundablePayments ?? []).map((p) => (
                       <option key={p.paymentId} value={p.paymentId}>
                         {p.orderCode} ({p.table}) · {p.method.toUpperCase()} {inr(paiseToRupees(p.refundablePaise))}
@@ -2332,6 +2361,7 @@ export function Cashier({
                     type="number"
                     min={1}
                     step="0.01"
+                    disabled={refundBusy}
                     value={refundAmount}
                     onChange={(e) => setRefundAmount(e.target.value)}
                     placeholder="e.g. 120"
@@ -2342,6 +2372,7 @@ export function Cashier({
                   Refund reason
                   <input
                     type="text"
+                    disabled={refundBusy}
                     value={refundReason}
                     onChange={(e) => setRefundReason(e.target.value)}
                     placeholder="Item out of stock / customer dispute"
@@ -2353,11 +2384,12 @@ export function Cashier({
                 <button
                   type="button"
                   className={btn('danger', 'sm')}
-                  disabled={refundBusy}
+                  disabled={refundBusy || !validRefundPayment}
                   onClick={submitRefund}
                 >
                   {refundBusy ? 'Recording refund…' : 'Record audited refund'}
                 </button>
+                {refundError && <p role="alert" className="mt-2 text-sm">{refundError}</p>}
               </div>
             </Panel>
           ) : null}

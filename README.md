@@ -5,7 +5,7 @@ AutoDine is a mobile-first QR ordering and restaurant-operations application for
 ## Current capability and limits
 
 - Customer ordering is **pay at the counter**. Staff record cash, card, or UPI only after verifying that the restaurant received it. Guests cannot claim an online payment or use a gateway checkout; keep online guest payments disabled.
-- Subscription plans use one account-level subscription shared across its outlets. The published monthly reference prices are Starter ₹999 (1 outlet), Professional ₹1,999 (2 outlets), and Business ₹3,699 (4 outlets); the 21-day trial carries the Professional feature set but allows 4 outlets. Subscription screens and database records are implemented, but no payment provider is approved or configured, so paid checkout and charges fail closed. Each paid period requires a separate checkout; there is no automatic recurring charge.
+- Subscription plans use one account-level subscription shared across its outlets. The published monthly reference prices are Starter ₹999 (1 outlet), Professional ₹1,999 (2 outlets), and Business ₹3,699 (4 outlets); the 21-day trial carries the Professional feature set but allows 4 outlets. Subscription screens and database records are implemented, with Cashfree as the approved subscription provider. Checkout stays disabled without provider configuration and credentials. Each paid period requires a separate checkout; there is no automatic recurring charge.
 - GST behavior must follow adviser-approved rules. The current code supports only its explicitly configured rate path; it does not implement a complete tax-policy model for every jurisdiction, inclusive price, item classification, exemption, or place of supply. Do not treat sample values as tax advice or extend the model by guessing.
 - Local and automated UI tests may use fictional sample data only when a developer explicitly opts into demo mode. A production build without the required Supabase URL and public key fails rather than serving sample restaurant data.
 - `/demo/menu`, where enabled, is a clearly identified, read-only sample. It is not a real restaurant, order path, or database-backed flow.
@@ -40,11 +40,15 @@ npm run typecheck
 npm run lint
 npm run design:check
 npm run sql:check
+npm run migrations:verify
 npm test
+npm run test:db:integration
 npm run build
 ```
 
 `npm run sql:check` parses migration syntax; it does not execute every RLS policy or prove Production-schema parity. Database integration and browser tests must use disposable local services and synthetic data. The isolated throttle and full-stack browser-test setup is documented in [`docs/e2e-local.md`](docs/e2e-local.md); skipped cases are not verified.
+
+The default Vitest run skips tests requiring a database. `npm run test:db:integration` creates a disposable PostgreSQL instance, applies the local shim and migrations, runs the suites serially, then removes the instance. To include both direct HTTP checks, set `PGRST_BIN` to the absolute path of a trusted PostgREST 16.5 executable. See [local setup](docs/SETUP.md).
 
 ## Configuration, health, and security
 

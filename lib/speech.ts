@@ -259,17 +259,15 @@ export const DEFAULT_COMPLETION_TIMEOUT_MS = 30_000;
 /**
  * Browser Web Speech API tuning.
  *
- * Rate is the kitchen's natural speaking pace: brisk, the speed a person
- * actually calls an order out at. It used to sit below neutral (0.92),
- * which made even the "fast" setting slower than a person speaks — the
- * speed control cancelled itself out. Pitch follows the chosen character
+ * Neutral pace keeps Hindi consonants and short instructions distinct.
+ * Pitch follows the chosen character
  * through browserPitchFor(): the Web Speech API does not expose gender, so
  * pitch is the only lever to keep a male fallback voice from sounding thin
  * or a female one from sounding artificially deep. Both stay close to the
  * voice's natural pitch — "natural human tone" means the model is not
  * pushed out of its range.
  */
-export const VOICE_TUNING = { rate: 1.08, volume: 1 } as const;
+export const VOICE_TUNING = { rate: 1, volume: 1 } as const;
 
 /**
  * Web Speech pitch for a character: a touch of warmth for the male voice,

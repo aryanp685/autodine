@@ -1,5 +1,52 @@
 # AutoDine — product completion and release-gate snapshot
 
+## 2026-12-14 — Restaurant feedback and follow-up changes
+
+The requester approved the billing review, reported a passing restaurant workflow and confirmed correct print quality for both widths. This records the supplied feedback on the earlier samples. The original product and billing documents remain unavailable. No tax certification, named device evidence or approval of the revised samples is inferred.
+
+- **Staff access.** New staff must have the invitation role saved at the invited outlet. Existing members keep their saved role. Opening their outlet from the invitation preview does not redeem the invitation. Local PostgreSQL and PostgREST checks passed 304 tests, including manager, cashier, kitchen and waiter assignments, existing membership, reuse and restrictions on manager and owner invitations.
+- **Hindi.** Revised the pronunciation dictionary and set the default rate to normal. Five synthetic clips including the note “mirchi kam rakhna, pyaaz nahi chahiye” were generated. The required speech checks passed. Optional nested prosody and pause probes closed early. Speaker review remains open.
+- **Printing.** Revised the browser invoice and Windows receipt encoder for 58 mm and 80 mm. Select matching roll stock in the print driver. The Windows receipt encoder rejects unsupported characters before queueing. Use browser printing for Devanagari. The PDF previews represent the encoded text layout using sample data. Recheck both physical widths with the updated bridge before rollout.
+- **Release remains NO-GO.** This revision has not been deployed. Hosted migration and privilege verification, isolated hosted restore and rollback, production performance testing and review of revised device output remain open.
+
+## 2026-12-14 — Public health and voice recheck at 14:05 UTC
+
+**Release remains NO-GO.** One ordinary HTTPS GET each from the cloud workspace returned 200 for the AutoDine homepage (2.11 s total) and public health endpoint (1.63 s). Health reported `ok=true` at 14:05:04 UTC. These samples do not establish sustained capacity, deployed revision, migration parity or authorization correctness. No provider access was available to compare catalogs, inspect live metrics or verify hosted backups. No live load or writes were attempted.
+
+- **Speech.** The direct WebSocket connection was refused. On Node 22.24 in this proxy environment, `NODE_USE_ENV_PROXY=1 npx tsx scripts/tts-smoke.ts` with the configured HTTPS proxy reached the voice list and generated five synthetic Hindi clips. All decoded with FFmpeg. Required plain text and sentence terminators passed. Optional nested prosody and break probes ended early. This change affects the smoke script only. Production speech delivery and audible device playback remain unverified.
+- **Local checks.** The disposable database run passed 303 tests, the targeted device and security suite passed 126, and the disposable logical restore verified financial spot checks and cleanup. TypeScript, lint and the dependency audit passed. Hosted rollback, physical printing and operator sign-off remain pending.
+
+## 2026-12-14 — Dependency updates and hosted verification status
+
+**Release and pilot remain NO-GO.** Updated the speech dependency `ws` from 8.22.0 to 8.23.2 and the development dependencies `cross-spawn` to 7.1.2 and `minimatch` to 11.0.13. The full npm audit returned zero known advisories at verification time. CI now checks high and critical advisories on pushes and pull requests. This checks known dependency issues only.
+
+Hosted preflight found no local provider or backup bindings. Remote secret names were unavailable. No hosted migration, restore, rollback, traffic generation or change of permissions occurred. The local logical restore passed again, as did the 303 disposable database tests. The speech smoke test failed at DNS resolution, so the service did not assess the announcement content.
+
+All 106 remote branch and tag references were included in the Git history search. The historical subscription implementation record at `bf594a9:docs/subscription-billing-2026-11-10.md`, GST research at `352bc2e:docs/gst-statutory-workflows-2026-11-18.md` and device checklist at `bf594a9:docs/device-acceptance-2026-11-14.md` provide background only. None establishes current approved specifications or operator acceptance.
+
+### Restaurant acceptance record — requester feedback received
+
+Use synthetic orders on an authorized test outlet. Record the date, build, outlet, operator, device model, OS, browser and actual result for each row. Exclude customer information, QR links and credentials.
+
+| Check | Pass condition | Result |
+| --- | --- | --- |
+| Guest phone and kitchen display | One ticket appears after a double tap. A second round creates a new ticket at the same table. Status reaches the guest. | Overall workflow reported passed. Individual device cases unrecorded. |
+| Kitchen speaker | Confirm order number, table, items, quantities and note in order. Check a waiter call, muted fallback, replay and refresh without duplicate speech. | Pronunciation improvements requested. Revised sample pending review. |
+| Cashier | Confirm partial balance and exact final payment. Closing early fails. After settlement one receipt is issued and the table reopens cleanly. | Workflow reported passed and billing review approved. Individual cases unrecorded. |
+| Printer | Print on each deployed paper size. Check legibility, amounts, outlet details, duplicate marking and recovery after a disconnect. | Both widths reported correct. Revised layout and reconnect test pending. |
+| Operator decision | Record issues, retest evidence and the operator's explicit accept or reject decision. | Requester reported workflow passed. Revised build and device details pending. |
+
+## 2026-12-14 — Local restaurant workflow verification
+
+**Release and pilot remain NO-GO.** Evidence covers the working tree based on `d9e4eb1` with synthetic data. No hosted changes, real payments, customer messages or production deployment occurred.
+
+- **Cashier.** Payment and refund confirmations now require database references. Split settlement requires a matching order, confirmed entries and a consistent balance. Interrupted refund retries reuse the attempt key for the same draft while the screen stays mounted. After leaving the page, reconcile payment history before retrying.
+- **Database.** All 152 migrations replayed with the documented local scaffold. With PostgREST 16.5 the 18 database suites passed 303 tests. The ordinary Vitest run passed 3,779 tests and reported 301 skips. The database run covers the skipped files and the two nested HTTP cases omitted from that count.
+- **Quality and recovery.** TypeScript, lint, design checks, deployment isolation, 22 release invariants, backup self-tests, 65 recovery tests and the disposable PostgreSQL 17 logical restore passed. Financial spot checks survived restore. Hosted recovery, Auth, Storage and managed settings remain unverified.
+- **Browser acceptance.** The final Playwright run passed all 49 integration cases on one attempt each, with zero skips or flaky results. It used bundled Chromium, a local Supabase build and fresh synthetic fixtures on the already migrated database. Earlier runs exposed an invitation assertion that matched the empty state and a strict locator that saw the same ticket twice during navigation. The tests now require a new cancellable invitation for the chosen role and exactly one ticket before cancellation. Guest ordering, kitchen progress, single-payment handling under double taps, exact two-ticket settlement, closing and reusing a table, staff invitations, isolation and scan limits passed.
+- **Short load profile.** Local Supabase and Next.js completed 500 session opens, 500 orders and 500 menu reads across 20 synthetic restaurants at concurrency 24. The 95th percentile was 92 ms, 327 ms and 1,103 ms respectively. All 75 kitchen updates and 60 polling reads passed. This profile does not measure Realtime delivery, concurrent browser capacity or hosted performance.
+- **Outstanding.** Live Edge speech synthesis failed DNS resolution locally. Verify speech and fallback behavior on restaurant devices. Obtain fresh authorized hosted migration, access, recovery, end-to-end, performance and rollback evidence plus operator approval before any pilot. The five canonical product, architecture, billing, GST and payment specification files named in `AGENTS.md` are absent from this checkout. Recover approved originals before changing policy.
+
 ## 2026-12-06 — Settings writers pinned; local DB gate made deterministic
 
 - **Settings write coverage (local, commit `e6863c8`).** Every settings writer now has action-level tests: restaurant details, tax, bill charges and guest verification (`d19fc5c`), the GST panel's fail-closed refusals (`7836ebe`), printers (`392664c`) and the create-outlet route (`e6863c8`). Every refusal test also asserts that no write reached the database.

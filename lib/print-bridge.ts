@@ -69,6 +69,7 @@ export type PrintBridgeJob = {
     name: string;
     variant: string | null;
     addons: string[];
+    unitPricePaise?: number;
     amountPaise: number;
   }>;
   totals: {
@@ -80,6 +81,9 @@ export type PrintBridgeJob = {
     roundOffPaise: number;
     taxPaise: number;
     totalPaise: number;
+    paidPaise?: number;
+    outstandingPaise?: number;
+    otherChargesPaise?: number;
   };
   footerNote?: string | null;
 };
@@ -238,6 +242,7 @@ export function buildThermalPrintJob(
       name: l.itemName,
       variant: l.variant,
       addons: l.addons,
+      unitPricePaise: l.unitPricePaise,
       amountPaise: l.amountPaise,
     })),
     totals: {
@@ -249,6 +254,9 @@ export function buildThermalPrintJob(
       roundOffPaise: invoice.totals.roundOffPaise ?? 0,
       taxPaise: invoice.totals.taxPaise,
       totalPaise: invoice.totals.totalPaise,
+      paidPaise: invoice.totals.paidPaise,
+      outstandingPaise: invoice.totals.outstandingPaise,
+      otherChargesPaise: invoice.totals.otherChargesPaise,
     },
     footerNote: invoice.seller.billFooterNote,
   };

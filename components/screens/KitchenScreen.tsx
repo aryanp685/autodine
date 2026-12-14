@@ -120,8 +120,8 @@ type AnnounceLang = 'hi' | 'en' | 'hinglish';
 
 /**
  * How fast to read, as a multiple of the kitchen's natural pace
- * (VOICE_TUNING.rate). "normal" is the brisk human default; "fast" is
- * genuinely fast (+30% over neutral) — it used to barely clear neutral
+ * (VOICE_TUNING.rate). "normal" is the neutral default; "fast" is
+ * genuinely fast (+20% over neutral) — it used to barely clear neutral
  * because the base rate sat below it. "धीमा" exists because a hurried
  * Hindi voice is what sounds slurred, and the right pace depends on the
  * room -- a tiled hall with an echo needs slower than a small counter.
