@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 
@@ -828,6 +829,23 @@ describe('MenuEditorScreen, ordering', () => {
 
     expect(html).toMatch(/aria-label="Move category Starters up"[^>]*disabled/);
     expect(html).toMatch(/aria-label="Move category Mains down"[^>]*disabled/);
+  });
+
+  it('keeps KOT station controls inside the category rail', () => {
+    const html = render(twoCategories());
+    const row =
+      html.match(
+        /<li class="grid min-w-0 grid-cols-\[minmax\(0,1fr\)_auto\][^>]*>[\s\S]*?aria-label="KOT station for Starters"[\s\S]*?<\/li>/,
+      )?.[0] ?? '';
+    const station = row.match(/<select[^>]*aria-label="KOT station for Starters"[^>]*>/)?.[0] ?? '';
+    const css = readFileSync('app/globals.css', 'utf8');
+
+    expect(row).not.toBe('');
+    expect(row).toContain('col-start-2');
+    expect(station).toContain('w-[104px]');
+    expect(station).toContain('pr-7');
+    // The generic arrow/padding reset must be a base rule so compact utilities win.
+    expect(css).toMatch(/@layer base\s*\{\s*select\s*\{/);
   });
 
   it('shows no arrows for a single category or in the demo', () => {

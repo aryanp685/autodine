@@ -31,7 +31,7 @@ export function CategoryStationSelect({
           if (!res.ok) setValue(normalizeKotStation(initialStation));
         });
       }}
-      className="h-6 rounded-[var(--p-r-chip)] border border-hair bg-paper px-1.5 text-[11.5px] font-medium text-gink-64 outline-none hover:border-hair-strong hover:text-gink focus-visible:border-gink disabled:opacity-50"
+      className="h-6 w-[104px] max-w-full min-w-0 rounded-[var(--p-r-chip)] border border-hair bg-paper pl-1.5 pr-7 text-[11.5px] font-medium text-gink-64 outline-none hover:border-hair-strong hover:text-gink focus-visible:border-gink disabled:opacity-50"
     >
       {KOT_STATIONS.map((s) => (
         <option key={s.key} value={s.key}>
