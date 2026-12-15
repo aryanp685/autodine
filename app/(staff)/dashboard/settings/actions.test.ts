@@ -283,6 +283,14 @@ describe('saveOperatingModeAction', () => {
 });
 
 describe('saveDetailsAction', () => {
+  it('saves the exact manual review destination including query parameters', async () => {
+    mocks.state.currentRow = { gstin: '', slug: 'spice-route' };
+    const link = 'https://maps.app.goo.gl/A1bcDe9Fg?g_st=ic&source=share';
+    await expect(saveDetailsAction(details({ googleReviewUrl: link }))).rejects.toThrow('redirect:');
+    expect(mocks.state.patches).toEqual([expect.objectContaining({ google_review_url: link })]);
+    expect(decodeURIComponent(String(mocks.redirect.mock.calls.at(-1)?.[0]))).toContain('Saved.');
+  });
+
   it('refuses a partial save when a requested extended field needs a missing migration', async () => {
     mocks.state.currentRow = { gstin: '', slug: 'spice-route' };
     mocks.state.updateErrors.push({ code: '42703', message: 'column fssai_number does not exist' });

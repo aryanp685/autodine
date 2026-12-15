@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import { motion, useReducedMotion } from 'framer-motion';
 
 /**
  * The review invitation a guest sees once their order is PAID.
@@ -84,7 +84,9 @@ export function GoogleReviewInvite({
   const [stars, setStars] = useState(0);
   const [note, setNote] = useState('');
   const [submit, setSubmit] = useState<SubmitState>({ phase: 'idle' });
-  const closeRef = useRef<HTMLButtonElement>(null);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const [reminder, setReminder] = useState<'ready' | 'shown' | 'seen'>('ready');
 
   useEffect(() => {
     let done = false;
@@ -99,13 +101,22 @@ export function GoogleReviewInvite({
 
   useEffect(() => {
     if (!open) return;
-    closeRef.current?.focus();
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') dismiss();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    const dialog = dialogRef.current;
+    dialog?.showModal();
+    return () => dialog?.close();
   }, [open]);
+
+  useEffect(() => {
+    if (open) headingRef.current?.focus();
+  }, [open, reminder, submit.phase]);
+
+  function requestClose() {
+    if (submit.phase === 'idle' && reminder === 'ready') {
+      setReminder('shown');
+      return;
+    }
+    dismiss();
+  }
 
   function dismiss() {
     setOpen(false);
@@ -141,204 +152,128 @@ export function GoogleReviewInvite({
   const starWord = stars > 0 ? STAR_LABELS[stars - 1] : null;
   const done = submit.phase === 'submitted';
 
+  if (!open) return null;
+  const asking = reminder === 'shown';
+  const sending = submit.phase === 'submitting';
+  const action = 'flex min-h-12 w-full items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2';
+
   return (
-    <AnimatePresence>
-      {open && (
-        <motion.div
-          className="fixed inset-0 z-[70] flex items-end justify-center sm:items-center"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.15 }}
+    <dialog
+      ref={dialogRef}
+      aria-labelledby="review-invite-title"
+      onCancel={dismiss}
+      onClick={(event) => { if (event.target === event.currentTarget) requestClose(); }}
+      style={{ border: 0 }}
+      className="fixed inset-0 m-auto max-h-[90dvh] w-[calc(100%-1.5rem)] max-w-md overflow-y-auto overscroll-contain rounded-3xl bg-card p-0 text-gink shadow-2xl backdrop:bg-black/50 backdrop:backdrop-blur-sm"
+    >
+      <motion.div
+        initial={reduce ? false : { opacity: 0, y: 16 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.2 }}
+        className="relative p-5 sm:p-7"
+      >
+        <button
+          type="button"
+          onClick={requestClose}
+          aria-label="Close"
+          className="absolute right-2 top-2 grid size-11 place-items-center rounded-full text-muted hover:bg-paper-deep hover:text-gink"
         >
-          <button
-            type="button"
-            aria-label="Dismiss review invitation"
-            className="absolute inset-0 bg-[rgba(18,23,21,0.55)] cursor-default"
-            onClick={dismiss}
-          />
-          <motion.div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="review-invite-title"
-            className="relative m-3 w-full max-w-md rounded-2xl border border-hair-strong bg-card p-6 shadow-xl sm:m-0"
-            initial={reduce ? { opacity: 0 } : { opacity: 0, y: 48, scale: 0.98 }}
-            animate={reduce ? { opacity: 1 } : { opacity: 1, y: 0, scale: 1 }}
-            exit={reduce ? { opacity: 0 } : { opacity: 0, y: 48, scale: 0.98 }}
-            transition={{ type: 'spring', stiffness: 320, damping: 30 }}
-          >
-            <button
-              ref={closeRef}
-              type="button"
-              onClick={dismiss}
-              aria-label="Close"
-              className="absolute right-3 top-3 grid size-11 place-items-center rounded-full text-muted transition-colors hover:bg-paper-deep hover:text-gink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--p-accent)]"
-            >
-              <svg viewBox="0 0 24 24" className="size-5" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-                <path d="M6 6l12 12M18 6L6 18" />
-              </svg>
+          <svg viewBox="0 0 24 24" className="size-5" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+            <path d="M6 6l12 12M18 6L6 18" />
+          </svg>
+        </button>
+        <header className="text-center">
+          <p className="mx-8 break-words text-[11.5px] font-semibold uppercase tracking-widest text-muted">{restaurantName}</p>
+          <h2 ref={headingRef} tabIndex={-1} id="review-invite-title" className="g-display mt-3 text-2xl leading-tight outline-none">
+            {done ? 'Thank you for sharing' : asking ? 'A moment before you go?' : 'How was your meal?'}
+          </h2>
+          <p className="mt-2 text-sm leading-relaxed text-muted">
+            {done ? 'The team received your feedback privately.'
+              : asking ? 'An honest Google review helps other diners decide where to eat.'
+              : 'Share a public review or send a private note to the team.'}
+          </p>
+        </header>
+
+        <a
+          href={reviewUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          onClick={dismiss}
+          style={{ backgroundColor: 'var(--g-cta)' }}
+          className={`${action} mt-5 text-white hover:opacity-90`}
+        >
+          <span className="grid size-6 place-items-center rounded-full bg-white"><GoogleG className="size-4" /></span>
+          Write a Google review
+          <svg aria-hidden="true" viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M6 18 18 6M7 6h11v11" />
+          </svg>
+        </a>
+        <p className="mt-2 text-center text-[12.5px] text-muted">
+          {stars ? 'On Google, choose your stars again.' : 'Opens Google in a new tab.'}
+        </p>
+
+        {done || asking ? (
+          <>
+            {asking && (
+              <button type="button" className={`${action} mt-3 border border-hair-strong hover:bg-paper-deep`} onClick={() => setReminder('seen')}>
+                {stars || note ? 'Back to my feedback' : 'Give private feedback'}
+              </button>
+            )}
+            <button type="button" onClick={dismiss} className={`${action} mt-2 text-muted hover:text-gink`}>
+              {done ? 'Done' : 'Close without reviewing'}
             </button>
-
-            <AnimatePresence mode="wait" initial={false}>
-              {done ? (
-                <motion.div
-                  key="done"
-                  initial={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.94 }}
-                  animate={reduce ? { opacity: 1 } : { opacity: 1, scale: 1 }}
-                  exit={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.94 }}
-                  transition={{ duration: 0.24, ease: 'easeOut' }}
-                  className="flex flex-col items-center py-2 text-center"
+          </>
+        ) : (
+          <section aria-label="Private feedback" className="mt-5 border-t border-hair pt-4">
+            <h3 className="text-center text-sm font-semibold">Private feedback for the team</h3>
+            <div className="mx-auto mt-2 flex max-w-72 justify-between" role="group" aria-label="Choose how you would rate your visit">
+              {[1, 2, 3, 4, 5].map((value) => (
+                <motion.button
+                  key={value}
+                  type="button"
+                  aria-pressed={stars === value}
+                  aria-label={`${value} star${value > 1 ? 's' : ''}`}
+                  disabled={sending}
+                  onClick={() => setStars(value)}
+                  whileTap={reduce ? undefined : { scale: 0.9 }}
+                  className="grid size-11 place-items-center rounded-lg hover:bg-paper-deep"
                 >
-                  <motion.svg
-                    viewBox="0 0 24 24"
-                    className="size-14 text-gink"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth={2.2}
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                  >
-                    <motion.circle cx="12" cy="12" r="10" className="text-[var(--p-border)]" strokeWidth={1.4} />
-                    <motion.path
-                      d="M7 12.5l3.2 3.2L17 9"
-                      initial={reduce ? { opacity: 0 } : { pathLength: 0 }}
-                      animate={reduce ? { opacity: 1 } : { pathLength: 1 }}
-                      transition={{ duration: 0.3, delay: 0.12, ease: 'easeOut' }}
-                    />
-                  </motion.svg>
-                  <h2 id="review-invite-title" className="g-display mt-3 text-xl">
-                    Thank you
-                  </h2>
-                  <p className="mt-1 text-[14px] leading-relaxed text-muted">
-                    Your rating was sent to {restaurantName}.
-                  </p>
-                  <a
-                    href={reviewUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    onClick={dismiss}
-                    className="mt-5 flex min-h-11 w-full items-center justify-center gap-2 rounded-full bg-gink px-4 py-2.5 text-[14px] font-semibold text-paper transition-colors hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--p-accent)]"
-                  >
-                    <GoogleG className="size-4" />
-                    Also post it on Google
-                  </a>
-                </motion.div>
-              ) : (
-                <motion.div
-                  key="form"
-                  initial={reduce ? { opacity: 0 } : { opacity: 0, y: 12 }}
-                  animate={reduce ? { opacity: 1 } : { opacity: 1, y: 0 }}
-                  exit={reduce ? { opacity: 0 } : { opacity: 0, y: -12 }}
-                  transition={{ duration: 0.24, ease: 'easeOut' }}
-                >
-                  <div className="flex items-center gap-2">
-                    <GoogleG className="size-5" />
-                    <span className="text-[12px] font-semibold uppercase tracking-wider text-muted">
-                      Review on Google
-                    </span>
-                  </div>
-
-                  <h2 id="review-invite-title" className="g-display mt-3 text-xl">
-                    Thanks for paying — how was it?
-                  </h2>
-                  <p className="mt-1.5 text-[14px] leading-relaxed text-muted">
-                    Your visit to <span className="font-medium text-gink">{restaurantName}</span> is
-                    settled. Tell the team how it went.
-                  </p>
-
-                  <div className="mt-5 flex justify-center gap-1.5" role="group" aria-label="Choose how you would rate your visit">
-                    {[1, 2, 3, 4, 5].map((value) => (
-                      <motion.button
-                        key={value}
-                        type="button"
-                        aria-pressed={stars >= value}
-                        aria-label={`${value} star${value > 1 ? 's' : ''}`}
-                        onClick={() => setStars(value)}
-                        whileTap={reduce ? undefined : { scale: 0.85 }}
-                        whileHover={reduce ? undefined : { scale: 1.12 }}
-                        transition={{ type: 'spring', stiffness: 500, damping: 22 }}
-                        className="grid size-11 place-items-center rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--p-accent)]"
-                      >
-                        <motion.svg
-                          viewBox="0 0 24 24"
-                          className={`size-8 transition-colors ${stars >= value ? 'text-amber-400' : 'text-[var(--p-border)]'}`}
-                          fill="currentColor"
-                          aria-hidden="true"
-                          animate={reduce || stars !== value ? undefined : { scale: [1.35, 1], rotate: [12, 0] }}
-                          transition={{ duration: 0.28, ease: 'easeOut' }}
-                        >
-                          <path d="M12 2.6l2.9 5.88 6.5.95-4.7 4.58 1.1 6.47L12 17.42l-5.8 3.06 1.1-6.47-4.7-4.58 6.5-.95L12 2.6z" />
-                        </motion.svg>
-                      </motion.button>
-                    ))}
-                  </div>
-                  <p className="mt-1.5 min-h-5 text-center text-[13px] font-medium text-muted" aria-live="polite">
-                    {starWord ?? 'Tap a star to begin.'}
-                  </p>
-
-                  <label className="mt-3 block">
-                    <span className="text-[13px] font-medium text-muted">
-                      Anything more? <span className="text-[12px] font-normal">(optional)</span>
-                    </span>
-                    <textarea
-                      value={note}
-                      onChange={(event) => setNote(event.target.value.slice(0, NOTE_LIMIT))}
-                      maxLength={NOTE_LIMIT}
-                      rows={3}
-                      placeholder="What did you enjoy, or what should we fix?"
-                      className="mt-1.5 w-full resize-none rounded-xl border border-hair-strong bg-paper px-3 py-2.5 text-[14px] leading-relaxed text-gink placeholder:text-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--p-accent)]"
-                    />
-                    <span className="tnum mt-1 block text-right text-[11px] text-muted" aria-hidden="true">
-                      {note.length}/{NOTE_LIMIT}
-                    </span>
-                  </label>
-
-                  {submit.phase === 'error' && (
-                    <p role="alert" className="mt-1 text-[13px] font-medium text-red-700">
-                      {submit.message}
-                    </p>
-                  )}
-
-                  <button
-                    type="button"
-                    onClick={handleSubmit}
-                    disabled={stars < 1 || submit.phase === 'submitting'}
-                    className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-full bg-gink px-4 py-2.5 text-[14px] font-semibold text-paper transition-opacity hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--p-accent)] disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    {submit.phase === 'submitting' ? (
-                      <>
-                        <svg viewBox="0 0 24 24" className="size-4 animate-spin motion-reduce:animate-none" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" aria-hidden="true">
-                          <path d="M12 3a9 9 0 1 1-9 9" />
-                        </svg>
-                        Sending…
-                      </>
-                    ) : (
-                      'Send review'
-                    )}
-                  </button>
-
-                  <a
-                    href={reviewUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    onClick={dismiss}
-                    className="mt-2.5 flex min-h-11 w-full items-center justify-center gap-2 rounded-full border border-hair-strong bg-paper px-4 py-2.5 text-[14px] font-semibold text-gink transition-colors hover:bg-paper-deep focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--p-accent)]"
-                  >
-                    <GoogleG className="size-4" />
-                    Skip — continue to Google
-                  </a>
-
-                  <p className="mt-3 text-center text-[12px] leading-relaxed text-muted">
-                    Your rating goes to {restaurantName}. Google asks you to choose your stars again
-                    on their page — every guest gets this invitation, whatever the visit was like.
-                  </p>
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </motion.div>
-        </motion.div>
-      )}
-    </AnimatePresence>
+                  <svg viewBox="0 0 24 24" aria-hidden="true" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round"
+                    className={`size-8 ${stars >= value ? 'fill-amber-400 text-amber-500' : 'fill-none text-muted'}`}>
+                    <path d="m12 2 3.1 6.3 7 1-5.1 5 1.2 7-6.2-3.4-6.2 3.4 1.2-7-5.1-5 7-1Z" />
+                  </svg>
+                </motion.button>
+              ))}
+            </div>
+            <p className="text-center text-[13px] font-medium text-muted" aria-live="polite">
+              {starWord ?? 'Tap a star to rate your visit'}
+            </p>
+            <label className="mt-4 block text-[13px] font-medium">
+              <span className="float-right text-muted tabular-nums" aria-hidden="true">{note.length}/{NOTE_LIMIT}</span>
+              Note <span className="font-normal text-muted">(optional)</span>
+              <textarea
+                value={note}
+                disabled={sending}
+                onChange={(event) => setNote(event.target.value.slice(0, NOTE_LIMIT))}
+                maxLength={NOTE_LIMIT}
+                rows={2}
+                placeholder="What stood out? What could be better?"
+                style={{ fontFamily: 'inherit' }}
+                className="mt-1.5 block w-full resize-none rounded-xl border border-hair-strong bg-paper px-3 py-2.5 text-base font-normal text-gink placeholder:text-muted"
+              />
+            </label>
+            {submit.phase === 'error' && <p role="alert" className="mt-2 text-sm text-red-700">{submit.message}</p>}
+            <button
+              type="button"
+              onClick={handleSubmit}
+              disabled={!stars || sending}
+              className={`${action} mt-3 border border-hair-strong hover:bg-paper-deep disabled:opacity-50`}
+            >
+              {sending ? 'Sending…' : 'Send private feedback'}
+            </button>
+          </section>
+        )}
+      </motion.div>
+    </dialog>
   );
 }

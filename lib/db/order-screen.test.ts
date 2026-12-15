@@ -26,3 +26,21 @@ describe('guest order-page credentials', () => {
     expect(mocks.readPublicRestaurant).not.toHaveBeenCalled();
   });
 });
+
+describe('paid guest review destination', () => {
+  it('reads only the requested outlet link and hides missing or unsafe links', async () => {
+    const client = { rpc: vi.fn().mockResolvedValue({ data: { id: 'order', payment_status: 'paid' } }) };
+    mocks.createSupabaseServerClient.mockResolvedValue(client);
+    for (const [slug, link, expected] of [
+      ['north', 'https://g.page/r/North/review', 'https://g.page/r/North/review'],
+      ['south', 'https://maps.app.goo.gl/South?g_st=ic', 'https://maps.app.goo.gl/South?g_st=ic'],
+      ['empty', null, null],
+      ['unsafe', 'https://example.org/review', null],
+    ] as const) {
+      mocks.readPublicRestaurant.mockResolvedValueOnce({ data: { slug, google_review_url: link } });
+      const order = await getOrderScreenData(slug, 'OR-12345', '11111111-2222-3333-4444-555555555555');
+      expect(mocks.readPublicRestaurant).toHaveBeenLastCalledWith(client, slug);
+      expect(order?.googleReviewUrl).toBe(expected);
+    }
+  });
+});

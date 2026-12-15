@@ -54,7 +54,7 @@ async function settle(root: Root) {
 }
 
 function dialog() {
-  return document.querySelector('[role="dialog"]');
+  return document.querySelector('dialog');
 }
 
 function reviewLink() {
@@ -68,6 +68,8 @@ beforeEach(() => {
     entry.container.remove();
   }
   window.localStorage.clear();
+  HTMLDialogElement.prototype.showModal ??= function () { this.open = true; };
+  HTMLDialogElement.prototype.close ??= function () { this.open = false; };
   // jsdom has no matchMedia; framer-motion's useReducedMotion asks for it.
   window.matchMedia ??= ((query: string) => ({
     matches: false,
@@ -87,8 +89,7 @@ describe('GoogleReviewInvite', () => {
     await settle(root);
     expect(dialog()).not.toBeNull();
     expect(document.body.textContent).toContain('Spice Route');
-    // The honesty line: the tap here does not transfer to Google's form.
-    expect(document.body.textContent).toMatch(/choose your stars again/i);
+    expect(document.body.textContent).toMatch(/opens Google in a new tab/i);
     expect(reviewLink()?.getAttribute('href')).toBe(REVIEW_URL);
     expect(reviewLink()?.getAttribute('target')).toBe('_blank');
   });
@@ -103,6 +104,7 @@ describe('GoogleReviewInvite', () => {
       stars[0]?.click(); // a one-star visit
     });
     await settle(root);
+    expect(document.body.textContent).toMatch(/choose your stars again/i);
     const afterOneStar = reviewLink()?.getAttribute('href');
     expect(afterOneStar).toBe(REVIEW_URL);
 
@@ -116,13 +118,21 @@ describe('GoogleReviewInvite', () => {
   it('stays dismissed across re-renders and re-mounts', async () => {
     const first = mount();
     await settle(first.root);
-    const close = [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(
+    const close = [...document.querySelectorAll<HTMLButtonElement>('dialog button')].find(
       (button) => button.getAttribute('aria-label') === 'Close',
     );
     act(() => {
       close?.click();
     });
     await settle(first.root);
+    expect(dialog()?.textContent).toContain('A moment before you go?');
+    expect(reviewLink()?.href).toBe(REVIEW_URL);
+    expect(window.localStorage.length).toBe(0);
+    const skip = [...document.querySelectorAll<HTMLButtonElement>('dialog button')].find(
+      (button) => button.textContent === 'Close without reviewing',
+    );
+    act(() => { skip?.click(); });
+    expect(dialog()).toBeNull();
     expect(window.localStorage.getItem(`autodine-review-invite-done:${ORDER_ID}`)).toBe('1');
     first.unmount();
 
@@ -130,6 +140,27 @@ describe('GoogleReviewInvite', () => {
     await settle(second.root);
     expect(dialog()).toBeNull();
     second.unmount();
+  });
+
+  it('preserves a draft and asks only once when the guest returns', async () => {
+    const { root } = mount();
+    await settle(root);
+    const close = dialog()!.querySelector<HTMLButtonElement>('[aria-label="Close"]')!;
+    act(() => { dialog()!.querySelector<HTMLButtonElement>('[aria-label="2 stars"]')!.click(); });
+    act(() => { close.click(); });
+    const back = [...document.querySelectorAll<HTMLButtonElement>('dialog button')].find(
+      (button) => button.textContent === 'Back to my feedback',
+    );
+    act(() => { back!.click(); });
+    expect(dialog()?.querySelector('[aria-pressed="true"]')?.getAttribute('aria-label')).toBe('2 stars');
+    act(() => { close.click(); });
+    expect(dialog()).toBeNull();
+  });
+
+  it('allows a keyboard dismissal without a review', () => {
+    mount();
+    act(() => { dialog()!.dispatchEvent(new Event('cancel')); });
+    expect(dialog()).toBeNull();
   });
 
   it('submits the rating and note, then shows the thank-you state', async () => {
@@ -157,8 +188,8 @@ describe('GoogleReviewInvite', () => {
       act(() => {
         textarea?.dispatchEvent(new Event('input', { bubbles: true }));
       });
-      const send = [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(
-        (button) => button.textContent?.includes('Send review'),
+      const send = [...document.querySelectorAll<HTMLButtonElement>('dialog button')].find(
+        (button) => button.textContent?.includes('Send private feedback'),
       );
       await act(async () => {
         send?.click();
@@ -173,6 +204,7 @@ describe('GoogleReviewInvite', () => {
         note: 'The chai was perfect',
       });
       expect(document.body.textContent).toMatch(/thank/i);
+      expect(reviewLink()?.href).toBe(REVIEW_URL);
     } finally {
       window.fetch = originalFetch;
     }

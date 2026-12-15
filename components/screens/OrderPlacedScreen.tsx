@@ -626,6 +626,7 @@ export function OrderPlacedScreen({
 
       {!cancelled && data.paymentStatus === 'paid' && data.googleReviewUrl ? (
         <GoogleReviewInvite
+          key={data.id}
           orderId={data.id}
           restaurantName={data.restaurantName}
           reviewUrl={data.googleReviewUrl}

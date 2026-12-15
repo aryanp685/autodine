@@ -248,6 +248,26 @@ describe('validateDetails Google review destination', () => {
     if (result.ok) expect(result.value.googleReviewUrl).toBe('https://g.page/r/AbCdEf12345/review');
   });
 
+  it.each([
+    'https://maps.app.goo.gl/AbC123?g_st=ic',
+    'https://www.google.com/maps/place/Spice+Route/@21.1,79.1,15z',
+    'https://g.page/r/AbC-123/review?source=profile',
+    'https://search.google.com/local/writereview?placeid=ChIJabc123&hl=hi',
+  ])('preserves a manually pasted destination %s', (link) => {
+    expect(validateDetails({ ...good, googleReviewUrl: '  ' + link + '  ' })).toMatchObject({
+      ok: true, value: { googleReviewUrl: link },
+    });
+  });
+
+  it.each([
+    'https://www.google.com/url?q=https://example.org',
+    'https://maps.app.goo.gl.example.org/AbC123',
+    'https://someone@g.page/r/id/review',
+    'https://search.google.com/local/writereview?placeid=abc&placeid=def',
+  ])('rejects an ambiguous or unrelated destination %s', (link) => {
+    expect(validateDetails({ ...good, googleReviewUrl: link })).toMatchObject({ ok: false, field: 'googleReviewUrl' });
+  });
+
   it('expands a bare Place ID to the writereview URL', () => {
     const result = validateDetails({ ...good, googleReviewUrl: 'ChIJN1t_tLeuEmsRQu3R8FkOEpA' });
     expect(result.ok).toBe(true);

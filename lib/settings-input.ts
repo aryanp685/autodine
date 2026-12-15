@@ -89,19 +89,15 @@ function clean(raw: unknown): string {
  * failure), null means "feature off", a URL string is the destination.
  */
 export function normalizeGoogleReviewInput(raw: unknown): string | null {
-  const value = clean(raw);
+  const value = typeof raw === 'string' ? raw.trim() : '';
   if (!value) return null;
   if (value.length > MAX_GOOGLE_REVIEW_URL_LENGTH) return '';
 
-  // A bare Place ID: Google issues them as 27-ish characters of
-  // [A-Za-z0-9_-], conventionally starting "Ch". Anything else that fits the
-  // charset is still accepted — Google has varied the length before, and a
-  // wrong-but-plausible ID fails loudly when the guest taps it, which is a
-  // better failure than a rule that rejects real IDs.
-  if (!/^[a-z]+:\/\//i.test(value) && !/^https?:\/\//i.test(value)) {
-    if (!/^[A-Za-z0-9_-]{8,120}$/.test(value)) return '';
-    return `https://search.google.com/local/writereview?placeid=${encodeURIComponent(value)}`;
+  // Only a bare Place ID needs expansion. Keep a pasted link and its query intact.
+  if (/^[A-Za-z0-9_-]{8,120}$/.test(value)) {
+    return `https://search.google.com/local/writereview?placeid=${value}`;
   }
+  if (!/^https:\/\//i.test(value) || /[\s\\]/.test(value)) return '';
 
   let url: URL;
   try {
@@ -109,23 +105,26 @@ export function normalizeGoogleReviewInput(raw: unknown): string | null {
   } catch {
     return '';
   }
-  if (url.protocol !== 'https:') return '';
-  // The destination is opened from a guest's paid-order screen. An <a> to
-  // anything non-Google would be a hole a future "paste your tracking link"
-  // bug could hide in, so the host is checked, not trusted.
-  const host = url.hostname.toLowerCase();
-  if (
-    !(
-      host === 'google.com' ||
-      host.endsWith('.google.com') ||
-      host === 'goo.gl' ||
-      host === 'g.page' ||
-      host.endsWith('.g.page')
-    )
-  ) {
-    return '';
+  if (url.username || url.password || url.port) return '';
+  const { hostname, pathname, searchParams } = url;
+  // Restrict the guest link to review and Maps destinations. A Google host
+  // alone also permits unrelated products and general redirect endpoints.
+  if (hostname === 'g.page') {
+    return /^\/(?:r\/)?[\w.-]+(?:\/review)?\/?$/.test(pathname) ? value : '';
   }
-  return url.toString();
+  if (hostname === 'maps.app.goo.gl') {
+    return /^\/[\w-]+\/?$/.test(pathname) ? value : '';
+  }
+  if (hostname === 'goo.gl') return /^\/maps\/[\w-]+\/?$/.test(pathname) ? value : '';
+  if (!/^(?:(?:www|maps|search)\.)?google\.(?:com|co\.in)$/.test(hostname)) return '';
+  if (/^\/local\/writereview\/?$/.test(pathname)) {
+    return searchParams.getAll('placeid').length === 1 && searchParams.get('placeid')?.trim() ? value : '';
+  }
+  if (/^\/maps\/(?:place|reviews)\/.+/.test(pathname)) return value;
+  if (/^\/maps\/?$/.test(pathname) || (hostname.startsWith('maps.') && pathname === '/')) {
+    return searchParams.get('cid') || searchParams.get('q')?.startsWith('place_id:') ? value : '';
+  }
+  return '';
 }
 
 /**

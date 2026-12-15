@@ -19,6 +19,7 @@
  * else's bill to anyone who guesses five characters.
  */
 
+import { normalizeGoogleReviewInput } from '@/lib/settings-input';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { isSupabaseConfigured } from '@/lib/supabase/env';
 import { readPublicRestaurant } from '@/lib/db/public-restaurant';
@@ -201,10 +202,8 @@ export async function getOrderScreenData(
       brandThemeEnabled: (restaurantResult.data as Record<string, unknown> | null)?.brand_theme_enabled === true,
       brandTheme: (restaurantResult.data as Record<string, unknown> | null)?.brand_theme ?? null,
     },
-    googleReviewUrl:
-      text(
-        (restaurantResult.data as Record<string, unknown> | null)?.google_review_url as unknown,
-      ) || null,
+    // Revalidate stored links too, including rows written outside Settings.
+    googleReviewUrl: normalizeGoogleReviewInput(restaurantResult.data?.google_review_url) || null,
     tableLabel: text(order.table_label) || null,
     prepStatus,
     paymentStatus,

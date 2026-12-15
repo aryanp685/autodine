@@ -1,3 +1,4 @@
+import { GoogleReviewField } from '@/components/owner/GoogleReviewField';
 import Link from 'next/link';
 import { SignInPrompt } from '@/components/SignInPrompt';
 import { CopyButton } from '@/components/CopyButton';
@@ -610,15 +611,11 @@ export function SettingsScreen({
                       label="Google reviews link (optional)"
                       htmlFor="settings-google-review"
                     >
-                      <input
-                        id="settings-google-review"
-                        className={inputClass}
-                        name="googleReviewUrl"
-                        type="text"
-                        maxLength={500}
-                        defaultValue={details.googleReviewUrl ?? ''}
+                      <GoogleReviewField
+                        key={details.googleReviewUrl}
+                        initialValue={details.googleReviewUrl ?? ''}
                         disabled={disabled}
-                        placeholder="https://g.page/r/…/review  or  ChIJN1t_tLeuEmsR…"
+                        className={inputClass}
                       />
                     </Field>
                   </div>
