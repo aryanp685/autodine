@@ -58,7 +58,11 @@ function fakeSupabase(rows: Record<string, Row[]>, rpc: Record<string, { data: u
     },
     rpc: (fn: string, args: Record<string, unknown> = {}) => {
       mocks.rpcCalls.push({ fn, args });
-      return Promise.resolve(rpc[fn] ?? { data: null, error: null });
+      const key =
+        fn === 'table_order_activity' && !('p_timezone' in args)
+          ? 'table_order_activity_legacy'
+          : fn;
+      return Promise.resolve(rpc[key] ?? rpc[fn] ?? { data: null, error: null });
     },
   };
 }
@@ -124,6 +128,101 @@ describe('getTablesScreenData', () => {
     expect(t1?.qrSvg).toBe('<svg/>');
     expect(t2?.qr).toBe('disabled');
     expect(t2?.token ?? null).toBeNull();
+  });
+
+  it('loads table QR management when only the legacy activity RPC is installed', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const supabase = fakeSupabase(
+      {
+        dining_tables: [{ id: 't-1', label: 'T1', seats: 4, is_active: true }],
+        table_qr_codes: [{ id: 'q-1', table_id: 't-1', public_token: 'tok', created_at: null }],
+      },
+      {
+        table_order_activity: {
+          data: null,
+          error: {
+            code: 'PGRST202',
+            message: 'Could not find the function public.table_order_activity(p_restaurant_id, p_timezone) in the schema cache',
+          },
+        },
+        table_order_activity_legacy: {
+          data: [{ table_id: 't-1', order_count: 87, last_order_at: '2026-11-22T10:00:00Z' }],
+          error: null,
+        },
+      },
+    );
+    mocks.staff.value = staffOk(supabase);
+
+    const data = await getTablesScreenData();
+
+    expect(data?.tables).toHaveLength(1);
+    expect(data?.tables[0]).toMatchObject({
+      qr: 'active',
+      token: 'tok',
+      ordersToday: null,
+    });
+    expect(data?.tables[0]?.lastOrder).not.toBe('—');
+    expect(data?.activityWarning).toMatch(/order totals are unavailable/i);
+    expect(mocks.rpcCalls).toEqual([
+      {
+        fn: 'table_order_activity',
+        args: { p_restaurant_id: 'r-1', p_timezone: 'America/Los_Angeles' },
+      },
+      {
+        fn: 'table_order_activity',
+        args: { p_restaurant_id: 'r-1' },
+      },
+      {
+        fn: 'current_verification_code',
+        args: { p_restaurant_id: 'r-1' },
+      },
+    ]);
+    expect(warn).toHaveBeenCalledOnce();
+    warn.mockRestore();
+  });
+
+  it('keeps unexpected activity errors fatal rather than hiding a real failure', async () => {
+    const supabase = fakeSupabase(
+      {
+        dining_tables: [{ id: 't-1', label: 'T1', seats: 4, is_active: true }],
+        table_qr_codes: [],
+      },
+      {
+        table_order_activity: {
+          data: null,
+          error: { code: '42501', message: 'permission denied' },
+        },
+      },
+    );
+    mocks.staff.value = staffOk(supabase);
+
+    await expect(getTablesScreenData()).rejects.toThrow('Could not load orders: permission denied');
+    expect(mocks.rpcCalls.filter(({ fn }) => fn === 'table_order_activity')).toHaveLength(1);
+  });
+
+  it('still renders the floor when neither activity RPC is available', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const supabase = fakeSupabase(
+      {
+        dining_tables: [{ id: 't-1', label: 'T1', seats: 4, is_active: true }],
+        table_qr_codes: [{ id: 'q-1', table_id: 't-1', public_token: 'tok', created_at: null }],
+      },
+      {
+        table_order_activity: {
+          data: null,
+          error: { code: 'PGRST202', message: 'Could not find the function table_order_activity in the schema cache' },
+        },
+      },
+    );
+    mocks.staff.value = staffOk(supabase);
+
+    const data = await getTablesScreenData();
+
+    expect(data?.tables[0]?.qr).toBe('active');
+    expect(data?.tables[0]?.ordersToday).toBeNull();
+    expect(data?.activityWarning).toBeTruthy();
+    expect(warn).toHaveBeenCalledOnce();
+    warn.mockRestore();
   });
 
   it('does not fetch or show a six-digit code in scan mode', async () => {

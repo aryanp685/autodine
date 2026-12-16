@@ -248,7 +248,7 @@ export function FloorBoard({
                     </div>
                     <div>
                       <dt>Today</dt>
-                      <dd className="tnum">{t.ordersToday}</dd>
+                      <dd className="tnum">{t.ordersToday ?? '—'}</dd>
                     </div>
                   </dl>
 

@@ -120,7 +120,11 @@ export function TablesScreen({
   const liveCount = tables.filter((t) => t.qr === 'active').length;
   const offCount = tables.filter((t) => t.qr === 'disabled').length;
   const codeless = live ? tables.filter((t) => t.qr === 'no-code') : [];
-  const ordersToday = tables.reduce((sum, table) => sum + table.ordersToday, 0);
+  const orderCountsAvailable =
+    !data?.activityWarning && tables.every((table) => table.ordersToday !== null);
+  const ordersToday = orderCountsAvailable
+    ? tables.reduce((sum, table) => sum + (table.ordersToday ?? 0), 0)
+    : null;
   const needsAttention = tables.length - liveCount;
 
   /* Stamped once per render, so every page of one print run carries the same
@@ -174,7 +178,7 @@ export function TablesScreen({
 
             <div className="overview-clock tables-clock">
               <span className="tables-clock-label">Orders today</span>
-              <strong className="tables-clock-value tnum">{ordersToday}</strong>
+              <strong className="tables-clock-value tnum">{ordersToday ?? '—'}</strong>
               <span className="tables-clock-note">
                 {live ? (
                   tables.length === 0 ? (
@@ -204,6 +208,11 @@ export function TablesScreen({
           {notice ? (
             <Notice tone="accent" label="Saved." role="status">
               {notice}
+            </Notice>
+          ) : null}
+          {live && data?.activityWarning ? (
+            <Notice tone="due" label="Today’s order totals are unavailable." role="status">
+              {data.activityWarning}
             </Notice>
           ) : null}
 
