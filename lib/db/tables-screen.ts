@@ -82,8 +82,8 @@ export type TableRow = {
   qr: TableStatus;
   /** Humanised time of the most recent order at this table, or '—'. */
   lastOrder: string;
-  /** Orders placed since the current restaurant-local midnight. */
-  ordersToday: number;
+  /** Orders placed since the current restaurant-local midnight, or null when the database exposes only lifetime activity. */
+  ordersToday: number | null;
   /**
    * The code this table scans with. Shown to staff in full, because they have
    * to be able to reprint a card, and they are already inside the
@@ -136,6 +136,8 @@ export type TablesScreenData = {
   verification?: VerificationCode | null;
   /** Why the code could not be read, if it could not. Staff-facing only. */
   verificationError?: string;
+  /** Shown when the database has only the legacy lifetime order-activity RPC. */
+  activityWarning?: string;
   /** Set when the caller has no restaurant to show. See lib/db/staff.ts. */
   blocked?: 'signed-out' | 'no-membership';
 };
@@ -169,6 +171,89 @@ function ago(iso: string | null): string {
   return days === 1 ? '1 day ago' : `${days} days ago`;
 }
 
+type TableOrderActivityRow = {
+  table_id: string;
+  order_count: number;
+  last_order_at: string | null;
+};
+
+type TableOrderActivityError = { code?: string; message: string };
+
+type TableOrderActivityResult = {
+  data: TableOrderActivityRow[] | null;
+  error: TableOrderActivityError | null;
+};
+
+type TableOrderActivityLoad = {
+  result: TableOrderActivityResult;
+  dailyCountsAvailable: boolean;
+  warning?: string;
+};
+
+const ACTIVITY_WARNING =
+  "Today's order totals are unavailable on this database version. Table and QR management still work; daily counts will return after the database update.";
+
+function isMissingTableOrderActivityFunction(error: TableOrderActivityError | null): boolean {
+  if (!error) return false;
+  return (
+    error.code === 'PGRST202' ||
+    error.code === '42883' ||
+    /could not find the function .*table_order_activity|function .*table_order_activity.*does not exist/i.test(
+      error.message,
+    )
+  );
+}
+
+/**
+ * The timezone-aware RPC is the authoritative source for the "Today" counts.
+ * Production databases can lag the application rollout; before migration
+ * 20261211000200 they expose only table_order_activity(uuid), which returns
+ * lifetime totals. Fall back to that overload for last-order timestamps, but
+ * never label its lifetime count as today's orders. If neither signature is
+ * installed, the floor and QR controls remain usable without activity stats.
+ */
+async function loadTableOrderActivity(
+  supabase: Parameters<typeof getGuestVerificationMode>[0],
+  restaurantId: string,
+  timezone: string,
+): Promise<TableOrderActivityLoad> {
+  const current = await supabase.rpc('table_order_activity', {
+    p_restaurant_id: restaurantId,
+    p_timezone: timezone,
+  });
+
+  if (!isMissingTableOrderActivityFunction(current.error)) {
+    return { result: current, dailyCountsAvailable: true };
+  }
+
+  // lib/db/database.ts describes the current (uuid, text) overload. Keep that
+  // generated contract intact and isolate the one-argument compatibility call
+  // to this branch, reached only after PostgREST proves that overload is absent.
+  const legacyRpc = supabase.rpc.bind(supabase) as unknown as (
+    fn: 'table_order_activity',
+    args: { p_restaurant_id: string },
+  ) => PromiseLike<TableOrderActivityResult>;
+  const legacy = await legacyRpc('table_order_activity', {
+    p_restaurant_id: restaurantId,
+  });
+
+  if (!legacy.error) {
+    console.warn('[tables-screen] using legacy lifetime activity; daily counts are unavailable');
+    return { result: legacy, dailyCountsAvailable: false, warning: ACTIVITY_WARNING };
+  }
+
+  if (!isMissingTableOrderActivityFunction(legacy.error)) {
+    return { result: legacy, dailyCountsAvailable: false };
+  }
+
+  console.warn('[tables-screen] no table activity RPC is available; loading the floor without order stats');
+  return {
+    result: { data: [], error: null },
+    dailyCountsAvailable: false,
+    warning: ACTIVITY_WARNING,
+  };
+}
+
 export async function getTablesScreenData(): Promise<TablesScreenData | null> {
   const staff = await getStaffContextDetailed();
 
@@ -181,7 +266,7 @@ export async function getTablesScreenData(): Promise<TablesScreenData | null> {
 
   const { supabase, restaurantId, restaurantName, timezone } = staff.context;
 
-  const [withOrder, tokensResult, ordersResult, guestVerificationMode] = await Promise.all([
+  const [withOrder, tokensResult, activityLoad, guestVerificationMode] = await Promise.all([
     supabase
       .from('dining_tables')
       .select('id, label, seats, is_active, sort_order')
@@ -197,12 +282,10 @@ export async function getTablesScreenData(): Promise<TablesScreenData | null> {
       .eq('restaurant_id', restaurantId)
       .is('revoked_at', null)
       .order('created_at', { ascending: false }),
-    supabase.rpc('table_order_activity', {
-      p_restaurant_id: restaurantId,
-      p_timezone: timezone,
-    }),
+    loadTableOrderActivity(supabase, restaurantId, timezone),
     getGuestVerificationMode(supabase, restaurantId),
   ]);
+  const ordersResult = activityLoad.result;
 
   // Six digits are only the requested proof in code mode. Do not fetch or show
   // a usable code when the saved workflow is scan + staff confirmation or scan
@@ -285,11 +368,13 @@ export async function getTablesScreenData(): Promise<TablesScreenData | null> {
     })
   );
 
-  const statsByTable = new Map<string, { ordersToday: number; last: string | null }>();
+  const statsByTable = new Map<string, { ordersToday: number | null; last: string | null }>();
   for (const row of ordersResult.data ?? []) {
     if (!row.table_id) continue;
     statsByTable.set(row.table_id, {
-      ordersToday: Number(row.order_count),
+      // The legacy overload returns lifetime totals. Preserve its timestamp,
+      // but do not misrepresent that total as today's count.
+      ordersToday: activityLoad.dailyCountsAvailable ? Number(row.order_count) : null,
       last: row.last_order_at,
     });
   }
@@ -305,7 +390,7 @@ export async function getTablesScreenData(): Promise<TablesScreenData | null> {
       seats: row.seats,
       qr: !row.is_active ? 'disabled' : token ? 'active' : 'no-code',
       lastOrder: ago(stats?.last ?? null),
-      ordersToday: stats?.ordersToday ?? 0,
+      ordersToday: activityLoad.dailyCountsAvailable ? (stats?.ordersToday ?? 0) : null,
       token,
       scanUrl: token ? tableScanUrl(origin, token) : null,
       qrSvg: token ? (svgByToken.get(token) ?? null) : null,
@@ -317,6 +402,7 @@ export async function getTablesScreenData(): Promise<TablesScreenData | null> {
     timezone,
     guestVerificationMode,
     tables,
+    ...(activityLoad.warning ? { activityWarning: activityLoad.warning } : {}),
     verification,
     ...(guestVerificationMode === 'code' && !verification
       ? {

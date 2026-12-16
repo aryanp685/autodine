@@ -137,6 +137,22 @@ describe('TablesScreen', () => {
     expect(html).toContain('<dt>Today</dt><dd class="tnum">1</dd>');
   });
 
+  it('marks daily activity unknown instead of showing a legacy lifetime count as today', () => {
+    const html = renderToStaticMarkup(
+      <TablesScreen
+        data={data({
+          activityWarning: 'Daily counts are not available on this database version.',
+          tables: [table({ ordersToday: null })],
+        })}
+      />,
+    );
+
+    expect(html).toContain('Today’s order totals are unavailable.');
+    expect(html).toContain('Daily counts are not available on this database version.');
+    expect(html).toMatch(/Orders today<\/span><strong[^>]*>—<\/strong>/);
+    expect(html).toContain('<dt>Today</dt><dd class="tnum">—</dd>');
+  });
+
   it.each([
     ['scan', 'Scan only is active.', 'without staff confirmation'],
     ['scan_confirm', 'Scan + one tap is active.', 'first order for each sitting waits'],
