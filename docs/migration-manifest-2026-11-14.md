@@ -16,9 +16,13 @@ owner management), three of the six branch set now on hosted (announcement
 recovery + QR pair, see rows), plus the closed-storefront existing-order
 settlement migration (`20261211000100`), three current-branch guest table
 activity/session/verification-mode migrations (`20261211000200`–`20261211000400`),
-and database-enforced guest verification-mode order gates (`20261211000500`);
-none of the latter five have been applied to a hosted database. Zero duplicate
-versions (checked 2026-11-14;
+and database-enforced guest verification-mode order gates (`20261211000500`). Of
+those five guest migrations, only the explicitly authorized QR scope
+(`20261211000300`–`20261211000500`) has been applied to hosted Production; the
+closed-storefront and table-activity migrations remain unapplied. Production
+records the authorized QR SQL under Supabase-generated ledger versions
+`20261216112212`, `20261216112247`, and `20261216112324` (see rows). Zero
+duplicate versions (checked 2026-11-14;
 rechecked 2026-11-16 at 93/93 and 2026-11-19 at 104/104, rechecked 2026-11-20
 post-B1 at 104/104). The release-prep document
 (`docs/production-release-prep-2026-11-14.md`) binds this manifest into the
@@ -183,9 +187,9 @@ without separate written authorization each.
 | `20261210000000` | `exact_checkout_reference` | Requires successful subscription payment records to include the exact provider checkout reference, persists it in payment history, serializes reuse, and prevents one successful checkout from granting multiple paid periods. | Added in the current branch; no hosted application requested or performed. |
 | `20261211000100` | `closed_storefront_existing_orders` | Separates storefront closure from the account write entitlement so staff can settle and progress already accepted orders while guest scan and new-order entry remain closed. | Added in the current branch; no hosted application requested or performed. |
 | `20261211000200` | `table_activity_today_local_day` | Adds a restaurant-local-day table activity RPC, with timezone-aware midnight-to-midnight counts while preserving lifetime last-order activity. | Added in the current branch; disposable PostgreSQL validation only; no hosted application requested or performed. |
-| `20261211000300` | `table_qr_session_lifecycle_guards` | Revokes guest sessions when tables/cards are retired or code mode is restored, and serializes safe table deletion against concurrent scan admission. | Added in the current branch; disposable PostgreSQL validation only; no hosted application requested or performed. |
-| `20261211000400` | `public_qr_intro_guest_mode` | Adds a live-card-only public QR intro RPC that includes the saved verification mode, allowing guest recovery to choose code entry, a fresh scan, or a fail-closed unknown state. | Added in the current branch; no hosted application requested or performed. |
-| `20261211000500` | `guest_verification_mode_order_gates` | Enforces saved verification mode in the database: code redemption is exclusive to `code`, fresh scans can open sessions only in `scan`/`scan_confirm`, unknown modes cannot reuse sessions or place orders, and order stamping fails closed unless the live session/card/table/restaurant match. | Added in the current branch; validated on disposable PostgreSQL only. No staging or production database was touched. |
+| `20261211000300` | `table_qr_session_lifecycle_guards` | Revokes guest sessions when tables/cards are retired or code mode is restored, and serializes safe table deletion against concurrent scan admission. | Added in the current branch; disposable PostgreSQL rehearsal passed. Applied to authorized hosted Production project `bdbaqpevwmgdvghszjno` as Supabase ledger version `20261216112212`; verified all three lifecycle triggers/functions, authenticated execution is granted, and anon execution is denied for `delete_table_safe`. |
+| `20261211000400` | `public_qr_intro_guest_mode` | Adds a live-card-only public QR intro RPC that includes the saved verification mode, allowing guest recovery to choose code entry, a fresh scan, or a fail-closed unknown state. | Applied to authorized hosted Production project `bdbaqpevwmgdvghszjno` as Supabase ledger version `20261216112247`; verified RPC exists and anon can call it while anon direct SELECT on `restaurants.guest_verification_mode` remains denied. |
+| `20261211000500` | `guest_verification_mode_order_gates` | Enforces saved verification mode in the database: code redemption is exclusive to `code`, fresh scans can open sessions only in `scan`/`scan_confirm`, unknown modes cannot reuse sessions or place orders, and order stamping fails closed unless the live session/card/table/restaurant match. | Applied to authorized hosted Production project `bdbaqpevwmgdvghszjno` as Supabase ledger version `20261216112324`; verified the gate RPCs exist, guest admission/resolution RPC grants remain available, anon cannot execute order stamping or safe deletion, and anon direct SELECT on the saved-mode column remains denied. |
 | `20261212000100` | `menu_public_visibility_and_same_tenant_links` | Scopes public categories, dishes, portions, and add-ons to active restaurants with published menus; blocks anonymous reads of draft and uncategorised rows, and checks category/menu and item/category tenant links on writes. | Added in the current branch; validated on disposable PostgreSQL only. No staging or production database was touched. |
 
 ## Owner-operation (never applied automatically — separate on purpose)
