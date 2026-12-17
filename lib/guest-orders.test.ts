@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   forgetLastOrder,
   forgetOrder,
@@ -74,6 +74,23 @@ describe('the remembered order', () => {
     const storage = memory();
     rememberLastOrder(storage, 'r1', ORDER);
     expect(readLastOrder(storage, 'r1')?.token).toBe('tok-123');
+  });
+
+  it('clears both device credentials after a day without another order', () => {
+    const clock = vi.spyOn(Date, 'now');
+    try {
+      const storage = memory();
+      clock.mockReturnValue(100);
+      rememberLastOrder(storage, 'cafe', ORDER);
+      clock.mockReturnValue(200);
+      rememberLastOrder(storage, 'cafe', ORDER);
+      expect(readLastOrder(storage, 'cafe')).toEqual(ORDER);
+      clock.mockReturnValue(100 + 86400000);
+      expect(readOrders(storage, 'cafe')).toEqual([]);
+      expect(storage.data).toEqual({});
+      rememberLastOrder(storage, 'cafe', { ...ORDER, token: 'fresh' });
+      expect(readOrders(storage, 'cafe').map(order => order.token)).toEqual(['fresh']);
+    } finally { clock.mockRestore(); }
   });
 
   it('forgets on request', () => {

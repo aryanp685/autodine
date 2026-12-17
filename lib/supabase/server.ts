@@ -4,6 +4,7 @@
  * user.
  */
 
+import { needsAuthenticator } from './assurance';
 import { cookies } from 'next/headers';
 import { createServerClient } from '@supabase/ssr';
 import type { SupabaseClient, User } from '@supabase/supabase-js';
@@ -72,11 +73,12 @@ export async function getSessionUser(
 
   if (isUsableWithoutRefresh(stored)) {
     const { data } = await supabase.auth.getUser(stored.accessToken);
-    return data.user ?? null;
+    return data.user && !needsAuthenticator(data.user, stored.accessToken) ? data.user : null;
   }
 
   const { data } = await supabase.auth.getUser();
-  return data.user ?? null;
+  const refreshed = readStoredSession(cookieStore.getAll(), SUPABASE_URL);
+  return data.user && !needsAuthenticator(data.user, refreshed?.accessToken) ? data.user : null;
 }
 
 /**

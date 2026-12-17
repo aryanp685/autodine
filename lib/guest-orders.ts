@@ -73,6 +73,12 @@ export function ordersKey(slug: string): string {
 /** How many tickets one device remembers. A sitting is one meal, not a year. */
 export const REMEMBERED_ORDERS_LIMIT = 10;
 
+// Device retention only. Server-side order access still requires the guest token.
+const HISTORY_LIFETIME = 24 * 60 * 60 * 1000;
+function expiryKey(slug: string) {
+  return ordersKey(slug) + ':expires';
+}
+
 /**
  * Read a stored value back into an order, or give up.
  *
@@ -114,7 +120,16 @@ export function normaliseRememberedOrder(value: unknown): RememberedOrder | null
 export function readOrders(storage: StorageLike | null | undefined, slug: string): RememberedOrder[] {
   if (!storage) return [];
   try {
+    const expiry = storage.getItem(expiryKey(slug));
+    if (expiry !== null && (!Number.isFinite(Number(expiry)) || Number(expiry) <= Date.now())) {
+      forgetLastOrder(storage, slug);
+      return [];
+    }
     const raw = storage.getItem(ordersKey(slug));
+    // Migrate legacy devices on first use. Reads never renew the deadline.
+    if (expiry === null && (raw || storage.getItem(lastOrderKey(slug)))) {
+      storage.setItem(expiryKey(slug), String(Date.now() + HISTORY_LIFETIME));
+    }
     if (raw) {
       const parsed: unknown = JSON.parse(raw);
       if (Array.isArray(parsed)) {
@@ -152,13 +167,12 @@ export function rememberLastOrder(
 ): boolean {
   if (!storage) return false;
   try {
+    const existing = readOrders(storage, slug);
+    const rest = existing.filter((entry) => entry.code !== order.code || entry.token !== order.token);
+    if (rest.length === existing.length) {
+      storage.setItem(expiryKey(slug), String(Date.now() + HISTORY_LIFETIME));
+    }
     storage.setItem(lastOrderKey(slug), JSON.stringify(order));
-  } catch {
-    return false;
-  }
-  try {
-    const id = `${order.code}|${order.token}`;
-    const rest = readOrders(storage, slug).filter((entry) => `${entry.code}|${entry.token}` !== id);
     storage.setItem(ordersKey(slug), JSON.stringify([order, ...rest].slice(0, REMEMBERED_ORDERS_LIMIT)));
     return true;
   } catch {
@@ -168,7 +182,7 @@ export function rememberLastOrder(
 
 export function forgetLastOrder(storage: StorageLike | null | undefined, slug: string): void {
   if (!storage) return;
-  for (const key of [ordersKey(slug), lastOrderKey(slug)]) {
+  for (const key of [ordersKey(slug), lastOrderKey(slug), expiryKey(slug)]) {
     try {
       storage.removeItem(key);
     } catch {

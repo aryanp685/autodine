@@ -1,5 +1,11 @@
 # AutoDine — product completion and release-gate snapshot
 
+## 2026-12-17 — Phase 1 staff security
+
+- **Local verification.** Replayed all 154 migrations on disposable PostgreSQL. The embedded runner passed 274 checks and the integration runner passed 311, including PostgREST. These suites overlap. Coverage includes verified invite recipients, outlet and role, departed managers, revoked sessions and the second factor. A test teardown had temporarily disabled invoice protections across parallel tests. Its trigger changes now share one transaction. Billing rules are unchanged.
+- **Application checks.** The default run passed 3,844 tests with database suites run separately. After extending password recovery, the focused authentication run passed 64 tests. Device and authenticator UI checks use simulated Auth responses. Typecheck, lint, design, migration inventory, release checks, the isolated demo build and bundle budgets passed.
+- **Hosted activation remains NO-GO.** See [account security rollout](docs/account-security.md). Email invitations require the migration. Optional authenticator enrollment and device listing also require the PostgREST hook. Earlier links and invitations created without email remain transferable. Hosted migration, Auth settings, device enrollment and recovery, firewall rules, alert delivery, backup restoration, production load and restaurant rechecks were not verified in this pass. No mandatory role-wide MFA policy or new comprehensive activity log is claimed.
+
 ## 2026-12-14 — Restaurant feedback and follow-up changes
 
 The requester approved the billing review, reported a passing restaurant workflow and confirmed correct print quality for both widths. This records the supplied feedback on the earlier samples. The original product and billing documents remain unavailable. No tax certification, named device evidence or approval of the revised samples is inferred.

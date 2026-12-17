@@ -49,3 +49,10 @@ create table if not exists storage.objects (
 );
 create or replace function storage.foldername(name text) returns text[]
 language sql immutable as $$ select (string_to_array(name, '/'))[1:array_length(string_to_array(name,'/'),1)-1] $$;
+
+-- Only the Auth fields used by staff identity and session controls. No grants.
+create table if not exists auth.users (id uuid primary key, email text, email_confirmed_at timestamptz);
+create table if not exists auth.sessions (
+  id uuid primary key, user_id uuid, created_at timestamptz default now(), not_after timestamptz, user_agent text
+);
+create table if not exists auth.mfa_factors (user_id uuid, status text);

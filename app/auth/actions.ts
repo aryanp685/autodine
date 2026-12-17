@@ -14,6 +14,7 @@
 
 'use server';
 
+import { hasAuthenticator } from '@/lib/supabase/assurance';
 import { randomBytes } from 'node:crypto';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
@@ -360,7 +361,12 @@ export async function signInAction(formData: FormData): Promise<void> {
      nothing about who has an account here. */
   const budget = await consumeSignInAttemptBudgetForCaller(email);
   if (!budget.allowed) {
-    if (budget.reason === 'limited') fail('/login', signInLimitedMessage(budget.retryAfterSeconds));
+    if (budget.reason === 'limited') {
+      console.warn(`[autodine:alert] ${JSON.stringify({
+        event: 'sign_in_attempts_blocked', kind: 'sign_in_attempts_blocked', severity: 'warning',
+      })}`);
+      fail('/login', signInLimitedMessage(budget.retryAfterSeconds));
+    }
     console.warn(
       `[autodine:alert] ${JSON.stringify({
         event: 'sign_in_rate_limit_unavailable',
@@ -370,7 +376,7 @@ export async function signInAction(formData: FormData): Promise<void> {
     );
   }
 
-  const { error } = await supabase.auth.signInWithPassword({ email, password });
+  const { data: signedIn, error } = await supabase.auth.signInWithPassword({ email, password });
   if (error) {
     // Deliberately vague. "Invalid login credentials" is fine to show; telling
     // an attacker which of the two was wrong is not.
@@ -382,6 +388,9 @@ export async function signInAction(formData: FormData): Promise<void> {
      sign-in that already succeeded must not be slowed by a counter write. */
   await releaseSignInAttemptBudgetForCaller(email);
 
+  if (hasAuthenticator(signedIn?.user)) {
+    redirect(next ? '/account/security?next=' + encodeURIComponent(next) : '/account/security');
+  }
   if (next) redirect(next);
 
   /* No destination was asked for, so land where this person actually works.
@@ -569,6 +578,10 @@ export async function updatePasswordAction(formData: FormData): Promise<void> {
     fail('/reset-password', 'This reset link has expired. Request a new one.');
   }
 
+  if (hasAuthenticator(user)) {
+    const assurance = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+    if (assurance.data?.currentLevel !== 'aal2') redirect('/account/security?next=/reset-password');
+  }
   const { error } = await supabase.auth.updateUser({ password });
 
   if (error) {

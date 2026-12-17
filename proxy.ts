@@ -18,6 +18,8 @@ import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
 import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL, isSupabaseConfigured } from '@/lib/supabase/env';
 import { isUsableWithoutRefresh, readStoredSession } from '@/lib/supabase/session';
+import { needsAuthenticator } from '@/lib/supabase/assurance';
+import type { User } from '@supabase/supabase-js';
 import { buildCsp } from '@/lib/csp';
 import { isProtectedAppPath } from '@/lib/route-policy';
 
@@ -54,6 +56,11 @@ export async function proxy(request: NextRequest) {
   const finish = (response: NextResponse): NextResponse => {
     response.headers.set('Content-Security-Policy', csp);
     response.headers.set('X-Request-ID', requestId);
+    // These URLs can contain a QR, invite, order or receipt credential.
+    if (/^\/(?:join|t|menu|receipt-share|account|login|reset-password)(?:\/|$)/.test(request.nextUrl.pathname)) {
+      response.headers.set('Referrer-Policy', 'no-referrer');
+      response.headers.set('Cache-Control', 'private, no-store');
+    }
     return response;
   };
 
@@ -117,7 +124,7 @@ export async function proxy(request: NextRequest) {
   // once it has really expired, and then once for all the requests that arrive
   // together on this instance.
   const stored = readStoredSession(request.cookies.getAll(), SUPABASE_URL);
-  let user: { id: string } | null = null;
+  let user: User | null = null;
   let userError: unknown = null;
 
   if (stored && isUsableWithoutRefresh(stored)) {
@@ -155,10 +162,14 @@ export async function proxy(request: NextRequest) {
     return sendToLogin();
   }
 
-  if (landingPath) {
+  const current = readStoredSession(request.cookies.getAll(), SUPABASE_URL);
+  const challenge = request.nextUrl.pathname !== '/account/security' &&
+    needsAuthenticator(user, current?.accessToken);
+  if (challenge || landingPath) {
     const url = request.nextUrl.clone();
-    url.pathname = '/dashboard';
+    url.pathname = challenge ? '/account/security' : '/dashboard';
     url.search = '';
+    if (challenge && protectedPath) url.searchParams.set('next', request.nextUrl.pathname + request.nextUrl.search);
     const redirect = NextResponse.redirect(url);
     // The same URL is the sales pitch for everyone else: a shared cache must
     // never hand this hop to a visitor who is not signed in.

@@ -478,6 +478,16 @@ describe('verified account login', () => {
     expect(mocks.releaseSignInAttemptBudgetForCaller).not.toHaveBeenCalled();
   });
 
+  it('routes a verified authenticator through the challenge before the requested staff page', async () => {
+    mocks.signInWithPassword.mockResolvedValueOnce({ data: { user: { factors: [
+      { factor_type: 'totp', status: 'verified' },
+    ] } }, error: null });
+    const form = loginForm();
+    form.set('next', '/cashier');
+    await expect(signInAction(form)).rejects.toThrow(/^REDIRECT:/);
+    expect(mocks.redirect).toHaveBeenCalledWith('/account/security?next=%2Fcashier');
+  });
+
   it('refuses further guesses once a budget is spent and says only how long to wait', async () => {
     mocks.consumeSignInAttemptBudgetForCaller.mockResolvedValueOnce({
       allowed: false,

@@ -801,6 +801,14 @@ export type Database = {
        * Raises for an owner role, for a manager inviting a manager, and for a
        * caller who is not owner/manager of that restaurant.
        */
+      account_sessions: {
+        Args: Record<never, never>;
+        Returns: Array<{ is_current: boolean; started_at: string; device: string | null }>;
+      };
+      create_email_staff_invite: {
+        Args: { p_restaurant_id: string; p_role: Exclude<MemberRole, 'owner'>; p_days: number; p_email: string };
+        Returns: string;
+      };
       create_staff_invite: {
         Args: { p_restaurant_id: string; p_role: Exclude<MemberRole, 'owner'>; p_days?: number };
         Returns: string;

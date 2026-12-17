@@ -404,11 +404,12 @@ describe.skipIf(!URL_VALUE)('role-scoped order read boundary', () => {
     let jwtSecret = '';
     let serverLogs = '';
 
-    function jwt(role: 'anon' | 'authenticated', user?: string): string {
+    const sessions = new Map<string, string>();
+    function jwt(role: 'anon' | 'authenticated', user?: string, aal = 'aal1'): string {
       const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
       const header = encode({ alg: 'HS256', typ: 'JWT' });
       const issuedAt = Math.floor(Date.now() / 1000);
-      const payload = encode({ role, sub: user ?? '', iat: issuedAt, exp: issuedAt + 300 });
+      const payload = encode({ role, sub: user ?? '', session_id: sessions.get(user ?? ''), aal, iat: issuedAt, exp: issuedAt + 300 });
       const unsigned = `${header}.${payload}`;
       const signature = createHmac('sha256', jwtSecret).update(unsigned).digest('base64url');
       return `${unsigned}.${signature}`;
@@ -435,6 +436,11 @@ describe.skipIf(!URL_VALUE)('role-scoped order read boundary', () => {
 
     beforeAll(async () => {
       f = await fixture();
+      for (const user of [f.owner, f.manager, f.kitchen, f.cashier, f.outsider]) {
+        const session = randomUUID();
+        sessions.set(user, session);
+        await db.query('insert into auth.sessions(id,user_id) values ($1,$2)', [session,user]);
+      }
       const database = new URL(URL_VALUE);
       const databaseName = database.pathname.slice(1);
       const password = randomUUID().replaceAll('-', '');
@@ -452,6 +458,7 @@ describe.skipIf(!URL_VALUE)('role-scoped order read boundary', () => {
           ...process.env,
           PGRST_DB_URI: `postgres://authenticator:${password}@${databaseHost}:${databasePort}/${databaseName}`,
           PGRST_DB_SCHEMAS: 'public',
+          PGRST_DB_PRE_REQUEST: 'public.check_staff_session',
           PGRST_DB_ANON_ROLE: 'anon',
           PGRST_DB_EXTRA_SEARCH_PATH: 'public',
           PGRST_JWT_SECRET: jwtSecret,
@@ -560,6 +567,24 @@ describe.skipIf(!URL_VALUE)('role-scoped order read boundary', () => {
       expect(deniedEdit.status).toBeGreaterThanOrEqual(400);
       expect(await deniedEdit.text()).not.toContain(f.order);
       expect((await db.query('select qty from public.order_items where id=$1', [lineId])).rows[0].qty).toBe(1);
+    });
+
+    it('requires current sessions and MFA for enrolled users before direct reads and RPCs', async () => {
+      const user = randomUUID();
+      const session = randomUUID();
+      sessions.set(user, session);
+      await db.query('insert into auth.sessions(id,user_id) values ($1,$2)', [session,user]);
+      await db.query("insert into auth.mfa_factors(user_id,status) values ($1,'verified')", [user]);
+      const path = '/rpc/account_sessions';
+      const weak = jwt('authenticated', user);
+      const strong = jwt('authenticated', user, 'aal2');
+      expect((await request('/orders?select=id', weak)).status).toBe(403);
+      expect((await request(path, weak)).status).toBe(403);
+      const result = await request(path, strong);
+      expect(result.status).toBe(200);
+      expect(await result.json()).toEqual([expect.objectContaining({ is_current: true })]);
+      await db.query('delete from auth.sessions where id=$1', [session]);
+      expect((await request(path, strong)).status).toBe(403);
     });
 
     it('enforces finance-view role checks and operational-only direct PostgREST columns', async () => {

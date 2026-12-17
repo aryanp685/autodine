@@ -296,8 +296,8 @@ export function PeoplePanel({
           <div className="flex flex-wrap items-center gap-3">
             <SubmitButton pendingLabel="Creating…" disabled={inviteDisabled}>Create invitation link</SubmitButton>
             <span className="text-[11.5px] text-gink-46">
-              You can share the link yourself, or email it to them if email is connected on this
-              deployment.
+              Enter an email to restrict the link to that verified account. Leave it blank only
+              when anyone with the link may claim the role.
             </span>
           </div>
         </form>

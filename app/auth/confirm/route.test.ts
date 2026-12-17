@@ -37,6 +37,16 @@ beforeEach(() => {
 });
 
 describe('GET /auth/confirm', () => {
+  it('keeps the recovery permission through the authenticator challenge', async () => {
+    mocks.verifyOtp.mockResolvedValueOnce({
+      data: { user: { factors: [{ factor_type: 'totp', status: 'verified' }] } },
+      error: null,
+    });
+    const response = await GET(request('?token_hash=one-time-token&type=recovery'));
+    expect(response.headers.get('location')).toBe('https://autodine.example/account/security?next=/reset-password');
+    expect(response.cookies.get(RECOVERY_COOKIE)?.maxAge).toBe(900);
+  });
+
   it('routes token-hash recovery to the password form and grants only the short-lived recovery permission', async () => {
     const response = await GET(request('?token_hash=one-time-token&type=recovery&next=%2Fdashboard'));
 

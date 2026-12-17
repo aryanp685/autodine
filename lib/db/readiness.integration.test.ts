@@ -1539,6 +1539,55 @@ describe.skipIf(!URL_VALUE)('native PostgreSQL commercial boundary regression', 
     await expect(asStaff(c.user,()=>db.query('select set_order_line_quantities($1,$2::jsonb,null)',[c.order,JSON.stringify([{line_id:randomUUID(),qty:1}])]))).rejects.toMatchObject({code:'22023'});
   });
 
+  it('requires the current verified recipient before revealing or redeeming an emailed invitation', async () => {
+    const f = await fixture();
+    const target = randomUUID(), stranger = randomUUID();
+    await db.query(`insert into auth.users(id,email,email_confirmed_at)
+      values ($1,'cook@example.test',null),($2,'other@example.test',now())`, [target, stranger]);
+    const code = await asStaffCommitted(f.user, async () =>
+      (await db.query("select create_email_staff_invite($1,'cashier',1,' Cook@Example.Test ') code", [f.restaurant])).rows[0].code);
+    for (const actor of [stranger, target]) {
+      for (const rpc of ['preview_staff_invite', 'redeem_staff_invite']) {
+        const result = await asStaffCommitted(actor, () => db.query(`select * from ${rpc}($1)`, [code]));
+        expect(result.rows).toEqual([expect.objectContaining({ status: 'not_found', role: null, restaurant_id: null })]);
+      }
+    }
+    expect((await db.query('select * from memberships where user_id = any($1)', [[target, stranger]])).rowCount).toBe(0);
+    await db.query('update auth.users set email_confirmed_at=now() where id=$1', [target]);
+    const result = await asStaffCommitted(target, () => db.query('select * from redeem_staff_invite($1)', [code]));
+    expect(result.rows[0]).toMatchObject({ status: 'ok', role: 'cashier', restaurant_id: f.restaurant });
+    await expect(asStaff(f.user, () => db.query('select recipient_digest from restaurant_invites'))).rejects.toMatchObject({ code: '42501' });
+    await expect(asGuest(() => db.query("select create_email_staff_invite($1,'manager',1,'x@y.test')",[f.restaurant]))).rejects.toMatchObject({ code: '42501' });
+  });
+
+  it('revokes outstanding links when the manager leaves', async () => {
+    const f = await fixture();
+    await db.query("update memberships set role='manager' where user_id=$1", [f.kitchen]);
+    const result = await asStaffCommitted(f.kitchen, () => db.query("select create_staff_invite($1,'waiter',1) code", [f.restaurant]));
+    await db.query('delete from memberships where user_id=$1', [f.kitchen]);
+    const redeemed = await asStaff(randomUUID(), () => db.query('select * from redeem_staff_invite($1)', [result.rows[0].code]));
+    expect(redeemed.rows[0].status).toBe('revoked');
+  });
+
+  it('rejects revoked sessions and first-factor access after enrollment, and isolates device lists', async () => {
+    const user = randomUUID(), session = randomUUID();
+    await db.query(`insert into auth.sessions(id,user_id,user_agent)
+      values ($1,$2,'current'),(gen_random_uuid(),$2,'tablet'),(gen_random_uuid(),gen_random_uuid(),'another owner')`, [session,user]);
+    const devices = (aal: string) => asStaff(user, async () => {
+      await db.query("select set_config('request.jwt.claims',$1,true)",
+        [JSON.stringify({ sub: user, session_id: session, aal })]);
+      await db.query('select check_staff_session()');
+      return (await db.query('select is_current,device from account_sessions()')).rows;
+    });
+    expect(await devices('aal1')).toHaveLength(2);
+    await db.query("insert into auth.mfa_factors(user_id,status) values ($1,'verified')", [user]);
+    await expect(devices('aal1')).rejects.toMatchObject({ code: '42501' });
+    expect(await devices('aal2')).toEqual([{ is_current: true, device: 'current' }, { is_current: false, device: 'tablet' }]);
+    await db.query('delete from auth.sessions where id=$1', [session]);
+    await expect(devices('aal2')).rejects.toMatchObject({ code: '42501' });
+    await asGuest(() => db.query('select check_staff_session()'));
+  });
+
   it('binds single-use invitations to their outlet and role without changing existing memberships', async () => {
     const f = await fixture();
     const invite = (actor: string, role: string) => asStaffCommitted(actor, async () =>

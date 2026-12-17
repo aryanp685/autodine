@@ -23,6 +23,7 @@
  * path. Their cross-device behavior has not been verified against hosted Auth.
  */
 
+import { hasAuthenticator } from '@/lib/supabase/assurance';
 import { NextResponse, type NextRequest } from 'next/server';
 import type { EmailOtpType } from '@supabase/supabase-js';
 import {
@@ -133,7 +134,7 @@ export async function GET(request: NextRequest) {
     const exchange = flowId
       ? await supabase.auth.exchangeCodeForSession(code, { flowId })
       : await supabase.auth.exchangeCodeForSession(code);
-    const { error } = exchange;
+    const { data, error } = exchange;
     if (error) {
       console.error('[autodine] auth link exchange failed', {
         status: error.status ?? null,
@@ -149,7 +150,7 @@ export async function GET(request: NextRequest) {
     }
     const isRecovery = isPkceRecovery;
     const next = isRecovery
-      ? '/reset-password'
+      ? (hasAuthenticator(data?.user) ? '/account/security?next=/reset-password' : '/reset-password')
       : isOwnerSignupConfirmation
         ? '/dashboard'
         : safeNext(requestedNext, '/dashboard');
@@ -160,7 +161,7 @@ export async function GET(request: NextRequest) {
   }
 
   if (tokenHash && type && TYPES.includes(type)) {
-    const { error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type: type as EmailOtpType });
+    const { data, error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type: type as EmailOtpType });
     if (error) {
       console.error('[autodine] auth token verification failed', {
         status: error.status ?? null,
@@ -176,7 +177,7 @@ export async function GET(request: NextRequest) {
     }
     const isRecovery = type === 'recovery';
     const next = isRecovery
-      ? '/reset-password'
+      ? (hasAuthenticator(data?.user) ? '/account/security?next=/reset-password' : '/reset-password')
       : isOwnerSignupConfirmation
         ? '/dashboard'
         : safeNext(requestedNext, '/dashboard');

@@ -1,4 +1,4 @@
-# Production migration manifest — 2026-11-14 (all 153 files accounted for; updated 2026-12-04)
+# Production migration manifest — 2026-11-14 (all 154 files accounted for; updated 2026-12-17)
 
 **Generated from `supabase/migrations/` on branch `arena/9b120325-autodine`;
 extended 2026-11-16 on `arena/2670dd12-autodine`; extended 2026-11-19 on
@@ -187,6 +187,7 @@ without separate written authorization each.
 | `20261211000400` | `public_qr_intro_guest_mode` | Adds a live-card-only public QR intro RPC that includes the saved verification mode, allowing guest recovery to choose code entry, a fresh scan, or a fail-closed unknown state. | Added in the current branch; no hosted application requested or performed. |
 | `20261211000500` | `guest_verification_mode_order_gates` | Enforces saved verification mode in the database: code redemption is exclusive to `code`, fresh scans can open sessions only in `scan`/`scan_confirm`, unknown modes cannot reuse sessions or place orders, and order stamping fails closed unless the live session/card/table/restaurant match. | Added in the current branch; validated on disposable PostgreSQL only. No staging or production database was touched. |
 | `20261212000100` | `menu_public_visibility_and_same_tenant_links` | Scopes public categories, dishes, portions, and add-ons to active restaurants with published menus; blocks anonymous reads of draft and uncategorised rows, and checks category/menu and item/category tenant links on writes. | Added in the current branch; validated on disposable PostgreSQL only. No staging or production database was touched. |
+| `20261217000100` | `staff_identity_and_session_security` | Verified email invitations, revocation on editor removal and session assurance controls. | Local verification only. Hosted application pending. |
 
 ## Owner-operation (never applied automatically — separate on purpose)
 

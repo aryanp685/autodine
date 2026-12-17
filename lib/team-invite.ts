@@ -81,7 +81,7 @@ export function parseInviteFlash(raw: string | null | undefined): InviteFlash | 
   const role = candidate.role;
   const expiresAt = typeof candidate.expiresAt === 'string' ? candidate.expiresAt : '';
   if (!isWellFormedInviteCode(code)) return null;
-  if (role !== 'manager' && role !== 'cashier' && role !== 'kitchen') return null;
+  if (role !== 'manager' && role !== 'cashier' && role !== 'waiter' && role !== 'kitchen') return null;
   if (!expiresAt || Number.isNaN(new Date(expiresAt).getTime())) return null;
   return { code: normaliseInviteCode(code), role, expiresAt };
 }
@@ -128,15 +128,15 @@ export function inviteStatusCopy(status: InviteStatus): {
     case 'not_found':
       return {
         tone: 'plain',
-        title: 'That invitation does not exist',
-        body: 'The link may have been copied incompletely. Ask the owner to send it again.',
+        title: 'This invitation is unavailable',
+        body: 'Check the link and sign in with the verified email the owner invited.',
         askForNewLink: true,
       };
     case 'already_member':
       return {
         tone: 'accent',
         title: 'You are already on this team',
-        body: 'Nothing changed, and the invitation is still unused — it can go to a colleague.',
+        body: 'Your existing role is unchanged. You can open this outlet with your current access.',
         askForNewLink: false,
       };
     case 'rate_limited':

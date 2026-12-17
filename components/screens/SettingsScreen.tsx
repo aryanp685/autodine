@@ -424,6 +424,10 @@ export function SettingsScreen({
           title={details.name || 'Your restaurant'}
         />
 
+        <Link href="/account/security" className="mb-4 inline-flex min-h-11 items-center text-sm font-semibold underline underline-offset-4">
+          Account security and signed-in devices
+        </Link>
+
         {/* The result of a save belongs under the title, not above it: a page
             that opens on a red band reads as broken before it reads as fixed.
             It is also STICKY under the app bar, because this page is five

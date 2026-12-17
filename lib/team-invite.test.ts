@@ -57,6 +57,7 @@ describe('the flash cookie that carries a new link', () => {
 
   it('round-trips', () => {
     expect(parseInviteFlash(encodeInviteFlash(flash))).toEqual(flash);
+    expect(parseInviteFlash(encodeInviteFlash({ ...flash, role: 'waiter' }))?.role).toBe('waiter');
   });
 
   it('refuses anything it cannot draw honestly', () => {

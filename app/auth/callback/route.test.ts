@@ -53,6 +53,17 @@ describe('GET /auth/callback', () => {
     });
   });
 
+  it('verifies enrolled Google users before reading staff records', async () => {
+    mocks.exchangeCodeForSession.mockResolvedValueOnce({
+      data: { user: { factors: [{ factor_type: 'totp', status: 'verified' }] } },
+      error: null,
+    });
+    const location = redirectOf(await GET(request('?code=sample&next=/cashier')));
+    expect(location.pathname).toBe('/account/security');
+    expect(location.searchParams.get('next')).toBe('/cashier');
+    expect(mocks.getStaffContextDetailed).not.toHaveBeenCalled();
+  });
+
   it('treats a refused Google consent as a notice, not a crash', async () => {
     const response = await GET(request('?error=access_denied'));
 

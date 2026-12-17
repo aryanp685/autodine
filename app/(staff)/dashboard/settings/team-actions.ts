@@ -108,11 +108,14 @@ export async function createInviteAction(formData: FormData): Promise<void> {
     fail('Manager access is part of the Professional and Business plans. Upgrade under Subscription to invite a manager.');
   }
 
-  const { data, error } = await ctx.supabase.rpc('create_staff_invite', {
-    p_restaurant_id: ctx.restaurantId,
-    p_role: role,
-    p_days: days,
-  });
+  const args = { p_restaurant_id: ctx.restaurantId, p_role: role, p_days: days };
+  const { data, error } = email
+    ? await ctx.supabase.rpc('create_email_staff_invite', { ...args, p_email: email.toLowerCase() })
+    : await ctx.supabase.rpc('create_staff_invite', args);
+
+  if (email && error) {
+    fail('Could not create an email-bound invitation. Check the address and ask the administrator to verify the database update.');
+  }
 
   if (error || !data) {
     // The function's own messages are written for a human; pass them through

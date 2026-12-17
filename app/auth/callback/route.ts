@@ -13,6 +13,7 @@
  *   - anything else                  -> /login with a message they can act on
  */
 
+import { hasAuthenticator } from '@/lib/supabase/assurance';
 import { NextResponse, type NextRequest } from 'next/server';
 
 import { getStaffContextDetailed } from '@/lib/db/staff';
@@ -58,7 +59,7 @@ export async function GET(request: NextRequest) {
     return back(request, '/login', 'error', 'Sign-in is not available yet: the database is not connected.');
   }
 
-  const { error } = await supabase.auth.exchangeCodeForSession(code);
+  const { data, error } = await supabase.auth.exchangeCodeForSession(code);
   if (error) {
     // A code is single-use and short-lived; an expired tab is the usual cause,
     // so the message names the fix rather than the status.
@@ -69,6 +70,11 @@ export async function GET(request: NextRequest) {
     return back(request, '/login', 'error', 'That Google sign-in link has expired. Please try again.');
   }
 
+  if (hasAuthenticator(data?.user)) {
+    const challenge = new URL('/account/security', request.url);
+    if (next) challenge.searchParams.set('next', next);
+    return NextResponse.redirect(challenge, 303);
+  }
   const staff = await getStaffContextDetailed();
   if (staff.ok) {
     return NextResponse.redirect(new URL(next || homeForRole(staff.context.role), request.url), 303);

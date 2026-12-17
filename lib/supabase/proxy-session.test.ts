@@ -21,6 +21,7 @@ let issued: Issued;
 const exchanged = new Set<string>();
 let exchanges = 0;
 let revoked = false;
+let enrolled = false;
 
 function jwt(sub: string, expiresAt: number): string {
   const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
@@ -92,7 +93,9 @@ beforeAll(async () => {
         json(401, { error: 'invalid_jwt' });
         return;
       }
-      json(200, { id: 'user-1', aud: 'authenticated', email: 'owner@example.test' });
+      json(200, { id: 'user-1', aud: 'authenticated', email: 'owner@example.test',
+        factors: enrolled ? [{ id: 'phone', factor_type: 'totp', status: 'verified' }] : [],
+      });
       return;
     }
 
@@ -160,6 +163,29 @@ describe('two tabs, one session', () => {
     vi.stubEnv('NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY', 'sb_publishable_test');
     vi.stubEnv('AUTODINE_MODE', 'live');
     vi.resetModules();
+  });
+
+  it.each(['/join/code', '/menu/order?t=sample', '/receipt-share/sample', '/t/sample'])(
+    'prevents referrer and cache disclosure on %s', async (path) => {
+      const { proxy } = await import('@/proxy');
+      const { NextRequest } = await import('next/server');
+      const response = await proxy(new NextRequest('http://localhost:3000' + path));
+      expect(response.headers.get('Referrer-Policy')).toBe('no-referrer');
+      expect(response.headers.get('Cache-Control')).toContain('no-store');
+    },
+  );
+
+  it('routes enrolled password-only sessions to verification without looping', async () => {
+    reset(3600);
+    const { sessionStorageKey } = await import('@/lib/supabase/session');
+    const jar: Jar = new Map([[sessionStorageKey(base), sessionCookie()]]);
+    enrolled = true;
+    try {
+      const result = await send('/dashboard/settings', jar);
+      expect(result.status).toBe(307);
+      expect(result.location).toContain('/account/security?next=%2Fdashboard%2Fsettings');
+      expect((await send('/account/security', jar)).status).toBe(200);
+    } finally { enrolled = false; }
   });
 
   it('does not rotate a session whose token is still valid', async () => {

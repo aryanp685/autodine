@@ -152,6 +152,15 @@ describe('creating an invitation', () => {
     expect(mocks.sendEmail).not.toHaveBeenCalled();
   });
 
+  it('never falls back to a transferable invite on an older database', async () => {
+    mocks.rpc.mockResolvedValueOnce({ data: null, error: { code: 'PGRST202', message: 'missing function' } });
+    const url = await urlOf(() => createInviteAction(form({ role: 'cashier', email: 'staff@example.com' })));
+    expect(new URL(url, 'https://x.test').searchParams.get('error')).toMatch(/database update/);
+    expect(mocks.rpc).toHaveBeenCalledTimes(1);
+    expect(mocks.sendEmail).not.toHaveBeenCalled();
+    expect(mocks.cookieSet).not.toHaveBeenCalled();
+  });
+
   it('sends the link to the address when email is given, and says so only when it was sent', async () => {
     mocks.rpc.mockResolvedValue({ data: 'K7QM-3XPD-9RTW-2HNJ', error: null });
     mocks.sendEmail.mockResolvedValue({ outcome: 'delivered', provider: 'brevo', attempts: 1 });
@@ -160,6 +169,8 @@ describe('creating an invitation', () => {
       createInviteAction(form({ role: 'kitchen', days: '7', email: 'cook@example.com' })),
     );
     const notice = new URL(url, 'https://x.test').searchParams.get('notice') ?? '';
+    expect(mocks.rpc).toHaveBeenCalledWith('create_email_staff_invite',
+      expect.objectContaining({ p_email: 'cook@example.com', p_role: 'kitchen' }));
     expect(notice).toMatch(/emailed/i);
     expect(notice).not.toContain('cook@example.com');
     const [kind, message] = mocks.sendEmail.mock.calls[0] as unknown as [string, { to: string; text: string }];
