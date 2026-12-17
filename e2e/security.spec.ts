@@ -38,7 +38,7 @@ test.describe('tampered client prices', () => {
 
     // ₹299 × 2, from the menu. Not ₹2, not ₹0.02.
     await expect(page.locator('dl').getByText('₹598')).toBeVisible();
-    await expect(page.locator('dl').getByText('₹628')).toBeVisible(); // + 5% tax
+    await expect(page.locator('dl').getByText('₹627.90', { exact: true })).toBeVisible(); // + 5% tax
   });
 
   test('the order form posts ids and quantities — never a price', async ({ page }) => {

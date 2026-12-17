@@ -242,11 +242,11 @@ test.describe('totals recomputed from the menu', () => {
     await expect(summary.getByText('₹598')).toBeVisible();
     await expect(summary.getByText('Taxes', { exact: true })).toBeVisible();
     await expect(page.getByText(/no tax rate configured/)).toBeVisible();
-    await expect(summary.getByText('₹30')).toBeVisible();
+    await expect(summary.getByText('₹29.90', { exact: true })).toBeVisible();
     // Exact: "Subtotal" also contains "Total", and two matches is a strict-
     // mode failure waiting to happen.
     await expect(summary.getByText('Total', { exact: true })).toBeVisible();
-    await expect(summary.getByText('₹628')).toBeVisible();
+    await expect(summary.getByText('₹627.90', { exact: true })).toBeVisible();
   });
 });
 
