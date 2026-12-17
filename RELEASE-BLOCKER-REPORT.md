@@ -1,5 +1,11 @@
 # AutoDine — product completion and release-gate snapshot
 
+## 2026-12-17 — Phase 1 follow-up
+
+- **Previous deployment.** GitHub reported Vercel success on `40e849b`. Its CI stopped at the dependency audit. Updated the lockfile for Vite and semver and verified zero advisories with npm audit. The public health endpoint returned 200. A signed-out request to the security page returned 307 with private no-store and no-referrer headers. This does not establish firewall configuration.
+- **Local evidence.** Typecheck, lint, design, release checks, isolated build, bundle budgets and 3,848 application tests passed. Database tests ran separately. Replayed 155 migrations. The PostgreSQL integration runner passed 312 checks. After adding an extra history test the overlapping embedded run passed 276 checks, including direct PostgREST denial for owners and managers without enrollment, setup access, cross-outlet isolation and staff history permissions. Settings shows the latest 20 invitation and membership changes.
+- **Hosted activation remains NO-GO.** Both security migrations, email confirmation settings, the strict pre-request hook, enrolled operator recovery, firewall configuration and alert delivery require hosted verification. No production database or firewall settings were changed. Follow [account security rollout](docs/account-security.md) before enforcement. The existing hosted recovery and acceptance gates remain open.
+
 ## 2026-12-17 — Phase 1 staff security
 
 - **Local verification.** Replayed all 154 migrations on disposable PostgreSQL. The embedded runner passed 274 checks and the integration runner passed 311, including PostgREST. These suites overlap. Coverage includes verified invite recipients, outlet and role, departed managers, revoked sessions and the second factor. A test teardown had temporarily disabled invoice protections across parallel tests. Its trigger changes now share one transaction. Billing rules are unchanged.

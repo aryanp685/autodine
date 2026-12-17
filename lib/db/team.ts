@@ -53,7 +53,23 @@ export type PendingInvite = {
   expired: boolean;
 };
 
+const auditLabels = new Map<string, string>([
+  ['staff_invite.created', 'Invitation created'],
+  ['staff_invite.redeemed', 'Invitation accepted'],
+  ['staff_invite.revoked', 'Invitation revoked'],
+  ['staff_invite.deleted', 'Invitation deleted'],
+  ['staff_member.added', 'Member added'],
+  ['staff_member.removed', 'Member removed'],
+  ['staff_member.role_changed', 'Role changed'],
+]);
+
+function auditRole(value: unknown) {
+  return typeof value === 'string' && ['owner', 'manager', 'cashier', 'kitchen', 'waiter'].includes(value)
+    ? roleLabel(value as MemberRole) : '';
+}
+
 export type TeamScreenData = {
+  history?: { event: string; actor: string; createdAt: string }[] | null;
   /** The caller's own role, so the screen can explain itself. */
   role: MemberRole;
   canManage: boolean;
@@ -160,7 +176,10 @@ export async function getTeamScreenData(): Promise<TeamScreenData | null> {
     )
     .catch(() => ({ data: null, error: { message: 'Unexpected invitation-list read failure' } }));
 
-  const [membersResult, invitesResult] = await Promise.all([membersQuery, invitesQuery]);
+  const auditQuery = Promise.resolve()
+    .then(() => supabase.rpc('list_staff_security_audit', { p_restaurant_id: restaurantId, p_limit: 20 }))
+    .catch(() => null);
+  const [membersResult, invitesResult, audit] = await Promise.all([membersQuery, invitesQuery, auditQuery]);
 
   if (membersResult.error) {
     return {
@@ -189,6 +208,19 @@ export async function getTeamScreenData(): Promise<TeamScreenData | null> {
     isSelf: row.is_self,
   }));
 
+  // Send only display fields to the browser. Never forward raw audit metadata.
+  const nameFor = (id: unknown) => members.find(member => member.userId === id)?.name;
+  const history = !audit || audit.error || !audit.data ? null : audit.data.map(row => {
+    const meta = row.metadata ?? {};
+    const role = [auditRole(meta.old_role), auditRole(meta.new_role ?? meta.role)].filter(Boolean).join(' → ');
+    const target = row.target_type === 'membership' ? nameFor(meta.member_user_id) : null;
+    return {
+      event: [auditLabels.get(row.event_type) ?? 'Team access updated', target, role].filter(Boolean).join(' · '),
+      actor: row.actor_id ? nameFor(row.actor_id) || 'Staff account' : 'System',
+      createdAt: row.created_at,
+    };
+  });
+
   /* A failed invites read is not allowed to blank the member list: they are
      separate questions and the people matter more. The invitation card says
      it could not read them. */
@@ -207,6 +239,7 @@ export async function getTeamScreenData(): Promise<TeamScreenData | null> {
     isOwner: role === 'owner',
     members,
     invites,
+    history,
     ...(invitesResult.error
       ? {
           invitesUnavailable: true,

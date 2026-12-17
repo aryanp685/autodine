@@ -371,6 +371,25 @@ export function PeoplePanel({
         )}
       </Panel>
 
+      <Panel title="Team activity" meta="Latest 20 changes" bodyClassName="px-5 py-4">
+        {data.history == null ? (
+          <p className="text-sm">Activity is unavailable. Refresh to try again.</p>
+        ) : data.history.length === 0 ? (
+          <p className="text-sm">No invitation or membership changes recorded yet.</p>
+        ) : (
+          <ol className="divide-y divide-hair">
+            {data.history.map((entry, index) => (
+              <li key={index} className="py-3 text-sm">
+                <strong className="font-semibold">{entry.event}</strong>
+                <p className="mt-1 text-xs text-gink-64">
+                  {entry.actor} · <time dateTime={entry.createdAt}>{new Date(entry.createdAt).toUTCString()}</time>
+                </p>
+              </li>
+            ))}
+          </ol>
+        )}
+      </Panel>
+
       <p className="px-1 text-[11.5px] leading-[1.6] text-gink-46">
         Every one of these roles signs in with their own email and password, so the kitchen tablet is
         not your owner account. Roles are enforced by the database, not just by which buttons this page

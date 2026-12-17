@@ -57,6 +57,7 @@ function configure(role: 'owner' | 'manager' | 'cashier' | 'kitchen') {
   mocks.createSupabaseServerClient.mockResolvedValue(supabase);
   mocks.getSessionUser.mockResolvedValue({ id: 'staff-1' });
   mocks.cookies.mockResolvedValue({ get: () => undefined });
+  return membershipQuery;
 }
 
 beforeEach(() => {
@@ -101,5 +102,14 @@ describe('staff context subscription projection', () => {
       });
       expect(result.context.entitlement).toMatchObject({ outlets: { used: 2, unlimited: true } });
     }
+  });
+});
+
+it('routes privileged users to setup instead of treating a missing factor as a missing outlet', async () => {
+  configure('manager').order.mockResolvedValueOnce({
+    data: null, error: { code: '42501', message: 'staff_mfa_enrollment_required' },
+  });
+  await expect(getStaffContextDetailed()).rejects.toMatchObject({
+    digest: expect.stringContaining('/account/security?setup=required'),
   });
 });

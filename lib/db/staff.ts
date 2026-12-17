@@ -35,6 +35,7 @@
  * that care should use getStaffContextDetailed() below.
  */
 
+import { redirect } from 'next/navigation';
 import { cookies } from 'next/headers';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { OUTLET_COOKIE, pickOutlet, type OutletOption } from '@/lib/outlets';
@@ -176,6 +177,10 @@ export async function getStaffContextDetailed(): Promise<StaffContextResult> {
     .eq('user_id', user.id)
     .order('restaurant_id', { ascending: true });
 
+  // Enrollment is a resumable access gate, never a missing restaurant.
+  if (membershipError?.code === '42501' && membershipError.message === 'staff_mfa_enrollment_required') {
+    redirect('/account/security?setup=required');
+  }
   if (membershipError || !membershipRows || membershipRows.length === 0) {
     return { ok: false, reason: 'no-membership' };
   }

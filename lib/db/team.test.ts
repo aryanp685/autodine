@@ -26,6 +26,7 @@ import { getTeamScreenData, homeForRole, roleLabel } from './team';
 type Row = Record<string, unknown>;
 
 function fakeSupabase({
+  history = [] as Row[] | null,
   members = [] as Row[],
   invites = [] as Row[],
   membersError = null as { message: string } | null,
@@ -34,6 +35,7 @@ function fakeSupabase({
   invitesReject = false,
   onRpc,
 }: {
+  history?: Row[] | null;
   members?: Row[];
   invites?: Row[];
   membersError?: { message: string } | null;
@@ -58,8 +60,12 @@ function fakeSupabase({
     return chain;
   };
 
-  const rpc = () => {
+  const rpc = (name: string) => {
     onRpc?.();
+    if (name === 'list_staff_security_audit') {
+      if (!history) return Promise.reject(new Error('offline'));
+      return Promise.resolve({ data: history, error: null });
+    }
     if (membersReject) return Promise.reject(new Error('connection reset'));
     return Promise.resolve({ data: membersError ? null : members, error: membersError });
   };
@@ -234,4 +240,21 @@ describe('where a role works', () => {
     expect(roleLabel('waiter')).toBe('Waiter');
     expect(roleLabel('kitchen')).toBe('Kitchen');
   });
+});
+
+it('projects team activity without exposing identifiers or additional metadata', async () => {
+  mocks.staff.result = signedIn(fakeSupabase({
+    members: [{ user_id: 'u1', full_name: 'Riya' }, { user_id: 'u2', full_name: 'Aman' }],
+    history: [{ event_type: 'staff_member.role_changed', target_type: 'membership',
+      actor_id: 'u1', created_at: '2026-12-17T09:00:00Z',
+      metadata: { old_role: 'waiter', new_role: 'cashier', member_user_id: 'u2', private: 'hidden' } }],
+  }), 'manager');
+  expect((await getTeamScreenData())?.history).toEqual([{
+    event: 'Role changed · Aman · Waiter → Cashier', actor: 'Riya', createdAt: '2026-12-17T09:00:00Z',
+  }]);
+});
+
+it('distinguishes unavailable history from no activity without breaking team access', async () => {
+  mocks.staff.result = signedIn(fakeSupabase({ history: null }));
+  expect(await getTeamScreenData()).toMatchObject({ canManage: true, history: null });
 });

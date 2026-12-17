@@ -405,7 +405,7 @@ describe.skipIf(!URL_VALUE)('role-scoped order read boundary', () => {
     let serverLogs = '';
 
     const sessions = new Map<string, string>();
-    function jwt(role: 'anon' | 'authenticated', user?: string, aal = 'aal1'): string {
+    function jwt(role: 'anon' | 'authenticated', user?: string, aal = user && [f.owner, f.manager].includes(user) ? 'aal2' : 'aal1'): string {
       const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
       const header = encode({ alg: 'HS256', typ: 'JWT' });
       const issuedAt = Math.floor(Date.now() / 1000);
@@ -441,6 +441,7 @@ describe.skipIf(!URL_VALUE)('role-scoped order read boundary', () => {
         sessions.set(user, session);
         await db.query('insert into auth.sessions(id,user_id) values ($1,$2)', [session,user]);
       }
+      await db.query("insert into auth.mfa_factors(user_id,status) values ($1,'verified'),($2,'verified')", [f.owner, f.manager]);
       const database = new URL(URL_VALUE);
       const databaseName = database.pathname.slice(1);
       const password = randomUUID().replaceAll('-', '');
@@ -458,7 +459,7 @@ describe.skipIf(!URL_VALUE)('role-scoped order read boundary', () => {
           ...process.env,
           PGRST_DB_URI: `postgres://authenticator:${password}@${databaseHost}:${databasePort}/${databaseName}`,
           PGRST_DB_SCHEMAS: 'public',
-          PGRST_DB_PRE_REQUEST: 'public.check_staff_session',
+          PGRST_DB_PRE_REQUEST: 'public.require_privileged_staff_mfa',
           PGRST_DB_ANON_ROLE: 'anon',
           PGRST_DB_EXTRA_SEARCH_PATH: 'public',
           PGRST_JWT_SECRET: jwtSecret,
@@ -567,6 +568,38 @@ describe.skipIf(!URL_VALUE)('role-scoped order read boundary', () => {
       expect(deniedEdit.status).toBeGreaterThanOrEqual(400);
       expect(await deniedEdit.text()).not.toContain(f.order);
       expect((await db.query('select qty from public.order_items where id=$1', [lineId])).rows[0].qty).toBe(1);
+    });
+
+    it('requires enrollment for privileged roles and allows only the session bootstrap', async () => {
+      for (const user of [f.owner, f.manager]) {
+        const weak = jwt('authenticated', user, 'aal1');
+        expect((await request('/memberships?select=role', weak)).status).toBe(403);
+        await db.query('delete from auth.mfa_factors where user_id=$1', [user]);
+        try {
+          const response = await request('/memberships?select=role', weak);
+          expect(response.status).toBe(403);
+          expect(await response.json()).toMatchObject({ message: 'staff_mfa_enrollment_required' });
+          expect((await request('/rpc/account_sessions', weak)).status).toBe(200);
+          expect((await request('/orders?select=id', jwt('authenticated', user, 'aal2'))).status).toBe(403);
+          expect((await request('/rpc/list_staff_security_audit?p_restaurant_id=' + f.restaurant, weak)).status).toBe(403);
+        } finally {
+          await db.query("insert into auth.mfa_factors(user_id,status) values ($1,'verified')", [user]);
+        }
+      }
+    });
+
+    it('scopes staff history to the outlet and its managers, including through the Data API', async () => {
+      const path = '/rpc/list_staff_security_audit?p_restaurant_id=' + f.restaurant + '&p_limit=1';
+      for (const user of [f.owner, f.manager]) {
+        const token = jwt('authenticated', user);
+        const response = await request(path, token);
+        expect(response.status).toBe(200);
+        expect(await response.json()).toEqual([expect.objectContaining({ event_type: 'staff_member.added' })]);
+        expect((await request(path.replace(f.restaurant, f.otherRestaurant), token)).status).toBe(403);
+      }
+      for (const user of [f.cashier, f.kitchen, f.outsider]) {
+        expect((await request(path, jwt('authenticated', user))).status).toBe(403);
+      }
     });
 
     it('requires current sessions and MFA for enrolled users before direct reads and RPCs', async () => {
