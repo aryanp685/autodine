@@ -265,19 +265,6 @@ export async function getKitchenScreenData(): Promise<KitchenScreenData | null> 
   let canResolveWaiterCalls = ['owner', 'manager', 'kitchen', 'cashier'].includes(role);
   let cannotAdvance: 'role' | 'plan' | undefined = canAdvance ? undefined : 'role';
 
-  if (canAdvance || canResolveWaiterCalls) {
-    const { data: writable, error: writeCheckError } = await supabase.rpc('restaurant_can_write', {
-      p_restaurant_id: restaurantId,
-    });
-
-    if (writeCheckError) {
-      console.error(`[kitchen] could not read the write state: ${writeCheckError.message}`);
-    } else if (writable === false) {
-      canAdvance = false;
-      canResolveWaiterCalls = false;
-      cannotAdvance = 'plan';
-    }
-  }
   const now = Date.now();
   const cutoff = new Date(now - BOARD_WINDOW_HOURS * 3_600_000).toISOString();
 
@@ -309,7 +296,38 @@ export async function getKitchenScreenData(): Promise<KitchenScreenData | null> 
     .or(`prep_status.neq.served,placed_at.gte.${cutoff}`)
     .order('placed_at', { ascending: true }).order('id', { ascending: true }).range(from, to));
 
-  const handoffAttempt = await queryOrders(orderColumnsWithHandoff);
+  // These reads depend only on the authenticated outlet. Start them together
+  // on each poll, before fetching the dishes for the resulting ticket IDs.
+  const [handoffAttempt, cancelledResult, writeCheck, waiterCallsResult] = await Promise.all([
+    queryOrders(orderColumnsWithHandoff),
+    readAllRows((from, to) => supabase
+      .from('orders')
+      .select('id, table_id, updated_at, placed_at')
+      .eq('restaurant_id', restaurantId)
+      .eq('prep_status', 'cancelled')
+      .gte('updated_at', cancelledCutoff)
+      .order('updated_at', { ascending: true }).order('id', { ascending: true }).range(from, to)),
+    canAdvance || canResolveWaiterCalls
+      ? supabase.rpc('restaurant_can_write', { p_restaurant_id: restaurantId })
+      : null,
+    readAllRows((from, to) => supabase
+      .from('table_waiter_calls')
+      .select('id, table_label_snapshot, created_at, announcement_status, announcement_error')
+      .eq('restaurant_id', restaurantId)
+      .eq('status', 'open')
+      .order('created_at', { ascending: true }).order('id', { ascending: true }).range(from, to)),
+  ]);
+
+  if (writeCheck) {
+    const { data: writable, error: writeCheckError } = writeCheck;
+    if (writeCheckError) {
+      console.error(`[kitchen] could not read the write state: ${writeCheckError.message}`);
+    } else if (writable === false) {
+      canAdvance = false;
+      canResolveWaiterCalls = false;
+      cannotAdvance = 'plan';
+    }
+  }
   const fullOrdersAttempt = handoffAttempt.error?.code === '42703'
     ? await queryOrders(orderColumnsFull)
     : null;
@@ -325,32 +343,23 @@ export async function getKitchenScreenData(): Promise<KitchenScreenData | null> 
   const noHandoffColumns = Boolean(fullOrdersAttempt || ordersWithHolds || ordersLegacy);
   const selectedRows = (selectedOrdersAttempt.data ?? []) as unknown as KitchenOrderRow[];
 
-  const [ordersResult, cancelledResult] = await Promise.all([
-    Promise.resolve({
-      data: selectedRows.map((row) => ({
-        ...row,
-        ...(noHoldColumns ? { hold_required: false, confirmed_at: null, table_session_id: null } : {}),
-        ...(noAnnouncementColumns ? {
-          kitchen_announcement_status: null,
-          kitchen_announcement_at: null,
-          kitchen_announcement_error: null,
-        } : {}),
-        ...(noHandoffColumns ? {
-          kot_handoff_status: 'pending' as const,
-          kot_handoff_at: null,
-          kot_handoff_ref: null,
-        } : {}),
-      })),
-      error: selectedOrdersAttempt.error,
-    }),
-    supabase
-      .from('orders')
-      .select('id, table_id, updated_at, placed_at')
-      .eq('restaurant_id', restaurantId)
-      .eq('prep_status', 'cancelled')
-      .gte('updated_at', cancelledCutoff)
-      .order('updated_at', { ascending: true }),
-  ]);
+  const ordersResult = {
+    data: selectedRows.map((row) => ({
+      ...row,
+      ...(noHoldColumns ? { hold_required: false, confirmed_at: null, table_session_id: null } : {}),
+      ...(noAnnouncementColumns ? {
+        kitchen_announcement_status: null,
+        kitchen_announcement_at: null,
+        kitchen_announcement_error: null,
+      } : {}),
+      ...(noHandoffColumns ? {
+        kot_handoff_status: 'pending' as const,
+        kot_handoff_at: null,
+        kot_handoff_ref: null,
+      } : {}),
+    })),
+    error: selectedOrdersAttempt.error,
+  };
 
   if (ordersResult.error) {
     throw new Error(`Could not load orders: ${ordersResult.error.message}`);
@@ -367,10 +376,12 @@ export async function getKitchenScreenData(): Promise<KitchenScreenData | null> 
    * pages and appear twice. The board then draws one order as two cards and
    * every action on it becomes ambiguous. Deduplicating by id keeps the
    * invariant the screen relies on -- one order, one card. */
-  const rows = [
-    ...new Map((ordersResult.data ?? []).map((row) => [row.id, row])).values(),
-  ];
-  const cancelledRows = cancelledResult.data ?? [];
+  // A cancellation can land between the two reads. Never show a ticket
+  // for cooking and cancellation in the same snapshot.
+  const cancellations = new Map((cancelledResult.data ?? []).map(row => [row.id, row]));
+  const cancelledRows = [...cancellations.values()];
+  const rows = [...new Map(ordersResult.data.map(row => [row.id, row])).values()]
+    .filter(row => !cancellations.has(row.id));
 
   const orderIds = rows.map((row) => row.id);
   const tableIds = [
@@ -384,7 +395,7 @@ export async function getKitchenScreenData(): Promise<KitchenScreenData | null> 
   // an embed like dining_tables(label) resolves to SelectQueryError and will
   // not compile. Joining in JS also lets us order items by sort_order, which
   // is the sequence the kitchen wants them plated in.
-  const [itemsResult, tablesResult, waiterCallsResult] = await Promise.all([
+  const [itemsResult, tablesResult] = await Promise.all([
     // An empty .in() list is a wasted round trip on a board that refreshes
     // every five seconds, so it is skipped rather than sent.
     orderIds.length
@@ -396,15 +407,8 @@ export async function getKitchenScreenData(): Promise<KitchenScreenData | null> 
           .in('order_id', ids)
           .order('sort_order', { ascending: true }).order('id', { ascending: true }).range(from, to))
       : Promise.resolve({ data: [], error: null }),
-    tableIds.length
-      ? supabase.from('dining_tables').select('id, label').in('id', tableIds)
-      : Promise.resolve({ data: [], error: null }),
-    supabase
-      .from('table_waiter_calls')
-      .select('id, table_label_snapshot, created_at, announcement_status, announcement_error')
-      .eq('restaurant_id', restaurantId)
-      .eq('status', 'open')
-      .order('created_at', { ascending: true }),
+    readRowsForIds(tableIds, (ids, from, to) => supabase.from('dining_tables')
+      .select('id, label').in('id', ids).order('id').range(from, to)),
   ]);
 
   if (itemsResult.error) {

@@ -1,5 +1,18 @@
 # AutoDine — product completion and release-gate snapshot
 
+## 2026-12-17 — Phase 2 counter and kitchen checks
+
+- **Mobile workflow.** Isolated Chromium at 360, 390, 768 and 1280 CSS pixels verified combined table and dish search, selection recovery after clearing search, a 44 px search field and zero page overflow on the demo counter.
+- **Data reads.** Local tests exercised 501 menu items, tickets, payments, lines and cancellations, overlapping page IDs, a final unpaid session ticket and parallel kitchen reads. Counter variants are scoped to available menu IDs. Larger menus can require several requests. No production latency or throughput figures were measured.
+- **Accuracy.** The till and shared money display preserve fractional rupees. Ticket changes clear split drafts. A cancellation returned alongside an active ticket suppresses that kitchen card. No tax rules, settlement RPCs or database migrations changed.
+- **Verification.** The default suite passed 3,860 tests with database suites run separately. Disposable PostgreSQL and PostgREST passed 313 tests after replaying 155 migrations. Typecheck, lint, design, isolated build and bundle budgets passed. Physical device and hosted verification remain open. Release status remains NO-GO.
+
+## 2026-12-17 — Phase 2 initial staff refresh checks
+
+The counter, order ledger, overview and KOT screens warn when offline or after three refresh intervals without a new server render. Reconnection requests a read when visible and outside editable fields. This does not queue or replay writes. A new render confirms a response only. The database remains authoritative for payment and order state.
+
+Local checks passed for 142 focused tests, type checking, lint, design rules, the isolated build and bundle budgets. Connection events were simulated. Physical device network loss and hosted behavior remain unverified. The Phase 1 hosted activation and release gates remain open.
+
 ## 2026-12-17 — Phase 1 follow-up
 
 - **Previous deployment.** GitHub reported Vercel success on `40e849b`. Its CI stopped at the dependency audit. Updated the lockfile for Vite and semver and verified zero advisories with npm audit. The public health endpoint returned 200. A signed-out request to the security page returned 307 with private no-store and no-referrer headers. This does not establish firewall configuration.

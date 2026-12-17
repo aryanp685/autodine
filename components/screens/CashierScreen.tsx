@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState, useTransition, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
-import { counterQueue, inr, restaurant } from '@/lib/demo-data';
+import { counterQueue, restaurant } from '@/lib/demo-data';
 import { browserStorage } from '@/lib/guest-orders';
 import {
   readPendingCounterOrders,
@@ -35,7 +35,7 @@ import {
 } from '@/app/(staff)/cashier/actions';
 import { CloseSessionButton } from '@/components/owner/CloseSessionButton';
 import { KpiIcon, KpiWave } from '@/components/owner/KpiGlyph';
-import { paiseToRupees } from '@/lib/money';
+import { formatCounterMoney, paiseToRupees, rupeesToPaise } from '@/lib/money';
 import { cancelStaffOrderAction } from '@/app/orders/actions';
 import { SignInPrompt } from '@/components/SignInPrompt';
 import { useInStaffShell } from '@/components/owner/StaffShell';
@@ -67,6 +67,7 @@ type QueueRow = {
   state: string;
   total: number;
   outstanding: number;
+  outstandingPaise: number;
   paid: number;
   items: string;
   lineItems?: CounterOrder['lineItems'];
@@ -97,6 +98,7 @@ function fromDemo(order: (typeof counterQueue)[number]): QueueRow {
     total: order.total,
     // Demo rows are never partly paid, so everything is still owed.
     outstanding: order.total,
+    outstandingPaise: rupeesToPaise(order.total),
     paid: 0,
     items: order.items,
     pendingOnline: false,
@@ -119,6 +121,7 @@ function fromLive(order: CounterOrder): QueueRow {
     state: order.state,
     total: order.total,
     outstanding: order.outstanding,
+    outstandingPaise: order.outstandingPaise ?? rupeesToPaise(order.outstanding),
     paid: order.paid,
     items: order.items,
     lineItems: order.lineItems,
@@ -192,6 +195,13 @@ function newIdempotencyKey(): string {
    never rendered, so a signed-out visitor saw an empty counter and no
    explanation. That is what "the restaurant has no orders" looks like.
    ========================================================================== */
+function emptySplits(): Array<{ method: SplitMethod; amountRupees: string; splitLabel: string }> {
+  return [
+    { method: 'cash', amountRupees: '', splitLabel: '' },
+    { method: 'upi', amountRupees: '', splitLabel: '' },
+  ];
+}
+
 export function Cashier({
   data,
   nav,
@@ -268,10 +278,7 @@ export function Cashier({
   const [savingAdjust, setSavingAdjust] = useState(false);
 
   const [splitMode, setSplitMode] = useState(false);
-  const [splits, setSplits] = useState<Array<{ method: SplitMethod; amountRupees: string; splitLabel: string }>>([
-    { method: 'cash', amountRupees: '', splitLabel: '' },
-    { method: 'upi', amountRupees: '', splitLabel: '' },
-  ]);
+  const [splits, setSplits] = useState(emptySplits);
 
   const [refundPaymentId, setRefundPaymentId] = useState(data?.refundablePayments?.[0]?.paymentId ?? '');
   const [refundAmount, setRefundAmount] = useState('');
@@ -333,12 +340,12 @@ export function Cashier({
     (row) => !settling.includes(row.key) && !settledNow.includes(row.key),
   );
   const normalizedQueueSearch = queueSearch.trim().toLowerCase();
+  const terms = normalizedQueueSearch.split(/\s+/);
   const filteredVisible = normalizedQueueSearch
-    ? visible.filter((row) =>
-        `${row.code} ${row.table} ${row.items} ${row.state} ${row.channel ?? ''}`
-          .toLowerCase()
-          .includes(normalizedQueueSearch),
-      )
+    ? visible.filter((row) => {
+        const ticket = `#${row.code} ${row.table} ${row.items} ${row.state} ${row.channel ?? ''}`.toLowerCase();
+        return terms.every(term => ticket.includes(term));
+      })
     : visible;
   // The refreshed queue is the authority again: once it arrives, a ticket it
   // still lists (a part payment) belongs back on screen with its new balance.
@@ -357,6 +364,19 @@ export function Cashier({
   // oldest visible ticket. An explicit selection never falls through to a
   // different ticket if it disappears or is filtered out.
   const order = selectedOrder ?? (!wanted && selectedKey === null ? filteredVisible[0] : undefined);
+  // A search, refresh or direct tap can change the active ticket. Reset
+  // before rendering its controls. Preserve edits on same-ticket refreshes.
+  const [draftTicket, setDraftTicket] = useState(order?.key);
+  if (order && draftTicket !== order.key) {
+    setDraftTicket(order.key);
+    setShowAdjust(false);
+    setCouponInput('');
+    setShowSplitBill(false);
+    setSplitQtyByItem({});
+    setSplitMode(false);
+    setSplits(emptySplits());
+    setConfirmCancel(null);
+  }
   const currentUpiRef =
     order && upiRefDraft?.orderKey === order.key ? upiRefDraft.value : '';
   const focusMissing = Boolean(
@@ -369,8 +389,8 @@ export function Cashier({
       !focusMissing &&
       !visible.some((row) => row.key === selectedKey || row.code === selectedKey),
   );
-  const outstanding = useMemo(
-    () => visible.reduce((sum, item) => sum + item.outstanding, 0),
+  const outstandingPaise = useMemo(
+    () => visible.reduce((sum, item) => sum + item.outstandingPaise, 0),
     [visible],
   );
   const matchingMenuItems = (data?.menuItems ?? []).filter((item) => {
@@ -555,7 +575,8 @@ export function Cashier({
       setError(res.error);
       return;
     }
-    setCouponInput(code.trim().toUpperCase());
+    // A late response must never fill the next ticket's coupon input.
+    setCouponInput(current => current.trim().toUpperCase() === code.trim().toUpperCase() ? '' : current);
     setMessage(res.message);
     router.refresh();
   };
@@ -966,7 +987,7 @@ export function Cashier({
                 <div className="overview-clock counter-clock">
                   <span className="overview-clock-label">{isWaiter ? 'Service queue' : 'At the counter'}</span>
                   <strong className="tnum">
-                    {isWaiter ? `${visible.length} active` : `${inr(outstanding)} outstanding`}
+                    {isWaiter ? `${visible.length} active` : `${formatCounterMoney(outstandingPaise)} outstanding`}
                   </strong>
                   <span>
                     {isWaiter
@@ -1050,7 +1071,7 @@ export function Cashier({
                       <KpiIcon name="wallet" tone="forest" />
                       <div className="staff-kpi-body">
                         <span className="ledger-stat-label">To collect</span>
-                        <strong className="ledger-stat-value tnum">{inr(outstanding)}</strong>
+                        <strong className="ledger-stat-value tnum">{formatCounterMoney(outstandingPaise)}</strong>
                       </div>
                     </div>
                     <KpiWave tone="green" variant="b" id="pos-wave-due" />
@@ -1284,7 +1305,7 @@ export function Cashier({
                       <div className="flex items-baseline justify-between gap-2">
                         <strong className="min-w-0 text-[13px] text-gink">{item.name}</strong>
                         <span className="shrink-0 text-[11.5px] text-gink-46">
-                          {item.variants.length > 0 ? 'Choose a portion' : inr(paiseToRupees(item.pricePaise))}
+                          {item.variants.length > 0 ? 'Choose a portion' : formatCounterMoney(item.pricePaise)}
                         </span>
                       </div>
                       <div className="flex flex-wrap gap-1.5">
@@ -1297,7 +1318,7 @@ export function Cashier({
                               onClick={() => addMenuLine(item.id, variant.id)}
                               className="rounded-full border border-hair bg-paper-deep px-2.5 py-1 text-[11.5px] font-medium text-gink hover:border-hair-strong"
                             >
-                              + {variant.name} · {inr(paiseToRupees(variant.pricePaise))}
+                              + {variant.name} · {formatCounterMoney(variant.pricePaise)}
                             </button>
                           ))
                         ) : (
@@ -1307,7 +1328,7 @@ export function Cashier({
                             onClick={() => addMenuLine(item.id)}
                             className="rounded-full border border-hair bg-paper-deep px-2.5 py-1 text-[11.5px] font-medium text-gink hover:border-hair-strong"
                           >
-                            + Add · {inr(paiseToRupees(item.pricePaise))}
+                            + Add · {formatCounterMoney(item.pricePaise)}
                           </button>
                         )}
                       </div>
@@ -1326,7 +1347,7 @@ export function Cashier({
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
                     <strong className="text-[12.5px] text-gink">Order items</strong>
                     <span className="text-[12.5px] text-gink-64">
-                      Menu-price estimate <strong className="tnum text-gink">{inr(paiseToRupees(newOrderSubtotalPaise))}</strong>
+                      Menu-price estimate <strong className="tnum text-gink">{formatCounterMoney(newOrderSubtotalPaise)}</strong>
                     </span>
                   </div>
                   <ul aria-label="New order items" className="mt-2 flex list-none flex-col divide-y divide-hair p-0">
@@ -1343,7 +1364,7 @@ export function Cashier({
                               {line.qty} × {name}
                             </strong>
                             <span className="text-[11.5px] text-gink-46">
-                              {inr(paiseToRupees(unitPricePaise))} each · {inr(paiseToRupees(unitPricePaise * line.qty))}
+                              {formatCounterMoney(unitPricePaise)} each · {formatCounterMoney(unitPricePaise * line.qty)}
                             </span>
                           </div>
                           <div className="flex items-center gap-2">
@@ -1413,15 +1434,16 @@ export function Cashier({
                   }
                 />
                 <div className="mb-3 flex flex-wrap items-end gap-2">
-                  <label className="min-w-[180px] flex-1 text-[11.5px] text-gink-64">
+                  <label className="min-w-0 basis-full text-xs font-medium text-gink-64 sm:basis-auto sm:flex-1">
                     Find by order, table or dish
                     <input
                       type="search"
                       aria-label="Search counter tickets"
                       value={queueSearch}
                       onChange={(event) => setQueueSearch(event.target.value)}
-                      placeholder="e.g. T3 or Biryani"
-                      className="mt-1 w-full rounded-[var(--p-r-control)] border border-hair bg-paper px-2.5 py-2 text-[12.5px] text-gink"
+                      placeholder="Order, table or dish · e.g. T3 biryani"
+                      enterKeyHint="search"
+                      className="mt-1 min-h-11 w-full rounded-[var(--p-r-control)] border border-hair bg-paper px-3 py-2 text-base text-gink sm:text-sm"
                     />
                   </label>
                   {live ? (
@@ -1464,7 +1486,7 @@ export function Cashier({
                             aria-label={
                               isWaiter
                                 ? `Select ${item.code} at ${item.table}, ${item.state}`
-                                : `Select ${item.code} at ${item.table}, ${inr(item.outstanding)} outstanding`
+                                : `Select ${item.code} at ${item.table}, ${formatCounterMoney(item.outstandingPaise)} outstanding`
                             }
                             onClick={() => {
                               setSelectedKey(item.key);
@@ -1504,10 +1526,10 @@ export function Cashier({
                                 <span className="shrink-0 text-[11.5px] font-medium text-gink-64">View details →</span>
                               ) : (
                                 <span className="shrink-0 text-[15px] leading-none font-semibold whitespace-nowrap text-gink tabular-nums">
-                                  {inr(item.outstanding)}
+                                  {formatCounterMoney(item.outstandingPaise)}
                                   {item.paid > 0 && (
                                     <span className="ml-1 text-[11.5px] font-normal text-gink-46">
-                                      of {inr(item.total)}
+                                      of {formatCounterMoney(item.totalPaise ?? rupeesToPaise(item.total))}
                                     </span>
                                   )}
                                 </span>
@@ -1637,7 +1659,7 @@ export function Cashier({
                             ) : null}
                           </div>
                           <h2 id="cashier-order-title" className="counter-bill-amount">
-                            {inr(order.outstanding)}
+                            {formatCounterMoney(order.outstandingPaise)}
                           </h2>
                           <p className="counter-bill-caption">due now at the counter</p>
                         </div>
@@ -1660,15 +1682,15 @@ export function Cashier({
                       <dl className="counter-bill-figures">
                         <div>
                           <dt>Bill total</dt>
-                          <dd className="tnum">{inr(order.total)}</dd>
+                          <dd className="tnum">{formatCounterMoney(order.totalPaise ?? rupeesToPaise(order.total))}</dd>
                         </div>
                         <div>
                           <dt>Already paid</dt>
-                          <dd className="tnum">{inr(order.paid)}</dd>
+                          <dd className="tnum">{formatCounterMoney(order.paidPaise ?? rupeesToPaise(order.paid))}</dd>
                         </div>
                         <div className="is-due">
                           <dt>Due now</dt>
-                          <dd className="tnum">{inr(order.outstanding)}</dd>
+                          <dd className="tnum">{formatCounterMoney(order.outstandingPaise)}</dd>
                         </div>
                       </dl>
                     </div>
@@ -1681,8 +1703,8 @@ export function Cashier({
                       ) : null}
                       {order.paid > 0 && (
                         <p className="mb-3 text-[12.5px] leading-[1.5] text-gink-64">
-                          {inr(order.paid)} already recorded on this order, against a bill of{' '}
-                          {inr(order.total)}. Take the remaining {inr(order.outstanding)}.
+                          {formatCounterMoney(order.paidPaise ?? rupeesToPaise(order.paid))} already recorded on this order, against a bill of{' '}
+                          {formatCounterMoney(order.totalPaise ?? rupeesToPaise(order.total))}. Take the remaining {formatCounterMoney(order.outstandingPaise)}.
                         </p>
                       )}
                       {(order.recordedPayments?.length ?? 0) > 0 ? (
@@ -1697,7 +1719,7 @@ export function Cashier({
                                   {' · '}{payment.recordedAt}
                                 </span>
                                 <strong className="shrink-0 tabular-nums text-gink">
-                                  {inr(paiseToRupees(payment.amountPaise))}
+                                  {formatCounterMoney(payment.amountPaise)}
                                 </strong>
                               </li>
                             ))}
@@ -1709,7 +1731,7 @@ export function Cashier({
                         <li className="flex items-baseline justify-between gap-4 text-[13px] text-gink-64">
                           <span className="min-w-0">{order.items}</span>
                           <span className="shrink-0 tabular-nums">
-                            {inr(paiseToRupees(order.subtotalPaise ?? Math.round(order.total * 100)))}
+                            {formatCounterMoney(order.subtotalPaise ?? rupeesToPaise(order.total))}
                           </span>
                         </li>
                         {(order.discountPaise ?? 0) > 0 ? (
@@ -1717,25 +1739,25 @@ export function Cashier({
                             <span>
                               Discount {order.discountReason ? `(${order.discountReason})` : ''}
                             </span>
-                            <span className="tabular-nums">−{inr(paiseToRupees(order.discountPaise ?? 0))}</span>
+                            <span className="tabular-nums">−{formatCounterMoney(order.discountPaise ?? 0)}</span>
                           </li>
                         ) : null}
                         {(order.serviceChargePaise ?? 0) > 0 ? (
                           <li className="flex items-baseline justify-between gap-4 text-[12.5px] text-gink-64">
                             <span>Service charge</span>
-                            <span className="tabular-nums">{inr(paiseToRupees(order.serviceChargePaise ?? 0))}</span>
+                            <span className="tabular-nums">{formatCounterMoney(order.serviceChargePaise ?? 0)}</span>
                           </li>
                         ) : null}
                         {(order.packagingChargePaise ?? 0) > 0 ? (
                           <li className="flex items-baseline justify-between gap-4 text-[12.5px] text-gink-64">
                             <span>Packaging charge</span>
-                            <span className="tabular-nums">{inr(paiseToRupees(order.packagingChargePaise ?? 0))}</span>
+                            <span className="tabular-nums">{formatCounterMoney(order.packagingChargePaise ?? 0)}</span>
                           </li>
                         ) : null}
                         {(order.deliveryChargePaise ?? 0) > 0 ? (
                           <li className="flex items-baseline justify-between gap-4 text-[12.5px] text-gink-64">
                             <span>Delivery charge</span>
-                            <span className="tabular-nums">{inr(paiseToRupees(order.deliveryChargePaise ?? 0))}</span>
+                            <span className="tabular-nums">{formatCounterMoney(order.deliveryChargePaise ?? 0)}</span>
                           </li>
                         ) : null}
                         {(order.roundOffPaise ?? 0) !== 0 ? (
@@ -1743,14 +1765,14 @@ export function Cashier({
                             <span>Round-off</span>
                             <span className="tabular-nums">
                               {(order.roundOffPaise ?? 0) > 0 ? '+' : '−'}
-                              {inr(paiseToRupees(Math.abs(order.roundOffPaise ?? 0)))}
+                              {formatCounterMoney(Math.abs(order.roundOffPaise ?? 0))}
                             </span>
                           </li>
                         ) : null}
                       </ul>
                       <div className="mt-3 flex items-baseline justify-between gap-4 border-t border-hair pt-3 text-[13px]">
                         <span className="font-medium text-gink">Outstanding</span>
-                        <strong className="tabular-nums text-gink">{inr(order.outstanding)}</strong>
+                        <strong className="tabular-nums text-gink">{formatCounterMoney(order.outstandingPaise)}</strong>
                       </div>
 
                       {!isWaiter && live && order.orderId && order.paid === 0 ? (
@@ -2027,6 +2049,7 @@ export function Cashier({
                             {splits.map((s, idx) => (
                               <div key={idx} className="flex flex-wrap items-center gap-2">
                                 <select
+                                  aria-label={`Payment ${idx + 1} method`}
                                   value={s.method}
                                   onChange={(e) =>
                                     setSplits((prev) =>
@@ -2047,6 +2070,8 @@ export function Cashier({
                                   type="number"
                                   min={1}
                                   step="0.01"
+                                  aria-label={`Payment ${idx + 1} amount in rupees`}
+                                  inputMode="decimal"
                                   placeholder="₹ amount"
                                   value={s.amountRupees}
                                   onChange={(e) =>
@@ -2060,6 +2085,7 @@ export function Cashier({
                                 />
                                 <input
                                   type="text"
+                                  aria-label={`Payment ${idx + 1} label`}
                                   placeholder="Label (e.g. Guest A)"
                                   value={s.splitLabel}
                                   onChange={(e) =>
@@ -2161,7 +2187,7 @@ export function Cashier({
                       >
                         {isPending
                           ? 'Recording…'
-                          : `Record ${method === 'cash' ? 'cash' : method.toUpperCase()} ${inr(order.outstanding)}`}
+                          : `Record ${method === 'cash' ? 'cash' : method.toUpperCase()} ${formatCounterMoney(order.outstandingPaise)}`}
                       </button>
                       {/* A disabled button with no reason is the failure this
                           screen has already had once. If the ticket cannot be
@@ -2243,7 +2269,7 @@ export function Cashier({
                   <Panel
                     title={
                       visible.length > 0
-                        ? 'No matching tickets'
+                        ? filteredVisible.length ? 'Select a matching ticket' : 'No matching tickets'
                         : isWaiter
                           ? 'All caught up'
                           : 'Queue clear'
@@ -2252,7 +2278,9 @@ export function Cashier({
                   >
                     <p className="m-0 text-[13px] leading-[1.55] text-gink-64">
                       {visible.length > 0 ? (
-                        'No open ticket matches this search. Clear the search field to restore the full queue.'
+                        filteredVisible.length
+                          ? 'Your selected ticket is hidden by this search. Choose a result or clear the search to return to it.'
+                          : 'No open ticket matches this search. Clear the search field to restore the full queue.'
                       ) : isWaiter ? (
                         <>
                           No active tickets are waiting in the recent floor queue.
@@ -2320,7 +2348,7 @@ export function Cashier({
                     <div>
                       <div className="text-[13px] font-semibold text-gink">{sess.label}</div>
                       <div className="text-[11.5px] text-gink-64">
-                        {sess.orderCount} {sess.orderCount === 1 ? 'order' : 'orders'} · Paid {inr(paiseToRupees(sess.totalPaise))}
+                        {sess.orderCount} {sess.orderCount === 1 ? 'order' : 'orders'} · Paid {formatCounterMoney(sess.totalPaise)}
                       </div>
                     </div>
                     <CloseSessionButton
@@ -2345,12 +2373,12 @@ export function Cashier({
                     disabled={refundBusy}
                     value={validRefundPayment ? refundPaymentId : ''}
                     onChange={(e) => setRefundPaymentId(e.target.value)}
-                    className="mt-1 w-full rounded-[var(--p-r-control)] border border-hair bg-paper px-2.5 py-2 text-[12.5px] text-gink"
+                    className="mt-1 min-h-11 w-full rounded-[var(--p-r-control)] border border-hair bg-paper px-3 py-2 text-base text-gink sm:text-sm"
                   >
                     {!validRefundPayment && <option value="" disabled>Select a payment</option>}
                     {(data?.refundablePayments ?? []).map((p) => (
                       <option key={p.paymentId} value={p.paymentId}>
-                        {p.orderCode} ({p.table}) · {p.method.toUpperCase()} {inr(paiseToRupees(p.refundablePaise))}
+                        {p.orderCode} ({p.table}) · {p.method.toUpperCase()} {formatCounterMoney(p.refundablePaise)}
                       </option>
                     ))}
                   </select>
@@ -2365,7 +2393,7 @@ export function Cashier({
                     value={refundAmount}
                     onChange={(e) => setRefundAmount(e.target.value)}
                     placeholder="e.g. 120"
-                    className="mt-1 w-full rounded-[var(--p-r-control)] border border-hair bg-paper px-2.5 py-2 text-[12.5px] text-gink tabular-nums"
+                    className="mt-1 min-h-11 w-full rounded-[var(--p-r-control)] border border-hair bg-paper px-3 py-2 text-base text-gink sm:text-sm tabular-nums"
                   />
                 </label>
                 <label className="text-[12.5px] text-gink-64">
@@ -2376,7 +2404,7 @@ export function Cashier({
                     value={refundReason}
                     onChange={(e) => setRefundReason(e.target.value)}
                     placeholder="Item out of stock / customer dispute"
-                    className="mt-1 w-full rounded-[var(--p-r-control)] border border-hair bg-paper px-2.5 py-2 text-[12.5px] text-gink"
+                    className="mt-1 min-h-11 w-full rounded-[var(--p-r-control)] border border-hair bg-paper px-3 py-2 text-base text-gink sm:text-sm"
                   />
                 </label>
               </div>

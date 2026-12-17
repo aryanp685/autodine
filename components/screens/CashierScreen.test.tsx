@@ -389,3 +389,15 @@ describe('Counter, the redesign', () => {
     expect(html).toContain('of ₹900');
   });
 });
+
+it('keeps fractional balances exact on the settlement button and in the queue total', () => {
+  const queue = [34950, 51].map((amount, i) => ({
+    id: 'fraction-' + i, code: 'F-' + i, table: 'T1', at: '10:00', state: 'Ready',
+    total: i ? 0.51 : 349.50, outstanding: i ? 0.51 : 349.50, paid: 0,
+    totalPaise: amount, outstandingPaise: amount, items: 'Tea', pendingOnline: false,
+  }));
+  const html = renderToStaticMarkup(<Cashier data={{ restaurantName: 'Cafe', queue }} />);
+  expect(html).toContain('Record cash ₹349.50');
+  expect(html).toContain('₹350.01 outstanding');
+  expect(html).toContain('₹0.51 outstanding');
+});

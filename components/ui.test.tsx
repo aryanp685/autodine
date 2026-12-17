@@ -13,7 +13,8 @@ import { Money, PaymentPill } from './ui';
  */
 describe('Money', () => {
   it('reads paise, not rupees', () => {
-    expect(renderToStaticMarkup(<Money value={155_760} />)).toContain('₹1,558');
+    expect(renderToStaticMarkup(<Money value={155_760} />)).toContain('₹1,557.60');
+    expect(renderToStaticMarkup(<Money value={1} />)).toContain('₹0.01');
   });
 
   it('renders a small amount without inflating it', () => {

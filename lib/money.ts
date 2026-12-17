@@ -52,6 +52,15 @@ export function paiseToRupees(paise: Paise): number {
   return paise / PAISE_PER_RUPEE;
 }
 
+const wholeRupees = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 });
+const fractionalRupees = new Intl.NumberFormat('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/** Display whole amounts compactly and preserve every paisa on fractional balances. */
+export function formatCounterMoney(paise: Paise): string {
+  const formatter = paise % PAISE_PER_RUPEE === 0 ? wholeRupees : fractionalRupees;
+  return `₹${formatter.format(paiseToRupees(paise))}`;
+}
+
 /**
  * Apply a rate expressed in basis points: paise * bps / 10_000.
  * Used for tax, service charge and commission.

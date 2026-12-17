@@ -161,6 +161,7 @@ describe('Cashier — a settled ticket leaves the queue', () => {
           outstanding: 200,
           subtotalPaise: 20_000,
           totalPaise: 20_000,
+          outstandingPaise: 20_000,
         },
       ],
     };
@@ -242,4 +243,39 @@ it('keeps the ticket visible and refreshes when cancellation is unconfirmed', as
   expect(scope.textContent).toContain('Change not confirmed');
   expect(buttonWithText(scope, 'Cancel this order').disabled).toBe(false);
   expect(scope.querySelectorAll('[data-counter-ticket="true"]')).toHaveLength(1);
+});
+
+function changeField(scope: HTMLElement, label: string, value: string) {
+  const input = scope.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!;
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
+
+const pair = { ...data, queue: [data.queue[0], { ...data.queue[0], id: 'o2', code: 'A-1042', table: 'T4' }] };
+
+it('keeps split drafts through refresh but never copies them to a different ticket', () => {
+  const scope = render(pair);
+  act(() => buttonWithText(scope, 'Split / partial pay').click());
+  changeField(scope, 'Payment 1 amount in rupees', '134.50');
+  changeField(scope, 'Payment 1 label', 'First guest');
+  act(() => root!.render(<Cashier data={{ ...pair }} />));
+  expect(scope.querySelector<HTMLInputElement>('[aria-label="Payment 1 label"]')?.value).toBe('First guest');
+  act(() => buttonWithText(scope, 'A-1042').click());
+  act(() => buttonWithText(scope, 'Split / partial pay').click());
+  expect(scope.querySelector<HTMLInputElement>('[aria-label="Payment 1 label"]')?.value).toBe('');
+  expect(scope.querySelector<HTMLInputElement>('[aria-label="Payment 1 amount in rupees"]')?.value).toBe('');
+  expect(recordPaymentAction).not.toHaveBeenCalled();
+});
+
+it('combines table and dish search without silently switching a selected payment', () => {
+  const scope = render(pair);
+  act(() => buttonWithText(scope, 'A-1041').click());
+  changeField(scope, 'Search counter tickets', 'biryani   T4');
+  expect(scope.querySelectorAll('[data-counter-ticket]')).toHaveLength(1);
+  expect(scope.textContent).toContain('Select a matching ticket');
+  expect(scope.textContent).not.toContain('Record cash');
+  act(() => buttonWithText(scope, 'Clear search').click());
+  expect(scope.querySelector('[data-counter-ticket][aria-pressed="true"]')?.textContent).toContain('A-1041');
 });

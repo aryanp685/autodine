@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef, useTransition } from 'react';
+import { useOnlineStatus } from '@/lib/use-online-status';
 import { useRouter } from 'next/navigation';
 
 /**
@@ -53,38 +54,73 @@ export function shouldSkipRefresh(
 }
 
 /** The loop itself. Mounted only on the client, which is why it may use the router. */
-function RefreshLoop({ seconds }: { seconds: number }) {
+function RefreshLoop({ seconds, snapshot }: { seconds: number; snapshot: number }) {
   const router = useRouter();
+  const online = useOnlineStatus();
+  const every = Math.max(15, seconds) * 1000;
+  const [unconfirmed, setUnconfirmed] = useState<number | null>(null);
+  const lastRequest = useRef<number | null>(null);
+  const [retrying, startRetry] = useTransition();
+
+  // Only a new server render confirms the read. A browser online event or
+  // router.refresh() alone cannot establish that the data was refreshed.
+  useEffect(() => {
+    const timer = window.setTimeout(() => setUnconfirmed(snapshot), every * 3);
+    return () => window.clearTimeout(timer);
+  }, [snapshot, every]);
 
   useEffect(() => {
-    const every = Math.max(15, seconds) * 1000;
+    if (online === false) setUnconfirmed(snapshot);
+  }, [online, snapshot]);
 
+  useEffect(() => {
     const tick = () => {
-      if (shouldSkipRefresh(typeof document === 'undefined' ? null : document)) return;
+      if (navigator.onLine === false || shouldSkipRefresh(document)) return;
+      const now = performance.now();
+      if (lastRequest.current !== null && now - lastRequest.current < 1000) return;
+      lastRequest.current = now;
       router.refresh();
     };
 
-    const onVisible = () => {
-      if (typeof document !== 'undefined' && !document.hidden) tick();
-    };
-
     const id = window.setInterval(tick, every);
-    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('online', tick);
+    document.addEventListener('visibilitychange', tick);
     return () => {
       window.clearInterval(id);
-      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('online', tick);
+      document.removeEventListener('visibilitychange', tick);
     };
-  }, [seconds, router]);
+  }, [every, router]);
 
-  return null;
+  if (online !== false && unconfirmed !== snapshot) return null;
+  return (
+    <aside className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-hair bg-card px-4 py-3 text-sm text-gink print:hidden">
+      <div role="status">
+        <strong>{online === false ? 'Offline · Updates paused' : 'Waiting for fresh data'}</strong>
+        <p>Orders and balances may have changed. Verify the latest details before taking payment.</p>
+      </div>
+      {online !== false && (
+        <button type="button" disabled={retrying} className="min-h-11 rounded-lg border border-hair-strong px-4 font-semibold"
+          onClick={() => {
+            lastRequest.current = performance.now();
+            startRetry(() => router.refresh());
+          }}>
+          {retrying ? 'Checking…' : 'Refresh now'}
+        </button>
+      )}
+    </aside>
+  );
 }
 
 export function AutoRefresh({
   enabled,
   seconds = 45,
+  snapshot,
 }: {
   /** False in demo mode and for a signed-out viewer. */
   enabled: boolean;
+  /** Server render marker. Device clocks may differ, so compare only for equality. */
+  snapshot: number;
   /** Floor of 15s, so a typo in a call site cannot turn this into a hammer. */
   seconds?: number;
 }) {
@@ -92,5 +128,5 @@ export function AutoRefresh({
   useEffect(() => setMounted(true), []);
 
   if (!enabled || !mounted) return null;
-  return <RefreshLoop seconds={seconds} />;
+  return <RefreshLoop seconds={seconds} snapshot={snapshot} />;
 }

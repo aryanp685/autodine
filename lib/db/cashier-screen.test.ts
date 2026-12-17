@@ -15,7 +15,7 @@ type Row = Record<string, unknown>;
 
 function fakeSupabase(rows: Record<string, Row[]>, errors: Record<string, string> = {}) {
   const from = (table: string) => {
-    const data = rows[table] ?? [];
+    let data: Row[] = (rows[table] ?? []).map((row, index) => ({ id: table + index, ...row }));
     // Not annotated as PromiseLike on purpose: the real client's generics
     // cannot be satisfied by a hand-rolled mock, and the object is returned
     // as `never` anyway. `await` and Promise.all only need .then to exist.
@@ -28,9 +28,14 @@ function fakeSupabase(rows: Record<string, Row[]>, errors: Record<string, string
         mocks.orFilters.push(filter);
         return chain;
       },
-      in: () => chain,
+      in: (field: string, ids: string[]) => {
+        if (ids.length > 100) throw new Error('oversized filter');
+        data = data.filter(row => ids.includes(String(row[field])));
+        return chain;
+      },
+      range: (from: number, to: number) => { data = data.slice(from, to + 1); return chain; },
       order: () => chain,
-      limit: () => chain,
+      limit: (n: number) => { data = data.slice(0, n); return chain; },
       maybeSingle: () => Promise.resolve({
         data: errors[table] ? null : data[0] ?? null,
         error: errors[table] ? { message: errors[table] } : null,
@@ -117,7 +122,7 @@ describe('getCashierScreenData', () => {
   });
 
   it.each(['orders', 'items', 'item_variants', 'dining_tables', 'order_items'])('does not hide a failed %s read from waiters', async (table) => {
-    const staff = signedIn(fakeSupabase({ orders: [order()] }, { [table]: 'database unavailable' }));
+    const staff = signedIn(fakeSupabase({ orders: [order()], items: [{ id: 'i1' }] }, { [table]: 'database unavailable' }));
     mocks.staff.result = { ...staff, context: { ...staff.context, role: 'waiter' } };
     await expect(getCashierScreenData()).rejects.toThrow(/database unavailable/);
   });
@@ -140,7 +145,7 @@ describe('getCashierScreenData', () => {
 
   it.each(['items', 'item_variants', 'dining_tables', 'payments'])('does not present a failed %s read as an empty counter', async (table) => {
     mocks.staff.result = signedIn(
-      fakeSupabase({ orders_finance: [order()] }, { [table]: 'database unavailable' }),
+      fakeSupabase({ orders_finance: [order()], items: [{ id: 'i1' }] }, { [table]: 'database unavailable' }),
     );
     await expect(getCashierScreenData()).rejects.toThrow(/database unavailable/);
   });
@@ -196,6 +201,8 @@ describe('getCashierScreenData', () => {
       const chain = {
         select: () => chain,
         eq: () => chain,
+        order: () => chain,
+        range: () => chain,
         then: (resolve: (value: unknown) => unknown, reject: (reason: unknown) => unknown) =>
           Promise.reject(new Error('session connection failed')).then(resolve, reject),
       };
@@ -395,4 +402,46 @@ describe('getCashierScreenData', () => {
     mocks.staff.result = signedIn(fakeSupabase({ orders_finance: [order({ table_id: null })], order_items: [] }));
     await expect(getCashierScreenData()).resolves.toBeTruthy();
   });
+});
+
+it('reads every queue page and counts overlapping payment and item pages once', async () => {
+  const tickets = Array.from({ length: 501 }, (_, i) => order({ id: 'o' + i }));
+  const payments = Array.from({ length: 501 }, (_, i) => ({
+    id: 'p' + i, order_id: 'o500', amount_paise: 101, status: 'recorded',
+  }));
+  const lines = payments.map(p => ({ id: 'line' + p.id, order_id: p.order_id, name_snapshot: 'Dish', qty: 1 }));
+  mocks.staff.result = signedIn(fakeSupabase({
+    orders_finance: [...tickets, tickets[499]],
+    payments: [...payments.slice(0, 500), payments[499], payments[500]],
+    order_items: [...lines, lines[499]],
+  }));
+  const queue = (await getCashierScreenData())!.queue;
+  expect(queue).toHaveLength(501);
+  expect(queue[500].lineItems).toHaveLength(501);
+  expect(queue[500].recordedPayments).toHaveLength(501);
+  expect(queue[500].paidPaise).toBe(50601);
+  expect(queue[500].outstandingPaise).toBe(74099);
+});
+
+it.each(['waiter', 'cashier'])('loads the full %s catalog with bounded variant filters', async role => {
+  const items = Array.from({ length: 501 }, (_, i) => ({ id: 'i' + i, name: 'Dish ' + i, price_paise: 100 }));
+  const staff = signedIn(fakeSupabase({
+    items, item_variants: [{ id: 'large', item_id: 'i500', name: 'Large', price_paise: 250 }],
+  }));
+  mocks.staff.result = { ...staff, context: { ...staff.context, role } };
+  const menu = (await getCashierScreenData())!.menuItems!;
+  expect(menu).toHaveLength(501);
+  expect(menu[500].variants).toEqual([{ id: 'large', name: 'Large', pricePaise: 250 }]);
+});
+
+it('does not offer final invoicing when the last page still has an unpaid ticket', async () => {
+  const orders = Array.from({ length: 501 }, (_, index) => order({
+    id: String(index), order_session_id: 's1', payment_status: index === 500 ? 'pending' : 'paid',
+  }));
+  mocks.staff.result = signedIn(fakeSupabase({
+    orders_finance: orders, order_sessions: [{ id: 's1', table_id: 't-3' }],
+  }));
+  const screen = await getCashierScreenData();
+  expect(screen?.settledSessions).toEqual([]);
+  expect(screen?.queue[0].sessionOrderCount).toBe(501);
 });

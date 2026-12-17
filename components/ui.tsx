@@ -1,5 +1,4 @@
-import { inr } from '@/lib/demo-data';
-import { paiseToRupees } from '@/lib/money';
+import { formatCounterMoney } from '@/lib/money';
 
 /** Deterministic pseudo-QR so the layouts can be judged with realistic shapes.
  *  This is a decorative pattern, NOT a working QR code. */
@@ -191,7 +190,7 @@ export function AllergenBadge({ allergens }: { allergens: string[] | null }) {
  */
 export function Money({ value, strong = false }: { value: number; strong?: boolean }) {
   return (
-    <span className={strong ? 'font-semibold tabular-nums' : 'tabular-nums'}>{inr(paiseToRupees(value))}</span>
+    <span className={strong ? 'font-semibold tabular-nums' : 'tabular-nums'}>{formatCounterMoney(value)}</span>
   );
 }
 

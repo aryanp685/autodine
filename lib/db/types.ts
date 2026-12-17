@@ -207,6 +207,8 @@ export type OrderChannel = 'dine_in' | 'takeaway' | 'delivery';
 
 /** One guest sitting; independent of the short-lived QR verification session. */
 export type OrderSession = {
+  split_label: string | null;
+  split_from_session_id: string | null;
   id: string;
   restaurant_id: string;
   table_id: string | null;

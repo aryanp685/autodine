@@ -61,7 +61,7 @@ export default async function CashierPage({
         tab is hidden, while somebody is typing, or in demo mode, so a counter
         left open overnight does not query a database for no one.
       */}
-      <AutoRefresh enabled={Boolean(data) && !data?.blocked} seconds={20} />
+      <AutoRefresh snapshot={Date.now()} enabled={Boolean(data) && !data?.blocked} seconds={20} />
       <KotAutoPrintWatcher enabled={Boolean(data) && !data?.blocked} />
       <Cashier
         key={focus?.trim() || 'queue'}

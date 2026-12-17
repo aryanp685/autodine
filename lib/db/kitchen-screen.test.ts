@@ -33,13 +33,16 @@ type Row = Record<string, unknown>;
  */
 function fakeSupabase(rows: Record<string, Row[]>, writable: boolean | 'error' = true) {
   const from = (table: string) => {
-    const data = rows[table] ?? [];
+    let data = rows[table] ?? [];
     // Not annotated as PromiseLike on purpose: the real client's generics
     // cannot be satisfied by a hand-rolled mock, and the object is returned
     // as `never` anyway. `await` and Promise.all only need .then to exist.
     const chain = {
       select: () => chain,
-      eq: () => chain,
+      eq: (field: string, value: string) => {
+        if (table === 'orders' && field === 'prep_status' && value === 'cancelled') data = rows.cancellations ?? [];
+        return chain;
+      },
       neq: () => chain,
       gte: () => chain,
       or: (filter: string) => {
@@ -48,7 +51,7 @@ function fakeSupabase(rows: Record<string, Row[]>, writable: boolean | 'error' =
       },
       in: () => chain,
       order: () => chain,
-      range: () => chain,
+      range: (from: number, to: number) => { data = data.slice(from, to + 1); return chain; },
       limit: () => chain,
       maybeSingle: () => Promise.resolve({ data: data[0] ?? null, error: null }),
       then: (onFulfilled?: unknown, onRejected?: unknown) =>
@@ -468,4 +471,35 @@ describe('P5 kitchen announcements and waiter calls', () => {
       announcementError: null,
     }]);
   });
+});
+
+it('removes a ticket cancelled between reads even when the cancellation is on the second page', async () => {
+  const cancellations = Array.from({ length: 501 }, (_, i) => ({
+    id: String(i), updated_at: iso(1), table_id: null,
+  }));
+  mocks.staff.result = signedIn(fakeSupabase({
+    orders: [{ id: '500', code: 'A500', prep_status: 'new', placed_at: iso(5), table_id: null }],
+    cancellations: [...cancellations, cancellations[500]],
+  }));
+  const board = await getKitchenScreenData();
+  expect(board?.tickets).toHaveLength(0);
+  expect(board?.cancelled).toHaveLength(501);
+  expect(board?.cancelled.at(-1)?.id).toBe('500');
+});
+
+it('starts independent outlet reads while the write check is still pending', async () => {
+  const client = fakeSupabase({}) as { from: (table: string) => unknown; rpc: () => unknown };
+  const from = vi.spyOn(client, 'from');
+  let finish!: () => void;
+  client.rpc = () => new Promise(resolve => {
+    finish = () => resolve({ data: true, error: null });
+  });
+  mocks.staff.result = signedIn(client);
+  const pending = getKitchenScreenData();
+  await Promise.resolve();
+  const started = from.mock.calls.map(([table]) => table);
+  finish();
+  await pending;
+  expect(started.filter(table => table === 'orders')).toHaveLength(2);
+  expect(started).toContain('table_waiter_calls');
 });

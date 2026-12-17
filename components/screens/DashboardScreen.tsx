@@ -325,7 +325,7 @@ export function Dashboard({
     <OwnerPage active="overview" outlet={outlet} signOut={!blocked}>
       <OpsSurface tone="welcome">
         <div className="dash-screen overview-premium">
-          <AutoRefresh enabled={live && !blocked} />
+          <AutoRefresh snapshot={Date.now()} enabled={live && !blocked} />
 
           {/* ================================================================
               1. HERO BANNER — Greeting + live restaurant QR tabletop stand

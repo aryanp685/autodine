@@ -61,13 +61,13 @@ describe('Dashboard money', () => {
   it('divides live paise before printing, so a day is not shown a hundred times over', () => {
     const html = renderToStaticMarkup(<Dashboard data={live()} />);
 
-    expect(html).toContain('₹1,558'); // 155,760 paise
+    expect(html).toContain('₹1,557.60'); // 155,760 paise
     expect(html).not.toContain('₹1,55,760');
   });
 
   it('prints a live order total at the same scale as the stat cards', () => {
     const html = renderToStaticMarkup(<Dashboard data={live()} />);
-    expect(html).toContain('₹507'); // 50,740 paise
+    expect(html).toContain('₹507.40'); // 50,740 paise
   });
 
   it('converts the demo rows, which hold rupees, on the way in', () => {

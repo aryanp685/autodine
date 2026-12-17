@@ -26,7 +26,7 @@ export default async function KotPage({
 
   return (
     <>
-      <AutoRefresh enabled={data.live && !data.blocked} seconds={15} />
+      <AutoRefresh snapshot={Date.now()} enabled={data.live && !data.blocked} seconds={15} />
       <KotScreen data={data} outlet={outlet} day={day} />
     </>
   );

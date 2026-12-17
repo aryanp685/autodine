@@ -254,7 +254,7 @@ export function OrdersScreen({
       <OpsSurface tone="welcome">
         {/* New orders land while the ledger is open. Slow, silent, and paused
             while somebody is typing in the search box. */}
-        <AutoRefresh enabled={live && !blocked} />
+        <AutoRefresh snapshot={Date.now()} enabled={live && !blocked} />
       {blocked ? (
         <PageHead kicker="Orders" title="Order ledger" meta="Sign in to open the ledger." />
       ) : (

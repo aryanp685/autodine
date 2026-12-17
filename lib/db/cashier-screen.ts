@@ -3,6 +3,7 @@
  * quick-entry catalog, tables, and settled payments for manager/owner refunds.
  */
 
+import { readAllRows, readRowsForIds } from './paged-read';
 import { getStaffContextDetailed } from '@/lib/db/staff';
 import { dateTimeInZone, clockTimeInZone } from './time';
 
@@ -137,6 +138,12 @@ function channelLabel(channel: string | null | undefined): string {
   return NO_TABLE;
 }
 
+// Offset pages can overlap while tickets are being settled. Count each
+// persisted payment, line or ticket once, keeping the last version seen.
+function distinctRows<T extends { id: string }>(rows: T[]) {
+  return [...new Map(rows.map(row => [row.id, row])).values()];
+}
+
 export async function getCashierScreenData(params: { focusOrderId?: string } = {}): Promise<CashierScreenData | null> {
   const staff = await getStaffContextDetailed();
 
@@ -158,71 +165,75 @@ export async function getCashierScreenData(params: { focusOrderId?: string } = {
     ? String(params.focusOrderId).trim()
     : null;
 
+  const queryMenu = async () => {
+    const items = await readAllRows((from, to) => supabase.from('items')
+      .select('id, name, price_paise')
+      .eq('restaurant_id', restaurantId)
+      .eq('is_available', true)
+      .order('sort_order').order('id').range(from, to));
+    if (items.error) throw new Error(`Could not load counter menu: ${items.error.message}`);
+    const catalog = distinctRows(items.data);
+    // Query only the active outlet's available items, even for multi-outlet owners.
+    const variants = await readRowsForIds(catalog.map(item => item.id), (ids, from, to) =>
+      supabase.from('item_variants').select('id, item_id, name, price_paise')
+        .in('item_id', ids).order('sort_order').order('id').range(from, to));
+    if (variants.error) throw new Error(`Could not load counter variants: ${variants.error.message}`);
+    const byItem = new Map<string, CounterMenuOption['variants']>();
+    for (const v of distinctRows(variants.data)) {
+      const list = byItem.get(v.item_id) ?? [];
+      list.push({ id: v.id, name: v.name, pricePaise: v.price_paise });
+      byItem.set(v.item_id, list);
+    }
+    return catalog.map(item => ({
+      id: item.id, name: item.name, pricePaise: item.price_paise, variants: byItem.get(item.id) ?? [],
+    }));
+  };
+
   // Waiters take floor/counter orders and see live tickets, without touching
   // financial views (`orders_finance` or payment settlement).
   if (role === 'waiter') {
-    const waiterOrdersBase = supabase
-      .from('orders')
-      .select('id, code, table_id, prep_status, placed_at, order_channel')
-      .eq('restaurant_id', restaurantId)
-      .neq('prep_status', 'cancelled')
-      .neq('prep_status', 'served');
-    const waiterOrdersWindow = focusOrderId
-      ? waiterOrdersBase.or(`placed_at.gte.${cutoff},id.eq.${focusOrderId}`)
-      : waiterOrdersBase.gte('placed_at', cutoff);
-    const [waiterOrdersRes, tablesAllResult, itemsCatalogResult, variantsResult] = await Promise.all([
-      waiterOrdersWindow.order('placed_at', { ascending: true }),
+    const queryWaiterOrders = () => readAllRows((from, to) => {
+      const waiterOrdersBase = supabase
+        .from('orders')
+        .select('id, code, table_id, prep_status, placed_at, order_channel')
+        .eq('restaurant_id', restaurantId)
+        .neq('prep_status', 'cancelled')
+        .neq('prep_status', 'served');
+      const waiterOrdersWindow = focusOrderId
+        ? waiterOrdersBase.or(`placed_at.gte.${cutoff},id.eq.${focusOrderId}`)
+        : waiterOrdersBase.gte('placed_at', cutoff);
+      return waiterOrdersWindow.order('placed_at').order('id').range(from, to);
+    });
+    const [waiterOrdersRes, tablesAllResult, menuItems] = await Promise.all([
+      queryWaiterOrders(),
       supabase
         .from('dining_tables')
         .select('id, label')
         .eq('restaurant_id', restaurantId)
         .eq('is_active', true)
         .order('label', { ascending: true }),
-      supabase
-        .from('items')
-        .select('id, name, price_paise')
-        .eq('restaurant_id', restaurantId)
-        .eq('is_available', true)
-        .order('sort_order', { ascending: true })
-        .limit(120),
-      supabase.from('item_variants').select('id, item_id, name, price_paise').order('sort_order', { ascending: true }),
+      queryMenu(),
     ]);
 
     for (const [label, result] of [
       ['waiter orders', waiterOrdersRes],
       ['counter tables', tablesAllResult],
-      ['counter menu', itemsCatalogResult],
-      ['counter variants', variantsResult],
     ] as const) {
       if (result.error) throw new Error(`Could not load ${label}: ${result.error.message}`);
     }
 
     const tables: CounterTableOption[] = (tablesAllResult.data ?? []).map((t) => ({ id: t.id, label: t.label }));
     const labelByTable = new Map<string, string>(tables.map((t) => [t.id, t.label]));
-    const variantsByItem = new Map<string, Array<{ id: string; name: string; pricePaise: number }>>();
-    for (const v of variantsResult.data ?? []) {
-      const list = variantsByItem.get(v.item_id) ?? [];
-      list.push({ id: v.id, name: v.name, pricePaise: v.price_paise });
-      variantsByItem.set(v.item_id, list);
-    }
-    const menuItems: CounterMenuOption[] = (itemsCatalogResult.data ?? []).map((i) => ({
-      id: i.id,
-      name: i.name,
-      pricePaise: i.price_paise,
-      variants: variantsByItem.get(i.id) ?? [],
-    }));
-    const wRows = waiterOrdersRes.data ?? [];
+    const wRows = distinctRows(waiterOrdersRes.data ?? []);
     const wOrderIds = wRows.map((r) => r.id);
-    const wItemsRes = wOrderIds.length
-      ? await supabase
-          .from('order_items')
-          .select('order_id, qty, name_snapshot, sort_order')
-          .in('order_id', wOrderIds)
-          .order('sort_order', { ascending: true })
-      : { data: [] as Array<{ order_id: string; qty: number; name_snapshot: string; sort_order: number }>, error: null };
+    const wItemsRes = await readRowsForIds(wOrderIds, (ids, from, to) => supabase
+      .from('order_items')
+      .select('id, order_id, qty, name_snapshot, sort_order')
+      .in('order_id', ids)
+      .order('sort_order').order('id').range(from, to));
     if (wItemsRes.error) throw new Error(`Could not load waiter order items: ${wItemsRes.error.message}`);
     const itemsByOrder = new Map<string, string[]>();
-    for (const item of wItemsRes.data ?? []) {
+    for (const item of distinctRows(wItemsRes.data ?? [])) {
       const list = itemsByOrder.get(item.order_id) ?? [];
       list.push(`${item.qty} × ${item.name_snapshot}`);
       itemsByOrder.set(item.order_id, list);
@@ -264,76 +275,44 @@ export async function getCashierScreenData(params: { focusOrderId?: string } = {
     tax_paise?: number;
   };
 
-  let rows: FinanceOrderRow[] = [];
-  const fullOrdersBase = supabase
-    .from('orders_finance')
-    .select(
+  const queryFinanceOrders = (columns: string) => readAllRows((from, to) => {
+    const base = supabase.from('orders_finance').select(columns)
+      .eq('restaurant_id', restaurantId)
+      .eq('payment_status', 'pending')
+      .neq('prep_status', 'cancelled');
+    const window = focusOrderId
+      ? base.or(`placed_at.gte.${cutoff},id.eq.${focusOrderId}`)
+      : base.gte('placed_at', cutoff);
+    return window.order('placed_at').order('id').range(from, to);
+  });
+  // Only missing columns justify using the older projections.
+  const missingColumn = (error: { code?: string; message: string } | null) =>
+    error?.code === '42703' || /column.*does not exist/i.test(error?.message ?? '');
+  const queryQueue = async () => {
+    let orders = await queryFinanceOrders(
       'id, order_session_id, code, table_id, prep_status, subtotal_paise, discount_paise, discount_reason, coupon_code, is_complimentary, service_charge_paise, packaging_charge_paise, delivery_charge_paise, round_off_paise, tax_paise, total_paise, placed_at, order_channel',
-    )
-    .eq('restaurant_id', restaurantId)
-    .eq('payment_status', 'pending')
-    .neq('prep_status', 'cancelled');
-  const fullOrdersWindow = focusOrderId
-    ? fullOrdersBase.or(`placed_at.gte.${cutoff},id.eq.${focusOrderId}`)
-    : fullOrdersBase.gte('placed_at', cutoff);
-  const fullOrders = await fullOrdersWindow.order('placed_at', { ascending: true });
-
-  if (fullOrders.error) {
-    // Graceful fallback when connected to a pre-v2 database where orders_finance lacks v2 columns.
-    const msg = fullOrders.error.message.toLowerCase();
-    if (msg.includes('column') && msg.includes('does not exist')) {
-      const legacyOrdersBase = supabase
-        .from('orders_finance')
-        .select('id, order_session_id, code, table_id, prep_status, total_paise, placed_at')
-        .eq('restaurant_id', restaurantId)
-        .eq('payment_status', 'pending')
-        .neq('prep_status', 'cancelled');
-      const legacyOrdersWindow = focusOrderId
-        ? legacyOrdersBase.or(`placed_at.gte.${cutoff},id.eq.${focusOrderId}`)
-        : legacyOrdersBase.gte('placed_at', cutoff);
-      const legacyOrders = await legacyOrdersWindow.order('placed_at', { ascending: true });
-      if (legacyOrders.error) {
-        const legacyBaseQuery = supabase
-          .from('orders_finance')
-          .select('id, code, table_id, prep_status, total_paise, placed_at')
-          .eq('restaurant_id', restaurantId)
-          .eq('payment_status', 'pending')
-          .neq('prep_status', 'cancelled');
-        const legacyBaseWindow = focusOrderId
-          ? legacyBaseQuery.or(`placed_at.gte.${cutoff},id.eq.${focusOrderId}`)
-          : legacyBaseQuery.gte('placed_at', cutoff);
-        const legacyBase = await legacyBaseWindow.order('placed_at', { ascending: true });
-        if (legacyBase.error) {
-          throw new Error(`Could not load orders: ${legacyBase.error.message}`);
-        }
-        rows = (legacyBase.data ?? []) as FinanceOrderRow[];
-      } else {
-        rows = (legacyOrders.data ?? []) as FinanceOrderRow[];
-      }
-    } else {
-      throw new Error(`Could not load orders: ${fullOrders.error.message}`);
+    );
+    if (missingColumn(orders.error)) {
+      orders = await queryFinanceOrders('id, order_session_id, code, table_id, prep_status, total_paise, placed_at');
     }
-  } else {
-    rows = (fullOrders.data ?? []) as FinanceOrderRow[];
-  }
+    if (missingColumn(orders.error)) {
+      orders = await queryFinanceOrders('id, code, table_id, prep_status, total_paise, placed_at');
+    }
+    if (orders.error) throw new Error(`Could not load orders: ${orders.error.message}`);
+    return distinctRows(orders.data as unknown as FinanceOrderRow[]);
+  };
 
   // Load tables, menu items, GST mode, active coupons, and open sessions in parallel.
-  const [tablesAllResult, itemsCatalogResult, variantsResult, gstConfigRes, couponsRes, openSessionsRes] =
+  const [rows, tablesAllResult, menuItems, gstConfigRes, couponsRes, openSessionsRes] =
     await Promise.all([
+      queryQueue(),
       supabase
         .from('dining_tables')
         .select('id, label')
         .eq('restaurant_id', restaurantId)
         .eq('is_active', true)
         .order('label', { ascending: true }),
-      supabase
-        .from('items')
-        .select('id, name, price_paise')
-        .eq('restaurant_id', restaurantId)
-        .eq('is_available', true)
-        .order('sort_order', { ascending: true })
-        .limit(120),
-      supabase.from('item_variants').select('id, item_id, name, price_paise').order('sort_order', { ascending: true }),
+      queryMenu(),
       supabase.from('restaurant_gst_config').select('mode').eq('restaurant_id', restaurantId).maybeSingle(),
       supabase
         .from('restaurant_coupons')
@@ -341,14 +320,15 @@ export async function getCashierScreenData(params: { focusOrderId?: string } = {
         .eq('restaurant_id', restaurantId)
         .eq('is_active', true)
         .order('code', { ascending: true }),
-      supabase
+      readAllRows((from, to) => supabase
         .from('order_sessions')
         .select('id, table_id, order_channel, split_label')
         .eq('restaurant_id', restaurantId)
-        .eq('status', 'open'),
+        .eq('status', 'open').order('id').range(from, to)),
     ]);
 
   for (const [label, result] of [
+    ['counter tables', tablesAllResult],
     ['counter tax configuration', gstConfigRes],
     ['counter coupons', couponsRes],
     ['counter sessions', openSessionsRes],
@@ -378,32 +358,11 @@ export async function getCashierScreenData(params: { focusOrderId?: string } = {
     minOrderPaise: Number(c.min_order_paise ?? 0),
   }));
 
-  for (const [label, result] of [
-    ['counter tables', tablesAllResult],
-    ['counter menu', itemsCatalogResult],
-    ['counter variants', variantsResult],
-  ] as const) {
-    if (result.error) throw new Error(`Could not load ${label}: ${result.error.message}`);
-  }
-
   const tables: CounterTableOption[] = (tablesAllResult.data ?? []).map((t) => ({
     id: t.id,
     label: t.label,
   }));
   const labelByTable = new Map<string, string>(tables.map((t) => [t.id, t.label]));
-
-  const variantsByItem = new Map<string, Array<{ id: string; name: string; pricePaise: number }>>();
-  for (const v of variantsResult.data ?? []) {
-    const list = variantsByItem.get(v.item_id) ?? [];
-    list.push({ id: v.id, name: v.name, pricePaise: v.price_paise });
-    variantsByItem.set(v.item_id, list);
-  }
-  const menuItems: CounterMenuOption[] = (itemsCatalogResult.data ?? []).map((i) => ({
-    id: i.id,
-    name: i.name,
-    pricePaise: i.price_paise,
-    variants: variantsByItem.get(i.id) ?? [],
-  }));
 
   // Load recent recorded & refunded payments for Owner/Manager refund window (last 24h).
   let refundablePayments: RefundablePayment[] = [];
@@ -421,14 +380,14 @@ export async function getCashierScreenData(params: { focusOrderId?: string } = {
     if (paidOrders.length > 0) {
       const paidOrderIds = paidOrders.map((o) => o.id);
       const orderById = new Map(paidOrders.map((o) => [o.id, o]));
-      const payRes = await supabase
+      const payRes = await readRowsForIds(paidOrderIds, (ids, from, to) => supabase
         .from('payments')
         .select('id, order_id, method, amount_paise, status, created_at, refund_of_payment_id')
-        .in('order_id', paidOrderIds)
-        .order('created_at', { ascending: false });
+        .in('order_id', ids)
+        .order('created_at', { ascending: false }).order('id').range(from, to));
       if (payRes.error) throw new Error(`Could not load refundable payments: ${payRes.error.message}`);
       {
-        const payRows = (payRes.data ?? []) as Array<{
+        const payRows = distinctRows(payRes.data) as Array<{
           id: string;
           order_id: string;
           method: string;
@@ -469,16 +428,7 @@ export async function getCashierScreenData(params: { focusOrderId?: string } = {
     }
   }
 
-  const openSessions = (
-    (openSessionsRes as {
-      data?: Array<{
-        id: string;
-        table_id: string | null;
-        order_channel?: string | null;
-        split_label?: string | null;
-      }> | null;
-    }).data ?? []
-  );
+  const openSessions = distinctRows(openSessionsRes.data ?? []);
   const sessionLabelById = new Map<string, string>(
     openSessions.map((s) => [
       s.id,
@@ -491,20 +441,18 @@ export async function getCashierScreenData(params: { focusOrderId?: string } = {
   const openSessionIds = openSessions.map((s) => s.id);
   const sessionOrderCountById = new Map<string, number>();
   if (openSessionIds.length > 0) {
-    const sessOrdersRes = await supabase
+    const sessOrdersRes = await readRowsForIds(openSessionIds, (ids, from, to) => supabase
       .from('orders_finance')
       .select('id, order_session_id, payment_status, prep_status, total_paise')
       .eq('restaurant_id', restaurantId)
-      .in('order_session_id', openSessionIds)
-      .neq('prep_status', 'cancelled');
+      .in('order_session_id', ids)
+      .neq('prep_status', 'cancelled').order('id').range(from, to));
     if (sessOrdersRes.error) {
       throw new Error(`Could not load counter session orders: ${sessOrdersRes.error.message}`);
     }
 
     const grouped = new Map<string, Array<{ payment_status: string; total_paise: number }>>();
-    for (const o of (sessOrdersRes as {
-      data?: Array<{ order_session_id: string | null; payment_status: string; total_paise: number }> | null;
-    }).data ?? []) {
+    for (const o of distinctRows(sessOrdersRes.data)) {
       if (!o.order_session_id) continue;
       sessionOrderCountById.set(o.order_session_id, (sessionOrderCountById.get(o.order_session_id) ?? 0) + 1);
       const list = grouped.get(o.order_session_id) ?? [];
@@ -551,19 +499,18 @@ export async function getCashierScreenData(params: { focusOrderId?: string } = {
   ];
 
   const [itemsResult, extraTablesResult, paymentsResult] = await Promise.all([
-    supabase
+    readRowsForIds(orderIds, (ids, from, to) => supabase
       .from('order_items')
       .select('id, order_id, qty, name_snapshot, sort_order')
-      .in('order_id', orderIds)
-      .order('sort_order', { ascending: true }),
-    missingTableIds.length
-      ? supabase.from('dining_tables').select('id, label').in('id', missingTableIds)
-      : Promise.resolve({ data: [], error: null }),
-    supabase
+      .in('order_id', ids)
+      .order('sort_order').order('id').range(from, to)),
+    readRowsForIds(missingTableIds, (ids, from, to) => supabase
+      .from('dining_tables').select('id, label').in('id', ids).order('id').range(from, to)),
+    readRowsForIds(orderIds, (ids, from, to) => supabase
       .from('payments')
       .select('id, order_id, amount_paise, status, method, split_label, created_at')
-      .in('order_id', orderIds)
-      .order('created_at', { ascending: true }),
+      .in('order_id', ids)
+      .order('created_at').order('id').range(from, to)),
   ]);
 
   if (itemsResult.error) {
@@ -583,7 +530,7 @@ export async function getCashierScreenData(params: { focusOrderId?: string } = {
   const pendingOnlineByOrder = new Set<string>();
   const paidByOrder = new Map<string, number>();
   const recordedPaymentsByOrder = new Map<string, CounterPaymentEntry[]>();
-  for (const p of paymentsResult.data ?? []) {
+  for (const p of distinctRows(paymentsResult.data)) {
     if (p.status === 'pending' && p.method === 'online') pendingOnlineByOrder.add(p.order_id);
     if (p.status !== 'recorded') continue;
     paidByOrder.set(p.order_id, (paidByOrder.get(p.order_id) ?? 0) + p.amount_paise);
@@ -600,7 +547,7 @@ export async function getCashierScreenData(params: { focusOrderId?: string } = {
   }
 
   const itemsByOrder = new Map<string, typeof itemsResult.data>();
-  for (const item of itemsResult.data ?? []) {
+  for (const item of distinctRows(itemsResult.data)) {
     const list = itemsByOrder.get(item.order_id) ?? [];
     list.push(item);
     itemsByOrder.set(item.order_id, list);
