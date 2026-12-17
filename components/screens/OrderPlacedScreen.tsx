@@ -1,7 +1,6 @@
 import Image from 'next/image';
 import Link from 'next/link';
-import { inr } from '@/lib/demo-data';
-import { paiseToRupees } from '@/lib/money';
+import { formatCounterMoney } from '@/lib/money';
 import { FadeUp, PopIn, SpringUp } from '@/components/MotionBits';
 import { GuestOrderEditor } from '@/components/screens/GuestOrderEditor';
 import { OrderMoreLink } from '@/components/OrderMoreLink';
@@ -438,7 +437,7 @@ export function OrderPlacedScreen({
       </header>
 
       <div className="flex flex-col gap-3.5 px-4 pb-8">
-        {/* Horizontal 4-step Order Tracking Card with • Live badge */}
+        {/* Order tracking. The poller alone reports the connection state. */}
         {cancelled ? (
           <div className="g-panel rounded-[22px] px-5 py-4 text-center text-[13px] leading-[1.5] text-gink-64">
             Nothing is being cooked and nothing is owed.
@@ -450,20 +449,6 @@ export function OrderPlacedScreen({
                 <ChefHatIcon className="size-5" />
                 Order Tracking
               </h2>
-              <span
-                className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11.5px] font-bold"
-                style={{
-                  backgroundColor: 'var(--g-ok-soft)',
-                  color: 'var(--g-ok)',
-                }}
-              >
-                <span
-                  aria-hidden="true"
-                  className="g-live-dot size-1.5 rounded-full"
-                  style={{ backgroundColor: 'var(--g-ok)' }}
-                />
-                Live
-              </span>
             </div>
 
             <OrderTrack prepStatus={data.prepStatus} placedTime={placedTime} />
@@ -527,16 +512,16 @@ export function OrderPlacedScreen({
           <dl className="mt-3 border-t border-hair pt-2.5 text-[13px]">
             <div className="flex items-baseline justify-between py-0.5 text-gink-64">
               <dt>Subtotal</dt>
-              <dd className="tnum">{inr(paiseToRupees(data.subtotalPaise))}</dd>
+              <dd className="tnum">{formatCounterMoney(data.subtotalPaise)}</dd>
             </div>
             <div className="flex items-baseline justify-between py-0.5 text-gink-64">
               <dt>Taxes</dt>
-              <dd className="tnum">{inr(paiseToRupees(data.taxPaise))}</dd>
+              <dd className="tnum">{formatCounterMoney(data.taxPaise)}</dd>
             </div>
             <div className="mt-2 flex items-baseline justify-between border-t border-hair pt-2.5">
               <dt className="g-serif text-[16px] font-bold text-gink">Total</dt>
               <dd className="g-forest-text tnum text-[24px] leading-none font-bold">
-                {inr(paiseToRupees(data.totalPaise))}
+                {formatCounterMoney(data.totalPaise)}
               </dd>
             </div>
           </dl>
@@ -552,7 +537,7 @@ export function OrderPlacedScreen({
             >
               <span>This sitting, all tickets together</span>
               <span className="g-forest-text tnum text-[15px] font-bold">
-                {inr(paiseToRupees(sittingBill.totalPaise))}
+                {formatCounterMoney(sittingBill.totalPaise)}
               </span>
             </Link>
           ) : null}

@@ -20,6 +20,17 @@
  */
 import pg from 'pg';
 
+// pg_views.definition omits WITH options. Never emit arbitrary catalog text.
+function viewOptions(options) {
+  if (!options?.length) return '';
+  for (const option of options) {
+    if (!/^(?:(?:security_barrier|security_invoker)=(?:true|false|on|off|1|0|yes|no)|check_option=(?:local|cascaded))$/i.test(option)) {
+      throw new Error('Unsupported view option in logical backup');
+    }
+  }
+  return ` with (${options.join(', ')})`;
+}
+
 const quoteIdent = (s) => '"' + String(s).replaceAll('"', '""') + '"';
 const quoteLit = (s) => "'" + String(s).replaceAll("'", "''") + "'";
 
@@ -308,7 +319,7 @@ export async function dumpDatabase(connectionString, { schema = 'public', log = 
         where n.nspname = $1 and p.prokind in ('f','p')
           and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')`, [schema]);
     const views = await client.query(
-      `select c.oid, v.viewname, v.definition
+      `select c.oid, v.viewname, v.definition, c.reloptions
          from pg_views v
          join pg_namespace n on n.nspname = v.schemaname
          join pg_class c on c.relname = v.viewname and c.relnamespace = n.oid
@@ -392,7 +403,7 @@ export async function dumpDatabase(connectionString, { schema = 'public', log = 
     // Topological sort over the combined function+view graph.
     const nodes = [
       ...fns.rows.map((f) => ({ id: FN(f.oid), kind: 'fn', sort: f.proname, oid: f.oid, def: f.def })),
-      ...views.rows.map((v) => ({ id: VW(v.oid), kind: 'view', sort: v.viewname, oid: v.oid, definition: v.definition })),
+      ...views.rows.map((v) => ({ id: VW(v.oid), kind: 'view', sort: v.viewname, oid: v.oid, definition: v.definition, reloptions: v.reloptions })),
     ];
     const nodeById = new Map(nodes.map((n) => [n.id, n]));
     const remaining = new Map(nodes.map((n) => [n.id, n]));
@@ -412,7 +423,7 @@ export async function dumpDatabase(connectionString, { schema = 'public', log = 
         out.push(n.def.trim() + ';');
         counts.functions += 1;
       } else {
-        out.push(`create or replace view ${quoteIdent(schema)}.${quoteIdent(n.sort)} as\n${n.definition};`);
+        out.push(`create or replace view ${quoteIdent(schema)}.${quoteIdent(n.sort)}${viewOptions(n.reloptions)} as\n${n.definition};`);
         counts.views += 1;
       }
     }

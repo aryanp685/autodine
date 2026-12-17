@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PollerDeps } from '@/lib/order-status-poller';
 
 const mocks = vi.hoisted(() => ({ refresh: vi.fn(), push: vi.fn(), deps: null as PollerDeps | null, stop: vi.fn() }));
-vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: mocks.refresh, push: mocks.push }) }));
+vi.mock('next/navigation', () => ({ useRouter: () => mocks }));
 vi.mock('@/lib/order-status-poller', () => ({ createStatusPoller: (deps: PollerDeps) => {
   mocks.deps = deps;
   return { start: vi.fn(), stop: mocks.stop, pollNow: vi.fn() };
@@ -66,4 +66,25 @@ describe('order confirmation lifecycle', () => {
     expect(mocks.refresh).toHaveBeenCalledTimes(1);
     root = createRoot(host);
   });
+});
+
+it('shows live only after a confirmed read and reports offline, failed and missing tracking', async () => {
+  await act(async () => root.render(<OrderStatusRefresh slug="test" code="TE-ABC12" token="private-token" status="new" awaitingConfirmation={false} paymentStatus="pending" />));
+  const emit = (failures: number) => act(() => {
+    mocks.deps!.onState?.({ phase: 'live', failures, lastOkAt: 1 });
+  });
+  expect(host.textContent).not.toContain('Live');
+  emit(0);
+  expect(host.textContent).toContain('Live');
+  act(() => { window.dispatchEvent(new Event('offline')); });
+  expect(host.textContent).toContain('Offline');
+  act(() => { window.dispatchEvent(new Event('online')); });
+  expect(host.textContent).not.toContain('Live');
+  emit(1);
+  expect(host.textContent).toContain('Reconnecting');
+  emit(0);
+  expect(host.textContent).toContain('Live');
+  act(() => { mocks.deps!.onMissing?.(); });
+  expect(host.textContent).toContain('Tracking unavailable');
+  expect(host.innerHTML).not.toContain('private-token');
 });

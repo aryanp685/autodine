@@ -2285,6 +2285,7 @@ export function Kitchen({
           <section
             key={c.key}
             aria-label={c.title}
+            data-prep-lane={c.key}
             className={[
               'min-w-0',
               /* On a phone only the chosen column is shown. Tablet shows New and

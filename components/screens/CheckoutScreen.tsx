@@ -15,9 +15,8 @@ import { OrderRecoveryBanner } from '@/components/OrderRecoveryBanner';
 import { useCart } from '@/components/CartProvider';
 import { browserStorage } from '@/lib/guest-orders';
 import { buildCartSignature, markPendingOrderSubmitting } from '@/lib/order-recovery';
-import { inr } from '@/lib/demo-data';
 import { VegMark } from '@/components/ui';
-import { paiseToRupees } from '@/lib/money';
+import { formatCounterMoney } from '@/lib/money';
 import { priceCart, type MenuItemPrice } from '@/lib/cart-pricing';
 import { placeOrderAction } from '@/app/menu/checkout/actions';
 import { gstLabel, type GstMode } from '@/lib/pricing';
@@ -235,7 +234,7 @@ export function Checkout({
                       </p>
                     ) : null}
                     <p className="g-forest-text tnum mt-1 text-[16px] font-bold">
-                      {inr(paiseToRupees(l.lineTotalPaise))}
+                      {formatCounterMoney(l.lineTotalPaise)}
                     </p>
                   </div>
                   <span className="tnum shrink-0 text-[15px] font-semibold text-gink-80">
@@ -264,30 +263,30 @@ export function Checkout({
                     Already ordered ({sittingItemCount(tableBill)}{' '}
                     {sittingItemCount(tableBill) === 1 ? 'item' : 'items'})
                   </dt>
-                  <dd className="tnum font-semibold">{inr(paiseToRupees(tableBill.totalPaise))}</dd>
+                  <dd className="tnum font-semibold">{formatCounterMoney(tableBill.totalPaise)}</dd>
                 </div>
               )}
               {regular ? (
                 <>
                   <div className="flex items-baseline justify-between py-1 text-gink-80">
                     <dt>Taxable value</dt>
-                    <dd className="tnum font-semibold text-gink">{inr(paiseToRupees(taxablePaise))}</dd>
+                    <dd className="tnum font-semibold text-gink">{formatCounterMoney(taxablePaise)}</dd>
                   </div>
                   <div className="flex items-baseline justify-between py-1 text-gink-80">
                     <dt>{gstLabel(taxRateBps)} included</dt>
-                    <dd className="tnum font-semibold text-gink">{inr(paiseToRupees(taxPaise))}</dd>
+                    <dd className="tnum font-semibold text-gink">{formatCounterMoney(taxPaise)}</dd>
                   </div>
                 </>
               ) : (
                 <>
                   <div className="flex items-baseline justify-between py-1 text-gink-80">
                     <dt>Subtotal</dt>
-                    <dd className="tnum font-semibold text-gink">{inr(paiseToRupees(subtotalPaise))}</dd>
+                    <dd className="tnum font-semibold text-gink">{formatCounterMoney(subtotalPaise)}</dd>
                   </div>
                   <div className="flex items-baseline justify-between py-1 text-gink-80">
                     <dt>{composition ? 'GST' : taxRateBps == null ? 'Taxes' : `Taxes (${gstLabel(taxRateBps)})`}</dt>
                     <dd className="tnum font-semibold text-gink">
-                      {composition ? 'Not charged' : inr(paiseToRupees(taxPaise))}
+                      {composition ? 'Not charged' : formatCounterMoney(taxPaise)}
                     </dd>
                   </div>
                 </>
@@ -302,7 +301,7 @@ export function Checkout({
                 {tableBill && tableBill.totalPaise > 0 ? 'Running bill' : 'Total payable'}
               </dt>
               <dd className="g-forest-text tnum text-[26px] leading-none font-bold">
-                {inr(paiseToRupees(totalPaise + (tableBill?.totalPaise ?? 0)))}
+                {formatCounterMoney(totalPaise + (tableBill?.totalPaise ?? 0))}
               </dd>
             </dl>
             {tableBill && tableBill.totalPaise > 0 && (
@@ -310,8 +309,8 @@ export function Checkout({
                 className="px-5 pb-3 text-[11px] leading-[1.4] text-gink-46"
                 style={{ backgroundColor: 'var(--g-total-band)' }}
               >
-                This order {inr(paiseToRupees(totalPaise))} plus{' '}
-                {inr(paiseToRupees(tableBill.totalPaise))} already on your table — settled
+                This order {formatCounterMoney(totalPaise)} plus{' '}
+                {formatCounterMoney(tableBill.totalPaise)} already on your table — settled
                 together at the counter.
               </p>
             )}
@@ -444,7 +443,7 @@ export function Checkout({
                     Total payable
                   </span>
                   <strong className="g-forest-text tnum text-[18px] font-bold">
-                    {inr(paiseToRupees(totalPaise))}
+                    {formatCounterMoney(totalPaise)}
                   </strong>
                 </span>
                 <PlaceOrderButton canOrder={canOrder} form="co-place-order" variant="dock" />

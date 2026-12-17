@@ -218,6 +218,7 @@ export function Dashboard({
   const stageTotal = pipelineRows.length;
   const waitingOnKitchen = stageCounts.new + stageCounts.preparing + stageCounts.ready;
 
+  const paymentCount = data?.collections?.reduce((sum, group) => sum + group.count, 0);
   const settledBills = pipelineRows.filter(
     (order) => paymentState(order.paymentStatus) === 'paid',
   ).length;
@@ -465,7 +466,7 @@ export function Dashboard({
              ================================================================ */}
           <section
             aria-label="Today at a glance"
-            className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4"
+            className="dash-figures mt-4 grid grid-cols-2 gap-4 xl:grid-cols-4"
           >
             <KpiCard
               dataHero="revenue"
@@ -476,7 +477,9 @@ export function Dashboard({
               badge={
                 live && stats
                   ? stats.revenueTodayPaise > 0
-                    ? `↑ ${settledBills} paid`
+                    ? paymentCount === undefined
+                      ? `↑ ${settledBills} paid`
+                      : `${paymentCount} ${paymentCount === 1 ? 'payment' : 'payments'}`
                     : '— 0 paid'
                   : '↑ 8%'
               }
@@ -1018,6 +1021,22 @@ export function Dashboard({
                     </Empty>
                   )}
                 </div>
+                {live && data?.collections?.length ? (
+                  <section aria-label="Collections by payment method" className="mt-5 border-t border-hair pt-4">
+                    <h3 className="text-sm font-semibold text-gink">Collected today by method</h3>
+                    <p className="mt-1 text-xs text-gink-64">Before refunds · split payments counted separately</p>
+                    <dl className="mt-3 grid gap-2 sm:grid-cols-2">
+                      {data.collections.map(({ method, count, amountPaise }) => (
+                        <div key={method} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-paper px-3 py-3">
+                          <dt className="text-sm font-medium text-gink">{method}
+                            <span className="ml-2 text-xs text-gink-64">{count} {count === 1 ? 'payment' : 'payments'}</span>
+                          </dt>
+                          <dd className="text-sm"><Money value={amountPaise} strong /></dd>
+                        </div>
+                      ))}
+                    </dl>
+                  </section>
+                ) : null}
               </div>
 
               <div

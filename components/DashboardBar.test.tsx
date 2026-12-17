@@ -34,18 +34,29 @@ function html(props: Parameters<typeof DashboardBar>[0] = {}) {
 }
 
 describe('DashboardBar', () => {
-  it('renders every destination exactly once', () => {
+  it('renders every destination once in the rail and repeats only the current link and service shortcuts', () => {
     const out = html({ active: 'overview' });
 
     for (const link of DASHBOARD_LINKS) {
       const count = out.split(`href="${link.href}"`).length - 1;
-      // The top bar repeats the current screen's name as a self-link so a phone
-      // (where the rail lives in a closed sheet) still has a visible, tappable
-      // link for where you are. So the current destination may appear twice:
-      // once in the rail, once in the bar. Every other destination appears once.
-      const expected = link.key === 'overview' ? 2 : 1;
+      const expected = ['overview', 'orders', 'kitchen', 'cashier'].includes(link.key) ? 2 : 1;
       expect(count, `${link.label} (${link.href}) should appear`).toBe(expected);
     }
+  });
+
+  it('uses the same outlet role and operating mode for mobile shortcuts as the rail', () => {
+    const shortcuts = (role: string, operatingMode: 'mode_a' | 'mode_b') => {
+      const root = document.createElement('div');
+      root.innerHTML = html({ active: 'overview', outlet: {
+        outlets: [{ id: 'r1', name: 'Cafe', role }], activeId: 'r1', operatingMode,
+      } });
+      return [...root.querySelectorAll('nav[aria-label="Service shortcuts"] a')].map(link => link.getAttribute('href'));
+    };
+    expect(shortcuts('owner', 'mode_b')).toEqual(['/dashboard/orders', '/kitchen', '/cashier']);
+    expect(shortcuts('manager', 'mode_a')).toEqual(['/dashboard/orders', '/kitchen']);
+    expect(shortcuts('kitchen', 'mode_b')).toEqual(['/kitchen']);
+    expect(shortcuts('cashier', 'mode_b')).toEqual(['/dashboard/orders', '/cashier']);
+    expect(html({ active: 'orders' })).not.toContain('Service shortcuts');
   });
 
   it('marks the current screen for assistive technology, not only with colour', () => {

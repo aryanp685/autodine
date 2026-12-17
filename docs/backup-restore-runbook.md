@@ -1,10 +1,12 @@
 # AutoDine backup & restore runbook (independent logical backup)
 
-**Status: pipeline implemented and locally verified; no hosted destination configured (needs owner approval); plan/PITR visibility BLOCKED.**
+**Verification status on 2026-12-17.** GitHub recorded a successful [hosted backup run](https://github.com/aryanp685/autodine/actions/runs/50026443907). The [earlier restore run](https://github.com/aryanp685/autodine/actions/runs/47611256122) predates the current security changes. The latest changes were tested on disposable local PostgreSQL. Hosted recovery and the current Supabase plan and PITR entitlement remain unverified. Check the project's Database → Backups page.
 
-AutoDine currently has **no independent, verified backup of production data**. The Supabase connector cannot show the project plan or any PITR/backup entitlement (checked 2026-11-14). Third-party sources (check date 2026-11) indicate Free projects get effectively no usable scheduled backups and no PITR; Pro ($25/month) includes daily backups with 7-day retention; PITR is a paid add-on (~$100–$400/month per project depending on retention window) and covers **database only** — Supabase Storage objects are never included in any database backup. Verify your plan in the Supabase dashboard: **Project → Database → Backups**.
+## Finance checks before cutover
 
-Until the owner (a) confirms the plan and (b) approves a destination, this runbook's pipeline is the primary protection. It costs nothing to run against any reachable Postgres connection string.
+Restore to an isolated target. Run the artifact and database checks below. Require `matches.financeViewsProtected` to be true. The database verifier rejects either missing finance view or a disabled security barrier on `orders_finance` or `order_items_finance`. Older SQL-mode archives can omit view options even when every payment total matches. Keep a failed restore isolated. If the source is available, take a fresh backup with the corrected writer and repeat the drill on an empty target. Otherwise reconcile the view definitions and settings with the corresponding reviewed migrations before repeating verification.
+
+The SQL writer now preserves `security_barrier`, `security_invoker` and `check_option`. Verify grants, RLS and role-specific access separately before directing traffic to a restored database. The local migration-chain rehearsal compares policy mode, RLS flags, function execution settings and view options between disposable databases. The standalone artifact verifier has no live source for that comparison.
 
 ## What the pipeline covers
 

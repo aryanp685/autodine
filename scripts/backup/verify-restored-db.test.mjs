@@ -75,6 +75,8 @@ before(async () => {
     create table public.payments (id bigint primary key, amount_paise bigint not null);
     create table public.subscription_payments (id bigint primary key, amount_paise bigint not null);
     create table public.orders (id bigint primary key, total_paise bigint not null);
+    create view public.orders_finance with (security_barrier=true) as select id from public.orders;
+    create view public.order_items_finance with (security_barrier=true) as select id from public.orders;
     insert into public.payments values (1, 500), (2, 700);
     insert into public.subscription_payments values (1, 999);
     insert into public.orders values (1, 100), (2, 200), (3, 300);
@@ -144,7 +146,7 @@ test('Mode B: manifest carries the full contract; restore verifies with every co
   assert.equal(report.verified, true);
   assert.deepEqual(report.matches, {
     tables: true, policies: true, functions: true, totalRows: true,
-    indexesValid: true, constraintsValidated: true,
+    financeViewsProtected: true, indexesValid: true, constraintsValidated: true,
     payments_amount_paise: true, subscription_payments_amount_paise: true,
   });
   assert.equal(report.artifactSha256, artifactSha);

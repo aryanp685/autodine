@@ -1,5 +1,18 @@
 # AutoDine — product completion and release-gate snapshot
 
+## 2026-12-17 — Owner and restaurant workspace
+
+The staff shell now uses a forest sidebar, compact headers and responsive figures. Mobile service shortcuts follow the rail's role and operating mode filters. Kitchen stage headings retain text alongside colour. This pass excludes customer screens and standalone print layouts.
+
+The local demo build passed type checking, lint, design and bundle checks. Two focused runs passed 526 tests. Chromium verified 12 staff destinations at 360, 390, 768, 1024 and 1440 CSS pixels with no page-level horizontal overflow, and followed the mobile Kitchen shortcut. Subscription redirected to login as expected without membership. Its signed-in layout, physical devices and hosted behaviour remain unverified.
+
+## 2026-12-17 — Phase 3 collections, guest tracking and recovery
+
+- **Owner and guest flows.** Dashboard collections group recorded payments by method before refunds and deduplicate overlapping pages by ID. Reports and guest ordering preserve paise. Order confirmation shows live status after a successful poll and handles offline, retry and missing tracking states. Network events were simulated.
+- **Recovery finding.** Disposable PostgreSQL 17 reproduced missing security barriers on both finance views in logical restores. The corrected encrypted round trip matched the source after 155 migrations with 60 tables, 68 policies, 218 functions and three views including a test fixture. Removing just one barrier failed verification with matching totals. Older logical archives need a fresh isolated check. The staging workflow manifest was regenerated against the current tree, including previously missing integrity files.
+- **Local evidence.** 3,866 default tests passed. All 313 PostgreSQL and PostgREST tests passed separately. Backup suites passed 187 tests with 11 skipped. The three database-dependent skips passed separately on disposable PostgreSQL. Eight checks need the unpublished B2 owner checklist. Typecheck, lint, design, isolated build, bundle budgets and backup self-test passed.
+- **Hosted release remains blocked.** No hosted data or configuration changed. A fresh hosted restore and rollback, native multi-version archive checks, production performance, physical device acceptance and the earlier account security gates remain unverified for this revision.
+
 ## 2026-12-17 — Phase 2 counter and kitchen checks
 
 - **Mobile workflow.** Isolated Chromium at 360, 390, 768 and 1280 CSS pixels verified combined table and dish search, selection recovery after clearing search, a 44 px search field and zero page overflow on the demo counter.

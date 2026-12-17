@@ -7,8 +7,7 @@ import { VerifyCodeForm } from '@/components/VerifyCodeForm';
 import { useCart } from '@/components/CartProvider';
 import { guestBrandStyle, type GuestBrandState } from '@/lib/branding/guest-theme';
 import { priceCart, type MenuItemPrice } from '@/lib/cart-pricing';
-import { inr } from '@/lib/demo-data';
-import { paiseToRupees } from '@/lib/money';
+import { formatCounterMoney } from '@/lib/money';
 import type { GstMode } from '@/lib/pricing';
 import type { GuestVerificationMode } from '@/lib/db/guest-verification-mode';
 
@@ -158,14 +157,14 @@ export function VerifyToOrderScreen({
                       ) : null}
                     </span>
                     <span className="tnum shrink-0 text-[13px] font-semibold text-gink">
-                      {inr(paiseToRupees(line.lineTotalPaise))}
+                      {formatCounterMoney(line.lineTotalPaise)}
                     </span>
                   </li>
                 ))}
               </ul>
               <div className="mt-2 flex items-baseline justify-between border-t border-hair pt-2.5 text-[15px] font-semibold text-gink">
                 <span>Total payable</span>
-                <span className="tnum">{inr(paiseToRupees(showingTotal))}</span>
+                <span className="tnum">{formatCounterMoney(showingTotal)}</span>
               </div>
               <p className="mt-2 mb-0 text-[11.5px] leading-[1.5] text-gink-46">
                 Nothing has been sent to the kitchen and nothing has been charged. The bill is

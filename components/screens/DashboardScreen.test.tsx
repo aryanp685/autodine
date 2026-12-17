@@ -663,3 +663,13 @@ describe('Dashboard demo KPI consistency', () => {
     expect(html).toContain('2 items');
   });
 });
+
+it('distinguishes payment count from settled order count and shows exact method totals', () => {
+  const html = renderToStaticMarkup(<Dashboard data={live({ collections: [
+    { method: 'Cash', count: 1, amountPaise: 100000 },
+    { method: 'UPI', count: 2, amountPaise: 55760 },
+  ] })} />);
+  expect(html).toContain('3 payments');
+  expect(html).toContain('Before refunds');
+  expect(html).toContain('₹557.60');
+});

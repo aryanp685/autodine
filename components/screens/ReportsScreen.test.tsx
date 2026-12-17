@@ -537,8 +537,8 @@ describe('Reports, the sample window in the past', () => {
     expect(html).toContain('Regular 5%');
     // The split is stated, not collapsed into one "CGST + SGST" sum: an owner
     // filing the return needs each half on its own line.
-    expect(html).toContain('CGST ₹117');
-    expect(html).toContain('SGST ₹117');
+    expect(html).toContain('CGST ₹116.67');
+    expect(html).toContain('SGST ₹116.66');
     expect(html).toContain('Channel mix');
     expect(html).toContain('Service charge');
     expect(html).toContain('Packaging charge');

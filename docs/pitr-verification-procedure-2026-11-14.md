@@ -1,5 +1,7 @@
 # PITR verification procedure (recovery gate)
 
+For a companion logical backup, use a direct connection or the session pooler on port 5432. The transaction pooler on port 6543 cannot guarantee the same session across backup steps.
+
 **Status: procedure only.** No hosted PITR has been enabled, purchased, restored
 from, or tested. Production stays read-only throughout. This document is the
 human procedure behind `scripts/verify-pitr-checklist.mjs`; the machine

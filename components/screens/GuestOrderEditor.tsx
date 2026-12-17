@@ -20,8 +20,7 @@ import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 
-import { inr } from '@/lib/demo-data';
-import { paiseToRupees } from '@/lib/money';
+import { formatCounterMoney } from '@/lib/money';
 import { VegMark } from '@/components/ui';
 import type { OrderLine } from '@/lib/db/order-screen';
 import { cancelGuestOrderAction, setGuestOrderLinesAction } from '@/app/menu/order/actions';
@@ -149,7 +148,7 @@ export function GuestOrderEditor({
                   <div className="mt-0.5 text-[12px] leading-[1.4] text-gink-64">+ {l.addons.join(', ')}</div>
                 ) : null}
                 <div className="tnum mt-0.5 text-[13px] font-semibold text-gink-80">
-                  {inr(paiseToRupees(l.unitPricePaise))}
+                  {formatCounterMoney(l.unitPricePaise)}
                   {!canEdit ? <span className="ml-1.5 font-normal text-gink-46">× {l.qty}</span> : null}
                   {removed ? ' · removing' : ''}
                 </div>
@@ -186,7 +185,7 @@ export function GuestOrderEditor({
                 animate={motionOn ? { scale: 1 } : undefined}
                 transition={{ type: 'spring', stiffness: 520, damping: 20 }}
               >
-                {removed ? '—' : inr(paiseToRupees(l.unitPricePaise * now))}
+                {removed ? '—' : formatCounterMoney(l.unitPricePaise * now)}
               </motion.span>
             </motion.div>
           );
@@ -206,8 +205,8 @@ export function GuestOrderEditor({
         <div className="mt-2.5">
           {dirty ? (
             <p className="text-[12px] leading-[1.45] text-gink-64">
-              Updated subtotal {inr(paiseToRupees(nextSubtotal))}
-              {nextSubtotal !== subtotalPaise ? ` (was ${inr(paiseToRupees(subtotalPaise))})` : ''}.
+              Updated subtotal {formatCounterMoney(nextSubtotal)}
+              {nextSubtotal !== subtotalPaise ? ` (was ${formatCounterMoney(subtotalPaise)})` : ''}.
               {remaining === 0 ? ' Keep at least one dish.' : ''}
             </p>
           ) : (

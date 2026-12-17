@@ -360,3 +360,9 @@ describe('OrderPlacedScreen, a held order', () => {
     expect(html).toContain('Server confirmed');
   });
 });
+
+it('keeps the final amount precise and avoids claiming live status without a tracking token', () => {
+  const html = renderToStaticMarkup(<OrderPlacedScreen data={order({ subtotalPaise: 106000, taxPaise: 5325, totalPaise: 111325 })} />);
+  expect(html).toContain('₹1,113.25');
+  expect(html).not.toMatch(/>\s*Live\s*</);
+});

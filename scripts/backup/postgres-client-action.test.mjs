@@ -33,14 +33,6 @@ const ACTION_DIR = path.join(import.meta.dirname, '..', '..', '.github', 'action
 const VERIFY = path.join(ACTION_DIR, 'verify-client.sh');
 const INSTALL = path.join(ACTION_DIR, 'install-client.sh');
 
-/** Absolute locations of the real binaries, captured before PATH is changed. */
-function realBinary(name) {
-  const found = spawnSync('bash', ['-lc', `command -v ${name}`], { encoding: 'utf8' });
-  const resolved = found.stdout.trim();
-  assert.ok(resolved, `the real '${name}' must exist for this suite to run`);
-  return resolved;
-}
-
 /**
  * A stand-in PostgreSQL client binary reporting `version`.
  * `version` may be a real version ("17.6"), a wrong one ("16.4") or
@@ -290,7 +282,7 @@ test('verify-client.sh refuses an empty or root binary directory', () => {
 
 /**
  * The install path, driven through a mock system: mock sudo, mock apt-get,
- * mock curl and mock install. The mock sudo forwards to the REAL binary it
+ * mock curl and mock install. The mock sudo forwards to the mock binary it
  * was asked to run (resolved absolutely, never by PATH lookup) so the
  * install script's own resolution is exercised without installing anything.
  */
@@ -298,11 +290,6 @@ function mockSystem() {
   const root = mkdtempSync(path.join(tmpdir(), 'autodine-pgsys-'));
   const bin = path.join(root, 'bin');
   mkdirSync(bin);
-
-  // The real binaries are resolved here so the mocks below can never be
-  // mistaken for them, and so the harness fails loudly if the machine
-  // lacks them.
-  for (const name of ['sudo', 'apt-get', 'curl', 'install']) realBinary(name);
 
   // Mock sudo: run the command it was given. The script is invoked as
   // `sudo <absolute command> <args...>`, so "$@" is already the command —
@@ -350,6 +337,13 @@ function mockSystem() {
   );
   chmodSync(path.join(bin, 'sh'), 0o755);
 
+  // Check the exact PATH used by the installer, including on hosts without sudo.
+  for (const name of ['sudo', 'apt-get', 'curl', 'install', 'sh']) {
+    const found = spawnSync('bash', ['-c', 'command -v "$1"', 'bash', name], {
+      encoding: 'utf8', env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
+    });
+    assert.equal(found.stdout.trim(), path.join(bin, name), `must resolve mock ${name}`);
+  }
   return { root, bin, log };
 }
 

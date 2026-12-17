@@ -11,8 +11,7 @@
  */
 
 import { VegMark } from '@/components/ui';
-import { inr } from '@/lib/demo-data';
-import { paiseToRupees } from '@/lib/money';
+import { formatCounterMoney } from '@/lib/money';
 import type { TableSessionBill } from '@/lib/db/table-session-bill';
 
 /** How many dishes are already on the table, for the "n items" label. */
@@ -74,7 +73,7 @@ export function SittingBillCard({
               ) : null}
             </div>
             <span className="tnum shrink-0 text-[13.5px] font-semibold text-gink-80">
-              {inr(paiseToRupees(line.lineTotalPaise))}
+              {formatCounterMoney(line.lineTotalPaise)}
             </span>
           </li>
         ))}
@@ -83,7 +82,7 @@ export function SittingBillCard({
       <div className="mt-2 flex items-baseline justify-between border-t border-hair pt-2.5">
         <span className="text-[13px] font-semibold text-gink-80">{asBill ? 'Sitting total' : 'Ordered earlier'}</span>
         <span className="g-forest-text tnum text-[17px] font-bold">
-          {inr(paiseToRupees(bill.totalPaise))}
+          {formatCounterMoney(bill.totalPaise)}
         </span>
       </div>
     </section>

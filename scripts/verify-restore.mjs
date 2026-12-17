@@ -16,17 +16,28 @@ export async function fingerprint(url, options = {}) {
   const schemas = options.schemas ?? ['public', 'auth', 'storage'];
   const db = new Client({ connectionString: url }); await db.connect();
   try {
-    const tables = (await db.query(`select n.nspname,c.relname from pg_class c join pg_namespace n on n.oid=c.relnamespace
+    const tables = (await db.query(`select n.nspname,c.relname,c.relrowsecurity,c.relforcerowsecurity from pg_class c join pg_namespace n on n.oid=c.relnamespace
       where n.nspname = any($1) and c.relkind='r' order by 1,2`, [schemas])).rows;
     const snapshots = [];
-    for (const {nspname,relname} of tables) {
+    for (const {nspname,relname,relrowsecurity,relforcerowsecurity} of tables) {
       const quote = s => '"' + s.replaceAll('"','""') + '"';
       const result = await db.query(`select count(*)::text n,md5(coalesce(string_agg(md5(to_jsonb(t)::text),'' order by md5(to_jsonb(t)::text)),'')) checksum from ${quote(nspname)}.${quote(relname)} t`);
-      snapshots.push({table:`${nspname}.${relname}`,...result.rows[0]});
+      snapshots.push({table:`${nspname}.${relname}`,relrowsecurity,relforcerowsecurity,...result.rows[0]});
     }
-    const policies = (await db.query(`select schemaname,tablename,policyname,roles,cmd,qual,with_check from pg_policies where schemaname='public' order by tablename,policyname`)).rows;
-    const functions = (await db.query(`select p.oid::regprocedure::text signature,p.proacl::text acl from pg_proc p join pg_namespace n on p.pronamespace=n.oid where n.nspname='public' order by 1`)).rows;
-    return {snapshots,policies,functions};
+    const policies = (await db.query(`select schemaname,tablename,policyname,permissive,roles,cmd,qual,with_check from pg_policies where schemaname='public' order by tablename,policyname`)).rows;
+    const functions = (await db.query(`select p.oid::regprocedure::text signature,p.proacl::text acl,p.prosecdef,p.proconfig from pg_proc p join pg_namespace n on p.pronamespace=n.oid where n.nspname='public' order by 1`)).rows;
+    // pg_views.definition excludes WITH options. A matching view body alone
+    // cannot confirm the barrier on finance views or invoker-mode execution.
+    const views = (await db.query(`
+      select n.nspname, c.relname,
+        array(select option_name || '=' || option_value
+              from pg_options_to_table(c.reloptions)
+              where option_name in ('security_barrier', 'security_invoker', 'check_option')
+              order by option_name) as options
+      from pg_class c join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname = any($1) and c.relkind = 'v'
+      order by 1, 2`, [schemas])).rows;
+    return {snapshots,policies,functions,views};
   } finally {await db.end();}
 }
 export async function verifyRestore(source, admin) {

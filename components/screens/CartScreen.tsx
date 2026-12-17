@@ -12,9 +12,8 @@ import type { TableSessionBill } from '@/lib/db/table-session-bill';
 import type { GuestVerificationMode } from '@/lib/db/guest-verification-mode';
 import { guestBrandStyle, type GuestBrandState } from '@/lib/branding/guest-theme';
 import { useCart } from '@/components/CartProvider';
-import { inr } from '@/lib/demo-data';
 import { VegMark } from '@/components/ui';
-import { paiseToRupees } from '@/lib/money';
+import { formatCounterMoney } from '@/lib/money';
 import { priceCart, type MenuItemPrice } from '@/lib/cart-pricing';
 import { gstLabel, type GstMode } from '@/lib/pricing';
 
@@ -47,23 +46,23 @@ function Totals({ subtotalPaise, taxablePaise, taxPaise, totalPaise, taxRateBps,
         <>
           <div className="flex items-baseline justify-between py-1.5 text-gink-64">
             <dt>Taxable value</dt>
-            <dd className="tnum">{inr(paiseToRupees(taxablePaise))}</dd>
+            <dd className="tnum">{formatCounterMoney(taxablePaise)}</dd>
           </div>
           <div className="flex items-baseline justify-between py-1.5 text-gink-64">
             <dt>{gstLabel(taxRateBps)} included</dt>
-            <dd className="tnum">{inr(paiseToRupees(taxPaise))}</dd>
+            <dd className="tnum">{formatCounterMoney(taxPaise)}</dd>
           </div>
         </>
       ) : (
         <>
           <div className="flex items-baseline justify-between py-1.5 text-gink-64">
             <dt>Subtotal</dt>
-            <dd className="tnum">{inr(paiseToRupees(subtotalPaise))}</dd>
+            <dd className="tnum">{formatCounterMoney(subtotalPaise)}</dd>
           </div>
           <div className="flex items-baseline justify-between py-1.5 text-gink-64">
             <dt>{composition ? 'GST' : taxRateBps == null ? 'Taxes' : `Taxes (${gstLabel(taxRateBps)})`}</dt>
             <dd className="tnum">
-              {composition ? 'Not charged' : inr(paiseToRupees(taxPaise))}
+              {composition ? 'Not charged' : formatCounterMoney(taxPaise)}
             </dd>
           </div>
         </>
@@ -74,7 +73,7 @@ function Totals({ subtotalPaise, taxablePaise, taxPaise, totalPaise, taxRateBps,
             Already ordered
             {priorItemCount ? ` (${priorItemCount} ${priorItemCount === 1 ? 'item' : 'items'})` : ''}
           </dt>
-          <dd className="tnum">{inr(paiseToRupees(prior))}</dd>
+          <dd className="tnum">{formatCounterMoney(prior)}</dd>
         </div>
       )}
       <div className="mt-2.5 flex items-baseline justify-between border-t border-hair pt-3">
@@ -85,13 +84,13 @@ function Totals({ subtotalPaise, taxablePaise, taxPaise, totalPaise, taxRateBps,
           </span>
         </dt>
         <dd className="g-forest-text tnum text-[26px] leading-none font-bold">
-          {inr(paiseToRupees(prior > 0 ? runningTotal : totalPaise))}
+          {formatCounterMoney(prior > 0 ? runningTotal : totalPaise)}
         </dd>
       </div>
       {prior > 0 && (
         <p className="mt-2 text-[11.5px] leading-[1.45] text-gink-46">
-          This order {inr(paiseToRupees(totalPaise))} plus{' '}
-          {inr(paiseToRupees(prior))} already on your table. The counter settles both together.
+          This order {formatCounterMoney(totalPaise)} plus{' '}
+          {formatCounterMoney(prior)} already on your table. The counter settles both together.
         </p>
       )}
       {regular && (
@@ -435,7 +434,7 @@ export function Cart({
                         {l.addonNames && l.addonNames.length > 0 ? (
                           <div className="mt-0.5 truncate text-[11.5px] text-gink-64">
                             + {l.addonNames.join(', ')}
-                            {l.addonPaise ? ` (${inr(paiseToRupees(l.addonPaise))})` : ''}
+                            {l.addonPaise ? ` (${formatCounterMoney(l.addonPaise)})` : ''}
                           </div>
                         ) : null}
                       </div>
@@ -452,11 +451,11 @@ export function Cart({
                     <div className="mt-2.5 flex items-center justify-between gap-2">
                       <div className="flex min-w-0 flex-wrap items-baseline gap-x-1.5">
                         <span className="g-forest-text tnum text-[17px] font-bold">
-                          {inr(paiseToRupees(l.lineTotalPaise))}
+                          {formatCounterMoney(l.lineTotalPaise)}
                         </span>
                         {l.qty > 1 ? (
                           <span className="tnum text-[11.5px] font-normal text-gink-46">
-                            {inr(paiseToRupees(l.unitPricePaise))} each
+                            {formatCounterMoney(l.unitPricePaise)} each
                           </span>
                         ) : null}
                       </div>

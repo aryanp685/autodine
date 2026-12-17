@@ -84,7 +84,7 @@ export function StaffShell({
   return (
     <StaffShellContext.Provider value={true}>
       <GlobalAnnouncementProvider restaurantId={activeRestaurantId}>
-        <div data-surface="owner" className="min-h-dvh bg-paper text-gink antialiased">
+        <div data-surface="owner" data-workspace={paperView ? undefined : "staff"} className="min-h-dvh bg-paper text-gink antialiased">
           {/*
            * `active` is left to the bar, which derives it from this same path.
            * Passing it here as well would be a second source of truth for the one

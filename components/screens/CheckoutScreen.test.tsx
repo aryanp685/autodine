@@ -111,7 +111,7 @@ describe('checkout action bar', () => {
     expect(html).toContain('form="co-place-order"');
     // The total appears in the bar as well as the bill, so the guest deciding
     // at the bottom of a long order sees the number they are agreeing to.
-    expect(html).toMatch(/data-co-bar[\s\S]*?₹985/);
+    expect(html).toMatch(/data-co-bar[\s\S]*?₹984\.90/);
   });
 
   it('is not rendered when there is nothing to order', () => {

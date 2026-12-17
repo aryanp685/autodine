@@ -81,6 +81,9 @@ try {
     await client.connect();
     try {
       await client.query(readFileSync('scripts/local-pg/900_local_seed.sql', 'utf8'));
+      await client.query(`create view public.rehearsal_guarded_view
+        with (security_invoker=true, security_barrier=true, check_option=local)
+        as select id from public.restaurants where id is not null`);
       // Synthetic types specifically guard against driver precision loss and
       // escaping errors, including JSON integers beyond JavaScript's range.
       await client.query(`create table public.rehearsal_roundtrip (
@@ -224,6 +227,11 @@ const before = await fingerprint(urlFor(source), { schemas: ['public'] });
   assert.equal(report.financialSpotChecks.payments_amount_paise, 12345);
   assert.equal(report.financialSpotChecks.subscription_payments_amount_paise, 49900);
   const after = await fingerprint(urlFor(restored), { schemas: ['public'] });
+  assert.deepEqual(after.views.find(v => v.relname === 'rehearsal_guarded_view')?.options,
+    ['check_option=local', 'security_barrier=true', 'security_invoker=true']);
+  for (const name of ['orders_finance', 'order_items_finance']) {
+    assert.ok(after.views.find(v => v.relname === name)?.options.includes('security_barrier=true'), name);
+  }
   const diff = [];
   for (const key of Object.keys(before)) {
     const b = before[key], a = after[key];
@@ -236,7 +244,17 @@ const before = await fingerprint(urlFor(source), { schemas: ['public'] });
   if (diff.length) { console.error('DIVERGENCE REPORT:\n' + diff.slice(0, 20).join('\n')); throw new Error(`restored catalog diverged from the source (${diff.length} entries)`); }
   const changed = new pg.Client({ connectionString: urlFor(restored) });
   await changed.connect();
-  try { await changed.query('update public.payments set amount_paise = amount_paise + 1'); } finally { await changed.end(); }
+  try {
+    await changed.query('alter view public.orders_finance reset (security_barrier)');
+    const unsafeView = spawnSync(process.execPath, ['scripts/backup/verify-restored-db.mjs', '--manifest', manifestPath, '--artifact', artifactPath], {
+      env: { ...drillEnv, AUTODINE_RESTORE_TARGET_URL: urlFor(restored) }, encoding: 'utf8',
+    });
+    assert.equal(unsafeView.status, 1, 'missing finance barrier must fail verification');
+    const checks = JSON.parse(unsafeView.stdout).matches;
+    assert.deepEqual(Object.keys(checks).filter(key => !checks[key]), ['financeViewsProtected']);
+    await changed.query('alter view public.orders_finance set (security_barrier=true)');
+    await changed.query('update public.payments set amount_paise = amount_paise + 1');
+  } finally { await changed.end(); }
   const mismatch = spawnSync(process.execPath, ['scripts/backup/verify-restored-db.mjs', '--manifest', manifestPath, '--artifact', artifactPath], {
     env: { ...drillEnv, AUTODINE_RESTORE_TARGET_URL: urlFor(restored) }, encoding: 'utf8',
   });
@@ -247,6 +265,7 @@ const before = await fingerprint(urlFor(source), { schemas: ['public'] });
     pgVersion: 17,
     migrations: migrationCount,
     tables: before.snapshots.length,
+    views: before.views.length,
     policies: before.policies.length,
     functions: before.functions.length,
     backupFormat: manifest.format,
@@ -254,7 +273,7 @@ const before = await fingerprint(urlFor(source), { schemas: ['public'] });
     financialSpotChecks: manifest.financialSpotChecks,
     restoreMs,
     artifactSha256: manifest.sha256,
-    negativeChecks: ['failed-pg-dump-cleanup', 'bare-target', 'unsafe-target', 'host-override', 'tamper', 'wrong-passphrase', 'financial-mismatch'],
+    negativeChecks: ['failed-pg-dump-cleanup', 'bare-target', 'unsafe-target', 'host-override', 'tamper', 'wrong-passphrase', 'finance-barrier', 'financial-mismatch'],
     productionBackupClaim: false,
     ciCustomFormatDrill: 'not-run-here — the custom-format path is verified by the native-database job (PG 15/17/18)',
   })}`);

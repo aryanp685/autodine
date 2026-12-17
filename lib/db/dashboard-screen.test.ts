@@ -456,3 +456,20 @@ describe('active table sessions', () => {
     expect(data?.orders.find((o) => o.id === '2')?.itemCount).toBeUndefined();
   });
 });
+
+it('reconciles today’s split collections across methods even with no new orders', async () => {
+  const cash = { ...payment('yesterday', 10005), method: 'cash', id: 'p1' };
+  mocks.staff.result = signedIn(fakeSupabase({
+    orders_finance: [],
+    payments: [cash, cash, { ...payment('yesterday', 3220), method: 'upi', id: 'p2' },
+      { ...payment('yesterday', 20), method: 'upi', id: 'p3' },
+      { ...payment('yesterday', 7000, 'failed'), method: 'card', id: 'p4' }],
+  }));
+  const data = await getDashboardScreenData();
+  expect(data?.collections).toEqual([
+    { method: 'Cash', count: 1, amountPaise: 10005 },
+    { method: 'UPI', count: 2, amountPaise: 3240 },
+  ]);
+  expect(data?.stats.revenueTodayPaise).toBe(13245);
+  expect(data?.hourlyPaise.reduce((sum, value) => sum + value, 0)).toBe(13245);
+});

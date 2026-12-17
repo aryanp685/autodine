@@ -32,8 +32,7 @@ import {
   type ReportsScreenData,
 } from '@/lib/db/reports';
 import { dateTimeInZone, localDateKey } from '@/lib/db/time';
-import { inr } from '@/lib/demo-data';
-import { paiseToRupees } from '@/lib/money';
+import { formatCounterMoney } from '@/lib/money';
 
 /**
  * Sales report.
@@ -162,7 +161,7 @@ function Bar({
     <div
       aria-hidden="true"
       className="group flex min-w-0 flex-1 flex-col items-center gap-2"
-      title={`${label} · ${inr(paiseToRupees(value))} · ${bills} bill${bills === 1 ? '' : 's'}`}
+      title={`${label} · ${formatCounterMoney(value)} · ${bills} bill${bills === 1 ? '' : 's'}`}
     >
       {/* A fixed floor so the columns have a common baseline, and the bar
           grows up from it. The track is invisible: a bar chart with a visible
@@ -890,14 +889,12 @@ export function ReportsScreen({
                   Settlement of {totals.bills} bill{totals.bills === 1 ? '' : 's'}
                 </h2>
                 <span className="text-[12.5px] text-gink-46 tabular-nums">
-                  {collectedPctLabel} of {inr(paiseToRupees(totals.billedPaise))} collected
+                  {collectedPctLabel} of {formatCounterMoney(totals.billedPaise)} collected
                 </span>
               </div>
               <div
                 role="img"
-                aria-label={`Settlement: ${inr(paiseToRupees(totals.collectedPaise))} collected (${collectedPctLabel}) and ${inr(
-                  paiseToRupees(totals.unpaidPaise),
-                )} still to collect, of ${inr(paiseToRupees(totals.billedPaise))} billed.`}
+                aria-label={`Settlement: ${formatCounterMoney(totals.collectedPaise)} collected (${collectedPctLabel}) and ${formatCounterMoney(totals.unpaidPaise)} still to collect, of ${formatCounterMoney(totals.billedPaise)} billed.`}
                 className="mt-3.5 flex h-3 w-full overflow-hidden rounded-full bg-paper-deep shadow-[inset_0_0_0_1px_var(--p-line)]"
               >
                 <span
@@ -999,7 +996,7 @@ export function ReportsScreen({
                    tells you the shape of the day and not one number on it, and
                    the number people ask is "what was my best hour". */
                 peak > 0 && peakBucket
-                  ? `Peak ${inr(paiseToRupees(peak))} · ${peakBucket.label}`
+                  ? `Peak ${formatCounterMoney(peak)} · ${peakBucket.label}`
                   : `Billed · ${range.label}`
               }
               bodyClassName="px-4 py-4 sm:px-5 sm:py-5"
@@ -1014,8 +1011,8 @@ export function ReportsScreen({
                       aria-hidden="true"
                       className="hidden h-[150px] w-[46px] shrink-0 flex-col justify-between pb-[22px] text-right text-[10px] text-gink-46 tabular-nums sm:flex xl:h-[196px]"
                     >
-                      <span>{inr(paiseToRupees(peak))}</span>
-                      <span>{inr(paiseToRupees(Math.round(peak / 2)))}</span>
+                      <span>{formatCounterMoney(peak)}</span>
+                      <span>{formatCounterMoney(Math.round(peak / 2))}</span>
                       <span>₹0</span>
                     </div>
                     {/* One image for a screen reader, because thirty <div> bars
@@ -1031,9 +1028,7 @@ export function ReportsScreen({
                       />
                       <div
                         role="img"
-                        aria-label={`Sales by ${range.bucket}, ${range.label}. Busiest: ${peakBucket?.label ?? ''}, ${inr(
-                          paiseToRupees(peak),
-                        )}. Average ${inr(paiseToRupees(bucketAverage))} per ${range.bucket}. ${totals.bills} bill${
+                        aria-label={`Sales by ${range.bucket}, ${range.label}. Busiest: ${peakBucket?.label ?? ''}, ${formatCounterMoney(peak)}. Average ${formatCounterMoney(bucketAverage)} per ${range.bucket}. ${totals.bills} bill${
                           totals.bills === 1 ? '' : 's'
                         } in the range.`}
                         className="flex min-w-0 flex-1 items-end gap-[3px]"
@@ -1054,9 +1049,9 @@ export function ReportsScreen({
                   <p className="mt-3 border-t border-hair pt-2.5 text-[11.5px] text-gink-46 tabular-nums">
                     Billed <Money value={totals.billedPaise} /> across {totals.bills} bill
                     {totals.bills === 1 ? '' : 's'}
-                    {hasBills ? ` · average ${inr(paiseToRupees(totals.averageBillPaise))} a bill` : ''}
+                    {hasBills ? ` · average ${formatCounterMoney(totals.averageBillPaise)} a bill` : ''}
                     {report.buckets.length > 1
-                      ? ` · ${inr(paiseToRupees(bucketAverage))} a ${range.bucket} (dashed line)`
+                      ? ` · ${formatCounterMoney(bucketAverage)} a ${range.bucket} (dashed line)`
                       : ''}
                     {totals.cancelled > 0 ? ` · ${totals.cancelled} cancelled excluded` : ''}
                   </p>
@@ -1468,11 +1463,9 @@ export function ReportsScreen({
                             </div>
                             <div className="mt-0.5 text-[11.5px] text-gink-46 tabular-nums">
                               {row.bills} bill{row.bills === 1 ? '' : 's'} · taxable{' '}
-                              {inr(paiseToRupees(row.taxablePaise))}
+                              {formatCounterMoney(row.taxablePaise)}
                               {row.cgstPaise + row.sgstPaise > 0
-                                ? ` · CGST ${inr(paiseToRupees(row.cgstPaise))} · SGST ${inr(
-                                    paiseToRupees(row.sgstPaise),
-                                  )}`
+                                ? ` · CGST ${formatCounterMoney(row.cgstPaise)} · SGST ${formatCounterMoney(row.sgstPaise)}`
                                 : row.mode === 'normal'
                                   ? ' · no GST charged'
                                   : ''}

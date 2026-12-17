@@ -99,7 +99,8 @@ describe('the cart bill', () => {
     // 5% GST, named as the rate rather than as "taxes".
     expect(html).toContain('Taxes (GST 5%)');
     expect(html).toContain('₹938');
-    expect(html).toContain('₹985');
+    expect(html).toContain('₹46.90');
+    expect(html).toContain('₹984.90');
     // The old copy, and the reason this test exists.
     expect(html).not.toContain('sample values for layout review');
   });
@@ -133,7 +134,7 @@ describe('the cart bill', () => {
   it('adds the sitting’s earlier tickets to this order instead of hiding them', () => {
     // Two dishes still to be placed, and one ticket that has already gone to
     // the kitchen: the counter settles the sitting, so the headline must be
-    // the two together -- ₹985 for this order plus ₹515 already ordered.
+    // the two together -- ₹984.90 for this order plus ₹514.50 already ordered.
     setLines([{ itemId: 'i1', qty: 2 }]);
 
     const html = renderToStaticMarkup(
@@ -167,8 +168,8 @@ describe('the cart bill', () => {
     expect(html).toContain('Already ordered');
     expect(html).toContain('Running bill');
     // 98,490 paise this order + 51,450 already on the table = 149,940 paise,
-    // shown the way the rest of the bill rounds: ₹1,499.
-    expect(html).toContain('₹1,499');
+    // shown with the exact paise.
+    expect(html).toContain('₹1,499.40');
     expect(html).toContain('The counter settles both together');
   });
 });
@@ -385,4 +386,11 @@ describe('the failure reference', () => {
 
     expect(html).not.toContain('Reference');
   });
+});
+
+it('preserves fractional prices and line totals in the guest cart', () => {
+  setLines([{ itemId: 'i1', qty: 2 }]);
+  const html = renderToStaticMarkup(<Cart slug="maddi" items={[{ ...items[0], pricePaise: 46925 }]} />);
+  expect(html).toContain('₹469.25');
+  expect(html).toContain('₹938.50');
 });

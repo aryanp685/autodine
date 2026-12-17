@@ -1,0 +1,232 @@
+/* Only the signed-in workspace and its demo. Keep paper views and the
+   restaurant's public branding independent, including after navigation. */
+@media screen {
+  [data-workspace='staff'][data-surface='owner']:has(#app-main) {
+    --desk-canvas: rgb(245 247 246);
+    --desk-rule: rgb(221 229 224);
+    --desk-muted: rgb(81 101 94);
+    --desk-green: rgb(16 92 69);
+    --desk-mint: rgb(224 244 233);
+    --desk-shadow: 0 2px 4px rgb(13 49 37 / 4%);
+    --staff-paper: var(--desk-canvas);
+    --p-paper: var(--desk-canvas);
+    --dash-paper: var(--desk-canvas);
+    --staff-card-line: var(--desk-rule);
+    --dash-card-line: var(--desk-rule);
+    --p-line: var(--desk-rule);
+    --p-line-strong: rgb(194 209 202);
+    --staff-table-head: var(--desk-canvas);
+    --dash-table-head: var(--desk-canvas);
+    --staff-row-hover: var(--desk-mint);
+    --p-shadow-1: var(--desk-shadow);
+    --p-r-card: 16px;
+    background: var(--desk-canvas);
+  }
+
+  [data-workspace='staff'] .dashboard-rail {
+    --p-rail-active: var(--desk-mint);
+    --p-rail-active-ink: rgb(9 62 46);
+    --p-rail-ink-40: rgb(168 198 186);
+    --p-rail-line: rgb(255 255 255 / 12%);
+    background: linear-gradient(165deg, rgb(16 57 47), rgb(11 38 33) 78%);
+    box-shadow: none;
+  }
+  [data-workspace='staff'] .dashboard-rail nav [data-nav] {
+    border-radius: 10px;
+    min-height: 40px;
+    box-shadow: none;
+  }
+  [data-workspace='staff'] .dashboard-rail nav [data-nav-active='true'] {
+    background: var(--p-rail-active);
+    color: var(--p-rail-active-ink);
+  }
+  [data-workspace='staff'] .dashboard-rail nav [data-nav-active='true']::after {
+    content: '';
+    margin-left: auto;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+  [data-workspace='staff'] .dash-rail-account {
+    display: grid;
+    grid-template-columns: auto minmax(0,1fr);
+    align-items: center;
+    text-align: left;
+    background: rgb(255 255 255 / 6%);
+    border: 1px solid var(--p-rail-line);
+    box-shadow: none;
+    column-gap: 10px;
+    padding: 12px 12px 6px;
+  }
+  [data-workspace='staff'] .dash-rail-account > span:first-child {
+    grid-row: span 2;
+    width: 34px;
+    height: 34px;
+    background: rgb(255 255 255 / 9%);
+    border-radius: 50%;
+    margin: 0;
+  }
+  [data-workspace='staff'] .dash-rail-account form { grid-column: 1 / -1; padding-top: 4px; }
+  [data-workspace='staff'] .dashboard-topbar {
+    background: white;
+    border-color: var(--desk-rule);
+    box-shadow: none;
+  }
+  [data-workspace='staff'] .dash-venue-pill,
+  [data-workspace='staff'] .shell-search {
+    background: var(--desk-canvas);
+    border: 1px solid var(--desk-rule);
+    border-radius: 10px;
+  }
+  [data-workspace='staff'] .shell-search:focus-within {
+    outline: 2px solid var(--desk-green);
+    outline-offset: 2px;
+  }
+
+  [data-workspace='staff'] #app-main { padding-top: 22px; }
+  [data-workspace='staff'] #app-main [data-ops] {
+    background: transparent;
+    margin-top: 0;
+    padding-top: 0;
+  }
+  [data-workspace='staff'] .dash-screen { margin-top: 0; }
+  [data-workspace='staff'] .dash-hero-grid { min-height: 0; padding: 24px 32px; }
+  [data-workspace='staff'] .dash-hero-copy { max-width: none; }
+  [data-workspace='staff'] .dash-hero-title,
+  [data-workspace='staff'] .dash-hero-title > span,
+  [data-workspace='staff'] .dash-boost-title { font-family: var(--font-sans); }
+  [data-workspace='staff'] .dash-hero-title { font-size: 1rem; line-height: 1.2; }
+  [data-workspace='staff'] .dash-hero-greet {
+    color: var(--desk-muted);
+    font-size: 16px;
+    font-weight: 500;
+    letter-spacing: 0;
+  }
+  [data-workspace='staff'] .dash-hero-venue {
+    font-size: clamp(27px, 2.65vw, 42px);
+    font-weight: 700;
+    letter-spacing: -.045em;
+    overflow-wrap: anywhere;
+  }
+  [data-workspace='staff'] .dash-hero-sub { display: none; }
+  [data-workspace='staff'] .dash-hero-cta {
+    background: var(--desk-green);
+    color: white;
+    border-radius: 12px;
+    box-shadow: none;
+  }
+  [data-workspace='staff'] .dash-hero-cta:hover { background: var(--dash-forest-deep); }
+  [data-workspace='staff'] #app-main :is(.overview-welcome,.staff-page-head) {
+    background: transparent;
+    padding: 0;
+    border: 0;
+    box-shadow: none;
+    border-radius: 0;
+    overflow: visible;
+    gap: 14px;
+    margin-bottom: 18px;
+  }
+  [data-workspace='staff'] #app-main .overview-welcome::after { display: none; }
+  [data-workspace='staff'] #app-main :is(.overview-welcome,.staff-page-head) h1 {
+    font-family: var(--font-sans);
+    font-weight: 700;
+    font-size: clamp(24px, 2.4vw, 34px);
+    line-height: 1.15;
+    letter-spacing: -.04em;
+    overflow-wrap: anywhere;
+    margin-top: 6px;
+  }
+  [data-workspace='staff'] #app-main .overview-eyebrow {
+    background: transparent;
+    color: var(--desk-green);
+    border: none;
+    padding: 0;
+    min-height: 0;
+    box-shadow: none;
+  }
+  [data-workspace='staff'] #app-main .overview-eyebrow span { background: currentColor; }
+  [data-workspace='staff'] #app-main .overview-actions { margin-top: 10px; }
+  [data-workspace='staff'] #app-main .overview-clock {
+    border: 1px solid var(--desk-rule);
+    box-shadow: none;
+    padding: 14px 18px;
+    border-radius: 14px;
+    background: white;
+  }
+  [data-workspace='staff'] #app-main :is(.overview-clock strong,.counter-bill-amount,.counter-bill-figures dd,.ov-display) {
+    font-family: var(--font-sans);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -.035em;
+  }
+  [data-workspace='staff'] #app-main :is(.ledger-stat,.dash-kpi-card,.dash-card) {
+    background: white;
+    border: 1px solid var(--desk-rule);
+    border-radius: 16px;
+    box-shadow: var(--p-shadow-1);
+    transform: none;
+  }
+  [data-workspace='staff'] :is(.staff-kpi-wave,.dash-kpi-wave,.dash-hero-curve) { display: none; }
+  [data-workspace='staff'] #app-main :is(.staff-kpi-icon,.dash-kpi-icon) {
+    background: var(--desk-mint);
+    color: var(--desk-green);
+    border-radius: 12px;
+  }
+  [data-workspace='staff'] #app-main :is(.staff-kpi-icon--orange,.dash-kpi-icon--orange) {
+    background: var(--p-accent-soft);
+    color: var(--p-accent-deep);
+  }
+  [data-workspace='staff'] .dash-kpi-card > div { padding: 18px; }
+  [data-workspace='staff'] .dash-kpi-value { overflow-wrap: anywhere; }
+  [data-workspace='staff'] #app-main [data-prep-lane] > div:first-child {
+    background: var(--desk-mint);
+    border: 0;
+    border-radius: 10px;
+    padding: 10px 12px;
+  }
+  [data-workspace='staff'] #app-main [data-prep-lane='new'] > div:first-child { background: var(--p-accent-soft); }
+  [data-workspace='staff'] #app-main [data-prep-lane='preparing'] > div:first-child { background: rgb(225 234 247); }
+  [data-workspace='staff'] #app-main .counter-bill-head { background: white; }
+  [data-workspace='staff'] #app-main .counter-bill-figures > div { background: var(--desk-canvas); }
+  [data-workspace='staff'] #app-main .counter-field:focus { outline: 2px solid var(--desk-green); }
+}
+
+@media screen and (max-width: 1023px) {
+  [data-workspace='staff'] .service-shortcuts {
+    display: flex;
+    gap: 8px;
+    margin: 14px 32px 0;
+  }
+  .service-shortcuts a {
+    flex: 1;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 44px;
+    gap: 6px;
+    background: white;
+    border: 1px solid var(--desk-rule);
+    border-radius: 12px;
+    color: var(--desk-green);
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .service-shortcuts svg { width: 16px; height: 16px; }
+  [data-workspace='staff'] #app-main { padding-top: 14px; }
+  [data-workspace='staff'] .dash-hero-grid { padding: 18px; }
+  [data-workspace='staff'] .dash-hero :is(.dash-hero-stage,.dash-hero-backdrop) { display: none; }
+  [data-workspace='staff'] .dash-hero { background: white; }
+  [data-workspace='staff'] .dash-hero-title { margin-top: 10px; }
+  [data-workspace='staff'] .dash-hero-actions { margin-top: 12px; }
+  [data-workspace='staff'] .dashboard-rail nav [data-nav] { min-height: 44px; }
+}
+
+@media screen and (max-width: 639px) {
+
+  [data-workspace='staff'] .service-shortcuts { margin-inline: 20px; }
+  [data-workspace='staff'] .dash-figures { gap: 10px; margin-top: 12px; }
+  [data-workspace='staff'] .dash-kpi-card > div { padding: 14px; }
+  [data-workspace='staff'] .dash-kpi-card .dash-kpi-icon { display: none; }
+  [data-workspace='staff'] .dash-kpi-value { font-size: 20px; }
+  [data-workspace='staff'] #app-main .overview-clock { padding: 10px 14px; }
+}

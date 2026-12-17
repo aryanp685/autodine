@@ -153,6 +153,10 @@ export function DashboardBar({
   const operatingMode = outlet?.operatingMode ?? 'mode_b';
   const groups = groupsForRole(role, operatingMode);
 
+  const shortcuts = activeSection === 'overview'
+    ? groups.flatMap(group => group.links).filter(link => ['orders', 'kitchen', 'cashier'].includes(link.key))
+    : [];
+
   const activeLink = DASHBOARD_LINKS.find((link) => link.key === activeSection);
   const activeOutlet =
     outlet?.outlets.find((entry) => entry.id === outlet.activeId) ?? outlet?.outlets[0] ?? null;
@@ -563,6 +567,16 @@ export function DashboardBar({
           </div>
         </div>
       </header>
+      {shortcuts.length > 0 && (
+        <nav aria-label="Service shortcuts" inert={open} className="service-shortcuts lg:hidden print:hidden">
+          {shortcuts.map(link => (
+            <Link key={link.key} href={link.href}>
+              <span aria-hidden="true">{ICONS[link.key]}</span>
+              {link.label}
+            </Link>
+          ))}
+        </nav>
+      )}
     </>
   );
 }

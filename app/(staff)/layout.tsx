@@ -1,3 +1,4 @@
+import '@/styles/workspace.css';
 import type { ReactNode } from 'react';
 import { StaffShell } from '@/components/owner/StaffShell';
 import { getOutletBar } from '@/lib/db/outlet-bar';

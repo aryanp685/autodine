@@ -129,17 +129,15 @@ function canRunEmbedded() {
 }
 
 test('a real dump replays into a real empty database', { skip: !canRunEmbedded() }, async () => {
-  // The script lives inside the workspace: the embedded-postgres runner
-  // executes it with the workspace as its working directory, and a file
-  // outside the workspace is not executable from there.
-  const script = path.join(ROOT, 'scripts', 'backup', `.tmp-dump-order-${process.pid}.mjs`);
+  // Keep transient code out of both the staging manifest and lint traversal.
   const outDir = mkdtempSync(path.join(tmpdir(), 'autodine-dump-order-'));
+  const script = path.join(outDir, 'dump-order.mjs');
   try {
     const { writeFileSync } = await import('node:fs');
     writeFileSync(script, `
       import { readFileSync, readdirSync } from 'node:fs';
       import { execFileSync } from 'node:child_process';
-      import pg from 'pg';
+      import pg from ${JSON.stringify(import.meta.resolve('pg'))};
       import { decryptBuffer } from ${JSON.stringify(path.join(ROOT, 'scripts', 'backup', 'lib-crypto.mjs'))};
 
       const url = process.env.READINESS_PG_ADMIN_URL;
@@ -203,6 +201,5 @@ test('a real dump replays into a real empty database', { skip: !canRunEmbedded()
     assert.ok(parsed.functions > 0, 'the replayed database must have its functions');
   } finally {
     rmSync(outDir, { recursive: true, force: true });
-    rmSync(script, { force: true });
   }
 });

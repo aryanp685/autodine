@@ -36,8 +36,7 @@ import { guestBrandStyle } from '@/lib/branding/guest-theme';
 import { useCart } from '@/components/CartProvider';
 import { priceCart } from '@/lib/cart-pricing';
 import { filterDishes } from '@/lib/guest-search';
-import { inr } from '@/lib/demo-data';
-import { paiseToRupees, rupeesToPaise } from '@/lib/money';
+import { formatCounterMoney, rupeesToPaise } from '@/lib/money';
 import { VegMark, JainMark, AllergenBadge } from '@/components/ui';
 import { CallWaiterButton } from '@/components/CallWaiterButton';
 
@@ -397,7 +396,7 @@ export function CustomerMenu({
                 item{barCount === 1 ? '' : 's'}
                 <span className="mx-1.5 text-gink-46">•</span>
                 <strong className="tnum text-[15px] font-bold text-gink">
-                  {inr(paiseToRupees(barSubtotal))}
+                  {formatCounterMoney(barSubtotal)}
                 </strong>
               </span>
               <Link
@@ -736,7 +735,7 @@ export function CustomerMenu({
                         )}
                       </h3>
                       <p className="tnum mt-1.5 text-[16px] leading-none font-bold text-white sm:text-[18px]">
-                        {inr(fromPrice(pick))}
+                        {formatCounterMoney(rupeesToPaise(fromPrice(pick)))}
                       </p>
                     </div>
 
@@ -878,7 +877,7 @@ export function CustomerMenu({
                         from
                       </span>
                     )}
-                    <span className="g-forest-text tnum text-[15.5px] font-bold">{inr(fromPrice(i))}</span>
+                    <span className="g-forest-text tnum text-[15.5px] font-bold">{formatCounterMoney(rupeesToPaise(fromPrice(i)))}</span>
                   </div>
                 </div>
 
@@ -1155,11 +1154,11 @@ export function ItemSheet({
    * the database when the order is written -- this is a preview, and the ids
    * are all that leave the browser.
    */
-  const addonRupees = groups.reduce(
+  const addonPaise = groups.reduce(
     (sum, group) =>
       sum +
       (picks[group.id] ?? []).reduce(
-        (inner, id) => inner + (group.options.find((o) => o.id === id)?.price ?? 0),
+        (inner, id) => inner + rupeesToPaise(group.options.find((o) => o.id === id)?.price ?? 0),
         0,
       ),
     0,
@@ -1173,7 +1172,7 @@ export function ItemSheet({
    * point of asking. The button and the bill have to agree.
    */
   const chosenVariant = variants.find((v) => v.id === variant);
-  const chosenUnitPrice = (chosenVariant?.price ?? item.price) + addonRupees;
+  const chosenUnitPaise = rupeesToPaise(chosenVariant?.price ?? item.price) + addonPaise;
 
   /**
    * How many more of this exact line the cart can hold.
@@ -1248,7 +1247,7 @@ export function ItemSheet({
                   <h2 className="truncate text-[15px] font-semibold">{i.name}</h2>
                 </div>
                 <p className="mt-1 line-clamp-2 text-[13px] text-gink-64">{i.desc}</p>
-                <div className="tnum mt-1 text-[13.5px] font-semibold">{inr(i.price)}</div>
+                <div className="tnum mt-1 text-[13.5px] font-semibold">{formatCounterMoney(rupeesToPaise(i.price))}</div>
               </div>
               <DishPhoto src={i.img} name={i.name} size={84} className="size-[84px]" />
             </article>
@@ -1326,7 +1325,7 @@ export function ItemSheet({
                 </div>
                 <h2 className="text-[22px] leading-tight font-semibold tracking-[-0.02em] text-gink">{item.name}</h2>
                 <p className="tnum mt-1 text-[15px] font-semibold text-gink">
-                  {inr(chosenVariant?.price ?? item.price)}
+                  {formatCounterMoney(rupeesToPaise(chosenVariant?.price ?? item.price))}
                 </p>
               </div>
               {!item.img ? (
@@ -1373,7 +1372,7 @@ export function ItemSheet({
                           <ChoiceDot on={on} motionOn={motionOn} />
                         </span>
                         <span className="flex-1 text-[14px] font-medium">{v.name}</span>
-                        <span className="tnum text-[14px] font-semibold">{inr(v.price)}</span>
+                        <span className="tnum text-[14px] font-semibold">{formatCounterMoney(rupeesToPaise(v.price))}</span>
                       </label>
                     );
                   })}
@@ -1425,7 +1424,7 @@ export function ItemSheet({
                             </span>
                             <span className="flex-1 text-[14px] font-medium">{option.name}</span>
                             <span className="tnum text-[13.5px] text-gink-64">
-                              {option.price ? `+ ${inr(option.price)}` : '—'}
+                              {option.price ? `+ ${formatCounterMoney(rupeesToPaise(option.price))}` : '—'}
                             </span>
                           </label>
                         );
@@ -1445,7 +1444,7 @@ export function ItemSheet({
                             className="g-chip transition-transform duration-150 active:scale-[0.94] disabled:cursor-not-allowed disabled:opacity-40"
                           >
                             {option.name}
-                            {option.price ? ` + ${inr(option.price)}` : ''}
+                            {option.price ? ` + ${formatCounterMoney(rupeesToPaise(option.price))}` : ''}
                           </button>
                         );
                       })}
@@ -1536,12 +1535,7 @@ export function ItemSheet({
                   'You already have 99 — change it in the cart'
                 ) : (
                   <>
-                    {/* Both are rupees already: item.price and variant.price
-                        come from DisplayItem, which is in display units.
-                        Passing them through paiseToRupees divided an
-                        already-rupees number by a hundred, so a Rs 250 plate
-                        showed as Rs 3. */}
-                    Add to order · {inr(chosenUnitPrice * addQty)}
+                    Add to order · {formatCounterMoney(chosenUnitPaise * addQty)}
                   </>
                 )}
               </button>

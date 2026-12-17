@@ -178,7 +178,18 @@ try {
     subscription_payments_amount_paise: await sumIfPresent('subscription_payments'),
   };
 
+  // Earlier logical archives omitted WITH options even when counts matched.
+  // Missing views and views restored without their barriers both fail closed.
+  const financeViews = await one(`
+    select count(*)::int as protected_count
+    from pg_class c join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = $1 and c.relkind = 'v'
+      and c.relname in ('orders_finance', 'order_items_finance')
+      and exists (select 1 from pg_options_to_table(c.reloptions)
+                  where option_name = 'security_barrier' and lower(option_value) in ('true','on','yes','1'))
+  `, [schema]);
   const matches = {
+    financeViewsProtected: financeViews.protected_count === 2,
     tables: tables.n === counts.tables,
     policies: policies.n === counts.policies,
     functions: functions.n === counts.functions,

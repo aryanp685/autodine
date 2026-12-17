@@ -1,3 +1,4 @@
+import { isSplitMethod, SPLIT_METHOD_LABEL, type SplitMethod } from '@/lib/payment-methods';
 import { readAllRows, readRowsForIds } from '@/lib/db/paged-read';
 /**
  * Load the owner-facing dashboard overview from the real database.
@@ -144,6 +145,7 @@ export type DashboardScreenData = {
    * would be mostly a flat line of a future that has not happened.
    */
   hourlyPaise: number[];
+  collections?: Array<{ method: string; count: number; amountPaise: number }>;
   /** Set when the database answered but this caller has no restaurant. */
   blocked?: 'signed-out' | 'no-membership';
   /**
@@ -357,7 +359,7 @@ export async function getDashboardScreenData(): Promise<DashboardScreenData | nu
       .order('placed_at', { ascending: false }).order('id').range(from, to)),
     readAllRows((from, to) => supabase
       .from('payments')
-      .select('order_id, amount_paise, status, recorded_at, created_at')
+      .select('id, order_id, method, amount_paise, status, recorded_at, created_at')
       .eq('restaurant_id', restaurantId)
       .or(`recorded_at.gte.${dayStartIso},and(recorded_at.is.null,created_at.gte.${dayStartIso})`).order('id').range(from, to)),
     loadActiveSessions(supabase, restaurantId),
@@ -370,10 +372,12 @@ export async function getDashboardScreenData(): Promise<DashboardScreenData | nu
     throw new Error(`Could not load payments: ${paymentsResult.error.message}`);
   }
 
-  const rows = ordersResult.data ?? [];
+  const rows = [...new Map((ordersResult.data ?? []).map(row => [row.id, row])).values()];
 
   const hourlyPaise = Array.from({ length: hourInZone(timezone, now) + 1 }, () => 0);
   let revenueTodayPaise = 0;
+  const byMethod = new Map<SplitMethod, { method: string; count: number; amountPaise: number }>();
+  const counted = new Set<string>();
   for (const payment of paymentsResult.data ?? []) {
     if (payment.status !== RECORDED) continue;
     const collected = new Date(payment.recorded_at ?? payment.created_at);
@@ -381,10 +385,19 @@ export async function getDashboardScreenData(): Promise<DashboardScreenData | nu
     const bucket = hourInZone(timezone, collected);
     if (bucket >= hourlyPaise.length) continue;
     const amount = Number(payment.amount_paise ?? 0);
+    // Split tenders count separately. Ignore duplicate rows at page boundaries.
+    if (payment.id && counted.has(payment.id)) continue;
+    if (payment.id) counted.add(payment.id);
+    const method = isSplitMethod(payment.method) ? payment.method : 'other';
+    const group = byMethod.get(method) ?? { method: SPLIT_METHOD_LABEL[method], count: 0, amountPaise: 0 };
+    group.count += 1;
+    group.amountPaise += amount;
+    byMethod.set(method, group);
     revenueTodayPaise += amount;
     hourlyPaise[bucket] += amount;
   }
 
+  const collections = [...byMethod.values()].sort((a, b) => b.amountPaise - a.amountPaise);
   const ordersToday = rows.length;
   const openOrders = rows.filter((row) => OPEN_STATES.includes(row.prep_status)).length;
   // Average TICKET is billed ÷ orders, not collected ÷ orders. The old
@@ -410,6 +423,7 @@ export async function getDashboardScreenData(): Promise<DashboardScreenData | nu
       canMarkPaid,
       gstMode,
       hourlyPaise,
+      collections,
       access: staff.context.access,
     };
   }
@@ -525,6 +539,7 @@ export async function getDashboardScreenData(): Promise<DashboardScreenData | nu
     printers,
     orderHealth,
     hourlyPaise,
+    collections,
     access: staff.context.access,
   };
 }

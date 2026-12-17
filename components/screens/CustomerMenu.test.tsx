@@ -272,6 +272,11 @@ describe('the add button price', () => {
     expect(button(html)).toBe('Add to order · ₹469');
   });
 
+  it('preserves fractional prices on the selected QR menu portion', () => {
+    const html = renderToStaticMarkup(<ItemSheet data={dish([{ id: 'half', name: 'Half', price: 139.25 }])} />);
+    expect(button(html)).toBe('Add to order · ₹139.25');
+  });
+
   it('shows the cheapest portion when that is the one selected', () => {
     // The first variant is selected by default, which is the half plate.
     const html = renderToStaticMarkup(<ItemSheet data={dish(portions)} />);

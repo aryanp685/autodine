@@ -4,9 +4,9 @@
  * must not replace props under unsaved guest edits. New/editable orders still
  * need polling: the kitchen can start or cancel them at any moment. */
 
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { createStatusPoller } from '@/lib/order-status-poller';
+import { createStatusPoller, type PollerPhase } from '@/lib/order-status-poller';
 import { readOrderStatus } from '@/components/GuestLiveStatus';
 import { guestStatus } from '@/lib/guest-order-status';
 import type { OrderStatusSnapshot } from '@/lib/guest-order-status';
@@ -17,12 +17,18 @@ export function OrderStatusRefresh({ slug, code, token, status, awaitingConfirma
   paymentStatus: OrderStatusSnapshot['paymentStatus'];
 }) {
   const router = useRouter();
+  const [offline, setOffline] = useState(false);
+  const [phase, setPhase] = useState<PollerPhase | 'missing'>('idle');
   useEffect(() => {
     let alive = true;
     let refreshing = false;
     const poller = createStatusPoller({
       request: () => readOrderStatus({ slug, code, token }),
-      isHidden: () => document.visibilityState === 'hidden',
+      isHidden: () => document.visibilityState === 'hidden' || navigator.onLine === false,
+      onState: state => {
+        if (alive) setPhase(state.phase === 'live' && state.failures > 0 ? 'reconnecting' : state.phase);
+      },
+      onMissing: () => { if (alive) setPhase('missing'); },
       onSnapshot: next => {
         if (!alive || refreshing) return;
         if (next.status !== status || next.awaitingConfirmation !== awaitingConfirmation || next.paymentStatus !== paymentStatus) {
@@ -40,7 +46,14 @@ export function OrderStatusRefresh({ slug, code, token, status, awaitingConfirma
       },
     });
     const onVisible = () => { if (document.visibilityState === 'visible') poller.pollNow(); };
-    const onOnline = () => poller.pollNow();
+    const onOffline = () => setOffline(true);
+    const onOnline = () => {
+      setOffline(false);
+      setPhase(current => current === 'missing' || current === 'stopped' ? current : 'checking');
+      poller.pollNow();
+    };
+    setOffline(navigator.onLine === false);
+    window.addEventListener('offline', onOffline);
     poller.start();
     document.addEventListener('visibilitychange', onVisible);
     window.addEventListener('online', onOnline);
@@ -49,17 +62,29 @@ export function OrderStatusRefresh({ slug, code, token, status, awaitingConfirma
       poller.stop();
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
     };
   }, [router, slug, code, token, status, awaitingConfirmation, paymentStatus]);
 
+  if (phase === 'stopped') return null;
+  if (phase === 'missing') {
+    return <p role="status" className="text-center text-xs text-gink-64">Tracking unavailable. Check with the counter before ordering again.</p>;
+  }
+  if (offline || phase === 'reconnecting') {
+    return (
+      <p role="status" className="text-center text-xs text-gink-64">
+        {offline ? 'Offline · Updates paused.' : 'Reconnecting · Retrying automatically.'} Showing the last known order status.
+      </p>
+    );
+  }
   return (
-    <p className="inline-flex items-center gap-1.5 text-[11px] text-gink-46">
-      <span
+    <p role="status" className="inline-flex items-center gap-1.5 text-[11px] text-gink-46">
+      {phase === 'live' && <span
         aria-hidden="true"
         className="g-live-dot size-1.5 rounded-full"
         style={{ backgroundColor: 'var(--g-ok)' }}
-      />
-      Status updates on its own
+      />}
+      {phase === 'live' ? 'Live · Status updates on its own' : 'Status updates on its own'}
     </p>
   );
 }
