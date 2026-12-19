@@ -78,7 +78,7 @@ export function btn(tone: BtnTone = 'solid', size: BtnSize = 'md'): string {
     danger:
       'text-[var(--p-due)] hover:bg-[color-mix(in_oklab,var(--p-due)_10%,transparent)]',
   };
-  return `${base} ${box} ${tones[tone]}`;
+  return `staff-button staff-button--${tone} ${base} ${box} ${tones[tone]}`;
 }
 
 /**
@@ -111,6 +111,7 @@ export function chipClass(active: boolean): string {
     // repaints every bare link in it as a white card, and without a marker a
     // chip up there lost its fill -- the selected range chip came out white on
     // white.
+    active ? 'staff-chip-on' : 'staff-chip-off',
     'staff-chip inline-flex h-9 items-center rounded-full px-4 text-[12.5px] font-medium whitespace-nowrap',
     'transition-[background-color,color,box-shadow] duration-150 ease-[var(--o-ease)]',
     'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--p-accent)]',
@@ -144,7 +145,7 @@ export function chipClass(active: boolean): string {
  * A test in components/live-controls.test.tsx fails on the unmarked form.
  */
 const control =
-  'w-full rounded-[var(--p-r-control)] border border-hair-strong bg-card px-3.5 text-[13.5px] text-gink transition-[border-color,box-shadow] duration-150 ease-[var(--o-ease)] placeholder:text-gink-28 hover:border-gink-28 focus:border-[var(--p-accent)] focus:ring-[3px] focus:ring-[color-mix(in_oklab,var(--p-accent)_20%,transparent)] focus:outline-none disabled:cursor-not-allowed disabled:bg-gink-07 disabled:text-gink-46';
+  'staff-control w-full rounded-[var(--p-r-control)] border border-hair-strong bg-card px-3.5 text-[13.5px] text-gink transition-[border-color,box-shadow] duration-150 ease-[var(--o-ease)] placeholder:text-gink-28 hover:border-gink-28 focus:border-[var(--p-accent)] focus:ring-[3px] focus:ring-[color-mix(in_oklab,var(--p-accent)_20%,transparent)] focus:outline-none disabled:cursor-not-allowed disabled:bg-gink-07 disabled:text-gink-46';
 
 export const inputClass = `${control} h-11`;
 export const textareaClass = `${control} resize-y py-3 leading-[1.55]`;

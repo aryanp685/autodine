@@ -1,5 +1,11 @@
 # AutoDine — product completion and release-gate snapshot
 
+## 2026-12-18 — Orange staff workspace
+
+The owner and restaurant workspace uses the orange rail palette with darker shading behind white labels, a cream selection, coordinated actions, fields, filters and tabular figures. The rail scrolls independently to reveal the current page. Screen-specific styling excludes standalone paper views and customer routes.
+
+Local production build, bundle budgets, lint, design checks and 599 targeted tests passed. Chromium checked 12 demo routes and a static owner subscription fixture at 360, 390, 768, 1024 and 1440 CSS pixels without page-level overflow. The mobile Kitchen shortcut worked. Short desktop and mobile views kept Settings visible with normal and reduced motion. The subscription fixture used synthetic data and the compiled workspace styles. Signed-in hosted behavior, physical devices and every individual interaction remain unverified.
+
 ## 2026-12-17 — Owner and restaurant workspace
 
 The staff shell now uses a forest sidebar, compact headers and responsive figures. Mobile service shortcuts follow the rail's role and operating mode filters. Kitchen stage headings retain text alongside colour. This pass excludes customer screens and standalone print layouts.

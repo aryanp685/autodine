@@ -2,42 +2,70 @@
    restaurant's public branding independent, including after navigation. */
 @media screen {
   [data-workspace='staff'][data-surface='owner']:has(#app-main) {
-    --desk-canvas: rgb(245 247 246);
-    --desk-rule: rgb(221 229 224);
-    --desk-muted: rgb(81 101 94);
-    --desk-green: rgb(16 92 69);
+    --desk-canvas: rgb(252 249 245);
+    --desk-rule: rgb(235 225 214);
+    --desk-muted: rgb(101 83 70);
+    --desk-accent: var(--dash-orange-deep);
+    --desk-pressed: rgb(153 50 8);
+    --desk-peach: var(--dash-orange-soft);
+    --desk-green: var(--dash-forest);
+    --desk-ink: rgb(46 33 25);
+    --font-sans: 'Inter', system-ui, sans-serif;
+    font-family: var(--font-sans);
+    --dash-ink: var(--desk-ink);
+    --dash-ink-muted: var(--desk-muted);
+    --dash-ink-soft: rgb(81 65 52);
+    --staff-ink: var(--desk-ink);
+    --staff-ink-muted: var(--desk-muted);
+    --staff-ink-soft: var(--dash-ink-soft);
+    --p-ink: var(--desk-ink);
     --desk-mint: rgb(224 244 233);
-    --desk-shadow: 0 2px 4px rgb(13 49 37 / 4%);
+    --desk-shadow: 0 2px 4px rgb(84 45 15 / 5%);
     --staff-paper: var(--desk-canvas);
     --p-paper: var(--desk-canvas);
     --dash-paper: var(--desk-canvas);
     --staff-card-line: var(--desk-rule);
     --dash-card-line: var(--desk-rule);
     --p-line: var(--desk-rule);
-    --p-line-strong: rgb(194 209 202);
+    --p-line-strong: rgb(212 196 182);
     --staff-table-head: var(--desk-canvas);
     --dash-table-head: var(--desk-canvas);
-    --staff-row-hover: var(--desk-mint);
+    --staff-row-hover: var(--desk-peach);
     --p-shadow-1: var(--desk-shadow);
     --p-r-card: 16px;
     background: var(--desk-canvas);
   }
 
   [data-workspace='staff'] .dashboard-rail {
-    --p-rail-active: var(--desk-mint);
-    --p-rail-active-ink: rgb(9 62 46);
-    --p-rail-ink-40: rgb(168 198 186);
-    --p-rail-line: rgb(255 255 255 / 12%);
-    background: linear-gradient(165deg, rgb(16 57 47), rgb(11 38 33) 78%);
+    /* Use the original orange gradient from .dashboard-rail in globals.css.
+       A darker underlay behind the white labels improves contrast. */
+    --p-rail-active: rgb(255 249 239);
+    --p-rail-active-ink: rgb(151 49 5);
+    --p-rail-ink-40: white;
+    --p-rail-ink-64: white;
+    --p-rail-line: rgb(255 255 255 / 20%);
+    --p-rail-hover: rgb(111 34 0 / 24%);
+    --p-rail-raised: rgb(112 33 0 / 35%);
+    background-image:
+      linear-gradient(180deg, transparent 0, rgb(98 19 0 / 36%) 70px, rgb(98 19 0 / 7%) 100%),
+      linear-gradient(180deg, var(--dash-rail-top), var(--dash-rail-mid) 44%, var(--dash-rail-bot));
+    border-right: 0;
     box-shadow: none;
+  }
+  [data-workspace='staff'] .dashboard-rail nav {
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
   }
   [data-workspace='staff'] .dashboard-rail nav [data-nav] {
     border-radius: 10px;
     min-height: 40px;
+    font-size: 14px;
+    letter-spacing: -.012em;
     box-shadow: none;
   }
   [data-workspace='staff'] .dashboard-rail nav [data-nav-active='true'] {
     background: var(--p-rail-active);
+    box-shadow: var(--p-shadow-1);
     color: var(--p-rail-active-ink);
   }
   [data-workspace='staff'] .dashboard-rail nav [data-nav-active='true']::after {
@@ -53,7 +81,7 @@
     grid-template-columns: auto minmax(0,1fr);
     align-items: center;
     text-align: left;
-    background: rgb(255 255 255 / 6%);
+    background: var(--p-rail-raised);
     border: 1px solid var(--p-rail-line);
     box-shadow: none;
     column-gap: 10px;
@@ -80,7 +108,7 @@
     border-radius: 10px;
   }
   [data-workspace='staff'] .shell-search:focus-within {
-    outline: 2px solid var(--desk-green);
+    outline: 2px solid var(--desk-accent);
     outline-offset: 2px;
   }
 
@@ -103,20 +131,15 @@
     font-weight: 500;
     letter-spacing: 0;
   }
-  [data-workspace='staff'] .dash-hero-venue {
+  [data-workspace='staff'] .dash-hero-title .dash-hero-venue {
     font-size: clamp(27px, 2.65vw, 42px);
-    font-weight: 700;
-    letter-spacing: -.045em;
+    font-family: 'Fraunces', Georgia, serif;
+    font-weight: 650;
+    line-height: 1.12;
+    letter-spacing: -.035em;
     overflow-wrap: anywhere;
   }
   [data-workspace='staff'] .dash-hero-sub { display: none; }
-  [data-workspace='staff'] .dash-hero-cta {
-    background: var(--desk-green);
-    color: white;
-    border-radius: 12px;
-    box-shadow: none;
-  }
-  [data-workspace='staff'] .dash-hero-cta:hover { background: var(--dash-forest-deep); }
   [data-workspace='staff'] #app-main :is(.overview-welcome,.staff-page-head) {
     background: transparent;
     padding: 0;
@@ -139,7 +162,7 @@
   }
   [data-workspace='staff'] #app-main .overview-eyebrow {
     background: transparent;
-    color: var(--desk-green);
+    color: var(--desk-accent);
     border: none;
     padding: 0;
     min-height: 0;
@@ -188,7 +211,6 @@
   [data-workspace='staff'] #app-main [data-prep-lane='preparing'] > div:first-child { background: rgb(225 234 247); }
   [data-workspace='staff'] #app-main .counter-bill-head { background: white; }
   [data-workspace='staff'] #app-main .counter-bill-figures > div { background: var(--desk-canvas); }
-  [data-workspace='staff'] #app-main .counter-field:focus { outline: 2px solid var(--desk-green); }
 }
 
 @media screen and (max-width: 1023px) {
@@ -207,7 +229,7 @@
     background: white;
     border: 1px solid var(--desk-rule);
     border-radius: 12px;
-    color: var(--desk-green);
+    color: var(--desk-accent);
     font-size: 13px;
     font-weight: 600;
   }
@@ -229,4 +251,168 @@
   [data-workspace='staff'] .dash-kpi-card .dash-kpi-icon { display: none; }
   [data-workspace='staff'] .dash-kpi-value { font-size: 20px; }
   [data-workspace='staff'] #app-main .overview-clock { padding: 10px 14px; }
+}
+
+/* Common controls keep their existing hit areas and form semantics.
+   A hook on the kit keeps these treatments off guest, auth and print routes. */
+@media screen {
+  [data-workspace='staff'] .dash-avatar-circle {
+    background: var(--desk-pressed);
+    color: white;
+  }
+  [data-workspace='staff'] .dash-venue-pill:hover { background: var(--desk-peach); }
+  [data-workspace='staff'] .dashboard-topbar[data-bar-scrolled='true'] { box-shadow: var(--p-shadow-1); }
+  [data-workspace='staff'] #app-main :is(.staff-card,.dash-hero,.dash-boost-card) {
+    border-color: var(--desk-rule);
+    box-shadow: var(--p-shadow-1);
+  }
+  [data-workspace='staff'] #app-main :is(.staff-card,.dash-card) h2 {
+    letter-spacing: -.022em;
+    line-height: 1.35;
+  }
+  [data-workspace='staff'] #app-main .staff-card > .staff-panel-heading h2 { font-size: 15px; }
+  [data-workspace='staff'] #app-main :is(.ledger-stat-value,.dash-kpi-value,.tables-clock-value) {
+    font-family: var(--font-sans);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -.035em;
+  }
+  [data-workspace='staff'] #app-main :is(.overview-clock-label,.overview-eyebrow,.counter-bill-caption) {
+    font-family: var(--font-sans);
+    letter-spacing: .1em;
+    font-weight: 700;
+    color: var(--desk-accent);
+  }
+  [data-workspace='staff'] #app-main .overview-clock {
+    background: linear-gradient(110deg, white, var(--desk-canvas));
+    border-color: var(--dash-pill-border);
+  }
+  [data-workspace='staff'] #app-main table { font-variant-numeric: tabular-nums; }
+  [data-workspace='staff'] #app-main thead th {
+    font-weight: 600;
+    color: var(--desk-muted);
+    background-color: var(--dash-table-head);
+  }
+  [data-workspace='staff'] #app-main :is(.staff-button,.staff-chip,.overview-action-primary,.overview-action-secondary,
+    .branding-open,.import-back,.counter-action,.staff-action-forest,.dash-hero-cta,.dash-boost-cta) {
+    border-radius: 12px;
+    letter-spacing: -.012em;
+    font-family: var(--font-sans);
+    font-weight: 600;
+  }
+  [data-workspace='staff'] #app-main .staff-button::before { border-radius: inherit; }
+  [data-workspace='staff'] #app-main :is(.staff-button--primary,.staff-button--solid,.staff-button--accent,
+    .overview-action-primary,.counter-action,.orders-collect,.dash-hero-cta,.dash-boost-cta,.staff-chip-on,.staff-action-forest,.branding-open) {
+    color: white;
+    background: linear-gradient(to bottom, var(--desk-accent), rgb(179 58 7));
+    border-color: var(--desk-accent);
+    box-shadow: var(--p-shadow-1), inset 0 1px 0 rgb(255 255 255 / 20%);
+  }
+  [data-workspace='staff'] #app-main :is(.staff-button--ghost:where(:not(.orders-collect)),.overview-action-secondary,.import-back,.staff-chip-off) {
+    background: white;
+    color: var(--desk-ink);
+    box-shadow: inset 0 0 0 1px var(--desk-rule);
+  }
+  [data-workspace='staff'] #app-main .staff-chip { border-radius: 999px; }
+  [data-workspace='staff'] #app-main .staff-button--quiet { color: var(--desk-accent); }
+  [data-workspace='staff'] #app-main .staff-button--danger { color: var(--p-due); }
+  [data-workspace='staff'] #app-main .staff-segments {
+    border-radius: 13px;
+    background: var(--dash-table-head);
+    box-shadow: inset 0 0 0 1px var(--desk-rule);
+  }
+  [data-workspace='staff'] #app-main .staff-segments > :is([aria-pressed='true'],[aria-checked='true']) {
+    background: white;
+    font-weight: 600;
+    color: var(--desk-pressed);
+    box-shadow: var(--p-shadow-1), inset 0 0 0 1px var(--dash-orange-border);
+  }
+  [data-workspace='staff'] #app-main :is(.staff-control,.counter-field) {
+    border-radius: 12px;
+    border-color: var(--desk-rule);
+    color: var(--desk-ink);
+    font-family: var(--font-sans);
+    font-variant-numeric: tabular-nums;
+  }
+  [data-workspace='staff'] #app-main :is(.staff-control,.counter-field)::placeholder { color: var(--desk-muted); }
+  [data-workspace='staff'] #app-main :is(.staff-control,.counter-field):disabled {
+    color: var(--desk-muted);
+    background-color: var(--desk-canvas);
+  }
+  [data-workspace='staff'] #app-main :is(.staff-control,.counter-field):focus {
+    outline: 3px solid var(--desk-peach);
+    border-color: var(--desk-accent);
+  }
+  [data-workspace='staff'] #app-main :is(input[type='checkbox'],input[type='radio'],input[type='range']) {
+    accent-color: var(--desk-accent);
+  }
+  [data-workspace='staff'] :is(#app-main,.service-shortcuts,.dashboard-topbar) :is(a,button,summary):focus-visible {
+    outline: 2px solid var(--desk-pressed);
+    outline-offset: 2px;
+  }
+  [data-workspace='staff'] #app-main .overview-actions .staff-action-forest {
+    color: var(--desk-pressed);
+    background: var(--desk-peach);
+    box-shadow: inset 0 0 0 1px var(--dash-orange-border);
+  }
+  [data-workspace='staff'] #app-main .overview-actions .staff-action-forest:hover {
+    background: var(--dash-orange-border);
+  }
+  [data-workspace='staff'] #app-main .dash-view-all { color: var(--desk-accent); }
+  [data-workspace='staff'] #app-main .dash-view-all:hover { background: var(--desk-peach); }
+  [data-workspace='staff'] #app-main .staff-button[aria-busy='true'] { cursor: progress; }
+}
+@media screen and (min-width: 1024px) {
+  /* A permanent rail should never slide up from below when a tablet rotates. */
+  [data-workspace='staff'] .dashboard-rail { transition: none; }
+}
+@media screen and (pointer: coarse) {
+  [data-workspace='staff'] #app-main :is(.staff-button,.staff-chip) { min-height: 40px; }
+  [data-workspace='staff'] #app-main :is(.staff-control,.counter-field) { font-size: 16px; }
+}
+@media screen and (hover: hover) {
+  [data-workspace='staff'] #app-main :is(.staff-button--primary,.staff-button--solid,.staff-button--accent,
+    .overview-action-primary,.counter-action,.orders-collect,.dash-hero-cta,.dash-boost-cta,.staff-action-forest,.branding-open):hover:not(:disabled,[aria-disabled='true']) {
+    background: var(--desk-pressed);
+    box-shadow: var(--p-shadow-2);
+  }
+  [data-workspace='staff'] #app-main :is(.staff-button--ghost:where(:not(.orders-collect)),.staff-chip-off,.staff-button--quiet,.overview-action-secondary,.import-back):hover:not(:disabled,[aria-disabled='true']),
+  [data-workspace='staff'] .service-shortcuts a:hover {
+    background: var(--desk-peach);
+    color: var(--desk-pressed);
+  }
+  [data-workspace='staff'] #app-main :is(.staff-control,.counter-field):hover:not(:disabled,:focus) {
+    border-color: var(--dash-orange-border);
+  }
+  [data-workspace='staff'] #app-main tbody tr:has(a,button):hover { background-color: var(--desk-canvas); }
+}
+@media screen and (prefers-reduced-motion: no-preference) {
+  [data-workspace='staff'] :is(.dashboard-rail nav,.overflow-x-auto,.overflow-y-auto) {
+    scroll-behavior: smooth;
+    scroll-padding: 10px;
+  }
+  [data-workspace='staff'] :is(.staff-button,.service-shortcuts a,.dash-hero-cta,.dash-boost-cta,.staff-chip,.staff-segments button) {
+    transition: background-color 160ms ease, color 160ms ease, box-shadow 180ms ease, translate 160ms ease;
+  }
+  [data-workspace='staff'] :is(.staff-button,.service-shortcuts a,.dash-hero-cta,.staff-chip):active:not(:disabled,[aria-disabled='true']) {
+    translate: 0 1px;
+  }
+  [data-workspace='staff'] .dashboard-rail [data-nav-active]::after {
+    animation: staff-dot-in 220ms ease-out;
+  }
+  [data-workspace='staff'] #app-main .pm-enter :is(.dash-figures,.ledger-stats) > :nth-child(-n+4) {
+    animation: staff-figure-in 240ms ease-out backwards;
+  }
+  [data-workspace='staff'] #app-main .pm-enter :is(.dash-figures,.ledger-stats) > :nth-child(2) { animation-delay: 35ms; }
+  [data-workspace='staff'] #app-main .pm-enter :is(.dash-figures,.ledger-stats) > :nth-child(3) { animation-delay: 70ms; }
+  [data-workspace='staff'] #app-main .pm-enter :is(.dash-figures,.ledger-stats) > :nth-child(4) { animation-delay: 105ms; }
+}
+@keyframes staff-dot-in { from { scale: .55; opacity: .4; } }
+@keyframes staff-figure-in { from { translate: 0 6px; opacity: .75; } }
+@media screen and (prefers-reduced-motion: reduce) {
+  [data-workspace='staff'] :is(.staff-button,.staff-chip,.staff-segments button,.service-shortcuts a,.dashboard-rail,.dashboard-rail [data-nav]) {
+    transition: none;
+    translate: none;
+    scale: none;
+  }
 }

@@ -192,7 +192,7 @@ export function Card({
       className={[
         /* A slightly warm white, not pure white: on sand, #fff is a hole.
            `--p-card` is the paper's own white and it carries the sheet. */
-        'min-w-0 rounded-[var(--p-r-card)] border border-hair bg-card shadow-[var(--p-shadow-1)]',
+        'staff-card min-w-0 rounded-[var(--p-r-card)] border border-hair bg-card shadow-[var(--p-shadow-1)]',
         lift ? 'o-lift' : '',
         className,
       ]
@@ -228,7 +228,7 @@ export function Panel({
           semibold. The tick is what makes a panel read as a titled object at a
           glance -- it is the same 2px copper mark the rail uses for "you are
           here", so the surface has one way of saying "this is a something". */}
-      <div className="relative flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 rounded-t-[calc(var(--p-r-card)-1px)] border-b border-hair bg-[color-mix(in_oklab,var(--p-accent-wash)_60%,transparent)] px-5 py-4">
+      <div className="staff-panel-heading relative flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 rounded-t-[calc(var(--p-r-card)-1px)] border-b border-hair bg-[color-mix(in_oklab,var(--p-accent-wash)_60%,transparent)] px-5 py-4">
         <span
           aria-hidden="true"
           className="absolute top-1/2 left-0 h-[18px] w-[3px] -translate-y-1/2 rounded-r-full bg-[var(--p-accent)]"
@@ -589,7 +589,7 @@ export function Segmented<T extends string>({
         /* iOS segmented control: a grey track with a white thumb, no border.
            The border was doing the work the fill does better, and on a white
            card it drew a second rectangle inside the card's own rectangle. */
-        'items-center rounded-[11px] bg-[color-mix(in_oklab,var(--p-ink)_7%,transparent)] p-1',
+        'staff-segments items-center rounded-[11px] bg-[color-mix(in_oklab,var(--p-ink)_7%,transparent)] p-1',
         fill ? 'flex w-full' : 'inline-flex',
         box,
         className,

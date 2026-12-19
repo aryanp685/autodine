@@ -168,6 +168,26 @@ export function DashboardBar({
     setOpen(false);
   }, [pathname]);
 
+  // Scroll only the rail. scrollIntoView here would also move the page
+  // behind a mobile drawer and lose the operator's place in a long order.
+  useEffect(() => {
+    const nav = railRef.current?.querySelector('nav');
+    const selected = nav?.querySelector('[data-nav-active="true"]');
+    if (!nav || !selected) return;
+    const reveal = () => {
+      const row = selected.getBoundingClientRect();
+      const frame = nav.getBoundingClientRect();
+      if (row.top < frame.top || row.bottom > frame.bottom) {
+        nav.scrollTop += row.top - frame.top - (frame.height - row.height) / 2;
+      }
+    };
+    reveal();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(reveal);
+    observer.observe(nav);
+    return () => observer.disconnect();
+  }, [activeSection, open, railRef, role, operatingMode]);
+
   // Escape closes it, and the page behind must not scroll while it is open.
   useEffect(() => {
     if (!open) return;
