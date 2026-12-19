@@ -13,7 +13,7 @@ import {
   signInOwner,
   skipUnless,
 } from './flow';
-import { orderSessionForGuestToken } from './disposable-db';
+import { orderSessionForGuestToken, queryDisposable } from './disposable-db';
 
 /**
  * THE COUNTER (CASHIER), END TO END, ON A REAL DEPLOYMENT.
@@ -26,6 +26,9 @@ import { orderSessionForGuestToken } from './disposable-db';
  * database only.
  */
 
+// Next can retain a hidden copy of the till while a streamed tree commits.
+// Keep strict matching so a second visible payment control still fails.
+const RECORD = '[data-counter-cta]:visible';
 const NEEDS = 'E2E_BASE_URL, E2E_OWNER_EMAIL, E2E_OWNER_PASSWORD (+ guest env for the order half)';
 
 async function placeCounterOrder(context: BrowserContext, note: string): Promise<string> {
@@ -47,12 +50,12 @@ test.describe('cashier — real database', () => {
     await till.goto(`${BASE}/cashier`);
 
     const row = till.getByRole('button', { name: /Select .*outstanding/ }).first();
-    await expect(till.locator('[data-counter-cta]')).toHaveCount(1);
-    await expect(till.locator('[data-counter-cta]')).toBeVisible({ timeout: 45_000 });
+    await expect(till.locator(RECORD)).toHaveCount(1);
+    await expect(till.locator(RECORD)).toBeVisible({ timeout: 45_000 });
 
     // The amount on the settle button is the outstanding the DATABASE holds —
     // the same figure the guest's bill shows, not one this browser chose.
-    const cta = await till.locator('[data-counter-cta]').innerText();
+    const cta = await till.locator(RECORD).innerText();
     expect(cta).toMatch(/^Record (cash|CARD|UPI) ₹[\d,]+$/);
     await row.click();
   });
@@ -93,9 +96,9 @@ test.describe('cashier — real database', () => {
     const till = await signInOwner(context);
     await till.goto(`${BASE}/cashier`);
     await till.getByRole('button', { name: new RegExp(`Select ${code} at`) }).click();
-    await expect(till.locator('[data-counter-cta]')).toHaveCount(1);
-    await expect(till.locator('[data-counter-cta]')).toHaveText('Record cash ₹349');
-    await till.locator('[data-counter-cta]').click();
+    await expect(till.locator(RECORD)).toHaveCount(1);
+    await expect(till.locator(RECORD)).toHaveText('Record cash ₹349');
+    await till.locator(RECORD).click();
     await expect(till.getByText(new RegExp(`Cash.*recorded for ${code}`))).toBeVisible({
       timeout: 20_000,
     });
@@ -124,12 +127,12 @@ test.describe('cashier — real database', () => {
     await till.getByRole('group', { name: 'Payment method' }).getByRole('button', { name: 'UPI', exact: true }).click();
     // The fixture menu's single dish is ₹349 (zero tax) — the counter CTA
     // must show the database-held outstanding for the order this spec placed.
-    await expect(till.locator('[data-counter-cta]')).toHaveText('Record UPI ₹349');
+    await expect(till.locator(RECORD)).toHaveText('Record UPI ₹349');
     await expect(till.getByLabel('UPI transaction reference (optional)')).toBeVisible();
-    await expect(till.locator('[data-counter-cta]')).toBeEnabled();
+    await expect(till.locator(RECORD)).toBeEnabled();
     // The optional reference is deliberately left blank: this proves the
     // server/database path can record the method and exact balance without it.
-    await till.locator('[data-counter-cta]').click();
+    await till.locator(RECORD).click();
     await expect(till.getByText(new RegExp(`UPI.*recorded for ${code}`))).toBeVisible({ timeout: 20_000 });
 
     // A fresh status read observes the staff-recorded result without relying
@@ -140,21 +143,27 @@ test.describe('cashier — real database', () => {
 
   test('double-tapping Record writes ONE payment', async ({ context }) => {
     test.skip(!GUEST_READY, skipUnless(false, 'guest env for the order half'));
-    await placeCounterOrder(context, 'e2e: no double money');
-
+    const guestUrl = await placeCounterOrder(context, 'e2e: no double money');
+    const code = codeFromOrderUrl(guestUrl);
     const till = await signInOwner(context);
     await till.goto(`${BASE}/cashier`);
-    await expect(till.locator('[data-counter-cta]')).toHaveCount(1);
-    await expect(till.locator('[data-counter-cta]')).toBeVisible({ timeout: 45_000 });
-
-    // Two taps, one intention — record_payment is idempotent per key, and the
-    // row leaves the queue. What must not exist anywhere is a second payment.
-    await till.locator('[data-counter-cta]').click({ clickCount: 2, delay: 40 }).catch(() => {});
-    await till.waitForTimeout(3000);
-
-    // Re-read the till and the bill: one payment, nothing outstanding twice.
+    await till.getByRole('button', { name: new RegExp(`Select ${code} at`) }).click();
+    const record = till.locator(RECORD);
+    await expect(record).toHaveCount(1);
+    await expect(record).toHaveText('Record cash ₹349');
+    await record.click({ clickCount: 2, delay: 40 });
+    await expect(till.getByText(new RegExp(`Cash.*recorded for ${code}`))).toBeVisible({ timeout: 20_000 });
     await till.reload();
     await expect(till.getByText(/outstanding/i).first()).toBeVisible();
+    if (process.env.DB_URL) {
+      const payments = await queryDisposable(
+        `select p.amount_paise::text as amount from public.payments p
+         join public.orders o on o.id = p.order_id
+         where o.guest_token = $1::uuid and p.status = 'recorded'`,
+        [tokenFromOrderUrl(guestUrl)],
+      );
+      expect(payments).toEqual([{ amount: '34900' }]);
+    }
   });
 
   test('two ticket sitting settles, prints the exact total, closes and starts a fresh sitting', async ({ context }) => {
@@ -262,8 +271,8 @@ test.describe('cashier — real database', () => {
 
     const till = await signInOwner(context);
     await till.goto(`${BASE}/cashier`);
-    await expect(till.locator('[data-counter-cta]')).toHaveCount(1);
-    await expect(till.locator('[data-counter-cta]')).toBeVisible({ timeout: 45_000 });
+    await expect(till.locator(RECORD)).toHaveCount(1);
+    await expect(till.locator(RECORD)).toBeVisible({ timeout: 45_000 });
     const rowsBefore = await till.getByRole('button', { name: /Select .*outstanding/ }).count();
 
     await till.getByRole('button', { name: 'Cancel this order' }).click();
