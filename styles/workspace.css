@@ -410,7 +410,10 @@
 @keyframes staff-dot-in { from { scale: .55; opacity: .4; } }
 @keyframes staff-figure-in { from { translate: 0 6px; opacity: .75; } }
 @media screen and (prefers-reduced-motion: reduce) {
-  [data-workspace='staff'] :is(.staff-button,.staff-chip,.staff-segments button,.service-shortcuts a,.dashboard-rail,.dashboard-rail [data-nav]) {
+  /* The rail's translation determines whether the drawer is open.
+     Disable its transition while preserving the closed position. */
+  [data-workspace='staff'] .dashboard-rail { transition: none; }
+  [data-workspace='staff'] :is(.staff-button,.staff-chip,.staff-segments button,.service-shortcuts a,.dashboard-rail [data-nav]) {
     transition: none;
     translate: none;
     scale: none;
