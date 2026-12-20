@@ -17,9 +17,9 @@
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
 import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL, isSupabaseConfigured } from '@/lib/supabase/env';
-import { isUsableWithoutRefresh, readStoredSession } from '@/lib/supabase/session';
+import { isUsableWithoutRefresh, readStoredSession, sessionCookieNames } from '@/lib/supabase/session';
 import { needsAuthenticator } from '@/lib/supabase/assurance';
-import type { User } from '@supabase/supabase-js';
+import { isAuthSessionMissingError, type User } from '@supabase/supabase-js';
 import { buildCsp } from '@/lib/csp';
 import { isProtectedAppPath } from '@/lib/route-policy';
 
@@ -89,7 +89,9 @@ export async function proxy(request: NextRequest) {
     return finish(NextResponse.redirect(url));
   };
 
-  const storedAtEntry = readStoredSession(request.cookies.getAll(), SUPABASE_URL);
+  // Capture the incoming names before the SDK can mutate the request jar.
+  const incomingCookies = request.cookies.getAll();
+  const storedAtEntry = readStoredSession(incomingCookies, SUPABASE_URL);
 
   // No session cookie at all: the ordinary first-time visitor. The landing page
   // is the sales pitch and is shown; every other screen answers with the login
@@ -139,10 +141,16 @@ export async function proxy(request: NextRequest) {
     userError = error;
   }
 
-  // A refresh that fails for a reason other than "not signed in" is the
-  // signal operators need: auth errors are the normal flow (expired token,
-  // signed out elsewhere), while an unexpected error means the edge cannot
-  // reach the auth server at all and every owner is about to be logged out.
+  // GoTrue reports a revoked session as AuthSessionMissingError. Expire
+  // stale credentials on the response that actually reaches the browser.
+  // A temporary network or provider error must never erase a valid login.
+  if (!user && isAuthSessionMissingError(userError)) {
+    const signedOut = landingPath ? finish(response) : sendToLogin();
+    for (const name of sessionCookieNames(incomingCookies, SUPABASE_URL)) signedOut.cookies.delete(name);
+    signedOut.headers.set('Cache-Control', 'private, no-store');
+    return signedOut;
+  }
+
   if (userError) {
     console.warn(
       `[autodine:alert] ${JSON.stringify({

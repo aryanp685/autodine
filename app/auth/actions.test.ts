@@ -30,6 +30,7 @@ const mocks = vi.hoisted(() => ({
   reportAuthActionBudgetUnavailable: vi.fn(),
 }));
 
+vi.mock('@/lib/supabase/env', () => ({ SUPABASE_URL: 'https://fixture.supabase.co' }));
 vi.mock('next/headers', () => ({ cookies: mocks.cookies }));
 vi.mock('next/navigation', () => ({ redirect: mocks.redirect }));
 vi.mock('@/lib/site-origin', () => ({ requestOrigin: mocks.requestOrigin }));
@@ -51,6 +52,7 @@ import {
   requestPasswordResetAction,
   resendSignupConfirmationAction,
   signInAction,
+  signOutAction,
   signUpAction,
   updatePasswordAction,
 } from './actions';
@@ -67,6 +69,7 @@ function incidentSummary(kind: string): string {
 }
 
 const cookieStore = {
+  getAll: vi.fn(() => [] as {name: string; value: string}[]),
   get: vi.fn(),
   set: vi.fn(),
   delete: vi.fn(),
@@ -716,5 +719,26 @@ describe('operator visibility for silent Auth failures', () => {
     expect(incidentCount('signup_rollback_failed')).toBe(rollbackBefore);
     expect(incidentSummary('signup_workspace_creation_failed')).not.toContain('private');
     logs.restore();
+  });
+});
+
+describe('signOutAction', () => {
+  it('revokes only this session by default and supports explicit global logout', async () => {
+    await expect(signOutAction()).rejects.toThrow('REDIRECT:/login');
+    expect(mocks.signOut).toHaveBeenCalledWith({ scope: 'local' });
+    const data = new FormData();
+    data.set('scope', 'everywhere');
+    await expect(signOutAction(data)).rejects.toThrow('REDIRECT:/login');
+    expect(mocks.signOut).toHaveBeenLastCalledWith({ scope: 'global' });
+    expect(mocks.signOut).toHaveBeenCalledTimes(2);
+  });
+
+  it('clears local auth chunks and warns if revocation cannot be confirmed', async () => {
+    mocks.signOut.mockRejectedValueOnce(new Error('network'));
+    cookieStore.getAll.mockReturnValueOnce(['sb-fixture-auth-token.0', 'sb-fixture-auth-token.1', 'cart'].map(name => ({name, value: ''})));
+    await expect(signOutAction()).rejects.toThrow('REDIRECT:/login?error=');
+    expect(cookieStore.delete).toHaveBeenCalledWith('sb-fixture-auth-token.0');
+    expect(cookieStore.delete).toHaveBeenCalledWith('sb-fixture-auth-token.1');
+    expect(cookieStore.delete).not.toHaveBeenCalledWith('cart');
   });
 });

@@ -23,7 +23,11 @@ export default async function SecurityPage({ searchParams }: { searchParams: Pro
   const target = safeLocalPath(next, '/dashboard');
   const factors = user.factors?.filter((f) => f.factor_type === 'totp' && f.status === 'verified')
     .map((f) => ({ id: f.id, label: f.friendly_name || 'Authenticator' })) ?? [];
-  const sessions = challenge ? null : (await client.rpc('account_sessions')).data;
+  const result = challenge ? null : await client.rpc('account_sessions');
+  const sessions = result?.data ?? null;
+  if (!challenge && !sessions?.some(session => session.is_current)) {
+    console.warn('[account-security] device check unavailable', result?.error?.code ?? 'missing_current_session');
+  }
 
   return (
     <main data-surface="owner" className="min-h-dvh bg-paper px-4 py-10 text-gink">
@@ -40,9 +44,9 @@ export default async function SecurityPage({ searchParams }: { searchParams: Pro
           sessions={sessions}
           destination={isProtectedAppPath(target.split('?')[0]) || target.startsWith('/join/') || target === '/reset-password' ? target : '/dashboard'}
         />
-        <div className="flex justify-between text-sm">
-          {!challenge && <Link className="underline" href="/dashboard">Back to dashboard</Link>}
-          <form action={signOutAction}><button type="submit" className="underline">Sign out</button></form>
+        <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+          {!challenge && <Link className="underline" href="/dashboard/settings">Back to settings</Link>}
+          <form action={signOutAction}><button type="submit" className="min-h-11 rounded-xl border border-hair bg-card px-3 font-semibold">Sign out on this device</button></form>
         </div>
       </div>
     </main>

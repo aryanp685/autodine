@@ -90,7 +90,7 @@ beforeAll(async () => {
     if (url.pathname === '/auth/v1/user') {
       const bearer = (req.headers.authorization ?? '').replace(/^Bearer\s+/i, '');
       if (revoked || bearer !== issued.access) {
-        json(401, { error: 'invalid_jwt' });
+        json(401, revoked ? { error_code: 'session_not_found', msg: 'Session no longer exists' } : { error: 'invalid_jwt' });
         return;
       }
       json(200, { id: 'user-1', aud: 'authenticated', email: 'owner@example.test',
@@ -186,6 +186,19 @@ describe('two tabs, one session', () => {
       expect(result.location).toContain('/account/security?next=%2Fdashboard%2Fsettings');
       expect((await send('/account/security', jar)).status).toBe(200);
     } finally { enrolled = false; }
+  });
+
+  it('expires revoked session chunks on the login redirect without deleting guest cookies', async () => {
+    reset(3600);
+    const { sessionStorageKey } = await import('@/lib/supabase/session');
+    const key = sessionStorageKey(base);
+    const value = sessionCookie();
+    const jar: Jar = new Map([[key + '.0', value.slice(0, 80)], [key + '.1', value.slice(80)], ['cart', 'kept']]);
+    revoked = true;
+    try {
+      expect((await send('/dashboard/settings', jar)).location).toContain('/login');
+      expect([...jar]).toEqual([['cart', 'kept']]);
+    } finally { revoked = false; }
   });
 
   it('does not rotate a session whose token is still valid', async () => {

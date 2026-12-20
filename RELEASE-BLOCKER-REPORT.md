@@ -1,5 +1,21 @@
 # AutoDine — product completion and release-gate snapshot
 
+## 2026-12-20 — Account security, Settings and kitchen announcements
+
+The isolated local Supabase stack applied 155 migrations using synthetic fixtures. The security page reproduced the unavailable-device state with SQLSTATE 42501 before activation. After running the reviewed session guard locally, two Chromium sessions verified remote sign-out, current-device sign-out, authenticator enrollment, a new login challenge, verified Settings access and authenticator removal. A transaction with an existing stricter hook confirmed the activation script refused replacement. The hosted cause has not been verified.
+
+Settings checks covered restaurant details, manual review URL, tax rate and service charge fixture values, guest verification, promo creation and pause, browser printer profile, operating mode save, mobile section navigation and sidebar sign-out. Four local invitation browser tests passed. No production tax configuration changed. Hardware printing, external POS delivery, all GST configurations, outlet creation and every operations control were not exercised.
+
+The production build against local Supabase, bundle budgets, design checks, lint and typecheck passed. On the final build, Chromium confirmed zero remaining auth cookies after both remote and current-device logout. At 390 CSS pixels, the account page had no horizontal overflow and the setup button used white text on saffron. 462 targeted tests passed, including the Hindi, Hinglish and English announcement checks. The external Edge TTS synthesis probe failed with ECONNREFUSED. Actual speaker pronunciation is unverified. Hosted activation, production security, performance, recovery, rollback and restaurant acceptance remain unverified. Release remains NO-GO.
+
+## 2026-12-19 — Customer ordering screens
+
+Updated guest menu controls, cart, checkout, order history, order reference and review presentation. Checkout hides the provisional bill while the saved cart loads. The payment flow, pricing, restaurant branding configuration and review destination are unchanged.
+
+Local production-mode demo build, bundle budgets, typecheck, lint and design checks passed. The full Vitest run during development reported 3,867 passed and 308 skipped. After the checkout loading fix, 132 targeted tests passed. All 22 guest browser tests passed on the final build. Chromium checks of the sample dish in the cart and checkout found no name clipping or page overflow at 320, 390, 768 and 1280 CSS pixels with reduced motion.
+
+Hosted services, live order tracking, external review submission, physical devices, migrations, security, performance, recovery, rollback and restaurant acceptance were not verified in this pass. Release remains NO-GO.
+
 ## 2026-12-18 — Orange staff workspace
 
 The owner and restaurant workspace uses the orange rail palette with darker shading behind white labels, a cream selection, coordinated actions, fields, filters and tabular figures. The rail scrolls independently to reveal the current page. Screen-specific styling excludes standalone paper views and customer routes.

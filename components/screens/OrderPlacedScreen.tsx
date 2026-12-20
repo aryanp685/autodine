@@ -392,7 +392,7 @@ export function OrderPlacedScreen({
               style={{ backgroundColor: 'var(--g-cta-soft)' }}
             >
               <span className="text-[13px] font-semibold text-gink-80">Order ID</span>
-              <strong className="tnum text-[13.5px] font-bold tracking-[0.04em] text-gink">
+              <strong className="tnum text-[16px] font-bold tracking-[0.06em] text-gink">
                 #{data.code}
               </strong>
               <CopyCodeButton code={data.code} />

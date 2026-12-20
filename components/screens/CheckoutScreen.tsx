@@ -134,9 +134,11 @@ export function Checkout({
             style={{ backgroundColor: 'var(--brand-primary, var(--g-cta))' }}
           />
           <p className="mt-2.5 text-[13.5px] leading-[1.48] text-gink-80">
-            {cart.ready && orderableQty > 0 ? (
+            {!cart.ready ? (
+              <span role="status">Loading your order…</span>
+            ) : orderableQty > 0 ? (
               <>
-                Your order is ready.
+                Review your order.
                 <br />
                 Please <strong className="g-accent-text font-semibold">pay at the counter</strong>.
               </>
@@ -160,6 +162,7 @@ export function Checkout({
       <form
         ref={formRef}
         id="co-place-order"
+        hidden={!cart.ready}
         action={placeOrderAction}
         className="px-4 pb-8"
         onSubmit={(event) => {
@@ -201,8 +204,8 @@ export function Checkout({
                 Order Summary
               </h2>
               <span
-                className="rounded-full px-3 py-1 text-[12px] font-semibold text-gink-80"
-                style={{ backgroundColor: 'var(--g-chip-bg)' }}
+                className="rounded-full px-3 py-1 text-center text-[12px] font-semibold text-gink-80"
+                style={{ backgroundColor: 'var(--g-cta-soft)' }}
               >
                 {tableLabel ? `Table ${tableLabel}` : 'Counter order'}
               </span>
@@ -223,13 +226,13 @@ export function Checkout({
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5">
                       <VegMark veg={l.isVeg} />
-                      <strong className="truncate text-[15px] font-bold text-gink">{l.name}</strong>
+                      <strong className="min-w-0 break-words leading-snug text-[15px] font-bold text-gink">{l.name}</strong>
                     </div>
                     {l.variantName ? (
-                      <p className="mt-0.5 truncate text-[12px] text-gink-64">{l.variantName}</p>
+                      <p className="mt-0.5 break-words text-[12px] text-gink-64">{l.variantName}</p>
                     ) : null}
                     {l.addonNames && l.addonNames.length > 0 ? (
-                      <p className="mt-0.5 truncate text-[11.5px] text-gink-64">
+                      <p className="mt-0.5 break-words text-[11.5px] text-gink-64">
                         + {l.addonNames.join(', ')}
                       </p>
                     ) : null}
@@ -357,13 +360,13 @@ export function Checkout({
 
           {/* Compact optional cooking instructions */}
           <label className="block">
-            <span className="sr-only">Cooking instructions (optional)</span>
+            <span className="mb-2 block px-1 text-sm font-semibold text-gink">Cooking instructions <span className="font-normal text-gink-64">(optional)</span></span>
             <textarea
               name="note"
               rows={2}
               maxLength={300}
-              placeholder="Add cooking instructions (optional) · e.g. less spicy, no onion…"
-              className="w-full resize-none rounded-[18px] border border-hair bg-[var(--g-panel-solid)] px-4 py-2.5 text-[13px] text-gink shadow-g1 placeholder:text-gink-46 focus:border-[var(--g-cta)] focus:outline-none"
+              placeholder="E.g. less spicy or no onions"
+              className="g-note block w-full resize-none rounded-[18px] border border-hair bg-[var(--g-panel-solid)] px-4 py-2.5 text-base text-gink shadow-g1 placeholder:text-gink-64 focus:border-[var(--g-cta)] focus:outline-none"
             />
           </label>
 

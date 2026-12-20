@@ -424,8 +424,12 @@ export function SettingsScreen({
           title={details.name || 'Your restaurant'}
         />
 
-        <Link href="/account/security" className="mb-4 inline-flex min-h-11 items-center text-sm font-semibold underline underline-offset-4">
-          Account security and signed-in devices
+        <Link href="/account/security" className="mb-4 flex min-h-11 items-center justify-between gap-3 rounded-2xl border border-hair bg-card px-4 py-3 text-sm hover:border-[var(--p-accent)]">
+          <span>
+            <strong className="block font-semibold">Account security and signed-in devices</strong>
+            <span className="mt-1 block text-gink-64">Manage two-step verification or sign out other devices.</span>
+          </span>
+          <span aria-hidden="true" className="text-xl text-[var(--p-accent)]">→</span>
         </Link>
 
         {/* The result of a save belongs under the title, not above it: a page

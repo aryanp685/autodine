@@ -66,6 +66,18 @@ const render = () =>
   );
 
 describe('checkout payment step', () => {
+  it('keeps the provisional bill hidden until the saved cart has loaded', () => {
+    mocks.cart.ready = false;
+    try {
+      const html = render();
+      expect(html).toContain('Loading your order…');
+      expect(html).toMatch(/<form[^>]*id="co-place-order"[^>]* hidden/);
+      expect(html).not.toContain('Add a dish from the menu');
+    } finally {
+      mocks.cart.ready = true;
+    }
+  });
+
   it('does not present the demo fallback rate as restaurant tax information', () => {
     const html = renderToStaticMarkup(<Checkout slug="maddi" items={items} />);
 

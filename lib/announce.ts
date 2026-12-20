@@ -417,6 +417,18 @@ export function spokenAddons(detail: string | undefined): string {
     .join(', ');
 }
 
+// Combine only a matching topping and dish prefix. Keep the extra request,
+// portions, distinct sides and the owner's pronunciation override intact.
+function voiceDish(item: SpeakableItem, spokenLabel: string) {
+  const parts = detailParts(item.detail);
+  const topping = spokenLabel.trim().match(/^(butter|cheese|बटर|चीज़?)\s+/iu)?.[1];
+  const matches = (part: string) => {
+    const extra = part.match(/^(?:extra|एक्स्ट्रा)\s+(butter|cheese|बटर|चीज़?)$/iu)?.[1];
+    return !!extra && !!topping && spokenPart(extra) === spokenPart(topping);
+  };
+  return { extra: parts.some(matches), parts: parts.filter(part => !matches(part)) };
+}
+
 /**
  * One dish, as a clause: "एक आधा बटर चिकन बटर नान के साथ".
  *
@@ -430,11 +442,12 @@ export function spokenItem(item: SpeakableItem): string {
   const sourceName = item.name.trim();
   const name = sourceName ? spokenName(sourceName, item.spoken) : 'आइटम';
   const portion = spokenPortion(item.detail);
-  const parts = detailParts(item.detail).filter((part) => PORTION[part.toLowerCase()] === undefined);
+  const dish = voiceDish(item, name);
+  const parts = dish.parts.filter((part) => PORTION[part.toLowerCase()] === undefined);
   const things = parts.filter((part) => !isQualityPart(part));
   const qualities = parts.filter(isQualityPart);
 
-  const base = [hindiNumber(item.qty), portion, name].filter(Boolean).join(' ');
+  const base = [hindiNumber(item.qty), portion, dish.extra ? 'एक्स्ट्रा' : '', name].filter(Boolean).join(' ');
   const withPhrase = things.length
     ? ` ${things.map((part) => withOblique(spokenPart(part))).join(' और ')} के साथ`
     : '';
@@ -520,13 +533,13 @@ export function spokenTableEn(table: string): string {
  */
 export function spokenItemEn(item: SpeakableItem): string {
   const name = item.name.trim() || 'item';
-  const parts = detailParts(item.detail);
+  const { parts, extra } = voiceDish(item, name);
   const portion = parts.filter((part) => PORTION[part.toLowerCase()] !== undefined);
   const addons = parts.filter((part) => PORTION[part.toLowerCase()] === undefined);
   const things = addons.filter((part) => !isQualityPart(part));
   const qualities = addons.filter(isQualityPart);
 
-  const base = [item.qty, ...portion, name].filter(Boolean).join(' ');
+  const base = [item.qty, ...portion, extra ? 'Extra' : '', name].filter(Boolean).join(' ');
   const withPhrase = things.length ? ` with ${things.join(' and ')}` : '';
   const qualityPhrase = qualities.length ? `, ${qualities.join(', ')}` : '';
   return `${base}${withPhrase}${qualityPhrase}`;
@@ -665,8 +678,11 @@ export function newOrderTextHinglish(table: string, items: SpeakableItem[], note
   for (const item of items) {
     const quantity = hindiNumber(item.qty);
     const name = item.spoken?.trim() || item.name.trim() || 'item';
-    const details = (item.detail ?? '').replace(/\s*·\s*/g, ', ').replace(/\s+/g, ' ').trim();
-    clauses.push(`${quantity} ${[details, name].filter(Boolean).join(' ')}।`);
+    const { parts, extra } = voiceDish(item, name);
+    const portions = parts.filter(part => PORTION[part.toLowerCase()] !== undefined);
+    const additions = parts.filter(part => PORTION[part.toLowerCase()] === undefined);
+    const dish = [quantity, ...portions, extra ? 'Extra' : '', name].filter(Boolean).join(' ');
+    clauses.push(dish + (additions.length ? ', ' + additions.join(', ') : '') + '।');
   }
   const trimmedNote = (note ?? '').trim().replace(/\s+/g, ' ').replace(/[.,;:!?।]+$/, '');
   if (trimmedNote) clauses.push(`Note: ${trimmedNote}।`);

@@ -6,7 +6,7 @@ The GitHub deployment and Supabase activation are separate. Until the migration 
 
 1. Use an isolated Supabase project with synthetic users. Record the existing PostgREST configuration and a tested restore point. Check migration history against the manifest. Resolve drift before applying `20261217000100_staff_identity_and_session_security.sql` followed by `20261217000200_privileged_staff_mfa.sql`. Do not apply unrelated pending migrations.
 2. Enable Supabase email confirmations and TOTP enrollment and verification. Review previously auto-confirmed accounts. Confirm that the migration owner can read the required Auth tables. Review other enabled factor types first. The hook requires AAL2 for any verified factor and the app supports TOTP challenges only.
-3. Check the authenticator role, database settings and existing API configuration for a pre-request function. Preserve existing checks in a reviewed wrapper if one exists. On an instance with no previous hook, an authorized administrator can run the following.
+3. Check the authenticator role, database settings and existing API configuration for a pre-request function. Preserve existing checks in a reviewed wrapper if one exists. On an instance with no previous hook, an authorized administrator can run [the activation script](../scripts/enable-account-session-check.sql). It checks the required functions and tables and refuses to replace a different role or database hook. Check external PostgREST configuration separately. The script performs the following activation after its checks.
 
 ```sql
 ALTER ROLE authenticator SET pgrst.db_pre_request = 'public.check_staff_session';
@@ -38,3 +38,9 @@ Record staged results and approvals before repeating in production. Check login 
 ## Recovery
 
 If access breaks, restrict staff traffic while investigating. Keep the guard in place for enrolled accounts. Restore the previously recorded hook configuration only under a reviewed rollback with equivalent protection. Reload PostgREST and repeat denial tests. Retain the additive schema and recipient checks. Older clients can issue transferable invitations, so pause invitation creation during an application rollback. Use an independently verified identity and the Supabase administrator recovery process for a lost factor.
+
+## Device checks and sign-out
+
+A deployment on its own does not activate the database guard. If Account security reports that device checks are unavailable, use the server log code to distinguish a missing RPC or stale schema cache (PGRST202) from a refused session (42501). For 42501, verify the current login, Auth permissions and pre-request configuration. After a configuration change, retry the device check in the same browser. Confirm the current session appears before enrollment. Never remove the checked-session requirement to clear this message.
+
+The sidebar and account page end the current session. “Sign out other devices” keeps the current session and checks the session list again after revocation. An unconfirmed result requires another device check. If the provider is unavailable, local sign-out clears this browser and warns that server revocation could not be confirmed.

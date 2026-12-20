@@ -53,3 +53,8 @@ enabled = true
 [storage]
 enabled = true
 file_size_limit = "4MB"
+
+# Exercise the same authenticator flows as the hosted account screen.
+[auth.mfa.totp]
+enroll_enabled = true
+verify_enabled = true

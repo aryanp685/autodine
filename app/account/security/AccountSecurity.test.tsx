@@ -4,12 +4,13 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { AccountSecurity } from './AccountSecurity';
 
+const rpc = vi.hoisted(() => vi.fn());
 const auth = vi.hoisted(() => ({
   signOut: vi.fn(), getUser: vi.fn(),
   mfa: { enroll: vi.fn(), challengeAndVerify: vi.fn(), unenroll: vi.fn() },
 }));
 vi.mock('@/lib/supabase/server', () => ({ createSupabaseServerClient: async () => ({
-  auth, rpc: async () => ({ data: [{ is_current: true }] }),
+  auth, rpc,
 }) }));
 import { accountSecurityAction } from './actions';
 let root: Root;
@@ -18,6 +19,7 @@ const current = { is_current: true, started_at: '2026-12-15T12:00:00Z', device: 
 const props = { challenge: false, sessions: [current], factors: [], destination: '/dashboard' };
 beforeEach(() => {
   vi.clearAllMocks();
+  rpc.mockResolvedValue({ data: [current] });
   auth.getUser.mockResolvedValue({ data: { user: { factors: [] } } });
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   host = document.createElement('div');
@@ -90,4 +92,19 @@ it('rejects forged removal, cross-account IDs and attempts to cancel an active f
   auth.mfa.challengeAndVerify.mockResolvedValueOnce({ error: { message: 'invalid' } });
   expect(await accountSecurityAction({ action: 'remove', factorId: 'own', code: '123456' })).toEqual({ status: 'invalid' });
   expect(auth.mfa.unenroll).not.toHaveBeenCalled();
+});
+
+it('never confirms remote logout when the session list is unavailable', async () => {
+  auth.signOut.mockResolvedValueOnce({ error: null });
+  rpc.mockResolvedValueOnce({ error: { code: '42501' } });
+  expect(await accountSecurityAction({ action: 'others' })).toEqual({ status: 'unconfirmed' });
+});
+
+it('requires a live session check before both starting and completing enrollment', async () => {
+  rpc.mockResolvedValue({ data: [] });
+  auth.getUser.mockResolvedValue({ data: { user: { factors: [{ id: 'new', factor_type: 'totp', status: 'unverified' }] } } });
+  expect(await accountSecurityAction({ action: 'start' })).toEqual({ status: 'failed' });
+  expect(await accountSecurityAction({ action: 'verify', factorId: 'new', code: '123456' })).toEqual({ status: 'failed' });
+  expect(auth.mfa.enroll).not.toHaveBeenCalled();
+  expect(auth.mfa.challengeAndVerify).not.toHaveBeenCalled();
 });

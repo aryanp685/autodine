@@ -14,7 +14,7 @@ function deviceLabel(agent: string | null) {
   return [os, browser].filter(Boolean).join(' · ') || 'Device details unavailable';
 }
 
-const primary = 'min-h-11 rounded-xl bg-[var(--p-accent)] px-4 text-sm font-semibold text-[var(--p-on-accent)] disabled:opacity-50';
+const primary = 'min-h-11 rounded-xl bg-[var(--p-accent)] px-4 text-sm font-semibold text-white transition-colors hover:bg-[var(--p-accent-strong)] disabled:opacity-50';
 const secondary = 'min-h-11 px-2 text-sm font-semibold underline disabled:opacity-50';
 
 export function AccountSecurity({ factors, sessions, destination, challenge }: {
@@ -48,7 +48,10 @@ export function AccountSecurity({ factors, sessions, destination, challenge }: {
           : action === 'cancel' ? { action, factorId } : { action });
       setCode('');
       if (result.status === 'failed') throw new Error();
-      if (result.status === 'invalid') {
+      if (result.status === 'unconfirmed') {
+        setConfirmLogout(false);
+        setError('Sign-out requested. We could not verify that all other devices signed out. Refresh to check again.');
+      } else if (result.status === 'invalid') {
         setError('Verification failed. Check the current six-digit code and try again.');
       } else if (result.status === 'setup') {
         setSetup(result.setup);
@@ -60,7 +63,7 @@ export function AccountSecurity({ factors, sessions, destination, challenge }: {
         setRemove(false);
       } else {
         setSetup(null);
-        window.location.replace(challenge ? destination : '/account/security');
+        window.location.replace(challenge || setup ? destination : '/account/security');
       }
     } catch {
       setError('The security service could not confirm this request. Refresh to check your account before retrying.');
@@ -71,10 +74,19 @@ export function AccountSecurity({ factors, sessions, destination, challenge }: {
 
   return (
     <>
-      <section className="space-y-3 rounded-2xl border border-hair bg-card p-5">
-        <h2 className="font-semibold">Two-step verification</h2>
+      <section className="space-y-4 rounded-2xl border border-hair bg-card p-5 sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-lg font-semibold">Two-step verification</h2>
+          <span className="rounded-full bg-[var(--p-accent-wash)] px-3 py-1 text-xs font-semibold">
+            {enabled ? 'Enabled' : setup ? 'Setup in progress' : 'Not enabled'}
+          </span>
+        </div>
         {!challenge && !ready && (
-          <p role="status" className="text-sm">Device checks are unavailable. Contact your administrator before setting up an authenticator.</p>
+          <div className="rounded-xl border border-hair bg-paper p-4 text-sm">
+            <p role="status">Device checks are unavailable. Authenticator setup is paused until this session can be verified.</p>
+            <p className="mt-2 text-gink-64">Try again. If this continues, ask your administrator to check the Supabase session guard.</p>
+            <button type="button" className={secondary} onClick={() => window.location.reload()}>Retry device check</button>
+          </div>
         )}
         {!verifying && ready && (
           <>
@@ -103,29 +115,31 @@ export function AccountSecurity({ factors, sessions, destination, challenge }: {
               </select>
             )}
             <label className="block text-sm">Six-digit authenticator code
-              <input required pattern="[0-9]{6}" inputMode="numeric" autoComplete="one-time-code" maxLength={6}
+              <input required pattern="[0-9]{6}" inputMode="numeric" autoComplete="one-time-code"
                 className="mt-2 block w-full rounded-xl border border-hair-strong p-3 text-lg tracking-widest"
-                value={code} disabled={busy} onChange={e => setCode(e.target.value.replace(/[^0-9]/g, ''))} />
+                value={code} disabled={busy} onChange={e => setCode(e.target.value.replace(/[^0-9]/g, '').slice(0, 6))} />
             </label>
-            <button disabled={busy || code.length !== 6} className={primary}>{remove ? 'Verify and remove' : 'Verify code'}</button>
+            <button disabled={busy || code.length !== 6} className={primary}>{busy ? 'Working…' : remove ? 'Verify and remove' : 'Verify code'}</button>
             {!challenge && <button className={secondary} disabled={busy} type="button" onClick={() => void run('cancel')}>Cancel</button>}
           </form>
         )}
       </section>
       {error && <p role="alert" className="text-sm text-[var(--p-due)]">{error}</p>}
       {!challenge && !verifying && (
-        <section className="space-y-3 rounded-2xl border border-hair bg-card p-5">
-          <h2 className="font-semibold">Signed-in devices</h2>
-          {signedOut ? <p role="status">Other sessions signed out. Refresh to check current devices.</p> : (
+        <section className="space-y-4 rounded-2xl border border-hair bg-card p-5 sm:p-6">
+          <h2 className="text-lg font-semibold">Signed-in devices</h2>
+          {signedOut ? <div role="status" className="text-sm">Other sessions signed out. This device stays signed in.
+            <button type="button" className={secondary} onClick={() => window.location.reload()}>Refresh devices</button>
+          </div> : (
             <>
               {ready && sessions && (
                 <>
                   <p className="text-sm">Up to 50 recent sessions. Check any sign-in you don’t recognise and change your password if needed.</p>
                   <ul className="divide-y divide-hair text-sm">
                     {sessions.map((session, index) => (
-                      <li key={index} className="py-2">
+                      <li key={index} className="py-3">
                         <strong>{session.is_current ? 'This session' : deviceLabel(session.device)}</strong>
-                        <p>{new Date(session.started_at).toUTCString()}</p>
+                        <p className="mt-1 text-xs text-gink-64">{new Date(session.started_at).toUTCString()}</p>
                       </li>
                     ))}
                   </ul>
@@ -134,7 +148,7 @@ export function AccountSecurity({ factors, sessions, destination, challenge }: {
               {confirmLogout ? (
                 <>
                   <p className="text-sm">This signs your account out on other devices, including any shared kitchen and cashier screens.</p>
-                  <button className={primary} disabled={busy} onClick={() => void run('others')}>Confirm sign-out</button>
+                  <button className={primary} disabled={busy} onClick={() => void run('others')}>{busy ? 'Signing out…' : 'Confirm sign-out'}</button>
                   <button className={secondary} disabled={busy} onClick={() => setConfirmLogout(false)}>Cancel</button>
                 </>
               ) : <button disabled={busy} className={secondary} onClick={() => setConfirmLogout(true)}>Sign out other devices</button>}

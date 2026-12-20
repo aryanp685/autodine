@@ -426,13 +426,13 @@ export function Cart({
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-1.5">
                           <VegMark veg={l.isVeg} />
-                          <strong className="truncate text-[15.5px] font-bold text-gink">{l.name}</strong>
+                          <strong className="min-w-0 break-words leading-snug text-[15.5px] font-bold text-gink">{l.name}</strong>
                         </div>
                         {l.variantName ? (
-                          <div className="mt-0.5 truncate text-[12px] text-gink-64">{l.variantName}</div>
+                          <div className="mt-0.5 break-words text-[12px] text-gink-64">{l.variantName}</div>
                         ) : null}
                         {l.addonNames && l.addonNames.length > 0 ? (
-                          <div className="mt-0.5 truncate text-[11.5px] text-gink-64">
+                          <div className="mt-0.5 break-words text-[11.5px] text-gink-64">
                             + {l.addonNames.join(', ')}
                             {l.addonPaise ? ` (${formatCounterMoney(l.addonPaise)})` : ''}
                           </div>
@@ -442,30 +442,30 @@ export function Cart({
                         type="button"
                         onClick={() => cart.remove(l.itemId, l.variantId, l.addonIds)}
                         aria-label={`Remove ${l.name} from your order`}
-                        className="grid size-6 shrink-0 place-items-center rounded-full bg-gink-07 text-[14px] leading-none text-gink-64 transition hover:bg-[var(--alert)]/12 hover:text-[var(--alert)] active:scale-90"
+                        className="grid size-8 shrink-0 place-items-center rounded-full bg-gink-07 text-[14px] leading-none text-gink-64 transition hover:bg-[var(--alert)]/12 hover:text-[var(--alert)] active:scale-90"
                       >
                         ×
                       </button>
                     </div>
 
-                    <div className="mt-2.5 flex items-center justify-between gap-2">
+                    <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
                       <div className="flex min-w-0 flex-wrap items-baseline gap-x-1.5">
                         <span className="g-forest-text tnum text-[17px] font-bold">
                           {formatCounterMoney(l.lineTotalPaise)}
                         </span>
                         {l.qty > 1 ? (
-                          <span className="tnum text-[11.5px] font-normal text-gink-46">
+                          <span className="tnum text-[12px] font-normal text-gink-64">
                             {formatCounterMoney(l.unitPricePaise)} each
                           </span>
                         ) : null}
                       </div>
 
-                      <div className="flex items-center overflow-hidden rounded-full border border-hair-strong bg-[var(--g-panel-solid)] shadow-xs">
+                      <div className="g-stepper ml-auto flex items-center overflow-hidden rounded-full border">
                         <button
                           type="button"
                           onClick={() => cart.setQty(l.itemId, l.qty - 1, l.variantId, l.addonIds)}
                           aria-label={`Decrease ${l.name}`}
-                          className="relative grid h-8 w-8 place-items-center text-[16px] font-medium text-gink-80 transition hover:bg-gink-07 active:scale-90"
+                          className="relative grid size-10 place-items-center text-[18px] font-medium text-gink-80 transition hover:bg-gink-07 active:scale-90"
                         >
                           −
                         </button>
@@ -482,7 +482,7 @@ export function Cart({
                           type="button"
                           onClick={() => cart.setQty(l.itemId, l.qty + 1, l.variantId, l.addonIds)}
                           aria-label={`Increase ${l.name}`}
-                          className="relative grid h-8 w-8 place-items-center text-[16px] font-medium text-gink-80 transition hover:bg-gink-07 active:scale-90"
+                          className="relative grid size-10 place-items-center text-[18px] font-medium text-gink-80 transition hover:bg-gink-07 active:scale-90"
                         >
                           +
                         </button>

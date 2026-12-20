@@ -674,7 +674,8 @@ body {
   --g-gold: #f5b242;
   --g-gold-ink: #1f170d;
   --g-botanical: #d9a76a;
-  --g-chip-bg: #f6ecde;
+  --g-chip-bg: var(--g-panel-solid);
+  --p-ink-46: var(--p-ink-64);
   --g-total-band: #faf2e6;
 
   /* ---- surfaces --------------------------------------------------------- */
@@ -844,15 +845,15 @@ body {
    lib/branding/palette.test.ts. */
 [data-flow-root] .g-primary {
   background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.18), rgba(0, 0, 0, 0.06)),
+    linear-gradient(165deg, transparent 40%, rgba(0, 0, 0, 0.1)),
     var(--g-cta);
   color: var(--p-on-ink, var(--g-forest-ink));
   border: 1px solid rgba(255, 255, 255, 0.22);
-  box-shadow: var(--p-shadow-2), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  box-shadow: var(--p-shadow-1);
   transition: filter 180ms var(--p-ease), transform 180ms var(--p-ease), opacity 180ms linear;
 }
 @media (hover: hover) {
-  [data-flow-root] .g-primary:hover { filter: brightness(1.05); }
+  [data-flow-root] .g-primary:hover { filter: brightness(0.94); }
 }
 [data-flow-root] .g-primary:active { transform: scale(0.98); }
 [data-flow-root] .g-primary:disabled { filter: grayscale(0.4); opacity: 0.5; }
@@ -868,7 +869,7 @@ body {
 /* ---- brand theme (opt-in, migration 20261103000100) ---------------------- */
 [data-flow-root] .g-primary {
   background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.18), rgba(0, 0, 0, 0.06)),
+    linear-gradient(165deg, transparent 40%, rgba(0, 0, 0, 0.1)),
     var(--g-cta);
   color: var(--p-on-ink, var(--g-forest-ink));
 }
@@ -996,6 +997,26 @@ body {
    The search box. Inset rather than outlined: a field that sits slightly
    below the surface reads as somewhere to type, where an outlined box on
    glass reads as another button. */
+[data-flow-root] .g-stepper {
+  border-color: color-mix(in oklab, var(--g-cta) 32%, transparent);
+  background: var(--g-cta-soft);
+  color: var(--g-cta-text);
+}
+[data-flow-root] .g-stepper button { color: inherit; }
+[data-flow-root] .g-note,
+[data-flow-root] .g-field input { font-family: inherit; }
+
+[data-flow-root] .g-field:focus-within,
+[data-flow-root] :is(a, button, textarea):focus-visible {
+  outline: 2px solid var(--g-cta-deep);
+  outline-offset: 2px;
+}
+[data-flow-root] .g-stepper button:focus-visible { outline-offset: -3px; }
+
+[data-flow-root] .g-review {
+  background: linear-gradient(var(--g-cta-soft), transparent 9rem), var(--g-panel-solid);
+}
+
 [data-flow-root] .g-field {
   display: flex;
   align-items: center;
@@ -1015,7 +1036,7 @@ body {
   width: 100%;
   background: transparent;
   border: 0;
-  font-size: 14px;
+  font-size: 16px;
   color: var(--p-ink);
   outline: none;
 }
@@ -1050,7 +1071,7 @@ body {
    native app does it, and it buys back the two gaps plus a shadow -- most of a
    dish card on a 700px viewport. */
 [data-flow-root] [data-flow-chrome] {
-  background: rgba(255, 252, 246, 0.9);
+  background: var(--g-panel);
   backdrop-filter: blur(22px) saturate(150%);
   -webkit-backdrop-filter: blur(22px) saturate(150%);
   border: 1px solid rgba(255, 255, 255, 0.85);
@@ -1058,6 +1079,18 @@ body {
   box-shadow: var(--p-shadow-2);
 }
 
+[data-flow-root] [data-gtab-active='true'] {
+  background: var(--g-cta-soft);
+}
+[data-flow-root] [data-flow-chrome='rail'] {
+  border-color: var(--p-line);
+  box-shadow: var(--p-shadow-1);
+}
+[data-flow-root] [data-flow-chrome='rail'] .g-field {
+  background: var(--p-paper);
+  box-shadow: none;
+  border-radius: var(--g-r);
+}
 [data-flow-root] [data-flow-chrome='header'] {
   border-radius: var(--g-pill);
   border: 1px solid rgba(255, 255, 255, 0.92);
@@ -1068,7 +1101,7 @@ body {
   border: 0;
   border-top: 1px solid var(--p-line);
   border-radius: 24px 24px 0 0;
-  background: rgba(255, 253, 249, 0.95);
+  background: var(--g-panel);
   backdrop-filter: blur(24px) saturate(150%);
   -webkit-backdrop-filter: blur(24px) saturate(150%);
   box-shadow: var(--p-shadow-2);
@@ -2732,7 +2765,7 @@ a.dash-venue-pill:hover,
 .dash-hero-cta:hover {
   background: var(--dash-orange-hover);
   transform: translateY(-1px);
-  box-shadow: var(--p-shadow-2), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  box-shadow: var(--p-shadow-1);
 }
 .dash-hero-cta-arrow {
   transition: transform 180ms ease;

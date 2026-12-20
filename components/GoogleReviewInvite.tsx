@@ -170,7 +170,7 @@ export function GoogleReviewInvite({
         initial={reduce ? false : { opacity: 0, y: 16 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.2 }}
-        className="relative p-5 sm:p-7"
+        className="g-review relative p-5 sm:p-7"
       >
         <button
           type="button"
@@ -236,7 +236,7 @@ export function GoogleReviewInvite({
                   disabled={sending}
                   onClick={() => setStars(value)}
                   whileTap={reduce ? undefined : { scale: 0.9 }}
-                  className="grid size-11 place-items-center rounded-lg hover:bg-paper-deep"
+                  className="grid size-11 place-items-center rounded-full transition-colors hover:bg-paper-deep aria-pressed:bg-[var(--g-cta-soft)]"
                 >
                   <svg viewBox="0 0 24 24" aria-hidden="true" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round"
                     className={`size-8 ${stars >= value ? 'fill-amber-400 text-amber-500' : 'fill-none text-muted'}`}>

@@ -458,7 +458,7 @@ export function CustomerMenu({
                     setCat(c.id);
                     setQuery('');
                     setDrawerOpen(false);
-                    fullListRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    fullListRef.current?.scrollIntoView({ behavior: motionOn ? 'smooth' : 'instant', block: 'start' });
                   }}
                   className="flex items-center justify-between rounded-xl px-2.5 py-2 text-left text-[13.5px] font-medium text-gink transition hover:bg-gink-07"
                 >
@@ -669,7 +669,7 @@ export function CustomerMenu({
             <button
               type="button"
               onClick={() =>
-                fullListRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                fullListRef.current?.scrollIntoView({ behavior: motionOn ? 'smooth' : 'instant', block: 'start' })
               }
               className="g-accent-text inline-flex shrink-0 items-center gap-1 pb-0.5 text-[12.5px] font-semibold"
             >
@@ -787,7 +787,7 @@ export function CustomerMenu({
         </section>
       ) : null}
 
-      <div ref={fullListRef} className="scroll-mt-36 px-3.5 pt-5 pb-8">
+      <div ref={fullListRef} className="scroll-mt-[188px] px-3.5 pt-5 pb-8">
         <div className="mb-3 flex items-baseline justify-between gap-3">
           <div className="flex items-center gap-2 min-w-0">
             <span
@@ -809,7 +809,7 @@ export function CustomerMenu({
         {list.length === 0 &&
           (searching ? (
             <div className="g-card px-4 py-7 text-center">
-              <p className="text-[14px] text-gink-64">No dishes match “{query.trim()}”.</p>
+              <p className="break-words text-[14px] text-gink-64">No dishes match “{query.trim()}”.</p>
               <button
                 type="button"
                 className="g-outline-cta mt-3 rounded-full px-4 py-1.5 text-[12.5px] font-semibold"
@@ -836,7 +836,7 @@ export function CustomerMenu({
                 key={i.id}
                 {...(motionOn ? rowIn(index) : {})}
                 className={[
-                  'group g-card g-card--tappable flex items-center gap-3.5 p-3',
+                  'group g-card g-card--tappable flex items-center gap-3 p-3 sm:gap-4 sm:p-4',
                   i.available ? '' : 'opacity-60',
                 ].join(' ')}
               >
@@ -854,7 +854,7 @@ export function CustomerMenu({
 
                   <h3
                     className={[
-                      'text-[15.5px] leading-snug font-bold tracking-[-0.01em] text-gink',
+                      'break-words text-[16px] leading-snug font-bold tracking-[-0.01em] text-gink',
                       i.available ? '' : 'line-through decoration-gink-28',
                     ].join(' ')}
                   >
@@ -868,20 +868,20 @@ export function CustomerMenu({
                   </h3>
 
                   {i.desc ? (
-                    <p className="mt-0.5 line-clamp-2 text-[12.5px] leading-[1.42] text-gink-64">{i.desc}</p>
+                    <p className="mt-1 line-clamp-2 break-words text-[13px] leading-[1.45] text-gink-64">{i.desc}</p>
                   ) : null}
 
-                  <div className="mt-2 flex items-baseline gap-1.5">
+                  <div className="mt-2 flex flex-wrap items-baseline gap-x-1.5">
                     {(i.variants ?? []).length > 0 && (
                       <span className="text-[10.5px] font-medium tracking-[0.04em] text-gink-46 uppercase">
                         from
                       </span>
                     )}
-                    <span className="g-forest-text tnum text-[15.5px] font-bold">{formatCounterMoney(rupeesToPaise(fromPrice(i)))}</span>
+                    <span className="g-forest-text tnum text-[17px] font-bold">{formatCounterMoney(rupeesToPaise(fromPrice(i)))}</span>
                   </div>
                 </div>
 
-                <div className="flex w-[96px] shrink-0 flex-col items-stretch gap-1.5">
+                <div className="flex w-[100px] shrink-0 flex-col items-stretch gap-2">
                   <div className="overflow-hidden rounded-[16px]">
                     {customizable ? (
                       <Link href={itemHref(i.id)} aria-label={`Customize ${i.name}`} className="block">
@@ -908,17 +908,17 @@ export function CustomerMenu({
                     needsChoice(i) ? (
                       <Link
                         href={itemHref(i.id)}
-                        className="g-primary inline-flex items-center justify-center rounded-full px-3 py-1.5 text-[12px] font-semibold transition-transform duration-150 active:scale-[0.94]"
+                        className="g-primary inline-flex min-h-10 items-center justify-center rounded-full px-3 py-1.5 text-[13px] font-semibold transition-transform duration-150 active:scale-[0.94]"
                       >
                         Choose
                       </Link>
                     ) : qtyInCart > 0 ? (
-                      <div className="flex items-center justify-between rounded-full border border-hair-strong bg-[var(--g-panel-solid)] px-1 shadow-xs">
+                      <div className="g-stepper flex min-h-10 items-center justify-between rounded-full border">
                         <button
                           type="button"
                           onClick={() => cart.setQty(i.id, qtyInCart - 1)}
                           aria-label={`One fewer ${i.name}`}
-                          className="relative grid size-7 place-items-center rounded-full before:absolute before:-inset-2 before:rounded-full before:content-[''] text-[15px] font-semibold text-gink transition hover:bg-gink-07 active:scale-[0.92]"
+                          className="grid h-10 w-10 place-items-center rounded-full text-[18px] font-semibold text-gink transition hover:bg-gink-07 active:scale-[0.92]"
                         >
                           −
                         </button>
@@ -932,7 +932,7 @@ export function CustomerMenu({
                           type="button"
                           onClick={() => addToCart(i.id)}
                           aria-label={`One more ${i.name}`}
-                          className="relative grid size-7 place-items-center rounded-full before:absolute before:-inset-2 before:rounded-full before:content-[''] text-[15px] font-semibold text-gink transition hover:bg-gink-07 active:scale-[0.92]"
+                          className="grid h-10 w-10 place-items-center rounded-full text-[18px] font-semibold text-gink transition hover:bg-gink-07 active:scale-[0.92]"
                         >
                           +
                         </button>
@@ -942,7 +942,7 @@ export function CustomerMenu({
                         type="button"
                         onClick={() => addToCart(i.id)}
                         aria-label={`Add ${i.name}`}
-                        className="g-primary inline-flex items-center justify-center rounded-full px-3 py-1.5 text-[12px] font-semibold transition-transform duration-150 active:scale-[0.94]"
+                        className="g-primary inline-flex min-h-10 items-center justify-center rounded-full px-3 py-1.5 text-[13px] font-semibold transition-transform duration-150 active:scale-[0.94]"
                       >
                         Add
                       </button>
@@ -1323,7 +1323,7 @@ export function ItemSheet({
                   <JainMark jain={item.jain} />
                   <AllergenBadge allergens={item.allergens} />
                 </div>
-                <h2 className="text-[22px] leading-tight font-semibold tracking-[-0.02em] text-gink">{item.name}</h2>
+                <h2 className="g-serif break-words text-[24px] leading-tight font-bold tracking-[-0.02em] text-gink">{item.name}</h2>
                 <p className="tnum mt-1 text-[15px] font-semibold text-gink">
                   {formatCounterMoney(rupeesToPaise(chosenVariant?.price ?? item.price))}
                 </p>

@@ -100,10 +100,14 @@ export function GuestOrdersScreen({
 
         {state === 'none' && (
           <div className="g-card px-5 py-8 text-center">
-            <p className="text-[16px] font-semibold tracking-[-0.01em] text-gink">Nothing ordered yet</p>
+            <span aria-hidden="true" className="g-accent-soft mx-auto mb-4 grid size-14 place-items-center rounded-full">
+              <svg className="size-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M5 3h14v18l-3.5-2-3.5 2-3.5-2L5 21zM9 8h6M9 12h4" />
+              </svg>
+            </span>
+            <p className="g-serif text-xl font-bold tracking-[-0.01em] text-gink">Nothing ordered yet</p>
             <p className="mx-auto mt-1.5 max-w-[36ch] text-[13px] leading-[1.55] text-gink-64">
-              Once you order, it will be here with its status, and you can open it again without
-              scanning the card.
+              Once you order, it will be here with its status. No need to scan the QR code again.
             </p>
             <Link
               href={menuHref}

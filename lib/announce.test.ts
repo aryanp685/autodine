@@ -360,12 +360,23 @@ describe('newOrderTextEn', () => {
 });
 
 describe('newOrderTextHinglish', () => {
+  it('keeps the extra topping without repeating the ingredient', () => {
+    const item = { qty: 1, name: 'Butter Naan', detail: 'Extra butter' };
+    expect(newOrderTextHinglish('T1', [item])).toBe('नया order आया है। Table एक। एक Extra Butter Naan।');
+    expect(spokenItem(item)).toBe('एक एक्स्ट्रा बटर नान');
+    expect(spokenItemEn(item)).toBe('1 Extra Butter Naan');
+    expect(newOrderTextHinglish('T1', [{ ...item, spoken: 'Special Naan' }])).toContain('एक Special Naan, Extra butter।');
+    expect(spokenItemEn({ ...item, name: 'Plain Naan' })).toBe('1 Plain Naan with Extra butter');
+    expect(newOrderTextHinglish('T1', [{ ...item, detail: 'Half · Extra butter · Raita', spoken: 'बटर नान' }]))
+      .toContain('एक Half Extra बटर नान, Raita।');
+  });
+
   it('keeps Hindi order structure and quantities while preserving English dish names and notes', () => {
     expect(newOrderTextHinglish(
       'T5',
       [{ qty: 2, name: 'Paneer Tikka', detail: 'Half · Extra cheese' }],
       'less spicy',
-    )).toBe('नया order आया है। Table पाँच। दो Half, Extra cheese Paneer Tikka। Note: less spicy।');
+    )).toBe('नया order आया है। Table पाँच। दो Half Paneer Tikka, Extra cheese। Note: less spicy।');
   });
 
   it('does not add a table for takeaway', () => {

@@ -14,6 +14,8 @@
 
 'use server';
 
+import { SUPABASE_URL } from '@/lib/supabase/env';
+import { sessionCookieNames } from '@/lib/supabase/session';
 import { hasAuthenticator } from '@/lib/supabase/assurance';
 import { randomBytes } from 'node:crypto';
 import { cookies } from 'next/headers';
@@ -404,29 +406,27 @@ export async function signInAction(formData: FormData): Promise<void> {
 }
 
 export async function signOutAction(formData?: FormData): Promise<void> {
-  const supabase = await createSupabaseServerClient();
-  if (supabase) {
-    // "Everywhere" covers a shared counter tablet: the refresh token is
-    // revoked, so a session copied from this device stops refreshing even if
-    // its cookie was exported before the sign-out. The default (this session
-    // only) cannot give that guarantee.
-    const scope = formData?.get('scope') === 'everywhere' ? 'others' : undefined;
-    if (scope === 'others') {
-      const { error } = await supabase.auth.signOut({ scope: 'others' });
-      // Server-side sign-out of other sessions can fail while this device's
-      // own session is still cleared below; the operator is told, the browser
-      // is never left signed in.
-      if (error) {
-        console.warn(
-          `[autodine:alert] ${JSON.stringify({
-            event: 'sign_out_others_failed',
-            kind: 'sign_out_others_failed',
-            severity: 'warning',
-          })}`,
-        );
-      }
-    }
-    await supabase.auth.signOut();
+  // Supabase defaults to global. A routine sign-out on a shared tablet
+  // must not interrupt a different kitchen or cashier session.
+  const scope = formData?.get('scope') === 'everywhere' ? 'global' : 'local';
+  let failed = false;
+  try {
+    const supabase = await createSupabaseServerClient();
+    if (supabase) failed = !!(await supabase.auth.signOut({ scope })).error;
+  } catch {
+    failed = true;
+  }
+  // The SDK can return early on a network failure. Expire this browser's
+  // session and every chunk even then, without touching guest cart cookies.
+  const store = await cookies();
+  if (SUPABASE_URL) {
+    for (const name of sessionCookieNames(store.getAll(), SUPABASE_URL)) store.delete(name);
+  }
+  store.delete(RECOVERY_COOKIE);
+  store.delete(RECOVERY_STATE_COOKIE);
+  store.delete(PENDING_SIGNUP_EMAIL_COOKIE);
+  if (failed) {
+    redirect('/login?error=' + encodeURIComponent('Signed out in this browser. Server sign-out could not be confirmed. Sign in again to check your devices.'));
   }
   redirect('/login');
 }

@@ -155,7 +155,12 @@ export function SettingsJumpRail({ sections }: { sections: readonly SettingsSect
   useEffect(() => {
     if (!active) return;
     const chip = row.current?.querySelector<HTMLElement>(`[data-section="${active}"]`);
-    chip?.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'auto' });
+    // Only move the chip row. scrollIntoView also scrolls the page back
+    // to this row when a later section becomes active on a phone.
+    const rail = row.current;
+    if (!chip || !rail) return;
+    const offset = chip.getBoundingClientRect().left - rail.getBoundingClientRect().left;
+    rail.scrollLeft += offset + (chip.offsetWidth - rail.clientWidth) / 2;
   }, [active]);
 
   return (

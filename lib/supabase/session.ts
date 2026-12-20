@@ -32,6 +32,14 @@ function decodeValue(value: string): string {
   return Buffer.from(value.slice(BASE64_PREFIX.length), 'base64').toString('utf8');
 }
 
+/** Includes only this project's session, leaving PKCE and other apps alone. */
+export function sessionCookieNames(cookies: readonly SessionCookie[], supabaseUrl: string) {
+  const key = sessionStorageKey(supabaseUrl);
+  return cookies.map(cookie => cookie.name).filter(name =>
+    name === key || (name.startsWith(key) && CHUNK_SUFFIX.test(name.slice(key.length))),
+  );
+}
+
 function combineChunks(chunks: Array<{ index: number; value: string }>): string | null {
   const ordered = [...chunks].sort((a, b) => a.index - b.index);
   for (let i = 0; i < ordered.length; i += 1) {

@@ -194,7 +194,11 @@ test.describe('menu, variants and prices', () => {
     await page.goto('/menu');
     await waitForAppReady(page);
 
-    await page.getByRole('button', { name: 'Add Hara Bhara Kebab' }).click();
+    await expect(page.getByRole('searchbox', { name: 'Search dishes' })).toHaveCSS('font-size', '16px');
+    const add = page.getByRole('button', { name: 'Add Hara Bhara Kebab' });
+    await expect(add).toBeVisible();
+    expect((await add.boundingBox())?.height).toBeGreaterThanOrEqual(40);
+    await add.click();
     await expect(page.getByRole('button', { name: 'One more Hara Bhara Kebab' })).toBeVisible();
 
     await page.getByRole('button', { name: 'One more Hara Bhara Kebab' }).click();
@@ -289,6 +293,9 @@ test.describe('special instructions', () => {
       .toBeLessThanOrEqual(15.5);
 
     const note = page.locator('textarea[name="note"]');
+    await expect(page.getByText('Your order is ready.')).toHaveCount(0);
+    await expect(page.getByText('Cooking instructions (optional)', { exact: true })).toBeVisible();
+    await expect(note).toHaveCSS('font-size', '16px');
     await expect(note).toBeVisible();
     await note.fill('Ring the bell — no onion in the gravy.');
     await expect(note).toHaveValue('Ring the bell — no onion in the gravy.');
