@@ -307,7 +307,7 @@ export function KotScreen({
               <article
                 key={ticket.id}
                 aria-labelledby={codeId}
-                className="flex flex-col justify-between rounded-[var(--p-r-card)] border border-hair bg-paper p-4"
+                className="min-w-0 flex flex-col justify-between [overflow-wrap:anywhere] rounded-[var(--p-r-card)] border border-hair bg-paper p-4"
               >
                 <div>
                   <div className="flex items-start justify-between gap-2">
@@ -416,7 +416,7 @@ export function KotScreen({
                     )}
                   </div>
 
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex min-w-0 max-w-full flex-wrap items-start gap-1.5 has-[[role=alert]]:w-full">
                     <Link
                       href={`/kot/${encodeURIComponent(ticket.id)}`}
                       target="_blank"

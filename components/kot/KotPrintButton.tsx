@@ -39,6 +39,8 @@ function reserveBrowserKotWindow(): Window | null {
   return popup;
 }
 
+const feedbackClass = 'flex w-full min-w-0 max-w-full flex-col items-start gap-2 rounded-xl border border-hair bg-paper-deep p-2.5 [overflow-wrap:anywhere]';
+
 export type KotPrintRoute = { ticket: KotTicketSummary; printer: PrinterSummary | null };
 
 /** Keep browser/OS jobs out of a bridge batch so a fallback cannot reprint bridge copies. */
@@ -50,7 +52,7 @@ export function splitKotPrintBatch(
   const bridge: KotPrintRoute[] = [];
   for (const ticket of tickets) {
     const route = { ticket, printer: pickKotPrinter(printers, ticket.stationKey) };
-    (route.printer?.connectionType === 'browser_os' ? browser : bridge).push(route);
+    (!route.printer || route.printer.connectionType === 'browser_os' ? browser : bridge).push(route);
   }
   return { browser, bridge };
 }
@@ -138,7 +140,7 @@ export function KotTicketPrintButton({
 
     const bridgeUrl = getConfiguredPrintBridgeUrl();
     const useBridge =
-      !printerUnavailable && Boolean(bridgeUrl) && printer?.connectionType !== 'browser_os';
+      !printerUnavailable && Boolean(bridgeUrl) && printer !== null && printer.connectionType !== 'browser_os';
 
     if (!useBridge) {
       if (!openBrowserKot(
@@ -222,7 +224,7 @@ export function KotTicketPrintButton({
   }
 
   return (
-    <span className="inline-flex items-center gap-1.5">
+    <span className={error ? feedbackClass : undefined}>
       <button
         type="button"
         onClick={() => void handlePrint()}
@@ -237,7 +239,7 @@ export function KotTicketPrintButton({
               ? `Reprint (${shownCount})`
               : 'Print KOT'}
       </button>
-      {error ? <span role="alert" className="max-w-[260px] text-[11px] leading-[1.35] text-[var(--p-alert)]">{error}</span> : null}
+      {error ? <span role="alert" className="text-[12px] leading-[1.35] text-[var(--p-alert)]">{error}</span> : null}
       {canBrowserFallback ? (
         <button
           type="button"
@@ -250,6 +252,9 @@ export function KotTicketPrintButton({
               ),
             )) {
               setError('Allow pop-ups for this site to open the browser print sheet.');
+            } else {
+              setError(null);
+              setCanBrowserFallback(false);
             }
           }}
           title="Check whether the bridge printed before using browser fallback."
@@ -456,7 +461,7 @@ export function OrderKotPrintButton({
         : label ?? (done ? 'Reprint KOT' : 'KOT');
 
   return (
-    <span className="inline-flex flex-col items-start gap-1">
+    <span className={error ? feedbackClass : undefined}>
       <button
         type="button"
         onClick={() => void handleClick()}
@@ -466,7 +471,7 @@ export function OrderKotPrintButton({
       >
         {text}
       </button>
-      {error ? <span role="alert" className="max-w-[220px] text-[11px] leading-[1.35] text-[var(--p-alert)]">{error}</span> : null}
+      {error ? <span role="alert" className="text-[12px] leading-[1.35] text-[var(--p-alert)]">{error}</span> : null}
       {needsCheck ? (
         <Link href="/dashboard/kot" className={btn('quiet', 'sm')}>
           Open KOT board

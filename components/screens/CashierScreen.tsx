@@ -1664,7 +1664,7 @@ export function Cashier({
                           <p className="counter-bill-caption">due now at the counter</p>
                         </div>
                         <div className="flex flex-col items-end gap-1.5">
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5">
                             {order.orderId ? (
                               <OrderKotPrintButton
                                 orderId={order.orderId}

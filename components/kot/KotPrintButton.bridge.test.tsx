@@ -104,6 +104,28 @@ describe('KOT manual bridge buttons', () => {
     expect(host.textContent).not.toContain('Browser print');
   });
 
+  it('opens the browser slip for an unpaired station even with a configured bridge URL', async () => {
+    const ticket = demoKotTickets()[0];
+    const open = vi.spyOn(window, 'open').mockReturnValue({ opener: null } as Window);
+    act(() => root.render(<KotTicketPrintButton ticket={ticket} printers={[]} live />));
+    await act(async () => { host.querySelector('button')!.click(); });
+    expect(open.mock.calls[0][0]).toContain('/kot/' + ticket.id);
+    expect(mocks.send).not.toHaveBeenCalled();
+    expect(mocks.record).not.toHaveBeenCalled();
+  });
+
+  it('clears the blocked-popup message when browser fallback successfully opens', async () => {
+    const ticket = demoKotTickets()[0];
+    vi.spyOn(window, 'open').mockReturnValueOnce(null).mockReturnValueOnce({ opener: null } as Window);
+    act(() => root.render(<KotTicketPrintButton ticket={ticket} printers={[]} live />));
+    await act(async () => { host.querySelector('button')!.click(); });
+    expect(host.querySelector('[role="alert"]')).toBeTruthy();
+    const fallback = [...host.querySelectorAll('button')].find(button => button.textContent === 'Browser print');
+    await act(async () => { fallback!.click(); });
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    expect(mocks.record).not.toHaveBeenCalled();
+  });
+
   it('opens a settings-error slip for manual width selection without auto-printing', async () => {
     const ticket = demoKotTickets()[0];
     mocks.bridgeUrl.mockReturnValue(null);

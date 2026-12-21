@@ -1,5 +1,11 @@
 # AutoDine — product completion and release-gate snapshot
 
+## 2026-12-21 — KOT print controls and recovery
+
+KOT tickets now reserve a full row for print errors and recovery controls. Shared order print controls wrap on the bill, cashier and orders screens. Tickets without a matching printer open the browser slip even when a bridge URL exists. An unconfirmed bridge job still requires checking its status before another print attempt.
+
+On the final production build, Chromium exercised blocked-popup recovery and opened the KOT slip at widths of 320, 390, 768, 1024 and 1440 CSS pixels. The page heading cleared the header and recovery controls stayed within their ticket at each width. 143 targeted tests passed. The hermetic browser suite passed 71 checks across guest, kitchen, counter and responsive flows, with 49 database-backed tests skipped. Physical printer output and hosted workflows remain unverified. Release remains NO-GO.
+
 ## 2026-12-20 — Account security, Settings and kitchen announcements
 
 The isolated local Supabase stack applied 155 migrations using synthetic fixtures. The security page reproduced the unavailable-device state with SQLSTATE 42501 before activation. After running the reviewed session guard locally, two Chromium sessions verified remote sign-out, current-device sign-out, authenticator enrollment, a new login challenge, verified Settings access and authenticator removal. A transaction with an existing stricter hook confirmed the activation script refused replacement. The hosted cause has not been verified.

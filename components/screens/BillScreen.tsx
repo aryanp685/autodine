@@ -103,7 +103,7 @@ export function BillScreen({ bill }: { bill: BillData }) {
           <Link href="/cashier" className={`${btn('quiet', 'sm')} -ml-2`}>
             ← Counter
           </Link>
-          <div className="flex items-center gap-2">
+          <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
             <OrderKotPrintButton
               orderId={order.id}
               label="Print KOT"
